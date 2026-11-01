@@ -1,0 +1,187 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Syringe, Activity, Soup, CheckCircle, Clock, Plus, Search, Edit2, Printer, X, Save, AlertCircle, Stethoscope, MapPin, QrCode, ClipboardList } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+
+const DIET_TYPES = {
+  BOM_XONG: { label: 'Bơm xông Xilanh', color: 'bg-red-100 text-red-700 border-red-300', icon: Syringe },
+  AN_NHAT: { label: 'Muối nhạt < 1.5g', color: 'bg-amber-100 text-amber-700 border-amber-300', icon: Activity },
+  CHAO_XAY: { label: 'Cháo xay mịn', color: 'bg-blue-100 text-blue-700 border-blue-300', icon: Soup },
+  TIEU_DUONG: { label: 'Đái tháo đường', color: 'bg-purple-100 text-purple-700 border-purple-300', icon: Clock },
+  BINH_THUONG: { label: 'Bình thường', color: 'bg-emerald-100 text-emerald-700 border-emerald-300', icon: CheckCircle },
+};
+
+const STATUS = {
+  PENDING: { label: 'Chờ xử lý', color: 'text-slate-600 bg-slate-100' },
+  PREPARING: { label: 'Đang chế biến', color: 'text-amber-600 bg-amber-100' },
+  PACKAGED: { label: 'Đã đóng gói', color: 'text-blue-600 bg-blue-100' },
+  DELIVERED: { label: 'Đã giao khoa', color: 'text-emerald-600 bg-emerald-100' },
+};
+
+const EMPTY_FORM = { patient_name: '', bed: '', dept: 'ICU', doctor: '', diagnosis: '', diet: 'BINH_THUONG', formula: '', details: '', time: '11:30' };
+const INPUT_CLS = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+export default function ClinicalMealsManager() {
+  const [meals, setMeals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterDept, setFilterDept] = useState('ALL');
+  
+  const [showLabelModal, setShowLabelModal] = useState(null);
+  const [showOrderModal, setShowOrderModal] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const fetchMeals = async () => {
+    setLoading(true);
+    const { data, error } = await supabase.from('clinical_orders').select('*').order('created_at', { ascending: false });
+    if (!error) setMeals(data);
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchMeals(); }, []);
+
+  const filteredMeals = useMemo(() => {
+    return meals.filter(m => {
+      const matchSearch = m.patient_name?.toLowerCase().includes(searchTerm.toLowerCase()) || m.bed?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchDept = filterDept === 'ALL' || m.dept === filterDept;
+      return matchSearch && matchDept;
+    });
+  }, [meals, searchTerm, filterDept]);
+
+  const handleSave = async () => {
+    if (!form.patient_name || !form.bed) return alert('Nhập tên và giường!');
+    if (editingId) {
+      await supabase.from('clinical_orders').update(form).eq('id', editingId);
+    } else {
+      await supabase.from('clinical_orders').insert([form]);
+    }
+    setShowOrderModal(false);
+    fetchMeals();
+  };
+
+  const updateStatus = async (id, status) => {
+    await supabase.from('clinical_orders').update({ status }).eq('id', id);
+    setMeals(prev => prev.map(m => m.id === id ? { ...m, status } : m));
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý</h1>
+          <p className="text-slate-500 mt-1 text-sm">Y lệnh dinh dưỡng chuyên biệt & In tem nhãn nhiệt</p>
+        </div>
+        <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowOrderModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"><Plus className="w-4 h-4" /> Thêm Y lệnh</button>
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4 flex gap-4">
+        <select value={filterDept} onChange={(e) => setFilterDept(e.target.value)} className="px-3 py-2 border rounded-lg text-sm bg-slate-50 outline-none">
+          <option value="ALL">Tất cả Khoa</option><option value="ICU">ICU</option><option value="Tim Mạch">Tim Mạch</option><option value="Nội Thận">Nội Thận</option>
+        </select>
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input type="text" placeholder="Tìm tên, giường..." className={INPUT_CLS + " pl-9"} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {loading ? <div className="p-10 text-center text-slate-500">Đang tải dữ liệu...</div> : (
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-slate-50 border-b text-slate-600">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Bệnh nhân / Khoa</th>
+                <th className="px-4 py-3 font-semibold">Bác sĩ / Chẩn đoán</th>
+                <th className="px-4 py-3 font-semibold">Chế độ</th>
+                <th className="px-4 py-3 font-semibold">Công thức</th>
+                <th className="px-4 py-3 font-semibold text-center">Trạng thái</th>
+                <th className="px-4 py-3 font-semibold text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {filteredMeals.map(meal => {
+                const diet = DIET_TYPES[meal.diet] || DIET_TYPES.BINH_THUONG;
+                const DietIcon = diet.icon;
+                return (
+                  <tr key={meal.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-slate-800">{meal.patient_name}</div>
+                      <div className="text-xs text-blue-600 font-semibold">{meal.dept} - G.{meal.bed}</div>
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <div className="font-medium text-slate-700">{meal.doctor}</div>
+                      <div className="text-slate-500 italic mt-1">{meal.diagnosis}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-bold ${diet.color}`}><DietIcon className="w-3.5 h-3.5" /> {diet.label}</span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-normal">
+                      <div className="font-semibold text-slate-800">{meal.formula}</div>
+                      <div className="text-xs text-red-600 font-medium">{meal.details}</div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <select value={meal.status} onChange={(e) => updateStatus(meal.id, e.target.value)} className={`px-2 py-1.5 rounded-md text-xs font-bold outline-none cursor-pointer ${STATUS[meal.status]?.color}`}>
+                        {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button onClick={() => setShowLabelModal(meal)} className="px-3 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-bold mb-2 w-full flex justify-center gap-1"><Printer className="w-3.5 h-3.5" /> In Tem</button>
+                      <button onClick={() => { setForm(meal); setEditingId(meal.id); setShowOrderModal(true); }} className="text-xs font-semibold text-blue-600 hover:underline">Sửa</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* MODALS (Giữ nguyên giao diện như cũ) */}
+      {showLabelModal && (
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="bg-slate-900 px-4 py-3 flex justify-between items-center text-white"><h3 className="font-bold flex items-center gap-2"><Printer className="w-5 h-5 text-emerald-400"/> Xem trước Tem</h3><button onClick={() => setShowLabelModal(null)}><X className="w-5 h-5"/></button></div>
+            <div className="p-6 bg-slate-200 flex justify-center">
+              <div className="bg-white w-[300px] h-[180px] shadow-lg p-2.5 flex flex-col justify-between border border-slate-300">
+                <div className="border-b-2 border-black pb-1 flex justify-between items-start">
+                  <div><div className="font-black text-[14px] uppercase">{showLabelModal.patient_name}</div><div className="text-[10px] font-bold">ID: {showLabelModal.id.slice(0,6)}</div></div>
+                  <div className="text-[9px] font-black text-white bg-black px-1.5 py-0.5 rounded">BỆNH LÝ</div>
+                </div>
+                <div className="flex-1">
+                  <div className="text-[11px] font-black bg-red-600 text-white px-1 py-0.5 inline-block mb-1 rounded-sm uppercase">{DIET_TYPES[showLabelModal.diet]?.label}</div>
+                  <div className="text-[10px] font-bold leading-tight mt-1 line-clamp-2">{showLabelModal.formula}</div>
+                </div>
+                <div className="flex justify-between items-end border-t pt-1 mt-1">
+                  <div><div className="text-[9px] font-bold">Vị trí: {showLabelModal.dept} - G.{showLabelModal.bed}</div><div className="text-[9px] font-bold text-red-600">Dùng trước: {showLabelModal.time}</div></div>
+                  <QrCode className="w-8 h-8 text-black" />
+                </div>
+              </div>
+            </div>
+            <div className="p-4 flex gap-2"><button onClick={() => setShowLabelModal(null)} className="flex-1 py-2 border rounded-lg font-semibold">Đóng</button><button onClick={() => setShowLabelModal(null)} className="flex-[2] py-2 bg-emerald-600 text-white rounded-lg font-bold flex justify-center gap-2"><CheckCircle className="w-4 h-4"/> Xác nhận In</button></div>
+          </div>
+        </div>
+      )}
+
+      {showOrderModal && (
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-xl overflow-hidden">
+            <div className="bg-slate-900 px-4 py-3 flex justify-between text-white"><h3 className="font-bold">{editingId ? 'Sửa' : 'Thêm'} Y lệnh</h3><button onClick={() => setShowOrderModal(false)}><X className="w-5 h-5"/></button></div>
+            <div className="p-5 space-y-4">
+               <div className="grid grid-cols-2 gap-4">
+                  <input type="text" placeholder="Tên BN" className={INPUT_CLS} value={form.patient_name} onChange={e => setForm({...form, patient_name: e.target.value})} />
+                  <input type="text" placeholder="Giường (VD: G.12)" className={INPUT_CLS} value={form.bed} onChange={e => setForm({...form, bed: e.target.value})} />
+               </div>
+               <div className="grid grid-cols-2 gap-4">
+                  <select className={INPUT_CLS} value={form.dept} onChange={e => setForm({...form, dept: e.target.value})}><option>ICU</option><option>Tim Mạch</option><option>Nội Thận</option></select>
+                  <select className={INPUT_CLS} value={form.diet} onChange={e => setForm({...form, diet: e.target.value})}>{Object.entries(DIET_TYPES).map(([k,v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+               </div>
+               <input type="text" placeholder="Bác sĩ chỉ định" className={INPUT_CLS} value={form.doctor} onChange={e => setForm({...form, doctor: e.target.value})} />
+               <input type="text" placeholder="Công thức / Món ăn" className={INPUT_CLS} value={form.formula} onChange={e => setForm({...form, formula: e.target.value})} />
+               <textarea placeholder="Ghi chú chi tiết cho Bếp..." className={INPUT_CLS} value={form.details} onChange={e => setForm({...form, details: e.target.value})} />
+            </div>
+            <div className="p-4 border-t bg-slate-50 flex justify-end gap-2"><button onClick={() => setShowOrderModal(false)} className="px-4 py-2 border rounded-lg">Hủy</button><button onClick={handleSave} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex gap-1"><Save className="w-4 h-4"/> Lưu</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
