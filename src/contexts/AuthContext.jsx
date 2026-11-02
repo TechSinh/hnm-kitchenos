@@ -48,17 +48,25 @@ export const AuthProvider = ({ children }) => {
 
   const fetchUserRole = async (userId) => {
     try {
+      // Sử dụng .maybeSingle() thay vì .single() để tránh lỗi 406 khi không có bản ghi
       const { data, error } = await supabase
         .from('users')
         .select('role_code')
         .eq('user_id', userId)
-        .single();
+        .maybeSingle();
       
       if (error) throw error;
-      setUserRole(data?.role_code || 'viewer');
+      
+      if (data?.role_code) {
+        // Chuyển role_code về chữ thường để khớp với cấu hình roles: ['admin', ...] trong Sidebar
+        setUserRole(data.role_code.toLowerCase());
+      } else {
+        console.warn("Không tìm thấy thông tin user trong bảng public.users. UID:", userId);
+        setUserRole('viewer'); // Gán quyền mặc định nếu không tìm thấy
+      }
     } catch (err) {
       console.error("Lỗi lấy quyền:", err);
-      setUserRole('admin'); // Fallback để dễ test
+      setUserRole('viewer'); // Fallback an toàn: Nếu có lỗi mạng/DB thì mặc định là viewer
     } finally {
       setLoading(false);
     }

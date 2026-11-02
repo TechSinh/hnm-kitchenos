@@ -5,7 +5,7 @@ import {
   Syringe, ChefHat, Store, ShieldAlert, FolderOpen,
   Package, Coffee, CalendarDays, Activity, 
   Box, ArrowDownToLine, ArrowRightLeft, ClipboardCheck, AlertTriangle, Tag, FileText,
-  Users, PieChart, CreditCard, Wallet, UserCog, Clock, 
+  Users, PieChart, CreditCard, Wallet, UserCog, Clock, Settings,
   ChevronDown, ChevronRight, ChevronLeft, LogOut, User
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -14,7 +14,8 @@ const menuGroups = [
   {
     groupTitle: 'I. BÁN HÀNG & ĐIỂM BÁN',
     items: [
-      { id: 'dashboard', title: 'Bảng điều khiển', icon: <LayoutDashboard size={18} />, path: '/', roles: ['admin', 'manager'] },
+      // Đã thêm 'viewer' vào Bảng điều khiển
+      { id: 'dashboard', title: 'Bảng điều khiển', icon: <LayoutDashboard size={18} />, path: '/', roles: ['admin', 'manager', 'viewer'] },
       { id: 'pos-sync', title: 'Trung tâm Đồng bộ POS', icon: <RefreshCw size={18} />, path: '/pos-sync-hub', roles: ['admin', 'manager'] },
       { id: 'pos-mart', title: 'POS Siêu thị (T1 & T4)', icon: <ShoppingCart size={18} />, path: '/pos-mart', roles: ['admin', 'cashier'] },
       { id: 'pos-canteen', title: 'POS Ẩm thực Tầng 2', icon: <Utensils size={18} />, path: '/pos-canteen', roles: ['admin', 'cashier'] },
@@ -32,10 +33,8 @@ const menuGroups = [
   {
     groupTitle: 'III. BẾP B1 & DINH DƯỠNG',
     items: [
-      // 2 MỤC MỚI NẰM Ở ĐÂY
       { id: 'b1-routing', title: 'Chỉ huy Sản xuất B1', icon: <ChefHat size={18} />, path: '/b1-routing', roles: ['admin', 'chef', 'manager'] },
       { id: 'patients', title: 'Quản lý Bệnh nhân', icon: <Users size={18} />, path: '/patients', roles: ['admin', 'manager', 'chef'] },
-      
       { id: 'clinical-meals', title: 'Suất ăn Bệnh lý', icon: <Syringe size={18} />, path: '/clinical-meals', roles: ['admin', 'chef', 'manager'] },
       { id: 'waste', title: 'Giám sát Hao hụt', icon: <Activity size={18} />, path: '/waste', roles: ['admin', 'chef', 'manager'] },
     ]
@@ -43,7 +42,8 @@ const menuGroups = [
   {
     groupTitle: 'IV. QUẢN TRỊ KHO TOÀN DIỆN',
     items: [
-      { id: 'inventory', title: 'Tổng quan Tồn kho', icon: <Box size={18} />, path: '/inventory', roles: ['admin', 'warehouse'] },
+      // Đã thêm 'viewer' để khách có thể xem tồn kho
+      { id: 'inventory', title: 'Tổng quan Tồn kho', icon: <Box size={18} />, path: '/inventory', roles: ['admin', 'warehouse', 'viewer'] },
       { id: 'import', title: 'Nhập Kho & NCC', icon: <ArrowDownToLine size={18} />, path: '/import', roles: ['admin', 'warehouse'] },
       { id: 'export', title: 'Xuất Kho & Điều chuyển', icon: <ArrowRightLeft size={18} />, path: '/export', roles: ['admin', 'warehouse'] },
       { id: 'stocktake', title: 'Kiểm Kê Kho', icon: <ClipboardCheck size={18} />, path: '/stocktake', roles: ['admin', 'warehouse'] },
@@ -55,7 +55,8 @@ const menuGroups = [
   {
     groupTitle: 'V. TÀI CHÍNH & NHÂN SỰ',
     items: [
-      { id: 'finance', title: 'Tài chính & P&L', icon: <PieChart size={18} />, path: '/finance', roles: ['admin', 'manager', 'accountant'] },
+      // Đã thêm 'viewer' vào Tài chính để xem báo cáo P&L
+      { id: 'finance', title: 'Tài chính & P&L', icon: <PieChart size={18} />, path: '/finance', roles: ['admin', 'manager', 'accountant', 'viewer'] },
       { id: 'debt', title: 'Đối soát Công nợ', icon: <CreditCard size={18} />, path: '/debt', roles: ['admin', 'manager', 'accountant'] },
       { id: 'schedule', title: 'Xếp lịch trực', icon: <CalendarDays size={18} />, path: '/schedule', roles: ['admin', 'manager'] },
       { id: 'attendance', title: 'Máy Chấm Công', icon: <Clock size={18} />, path: '/attendance', roles: ['admin', 'manager'] },
@@ -67,7 +68,9 @@ const menuGroups = [
     groupTitle: 'VI. KIỂM TRA & TÀI LIỆU',
     items: [
       { id: 'qa-inspection', title: 'Nhật ký Xử phạt', icon: <ShieldAlert size={18} />, path: '/qa-inspection', roles: ['admin', 'manager'] },
-      { id: 'documents', title: 'Kho Tài liệu', icon: <FolderOpen size={18} />, path: '/documents', roles: ['admin', 'manager', 'chef'] },
+      // Đã thêm 'viewer' vào Kho tài liệu
+      { id: 'documents', title: 'Kho Tài liệu', icon: <FolderOpen size={18} />, path: '/documents', roles: ['admin', 'manager', 'chef', 'viewer'] },
+      { id: 'settings', title: 'Cài đặt Hệ thống', icon: <Settings size={18} />, path: '/settings', roles: ['admin'] },
     ]
   }
 ];

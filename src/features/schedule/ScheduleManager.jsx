@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   CalendarDays, ChevronLeft, ChevronRight, Plus, X, Users,
-  Sun, Sunset, Moon, Save
+  Sun, Sunset, Moon, Save, Loader2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner'; // Đã thêm thư viện Toast
 
 const getMonday = (d) => {
   d = new Date(d);
@@ -51,17 +52,23 @@ export default function ScheduleManager() {
   const fetchData = async () => {
     setLoading(true);
     try {
+      // 1. Lấy danh sách nhân viên đang hoạt động
       const { data: uData, error: uError } = await supabase.from('users').select('*').eq('status', 'ACTIVE');
       if (uError) throw uError;
       setUsers(uData || []);
 
+      // 2. Lấy lịch trực trong tuần
       const start = weekDatesStr[0];
       const end = weekDatesStr[6];
-      const { data: sData, error: sError } = await supabase.from('shifts').select('*').gte('shift_date', start).lte('shift_date', end);
+      const { data: sData, error: sError } = await supabase
+        .from('shifts')
+        .select('*')
+        .gte('shift_date', start)
+        .lte('shift_date', end);
       if (sError) throw sError;
       setShifts(sData || []);
     } catch (err) {
-      alert("Lỗi tải dữ liệu: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -70,7 +77,7 @@ export default function ScheduleManager() {
   useEffect(() => { fetchData(); }, [currentMonday]);
 
   const handleAssign = async () => {
-    if (!selectedUserId) return alert('Vui lòng chọn nhân viên!');
+    if (!selectedUserId) return toast.warning('Vui lòng chọn nhân viên!');
     try {
       const { error } = await supabase.from('shifts').insert([{
         user_id: selectedUserId,
@@ -79,22 +86,24 @@ export default function ScheduleManager() {
       }]);
       
       if (error) {
-        if (error.code === '23505') alert('Nhân viên này đã được xếp vào ca này rồi!');
+        if (error.code === '23505') toast.error('Nhân viên này đã được xếp vào ca này rồi!');
         else throw error;
         return;
       }
+      toast.success('Xếp lịch thành công!');
       setShowModal(null);
       setSelectedUserId('');
       fetchData();
-    } catch (err) { alert("Lỗi: " + err.message); }
+    } catch (err) { toast.error("Lỗi: " + err.message); }
   };
 
   const handleRemove = async (shiftId) => {
     if (!window.confirm('Hủy ca trực này của nhân viên?')) return;
     try {
       await supabase.from('shifts').delete().eq('shift_id', shiftId);
+      toast.success('Đã hủy ca trực');
       fetchData();
-    } catch (err) { alert("Lỗi: " + err.message); }
+    } catch (err) { toast.error("Lỗi: " + err.message); }
   };
 
   return (
@@ -111,7 +120,12 @@ export default function ScheduleManager() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden relative">
+        {loading && (
+          <div className="absolute inset-0 bg-white/80 z-10 flex items-center justify-center">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead>

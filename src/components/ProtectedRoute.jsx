@@ -1,11 +1,11 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { ShieldAlert } from 'lucide-react';
 
 export default function ProtectedRoute({ allowedRoles }) {
   const { session, userRole, loading } = useAuth();
 
-  // 1. Nếu đang trong quá trình kiểm tra đăng nhập, hiển thị màn hình chờ
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -17,16 +17,25 @@ export default function ProtectedRoute({ allowedRoles }) {
     );
   }
 
-  // 2. Nếu chưa đăng nhập, đá về trang /login
   if (!session) {
     return <Navigate to="/login" replace />;
   }
   
-  // 3. Nếu đã đăng nhập nhưng không đủ quyền (Role), đá về trang chủ
+  // Nếu Route yêu cầu quyền cụ thể mà user không có
   if (allowedRoles && !allowedRoles.includes(userRole)) {
-    return <Navigate to="/" replace />; 
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-6 text-center">
+        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">
+          <ShieldAlert className="w-10 h-10 text-red-600" />
+        </div>
+        <h2 className="text-2xl font-bold text-slate-800 mb-2">Truy cập bị từ chối!</h2>
+        <p className="text-slate-500 mb-6">Tài khoản của bạn ({userRole}) không có quyền truy cập trang này.</p>
+        <button onClick={() => window.location.href = '/'} className="px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition">
+          Về trang chủ
+        </button>
+      </div>
+    );
   }
 
-  // 4. Hợp lệ, cho phép hiển thị trang con
   return <Outlet />;
 }

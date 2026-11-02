@@ -36,6 +36,10 @@ import ExpiryWarningManager from './features/inventory/ExpiryWarningManager';
 import PatientManager from './features/patients/PatientManager';
 import ScheduleManager from './features/schedule/ScheduleManager';
 import ProductionCommandCenter from './features/b1-routing/ProductionCommandCenter';
+import SystemSettings from './features/settings/SystemSettings';
+
+// IMPORT MODULE NHẬP KHO MỚI
+import WarehouseManager from './features/warehouse/WarehouseManager';
 
 const Placeholder = () => (
   <div className="flex items-center justify-center h-full min-h-[60vh] p-10">
@@ -81,7 +85,10 @@ export default function App() {
                   {/* IV & V. QUẢN TRỊ KHO, THU MUA, NCC */}
                   <Route path="/suppliers" element={<InventoryProcurementSuite />} />
                   <Route path="/inventory" element={<InventoryProcurementSuite />} />
-                  <Route path="/import" element={<InventoryProcurementSuite />} />
+                  
+                  {/* ĐÃ SỬA ĐƯỜNG DẪN /IMPORT TRỎ VỀ WAREHOUSE MANAGER */}
+                  <Route path="/import" element={<WarehouseManager />} />
+                  
                   <Route path="/export" element={<ExportManager />} />
                   <Route path="/stocktake" element={<StocktakeManager />} />
                   <Route path="/expiry" element={<ExpiryWarningManager />} />
@@ -101,6 +108,7 @@ export default function App() {
                   {/* VIII. QUẢN LÝ CA & KIỂM TRA */}
                   <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
                   <Route path="/documents" element={<DocumentManager />} />
+                  <Route path="/settings" element={<SystemSettings />} />
 
                 </Route>
               </Route>

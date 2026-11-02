@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  AlertTriangle, Calendar, Search, RefreshCw,
-  ShieldAlert, CheckCircle, Clock, Trash2
+  AlertTriangle, Search, RefreshCw,
+  ShieldAlert, CheckCircle, Clock, Trash2, Loader2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 const formatDate = (dateStr) => {
@@ -12,12 +13,23 @@ const formatDate = (dateStr) => {
   const d = new Date(dateStr);
   return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
 };
-const getDaysLeft = (expiryStr) => {
-  if (!expiryStr) return 999;
+
+// HÀM TÍNH SỐ NGÀY CÒN LẠI (ĐÃ SỬA LỖI MÚI GIỜ)
+const getDaysLeft = (expiryDateStr) => {
+  if (!expiryDateStr) return 999;
+  
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const exp = new Date(expiryStr);
-  return Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+
+  // Tách chuỗi YYYY-MM-DD để tránh lỗi parse UTC của Javascript
+  const [year, month, day] = expiryDateStr.split('-');
+  const expiry = new Date(year, month - 1, day);
+  expiry.setHours(0, 0, 0, 0);
+
+  const diffTime = expiry.getTime() - today.getTime();
+  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+  
+  return diffDays;
 };
 
 export default function ExpiryWarningManager() {
@@ -31,7 +43,6 @@ export default function ExpiryWarningManager() {
   const fetchInventory = async () => {
     setLoading(true);
     try {
-      // Lấy toàn bộ các lô hàng còn tồn trong kho
       const { data, error } = await supabase
         .from('inventory_batches')
         .select('*')
@@ -41,7 +52,7 @@ export default function ExpiryWarningManager() {
       if (error) throw error;
       setInventory(data || []);
     } catch (err) {
-      alert("Lỗi tải dữ liệu: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -96,7 +107,7 @@ export default function ExpiryWarningManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <AlertTriangle className="w-7 h-7 text-rose-600" /> Cảnh báo Hạn sử dụng
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Quản lý hàng cận Date (FEFO - Hết hạn trước, xuất trước)</p>
+          <p className="text-slate-500 mt-1 text-sm">Quản lý hàng cận Date (Nguyên tắc FEFO - Hết hạn trước, xuất trước)</p>
         </div>
         <button onClick={fetchInventory} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-2">
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
@@ -169,7 +180,7 @@ export default function ExpiryWarningManager() {
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-slate-800 text-white">
               <tr>
-                <th className="px-4 py-3 font-semibold">Tên hàng / Mã lô</th>
+                <th className="px-4 py-3 font-semibold">Tên hàng / Mã Lô</th>
                 <th className="px-4 py-3 font-semibold">Vị trí</th>
                 <th className="px-4 py-3 font-semibold text-right">Số lượng tồn</th>
                 <th className="px-4 py-3 font-semibold text-right">Giá trị</th>
@@ -180,7 +191,7 @@ export default function ExpiryWarningManager() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="7" className="text-center py-8 text-slate-500">Đang tải dữ liệu...</td></tr>
+                <tr><td colSpan="7" className="text-center py-8 text-slate-500"><Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-500"/></td></tr>
               ) : filteredInventory.length === 0 ? (
                 <tr><td colSpan="7" className="text-center py-8 text-slate-500">Không có mặt hàng nào sắp hết hạn.</td></tr>
               ) : filteredInventory.map(item => {

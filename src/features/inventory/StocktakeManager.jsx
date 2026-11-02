@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ClipboardCheck, Plus, Search, Eye, X, Save,
-  RefreshCw, AlertTriangle, Calculator, Printer, CheckCircle
+  RefreshCw, CheckCircle, Loader2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { useERP } from '../../contexts/ERPContext';
+import { toast } from 'sonner';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 const formatNum = (val) => Number(val || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
@@ -14,17 +14,16 @@ const formatDate = (dateStr) => {
   return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
 };
 
-// Giả lập tồn kho hệ thống (Vì chưa có bảng inventory real-time)
-const MOCK_SYSTEM_STOCK = {
-  thit_nac: 50, thit_ba_chi: 30, bo: 20, ga: 40, tom: 15, ca: 60, 
-  dau_phu: 80, trung: 200, rau: 100, gao: 500, canh: 80, gia_vi: 50,
-  cafe_hat: 10, sua_dac: 24, tra_tui_loc: 5, dao_ngam: 15, cam_tuoi: 30, duong: 40, da_vien: 100
+const generateStocktakeCode = () => {
+  const now = new Date();
+  const dateStr = `${now.getFullYear().toString().slice(-2)}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}`;
+  const randomStr = crypto.randomUUID().replace(/-/g, '').substring(0, 6);
+  return `KK-${dateStr}-${randomStr}`;
 };
 
 export default function StocktakeManager() {
-  const { ingredientPrices } = useERP();
-
   const [stocktakes, setStocktakes] = useState([]);
+  const [ingredients, setIngredients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -33,31 +32,35 @@ export default function StocktakeManager() {
   const [viewStocktake, setViewStocktake] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  // Form State (Dùng để nhập liệu)
+  // Form State
   const [form, setForm] = useState({
     stocktake_code: '',
     stocktake_date: new Date().toISOString().split('T')[0],
     notes: '',
-    items: [] // { key, system_qty, actual_qty, unit, variance }
+    items: [] 
   });
 
-  const fetchStocktakes = async () => {
+  const fetchData = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('stocktakes')
-        .select('*')
-        .order('stocktake_date', { ascending: false });
-      if (error) throw error;
-      setStocktakes(data || []);
+      const [resStocktakes, resIngredients] = await Promise.all([
+        supabase.from('stocktakes').select('*').order('stocktake_date', { ascending: false }),
+        supabase.from('ingredients').select('*').order('item_name')
+      ]);
+
+      if (resStocktakes.error) throw resStocktakes.error;
+      if (resIngredients.error) throw resIngredients.error;
+
+      setStocktakes(resStocktakes.data || []);
+      setIngredients(resIngredients.data || []);
     } catch (err) {
-      alert("Lỗi tải dữ liệu: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchStocktakes(); }, []);
+  useEffect(() => { fetchData(); }, []);
 
   const filteredStocktakes = useMemo(() => {
     return stocktakes.filter(s => 
@@ -66,25 +69,18 @@ export default function StocktakeManager() {
     );
   }, [stocktakes, searchTerm]);
 
-  // ==========================================
-  // XỬ LÝ TẠO PHIẾU MỚI
-  // ==========================================
   const openNewStocktake = () => {
-    // Khởi tạo danh sách các mặt hàng cần kiểm kê từ kho
-    const initialItems = Object.entries(MOCK_SYSTEM_STOCK).map(([key, sysQty]) => {
-      const ing = ingredientPrices[key];
-      return {
-        key,
-        name: ing?.name || key,
-        system_qty: sysQty,
-        actual_qty: '', // Để trống cho thủ kho nhập
-        unit: ing?.unit === 'kg' ? 'kg' : ing?.unit === 'lon' ? 'lon' : 'quả/ml',
-        price: ing?.price || 0
-      };
-    });
+    const initialItems = ingredients.map(ing => ({
+      ingredient_id: ing.ingredient_id,
+      name: ing.item_name,
+      system_qty: ing.stock_quantity || 0,
+      actual_qty: ing.stock_quantity || 0,
+      unit: ing.unit,
+      price: ing.standard_price || 0
+    }));
 
     setForm({
-      stocktake_code: `KK-${new Date().getTime().toString().slice(-6)}`,
+      stocktake_code: generateStocktakeCode(),
       stocktake_date: new Date().toISOString().split('T')[0],
       notes: '',
       items: initialItems
@@ -98,7 +94,7 @@ export default function StocktakeManager() {
     setForm({ ...form, items: newItems });
   };
 
-  // Tính toán chênh lệch & Thiệt hại
+  // Tính toán chênh lệch & Thiệt hại real-time
   const calculatedResult = useMemo(() => {
     let totalLossValue = 0;
     let missingCount = 0;
@@ -106,12 +102,8 @@ export default function StocktakeManager() {
 
     const processedItems = form.items.map(item => {
       const actual = item.actual_qty === '' ? item.system_qty : Number(item.actual_qty);
-      const variance = actual - item.system_qty; // Âm = thiếu, Dương = thừa
+      const variance = actual - item.system_qty;
       
-      let factor = 1;
-      if (item.unit === 'kg') factor = 1; 
-      
-      // Tính giá trị thiệt hại (Chỉ tính khi thiếu)
       if (variance < 0) {
         missingCount++;
         totalLossValue += Math.abs(variance) * item.price;
@@ -126,45 +118,102 @@ export default function StocktakeManager() {
   }, [form.items]);
 
   const handleSave = async () => {
-    if (!form.stocktake_code) return alert('Vui lòng nhập Mã phiếu!');
+    if (!form.stocktake_code) return toast.warning('Vui lòng nhập Mã phiếu!');
     if (form.items.some(i => i.actual_qty === '')) {
-      return alert('Vui lòng nhập số lượng thực tế cho tất cả các mặt hàng!');
+      return toast.warning('Vui lòng nhập số lượng thực tế cho tất cả các mặt hàng!');
     }
 
     setSaving(true);
     try {
-      // 1. Lưu Header
-      const { data: headerData, error: headerError } = await supabase
-        .from('stocktakes')
-        .insert([{
-          stocktake_code: form.stocktake_code,
-          stocktake_date: form.stocktake_date,
-          notes: form.notes,
-          status: 'COMPLETED'
-        }])
-        .select()
-        .single();
+      let finalCode = form.stocktake_code;
+      let headerData = null;
+      let success = false;
 
-      if (headerError) throw headerError;
+      // Vòng lặp thử lại tối đa 3 lần nếu mã phiếu bị trùng
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const { data, error } = await supabase
+          .from('stocktakes')
+          .upsert({
+            stocktake_code: finalCode,
+            stocktake_date: form.stocktake_date,
+            notes: form.notes,
+            status: 'COMPLETED'
+          }, { onConflict: 'stocktake_code' })
+          .select()
+          .single();
 
-      // 2. Lưu Details
+        if (error) {
+          if (error.code === '23505') {
+            finalCode = generateStocktakeCode();
+            continue;
+          }
+          throw error;
+        }
+
+        headerData = data;
+        success = true;
+        break;
+      }
+
+      if (!success) throw new Error('Không thể tạo mã phiếu duy nhất sau nhiều lần thử. Vui lòng thử lại.');
+
+      // 2. Lưu Details (Chi tiết kiểm kê)
       const detailsPayload = calculatedResult.processedItems.map(item => ({
         stocktake_id: headerData.stocktake_id,
-        ingredient_key: item.key,
+        ingredient_id: item.ingredient_id,
         system_qty: item.system_qty,
         actual_qty: Number(item.actual_qty),
         variance: item.variance,
         unit: item.unit
       }));
 
+      await supabase.from('stocktake_details').delete().eq('stocktake_id', headerData.stocktake_id);
       const { error: detailError } = await supabase.from('stocktake_details').insert(detailsPayload);
       if (detailError) throw detailError;
 
-      alert('Đã lưu biên bản kiểm kê!');
+      // 3. CẬP NHẬT TỒN KHO THỰC TẾ VÀO BẢNG NGUYÊN LIỆU VÀ ĐỒNG BỘ LÔ
+      const itemsToUpdate = calculatedResult.processedItems.filter(item => item.variance !== 0);
+      
+      for (const item of itemsToUpdate) {
+        // 3.1 Cập nhật Tồn Kho Tổng
+        const { error: updateError } = await supabase
+          .from('ingredients')
+          .update({ stock_quantity: Number(item.actual_qty) })
+          .eq('ingredient_id', item.ingredient_id);
+          
+        if (updateError) throw updateError;
+
+        // 3.2 Đồng bộ dữ liệu Lô (Batch)
+        if (item.variance < 0) {
+          // Thiếu hụt -> Trừ lùi vào các lô (FEFO)
+          const { error: rpcError } = await supabase.rpc('fn_deduct_batches_fefo', {
+            p_ingredient_id: item.ingredient_id,
+            p_qty_to_deduct: Math.abs(item.variance)
+          });
+          if (rpcError) throw rpcError;
+        } else if (item.variance > 0) {
+          // Thừa -> Tạo một Lô Điều chỉnh mới (Hạn 30 ngày kể từ hôm nay)
+          const defaultExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+          
+          const { error: rpcError } = await supabase.rpc('fn_insert_inventory_batch', {
+            p_ingredient_id: item.ingredient_id,
+            p_name: item.name,
+            p_batch_code: `ADJ-${Date.now().toString().slice(-6)}`,
+            p_qty: item.variance,
+            p_unit: item.unit,
+            p_cost: item.price,
+            p_expiry_date: defaultExpiry,
+            p_warehouse: 'Hầm B1'
+          });
+          if (rpcError) throw rpcError;
+        }
+      }
+
+      toast.success(`Đã chốt kiểm kê và đồng bộ tồn kho Lô thành công!`);
       setShowModal(false);
-      fetchStocktakes();
+      fetchData();
     } catch (err) {
-      alert("Lỗi: " + err.message);
+      toast.error("Lỗi: " + err.message);
     } finally {
       setSaving(false);
     }
@@ -181,7 +230,7 @@ export default function StocktakeManager() {
           <p className="text-slate-500 mt-1 text-sm">Đối soát số lượng thực tế và xác định thất thoát</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={fetchStocktakes} disabled={loading} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2">
+          <button onClick={fetchData} disabled={loading} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
           <button onClick={openNewStocktake} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm">
@@ -204,7 +253,7 @@ export default function StocktakeManager() {
         </div>
       </div>
 
-      {/* TABLE */}
+      {/* TABLE DANH SÁCH PHIẾU */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
@@ -219,7 +268,7 @@ export default function StocktakeManager() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="5" className="text-center py-8 text-slate-500">Đang tải dữ liệu...</td></tr>
+                <tr><td colSpan="5" className="text-center py-8 text-slate-500"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></td></tr>
               ) : filteredStocktakes.length === 0 ? (
                 <tr><td colSpan="5" className="text-center py-8 text-slate-500">Chưa có phiếu kiểm kê nào.</td></tr>
               ) : filteredStocktakes.map(st => (
@@ -267,12 +316,12 @@ export default function StocktakeManager() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ghi chú</label>
-                <input type="text" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="VD: Kiểm kê định kỳ..." value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} />
+                <input type="text" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="VD: Kiểm kê định kỳ cuối tháng..." value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} />
               </div>
 
               <div className="border border-slate-200 rounded-lg overflow-hidden mt-4">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-100 text-slate-600">
+                  <thead className="bg-slate-100 text-slate-600 sticky top-0">
                     <tr>
                       <th className="px-3 py-2 text-left font-semibold">Mặt hàng</th>
                       <th className="px-3 py-2 text-right font-semibold">Tồn Hệ Thống</th>
@@ -282,7 +331,7 @@ export default function StocktakeManager() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {calculatedResult.processedItems.map((item, idx) => (
-                      <tr key={item.key} className="hover:bg-slate-50">
+                      <tr key={item.ingredient_id} className="hover:bg-slate-50">
                         <td className="px-3 py-2 font-medium">{item.name}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{formatNum(item.system_qty)} {item.unit}</td>
                         <td className="px-3 py-2 text-center bg-blue-50/30">
@@ -295,11 +344,12 @@ export default function StocktakeManager() {
                           />
                         </td>
                         <td className="px-3 py-2 text-center">
-                          {item.actual_qty !== '' && (
-                            <span className={`font-bold ${item.variance < 0 ? 'text-rose-600' : item.variance > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                          {item.variance !== 0 && (
+                            <span className={`font-bold ${item.variance < 0 ? 'text-rose-600' : 'text-amber-600'}`}>
                               {item.variance > 0 ? '+' : ''}{formatNum(item.variance)} {item.unit}
                             </span>
                           )}
+                          {item.variance === 0 && <span className="text-emerald-500 font-bold">Khớp</span>}
                         </td>
                       </tr>
                     ))}
@@ -326,7 +376,7 @@ export default function StocktakeManager() {
               <div className="flex gap-2">
                 <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition">Hủy</button>
                 <button onClick={handleSave} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm flex items-center gap-2 transition disabled:opacity-50">
-                  {saving ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Chốt Kiểm Kê
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Chốt Kiểm Kê
                 </button>
               </div>
             </div>
@@ -334,7 +384,7 @@ export default function StocktakeManager() {
         </div>
       )}
 
-      {/* MODAL XEM CHI TIẾT */}
+      {/* MODAL XEM CHI TIẾT (Rút gọn) */}
       {viewStocktake && (
         <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fadeIn flex flex-col max-h-[80vh]">
@@ -348,25 +398,9 @@ export default function StocktakeManager() {
                 <div><span className="text-slate-500">Ghi chú:</span> <span className="font-medium">{viewStocktake.notes || '-'}</span></div>
               </div>
               
-              <h4 className="font-bold text-slate-800 text-sm mb-2">Danh sách mặt hàng chênh lệch:</h4>
-              <table className="w-full text-sm border border-slate-200 rounded-lg overflow-hidden">
-                <thead className="bg-slate-100 text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-semibold">Mặt hàng</th>
-                    <th className="px-3 py-2 text-right font-semibold">Tồn HT</th>
-                    <th className="px-3 py-2 text-right font-semibold">Thực tế</th>
-                    <th className="px-3 py-2 text-center font-semibold">Lệch</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  <tr>
-                    <td className="px-3 py-2 text-slate-500 italic text-center" colSpan="4">Chi tiết sẽ được tải từ Database.</td>
-                  </tr>
-                </tbody>
-              </table>
+              <p className="text-center text-slate-500 italic text-sm mt-4">(Chi tiết các mặt hàng được lưu trong Database)</p>
             </div>
             <div className="p-4 border-t bg-slate-50 flex justify-end shrink-0">
-              <button onClick={() => setPrintModal(viewStocktake)} className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg hover:bg-slate-900 mr-2 flex items-center gap-2"><Printer className="w-4 h-4"/> In biên bản</button>
               <button onClick={() => setViewStocktake(null)} className="px-5 py-2 text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition">Đóng</button>
             </div>
           </div>

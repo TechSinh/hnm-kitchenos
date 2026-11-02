@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Activity, Plus, Search, Trash2, X, Save,
-  RefreshCw, AlertTriangle, Calculator, TrendingDown, FileText
+  RefreshCw, AlertTriangle, Calculator, TrendingDown, FileText, Loader2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { useERP } from '../../contexts/ERPContext';
+import { toast } from 'sonner';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 const formatDate = (dateStr) => {
@@ -21,46 +21,44 @@ const REASONS = {
 };
 
 export default function WasteManager() {
-  const { ingredientPrices } = useERP(); // KẾT NỐI VỚI ERP CONTEXT ĐỂ LẤY GIÁ
-
   const [records, setRecords] = useState([]);
+  const [ingredients, setIngredients] = useState([]); 
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Modals
   const [showModal, setShowModal] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  // Form State
   const [form, setForm] = useState({
     waste_date: new Date().toISOString().split('T')[0],
-    ingredient_key: '',
+    ingredient_id: '',
     quantity: '',
     reason: 'ROTTEN',
     notes: ''
   });
 
-  const fetchRecords = async () => {
+  const fetchData = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('waste_records')
-        .select('*')
-        .order('waste_date', { ascending: false })
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      setRecords(data || []);
+      const [resRecords, resIngredients] = await Promise.all([
+        supabase.from('waste_records').select('*').order('waste_date', { ascending: false }),
+        supabase.from('ingredients').select('*').order('item_name')
+      ]);
+      
+      if (resRecords.error) throw resRecords.error;
+      if (resIngredients.error) throw resIngredients.error;
+
+      setRecords(resRecords.data || []);
+      setIngredients(resIngredients.data || []);
     } catch (err) {
-      alert("Lỗi tải dữ liệu: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchRecords(); }, []);
+  useEffect(() => { fetchData(); }, []);
 
-  // Tính toán KPIs
   const kpis = useMemo(() => {
     const thisMonth = new Date().getMonth();
     const thisYear = new Date().getFullYear();
@@ -70,86 +68,76 @@ export default function WasteManager() {
       return d.getMonth() === thisMonth && d.getFullYear() === thisYear;
     });
 
-    const totalCost = monthlyRecords.reduce((sum, r) => sum + r.estimated_cost, 0);
+    const totalCost = monthlyRecords.reduce((sum, r) => sum + Number(r.estimated_cost || 0), 0);
     const totalItems = monthlyRecords.length;
     
-    // Tìm món hao hụt nhiều nhất
     const counts = {};
     monthlyRecords.forEach(r => {
-      counts[r.ingredient_key] = (counts[r.ingredient_key] || 0) + r.estimated_cost;
+      counts[r.ingredient_id] = (counts[r.ingredient_id] || 0) + Number(r.estimated_cost || 0);
     });
     let topItem = '-';
     let maxCost = 0;
-    Object.entries(counts).forEach(([key, cost]) => {
-      if (cost > maxCost) { maxCost = cost; topItem = ingredientPrices[key]?.name || key; }
+    Object.entries(counts).forEach(([id, cost]) => {
+      if (cost > maxCost) { 
+        maxCost = cost; 
+        topItem = ingredients.find(i => i.ingredient_id === id)?.item_name || 'Không xác định'; 
+      }
     });
 
     return { totalCost, totalItems, topItem };
-  }, [records, ingredientPrices]);
+  }, [records, ingredients]);
 
-  // Lọc dữ liệu
   const filteredRecords = useMemo(() => {
     return records.filter(r => {
-      const ingName = ingredientPrices[r.ingredient_key]?.name || '';
+      const ingName = ingredients.find(i => i.ingredient_id === r.ingredient_id)?.item_name || '';
       return ingName.toLowerCase().includes(searchTerm.toLowerCase()) || 
              r.notes?.toLowerCase().includes(searchTerm.toLowerCase());
     });
-  }, [records, searchTerm, ingredientPrices]);
+  }, [records, searchTerm, ingredients]);
 
-  // Tính giá vốn của dòng đang nhập
+  const currentIngData = ingredients.find(i => i.ingredient_id === form.ingredient_id);
+  
   const currentFormCost = useMemo(() => {
-    if (!form.ingredient_key || !form.quantity) return 0;
-    const ing = ingredientPrices[form.ingredient_key];
-    if (!ing) return 0;
-    
-    let factor = 1;
-    if (ing.unit === 'kg') factor = 1000;
-    if (ing.unit === 'lon') factor = 380; // Giả định lon 380g
-    
-    return (Number(form.quantity) / factor) * ing.price;
-  }, [form.ingredient_key, form.quantity, ingredientPrices]);
+    if (!currentIngData || !form.quantity) return 0;
+    return Number(form.quantity) * Number(currentIngData.standard_price || 0);
+  }, [form.ingredient_id, form.quantity, currentIngData]);
 
-  // Actions
   const handleSave = async () => {
-    if (!form.ingredient_key || !form.quantity || Number(form.quantity) <= 0) {
-      return alert('Vui lòng chọn nguyên liệu và nhập số lượng hợp lệ!');
+    if (!form.ingredient_id || !form.quantity || Number(form.quantity) <= 0) {
+      return toast.warning('Vui lòng chọn nguyên liệu và nhập số lượng hợp lệ!');
+    }
+    if (Number(form.quantity) > (currentIngData?.stock_quantity || 0)) {
+      return toast.error(`Số lượng hủy vượt quá tồn kho hiện tại (${currentIngData?.stock_quantity || 0})!`);
     }
 
     setSaving(true);
     try {
-      const ing = ingredientPrices[form.ingredient_key];
-      const payload = {
-        waste_date: form.waste_date,
-        ingredient_key: form.ingredient_key,
-        quantity: Number(form.quantity),
-        unit: ing.unit === 'kg' ? 'g' : ing.unit === 'lon' ? 'g' : 'ml', // Đơn vị chi tiết khi hao hụt
-        reason: form.reason,
-        estimated_cost: currentFormCost,
-        notes: form.notes
-      };
+      // Gọi RPC Function thay vì insert trực tiếp để tránh lỗi schema cache
+      const { data, error } = await supabase.rpc('fn_create_waste_record', {
+        p_ingredient_id: form.ingredient_id,
+        p_quantity: Number(form.quantity),
+        p_unit: currentIngData?.unit || '',
+        p_reason: form.reason,
+        p_estimated_cost: currentFormCost,
+        p_notes: form.notes,
+        p_waste_date: form.waste_date
+      });
 
-      const { error } = await supabase.from('waste_records').insert([payload]);
       if (error) throw error;
+      
+      // Kiểm tra kết quả trả về từ hàm RPC (nếu cần)
+      if (data && data.status === 'error') {
+        throw new Error(data.message);
+      }
 
-      alert('Đã ghi nhận hao hụt!');
+      toast.success('Đã ghi nhận hao hụt và tự động trừ kho!');
       setShowModal(false);
-      setForm({ waste_date: new Date().toISOString().split('T')[0], ingredient_key: '', quantity: '', reason: 'ROTTEN', notes: '' });
-      fetchRecords();
+      setForm({ waste_date: new Date().toISOString().split('T')[0], ingredient_id: '', quantity: '', reason: 'ROTTEN', notes: '' });
+      fetchData();
     } catch (err) {
-      alert("Lỗi: " + err.message);
+      toast.error("Lỗi: " + err.message);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    try {
-      await supabase.from('waste_records').delete().eq('waste_id', deleteTarget.waste_id);
-      setDeleteTarget(null);
-      fetchRecords();
-    } catch (err) {
-      alert("Lỗi khi xóa: " + err.message);
     }
   };
 
@@ -161,10 +149,10 @@ export default function WasteManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Activity className="w-7 h-7 text-rose-600" /> Giám sát Hao hụt
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Ghi nhận nguyên liệu bỏ đi, hỏng hóc để kiểm soát Food Cost</p>
+          <p className="text-slate-500 mt-1 text-sm">Ghi nhận nguyên liệu bỏ đi, tự động trừ tồn kho & Lô</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={fetchRecords} disabled={loading} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2">
+          <button onClick={fetchData} disabled={loading} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
           <button onClick={() => setShowModal(true)} className="px-4 py-2 bg-rose-600 text-white rounded-lg text-sm font-semibold hover:bg-rose-700 flex items-center gap-2 shadow-sm">
@@ -215,30 +203,26 @@ export default function WasteManager() {
                 <th className="px-4 py-3 font-semibold text-center">Lý do</th>
                 <th className="px-4 py-3 font-semibold text-right">Thiệt hại (VNĐ)</th>
                 <th className="px-4 py-3 font-semibold">Ghi chú</th>
-                <th className="px-4 py-3 font-semibold text-right">Xóa</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="7" className="text-center py-8 text-slate-500">Đang tải dữ liệu...</td></tr>
+                <tr><td colSpan="6" className="text-center py-8 text-slate-500"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></td></tr>
               ) : filteredRecords.length === 0 ? (
-                <tr><td colSpan="7" className="text-center py-8 text-slate-500">Chưa có dữ liệu hao hụt.</td></tr>
+                <tr><td colSpan="6" className="text-center py-8 text-slate-500">Chưa có dữ liệu hao hụt.</td></tr>
               ) : filteredRecords.map(r => {
-                const ing = ingredientPrices[r.ingredient_key] || { name: r.ingredient_key };
+                const ing = ingredients.find(i => i.ingredient_id === r.ingredient_id) || { item_name: 'Không xác định' };
                 const reason = REASONS[r.reason] || REASONS.OTHER;
                 return (
                   <tr key={r.waste_id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3 text-slate-600">{formatDate(r.waste_date)}</td>
-                    <td className="px-4 py-3 font-bold text-slate-800">{ing.name}</td>
+                    <td className="px-4 py-3 font-bold text-slate-800">{ing.item_name}</td>
                     <td className="px-4 py-3 text-right font-bold text-slate-700">{r.quantity} {r.unit}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${reason.color}`}>{reason.label}</span>
                     </td>
                     <td className="px-4 py-3 text-right font-bold text-rose-600">{formatMoney(r.estimated_cost)}</td>
                     <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate">{r.notes || '-'}</td>
-                    <td className="px-4 py-3 text-right">
-                      <button onClick={() => setDeleteTarget(r)} className="p-1.5 text-red-500 hover:bg-red-50 rounded transition"><Trash2 className="w-4 h-4"/></button>
-                    </td>
                   </tr>
                 );
               })}
@@ -273,10 +257,12 @@ export default function WasteManager() {
               <div className="grid grid-cols-3 gap-4">
                 <div className="col-span-2">
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Nguyên liệu</label>
-                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value={form.ingredient_key} onChange={e => setForm({...form, ingredient_key: e.target.value})}>
+                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value={form.ingredient_id} onChange={e => setForm({...form, ingredient_id: e.target.value})}>
                     <option value="">-- Chọn nguyên liệu --</option>
-                    {Object.entries(ingredientPrices).map(([key, ing]) => (
-                      <option key={key} value={key}>{ing.name} ({formatMoney(ing.price)}/{ing.unit})</option>
+                    {ingredients.map(ing => (
+                      <option key={ing.ingredient_id} value={ing.ingredient_id}>
+                        {ing.item_name} (Tồn: {ing.stock_quantity || 0} {ing.unit})
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -291,7 +277,6 @@ export default function WasteManager() {
                 <textarea rows="2" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="VD: Rau bị úa do để quá lâu..." value={form.notes} onChange={e => setForm({...form, notes: e.target.value})}></textarea>
               </div>
 
-              {/* Tự động tính tiền thiệt hại */}
               <div className="bg-rose-50 border border-rose-200 p-3 rounded-lg flex items-center justify-between animate-fadeIn">
                 <div className="flex items-center gap-2 text-rose-700 font-semibold text-sm">
                   <Calculator className="w-4 h-4" /> Chi phí thiệt hại ước tính:
@@ -303,23 +288,8 @@ export default function WasteManager() {
             <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
               <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition">Hủy</button>
               <button onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm flex items-center gap-1 transition disabled:opacity-50">
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Lưu phiếu
+                {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Lưu phiếu
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL XÓA */}
-      {deleteTarget && (
-        <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center animate-fadeIn">
-            <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-3" />
-            <h3 className="font-bold text-lg text-slate-800 mb-2">Xóa ghi nhận?</h3>
-            <p className="text-sm text-slate-600 mb-6">Bạn có chắc muốn xóa bản ghi hao hụt này?</p>
-            <div className="flex justify-center gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
-              <button onClick={handleDelete} className="px-4 py-2 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700">Xóa</button>
             </div>
           </div>
         </div>
