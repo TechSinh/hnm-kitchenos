@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Box, Truck, ShieldCheck, AlertTriangle, Search, Plus, CheckCircle, FileText, Scale, TrendingUp, X, PackageX, RefreshCw, MapPin, ClipboardList, Calculator } from 'lucide-react';
+import { Box, Search, Plus, Scale, X, PackageX, RefreshCw, Loader2, ArrowRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 const formatDate = (dateStr) => {
@@ -8,171 +10,208 @@ const formatDate = (dateStr) => {
   const d = new Date(dateStr);
   return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
 };
-const getDaysLeft = (expiryStr) => Math.ceil((new Date(expiryStr) - new Date()) / (1000 * 60 * 60 * 24));
 
 export default function InventoryProcurementSuite() {
-  const [activeTab, setActiveTab] = useState('PROCUREMENT');
+  const [activeTab, setActiveTab] = useState('INVENTORY');
   const [loading, setLoading] = useState(true);
   
   const [pos, setPos] = useState([]);
-  const [inventory, setInventory] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
+  const [ingredients, setIngredients] = useState([]);
   
   const [searchTerm, setSearchTerm] = useState('');
   const [showInspectModal, setShowInspectModal] = useState(null);
-  const [isCreatePOOpen, setIsCreatePOOpen] = useState(false);
-  const [newPO, setNewPO] = useState({ supplier_id: '', id: '' });
 
   const fetchData = async () => {
     setLoading(true);
-    const [resPos, resInv, resSup] = await Promise.all([
-      supabase.from('purchase_orders').select('*'),
-      supabase.from('inventory_batches').select('*'),
-      supabase.from('suppliers').select('*')
-    ]);
-    if (!resPos.error) setPos(resPos.data);
-    if (!resInv.error) setInventory(resInv.data);
-    if (!resSup.error) setSuppliers(resSup.data);
-    setLoading(false);
+    try {
+      // Lấy đơn mua hàng (PO) và Danh mục nguyên liệu thật
+      const [resPos, resIng] = await Promise.all([
+        supabase.from('purchase_orders').select('*').order('created_at', { ascending: false }),
+        supabase.from('ingredients').select('*').order('item_name')
+      ]);
+      
+      if (resPos.error) throw resPos.error;
+      if (resIng.error) throw resIng.error;
+      
+      setPos(resPos.data || []);
+      setIngredients(resIng.data || []);
+    } catch (err) {
+      toast.error("Lỗi tải dữ liệu: " + err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { fetchData(); }, []);
 
-  // Tạo PO mới
-  const handleCreatePO = async () => {
-    if (!newPO.supplier_id || !newPO.id) return alert('Nhập mã PO và chọn NCC');
-    await supabase.from('purchase_orders').insert([{ id: newPO.id, supplier_id: newPO.supplier_id, status: 'PENDING_RECEIPT', total_amount: 0 }]);
-    setIsCreatePOOpen(false);
-    fetchData();
-  };
-
   // Cập nhật trạng thái PO (Kiểm định xong -> COMPLETED)
   const handleInspect = async () => {
-    await supabase.from('purchase_orders').update({ status: 'COMPLETED' }).eq('id', showInspectModal.id);
-    setShowInspectModal(null);
-    fetchData();
+    try {
+      const { error } = await supabase.from('purchase_orders').update({ status: 'COMPLETED' }).eq('id', showInspectModal.id);
+      if (error) throw error;
+      toast.success('Đã hoàn tất kiểm định đơn hàng!');
+      setShowInspectModal(null);
+      fetchData();
+    } catch (err) {
+      toast.error("Lỗi: " + err.message);
+    }
   };
 
+  // Tính toán KPIs thật
   const kpis = useMemo(() => {
-    const pendingValue = pos.filter(p => p.status === 'PENDING_RECEIPT').length; // Số lượng PO chờ
-    const totalInvValue = inventory.reduce((sum, item) => sum + (item.qty * item.cost), 0);
-    const danger = inventory.filter(i => getDaysLeft(i.expiry_date) <= 3).length;
+    const pendingValue = pos.filter(p => p.status === 'PENDING_RECEIPT').length; 
+    const totalInvValue = ingredients.reduce((sum, item) => sum + ((item.stock_quantity || 0) * item.standard_price), 0);
+    const danger = ingredients.filter(i => (i.stock_quantity || 0) < 10).length; // Giả định dưới 10 là cảnh báo
     return { pendingValue, totalInvValue, danger };
-  }, [pos, inventory]);
+  }, [pos, ingredients]);
 
-  // Render functions... (Tương tự các tab cũ nhưng map data từ state)
+  // Lọc nguyên liệu tìm kiếm
+  const filteredIngredients = ingredients.filter(i => 
+    i.item_name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    i.item_code.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      {/* HEADER */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+          <Box className="w-7 h-7 text-blue-600" /> Tổng quan Tồn kho
+        </h1>
+        <p className="text-slate-500 mt-1 text-sm">Giám sát giá trị kho, đơn mua hàng và số lượng tồn thực tế</p>
+      </div>
+
       {/* KPI Header */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-white rounded-xl border p-4 shadow-sm">
            <span className="text-xs font-bold text-slate-500 uppercase">PO chờ kiểm định</span>
-           <div className="text-2xl font-bold text-slate-800">{kpis.pendingValue} <span className="text-sm font-normal">đơn</span></div>
+           <div className="text-2xl font-bold text-amber-600 mt-1">{kpis.pendingValue} <span className="text-sm font-normal text-slate-500">đơn</span></div>
         </div>
         <div className="bg-white rounded-xl border p-4 shadow-sm">
-           <span className="text-xs font-bold text-slate-500 uppercase">Giá trị tồn kho</span>
-           <div className="text-xl font-bold text-blue-600">{formatMoney(kpis.totalInvValue)}</div>
+           <span className="text-xs font-bold text-slate-500 uppercase">Tổng giá trị tồn kho</span>
+           <div className="text-2xl font-bold text-blue-600 mt-1">{formatMoney(kpis.totalInvValue)}</div>
         </div>
         <div className="bg-red-50 rounded-xl border border-red-200 p-4 shadow-sm">
-           <span className="text-xs font-bold text-red-600 uppercase">Hàng cận Date</span>
-           <div className="text-2xl font-bold text-red-700">{kpis.danger} <span className="text-sm font-normal">mặt hàng</span></div>
+           <span className="text-xs font-bold text-red-600 uppercase">Mặt hàng sắp hết (Tồn &lt; 10)</span>
+           <div className="text-2xl font-bold text-red-700 mt-1">{kpis.danger} <span className="text-sm font-normal text-red-500">mặt hàng</span></div>
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex border-b border-slate-300 mb-6 space-x-1">
-        {['PROCUREMENT', 'INSPECTION', 'INVENTORY'].map(t => (
+        {['INVENTORY', 'PROCUREMENT'].map(t => (
           <button key={t} onClick={() => setActiveTab(t)} className={`px-5 py-3 text-sm font-bold border-b-2 transition ${activeTab === t ? 'border-blue-600 text-blue-600 bg-blue-50' : 'text-slate-500 hover:bg-slate-100'}`}>
-            {t === 'PROCUREMENT' ? 'Thu mua & Báo giá' : t === 'INSPECTION' ? 'Kiểm định Cổng B1' : 'Tồn kho & Cận Date'}
+            {t === 'INVENTORY' ? 'Tồn kho Thực tế' : 'Đơn mua hàng (PO)'}
           </button>
         ))}
       </div>
 
-      {/* TAB 1 & 2: PO List */}
-      {activeTab !== 'INVENTORY' && (
-        <div className="bg-white rounded-xl border shadow-sm p-4">
-          <div className="flex justify-between mb-4">
-            <h3 className="font-bold text-lg text-slate-800">Danh sách Đơn hàng (PO)</h3>
-            <button onClick={() => setIsCreatePOOpen(true)} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold flex gap-1"><Plus className="w-4 h-4"/> Tạo PO</button>
+      {/* TAB 1: TỒN KHO THỰC TẾ */}
+      {activeTab === 'INVENTORY' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border shadow-sm p-4 flex justify-between items-center">
+             <div className="relative w-full md:w-96">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input 
+                  type="text" 
+                  placeholder="Tìm mã hoặc tên nguyên liệu..." 
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+              <div className="flex gap-2">
+                <Link to="/import" className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-emerald-700">
+                  <Plus size={16}/> Nhập Kho
+                </Link>
+                <Link to="/export" className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-slate-900">
+                  <ArrowRight size={16}/> Xuất Kho
+                </Link>
+              </div>
           </div>
+
+          <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+             <table className="w-full text-left text-sm">
+              <thead className="bg-slate-100 border-b text-slate-600">
+                <tr>
+                  <th className="p-4">Mã NVL</th>
+                  <th className="p-4">Tên nguyên liệu</th>
+                  <th className="p-4 text-right">Giá nhập gần nhất</th>
+                  <th className="p-4 text-right">Giá trị tồn</th>
+                  <th className="p-4 text-center">Đơn vị</th>
+                  <th className="p-4 text-right text-blue-700">Tồn kho</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {loading ? (
+                  <tr><td colSpan="6" className="p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-500"/></td></tr>
+                ) : filteredIngredients.map(i => (
+                  <tr key={i.ingredient_id} className="hover:bg-slate-50">
+                    <td className="p-4 text-xs font-mono text-slate-500">{i.item_code}</td>
+                    <td className="p-4 font-bold text-slate-800">{i.item_name}</td>
+                    <td className="p-4 text-right text-slate-600">{formatMoney(i.standard_price)}</td>
+                    <td className="p-4 text-right font-semibold text-emerald-600">{formatMoney((i.stock_quantity || 0) * i.standard_price)}</td>
+                    <td className="p-4 text-center text-slate-500">{i.unit}</td>
+                    <td className="p-4 text-right">
+                       <span className={`px-3 py-1 rounded-md font-black ${(i.stock_quantity || 0) < 10 ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
+                          {i.stock_quantity || 0}
+                       </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+             </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ĐƠN MUA HÀNG */}
+      {activeTab === 'PROCUREMENT' && (
+        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 border-b"><tr><th className="p-3">Mã PO</th><th className="p-3">NCC</th><th className="p-3 text-center">Trạng thái</th><th className="p-3 text-right">Thao tác</th></tr></thead>
-            <tbody className="divide-y">
-              {pos.map(p => {
-                const sup = suppliers.find(s => s.supplier_id === p.supplier_id);
-                return (
+            <thead className="bg-slate-100 border-b text-slate-600">
+              <tr>
+                <th className="p-3">Mã PO</th>
+                <th className="p-3">Ngày tạo</th>
+                <th className="p-3 text-center">Trạng thái</th>
+                <th className="p-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan="4" className="p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-500"/></td></tr>
+              ) : pos.length === 0 ? (
+                <tr><td colSpan="4" className="p-8 text-center text-slate-500 italic">Chưa có đơn mua hàng nào.</td></tr>
+              ) : pos.map(p => (
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="p-3 font-bold text-slate-800">{p.id}</td>
-                    <td className="p-3 text-slate-600">{sup?.supplier_name || 'Không xác định'}</td>
+                    <td className="p-3 text-slate-500">{p.order_date ? formatDate(p.order_date) : '-'}</td>
                     <td className="p-3 text-center">
-                      <span className={`px-2 py-1 rounded text-xs font-bold ${p.status === 'PENDING_RECEIPT' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{p.status}</span>
+                      <span className={`px-2 py-1 rounded text-xs font-bold ${p.status === 'PENDING_RECEIPT' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {p.status === 'PENDING_RECEIPT' ? 'Chờ nhận hàng' : 'Đã hoàn tất'}
+                      </span>
                     </td>
                     <td className="p-3 text-right">
-                      {p.status === 'PENDING_RECEIPT' && activeTab === 'INSPECTION' && (
-                        <button onClick={() => setShowInspectModal(p)} className="px-3 py-1 bg-emerald-100 text-emerald-700 font-bold rounded text-xs flex gap-1 ml-auto"><Scale className="w-3 h-3"/> Cân & Kiểm định</button>
+                      {p.status === 'PENDING_RECEIPT' && (
+                        <button onClick={() => setShowInspectModal(p)} className="px-3 py-1 bg-emerald-100 text-emerald-700 font-bold rounded text-xs flex gap-1 ml-auto hover:bg-emerald-200"><Scale className="w-3 h-3"/> Duyệt nhận</button>
                       )}
                     </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* TAB 3: INVENTORY (Tồn kho) */}
-      {activeTab === 'INVENTORY' && (
-        <div className="bg-white rounded-xl border shadow-sm p-4 overflow-x-auto">
-           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 border-b"><tr><th className="p-3">Mặt hàng</th><th className="p-3">Kho</th><th className="p-3 text-right">Tồn</th><th className="p-3">Hạn sử dụng</th></tr></thead>
-            <tbody className="divide-y">
-              {inventory.map(i => {
-                 const daysLeft = getDaysLeft(i.expiry_date);
-                 return (
-                  <tr key={i.id} className="hover:bg-slate-50">
-                    <td className="p-3"><div className="font-bold">{i.name}</div><div className="text-xs font-mono">{i.batch_code}</div></td>
-                    <td className="p-3"><span className="px-2 py-1 bg-slate-100 rounded text-xs font-bold">{i.warehouse}</span></td>
-                    <td className="p-3 text-right font-bold">{i.qty} {i.unit}</td>
-                    <td className="p-3">
-                      <span className={`px-2 py-1 rounded border text-xs font-bold ${daysLeft <= 3 ? 'bg-red-50 text-red-600' : daysLeft <= 7 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                        {formatDate(i.expiry_date)} ({daysLeft} ngày)
-                      </span>
-                    </td>
-                  </tr>
-                 )
-              })}
-            </tbody>
-           </table>
-        </div>
-      )}
-
       {/* MODALS */}
       {showInspectModal && (
-        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md p-5 shadow-2xl">
-            <h3 className="font-bold mb-4 text-lg">Kiểm định: {showInspectModal.id}</h3>
-            <input type="number" placeholder="Cân thực tế (kg)" className="w-full border p-2 rounded mb-3" />
-            <textarea placeholder="Lỗi hỏng, héo úa..." className="w-full border p-2 rounded mb-4" rows="2"></textarea>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowInspectModal(null)} className="px-4 py-2 border rounded font-bold">Hủy</button>
-              <button onClick={handleInspect} className="px-4 py-2 bg-emerald-600 text-white rounded font-bold">Nhập Kho</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isCreatePOOpen && (
-        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md p-5 shadow-2xl">
-            <h3 className="font-bold mb-4 text-lg">Tạo Đơn PO Mới</h3>
-            <input type="text" placeholder="Mã PO (VD: PO-231105)" value={newPO.id} onChange={e => setNewPO({...newPO, id: e.target.value})} className="w-full border p-2 rounded mb-3" />
-            <select value={newPO.supplier_id} onChange={e => setNewPO({...newPO, supplier_id: e.target.value})} className="w-full border p-2 rounded mb-4">
-              <option value="">-- Chọn NCC --</option>
-              {suppliers.map(s => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
-            </select>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setIsCreatePOOpen(false)} className="px-4 py-2 border rounded font-bold">Hủy</button>
-              <button onClick={handleCreatePO} className="px-4 py-2 bg-blue-600 text-white rounded font-bold">Lưu</button>
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-xl w-full max-w-md p-6 shadow-2xl">
+            <h3 className="font-bold mb-2 text-xl text-slate-800">Duyệt nhận hàng</h3>
+            <p className="text-sm text-slate-500 mb-4">Xác nhận đơn hàng <strong>{showInspectModal.id}</strong> đã được giao đến và kiểm định đạt chuẩn.</p>
+            <div className="flex justify-end gap-2 mt-6">
+              <button onClick={() => setShowInspectModal(null)} className="px-4 py-2 border border-slate-300 rounded-lg font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+              <button onClick={handleInspect} className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700">Xác nhận</button>
             </div>
           </div>
         </div>

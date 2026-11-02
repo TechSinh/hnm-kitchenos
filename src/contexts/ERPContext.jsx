@@ -1,45 +1,115 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext } from 'react';
+import { supabase } from '../lib/supabase';
 
 const ERPContext = createContext();
 export const useERP = () => useContext(ERPContext);
 
+const DEFAULT_INGREDIENT_PRICES = {
+  thit_nac: { name: 'Thịt nạc vai', price: 105000, unit: 'kg' },
+  thit_ba_chi: { name: 'Thịt ba chỉ', price: 120000, unit: 'kg' },
+  bo: { name: 'Thịt bò', price: 260000, unit: 'kg' },
+  ga: { name: 'Thịt gà', price: 75000, unit: 'kg' },
+  tom: { name: 'Tôm thẻ', price: 170000, unit: 'kg' },
+  ca: { name: 'Cá basa', price: 60000, unit: 'kg' },
+  dau_phu: { name: 'Đậu phụ', price: 30000, unit: 'kg' },
+  trung: { name: 'Trứng gà', price: 55000, unit: 'quả' },
+  rau: { name: 'Rau củ', price: 20000, unit: 'kg' },
+  gao: { name: 'Gạo tẻ', price: 17000, unit: 'kg' },
+  gia_vi: { name: 'Gia vị', price: 40000, unit: 'kg' },
+  cafe_hat: { name: 'Cà phê hạt', price: 250000, unit: 'kg' },
+  sua_dac: { name: 'Sữa đặc', price: 25000, unit: 'lon' },
+  tra_tui_loc: { name: 'Trà túi lọc', price: 150000, unit: 'kg' },
+  dao_ngam: { name: 'Đào ngâm', price: 80000, unit: 'kg' },
+  cam_tuoi: { name: 'Cam tươi', price: 35000, unit: 'kg' },
+  duong: { name: 'Đường cát', price: 22000, unit: 'kg' },
+  da_vien: { name: 'Đá viên', price: 5000, unit: 'kg' },
+  canh: { name: 'Rau nấu canh', price: 15000, unit: 'kg' }
+};
+
 export const ERPProvider = ({ children }) => {
-  const [ingredientPrices, setIngredientPrices] = useState({
-    // --- Nguyên liệu nấu ăn ---
-    thit_nac: { name: 'Thịt nạc vai', price: 105000, unit: 'kg' },
-    thit_ba_chi: { name: 'Thịt ba chỉ', price: 120000, unit: 'kg' },
-    bo: { name: 'Thịt bò', price: 260000, unit: 'kg' },
-    ga: { name: 'Thịt gà', price: 75000, unit: 'kg' },
-    tom: { name: 'Tôm thẻ', price: 170000, unit: 'kg' },
-    ca: { name: 'Cá basa', price: 60000, unit: 'kg' },
-    dau_phu: { name: 'Đậu phụ', price: 30000, unit: 'kg' },
-    trung: { name: 'Trứng gà', price: 55000, unit: 'quả' },
-    rau: { name: 'Rau củ', price: 20000, unit: 'kg' },
-    gao: { name: 'Gạo tẻ', price: 17000, unit: 'kg' },
-    canh: { name: 'Rau nấu canh', price: 15000, unit: 'kg' },
-    gia_vi: { name: 'Gia vị nấu ăn', price: 40000, unit: 'kg' },
+  const [ingredientPrices, setIngredientPrices] = useState(DEFAULT_INGREDIENT_PRICES);
+  const [dishes, setDishes] = useState([]);
+  const [batches, setBatches] = useState([]);
 
-    // --- Nguyên liệu Pha chế (Mới bổ sung) ---
-    cafe_hat: { name: 'Cà phê hạt', price: 250000, unit: 'kg' },
-    sua_dac: { name: 'Sữa đặc', price: 25000, unit: 'lon' }, // Lon 380g
-    tra_tui_loc: { name: 'Trà túi lọc', price: 150000, unit: 'kg' },
-    dao_ngam: { name: 'Đào ngâm', price: 80000, unit: 'kg' },
-    cam_tuoi: { name: 'Cam tươi', price: 35000, unit: 'kg' },
-    duong: { name: 'Đường cát', price: 22000, unit: 'kg' },
-    da_vien: { name: 'Đá viên', price: 5000, unit: 'kg' },
-  });
+  const fetchAllData = async () => {
+    try {
+      const [resIng, resDishes, resBatches] = await Promise.all([
+        supabase.from('ingredients').select('*'),
+        supabase.from('dishes').select('*').eq('status', 'ACTIVE'),
+        supabase.from('production_batches').select('*').eq('batch_date', new Date().toISOString().split('T')[0])
+      ]);
 
-  const [globalMenu, setGlobalMenu] = useState([]);
+      // 1. Đồng bộ Nguyên liệu
+      if (resIng.data && resIng.data.length > 0) {
+        const mappedPrices = {};
+        resIng.data.forEach(item => {
+          const key = item.ingredient_code || item.ingredient_id;
+          mappedPrices[key] = { name: item.item_name, price: item.standard_price, unit: item.unit };
+        });
+        setIngredientPrices(prev => ({ ...prev, ...mappedPrices }));
+      }
 
-  const updateIngredientPrice = (id, newPrice) => {
+      // 2. Đồng bộ Món ăn & Mẻ nấu
+      if (resDishes.data) setDishes(resDishes.data);
+      if (resBatches.data) setBatches(resBatches.data);
+
+    } catch (err) {
+      console.error("Lỗi tải dữ liệu ERP toàn cục:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchAllData();
+
+    // THIẾT LẬP SUPABASE REALTIME
+    const channel = supabase.channel('erp-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, () => fetchAllData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dishes' }, () => fetchAllData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, () => fetchAllData())
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const updateIngredientPrice = async (id, newPrice) => {
+    // Optimistic UI Update
     setIngredientPrices(prev => ({
       ...prev,
       [id]: { ...prev[id], price: Number(newPrice) }
     }));
+    // Ghi xuống Supabase
+    await supabase.from('ingredients').update({ standard_price: Number(newPrice) }).eq('ingredient_code', id);
   };
 
+  // Tính toán POS Menu dựa trên số lượng B1 đã giao và số lượng đã bán
+  const posMenu = React.useMemo(() => {
+    if (dishes.length === 0) return []; // Nếu chưa có món, UI POS sẽ fallback hiển thị mảng rỗng
+
+    return dishes.map(dish => {
+      // Tìm các mẻ nấu của món này đã giao
+      const deliveredBatches = batches.filter(b => b.dish_name === dish.dish_name && b.status === 'DELIVERED');
+      const totalStock = deliveredBatches.reduce((sum, b) => sum + (b.delivered_qty || 0), 0);
+
+      return {
+        id: dish.dish_id,
+        name: dish.dish_name,
+        price: dish.selling_price,
+        cat: dish.dish_type,
+        stock: totalStock,
+        keywords: dish.dish_name.toLowerCase() // Hỗ trợ tìm kiếm
+      };
+    });
+  }, [dishes, batches]);
+
   return (
-    <ERPContext.Provider value={{ ingredientPrices, updateIngredientPrice, globalMenu, setGlobalMenu }}>
+    <ERPContext.Provider value={{ 
+      ingredientPrices, 
+      updateIngredientPrice, 
+      posMenu, 
+      refreshAll: fetchAllData 
+    }}>
       {children}
     </ERPContext.Provider>
   );

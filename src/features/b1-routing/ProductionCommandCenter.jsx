@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ChefHat, Clock, ArrowRight, CheckCircle, PackageOpen,
-  Truck, AlertTriangle, RefreshCw, X, Save, Layers
+  Truck, RefreshCw, X, Save, Layers, Loader2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner'; // Import thư viện Toast
 
 const STATUS_FLOW = {
   PENDING: { label: 'Chờ sơ chế', color: 'bg-slate-100 border-slate-300', textColor: 'text-slate-600', next: 'PREPARING' },
@@ -21,6 +22,9 @@ export default function ProductionCommandCenter() {
   const [deliverQty, setDeliverQty] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Trạng thái loading cho từng nút hành động
+  const [updatingId, setUpdatingId] = useState(null);
+
   const fetchBatches = async () => {
     setLoading(true);
     try {
@@ -33,7 +37,7 @@ export default function ProductionCommandCenter() {
       if (error) throw error;
       setBatches(data || []);
     } catch (err) {
-      alert("Lỗi tải dữ liệu: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -70,6 +74,7 @@ export default function ProductionCommandCenter() {
       return;
     }
 
+    setUpdatingId(batch.batch_id);
     try {
       const { error } = await supabase
         .from('production_batches')
@@ -77,15 +82,20 @@ export default function ProductionCommandCenter() {
         .eq('batch_id', batch.batch_id);
       
       if (error) throw error;
+      toast.success(`Đã chuyển sang trạng thái: ${STATUS_FLOW[nextStatus].label}`);
       fetchBatches();
     } catch (err) {
-      alert("Lỗi cập nhật: " + err.message);
+      toast.error("Lỗi cập nhật: " + err.message);
+    } finally {
+      setUpdatingId(null);
     }
   };
 
   // Hành động: Xác nhận Giao hàng
   const handleConfirmDeliver = async () => {
-    if (!deliverQty || Number(deliverQty) <= 0) return alert('Nhập số lượng giao hợp lệ!');
+    if (!deliverQty || Number(deliverQty) <= 0) {
+      return toast.warning('Nhập số lượng giao hợp lệ!');
+    }
     
     setSaving(true);
     try {
@@ -99,10 +109,11 @@ export default function ProductionCommandCenter() {
       
       if (error) throw error;
       
+      toast.success('Đã bàn giao thành công xuống Tầng 2!');
       setShowDeliverModal(null);
       fetchBatches();
     } catch (err) {
-      alert("Lỗi: " + err.message);
+      toast.error("Lỗi: " + err.message);
     } finally {
       setSaving(false);
     }
@@ -118,7 +129,7 @@ export default function ProductionCommandCenter() {
           </h1>
           <p className="text-slate-500 mt-1 text-sm">Quản lý nấu cuốn chiếu (Đợt 1: 70% - Đợt 2: 30%) & Bàn giao Tầng 2</p>
         </div>
-        <button onClick={fetchBatches} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-2">
+        <button onClick={fetchBatches} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-2 transition disabled:opacity-50">
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
         </button>
       </div>
@@ -160,13 +171,15 @@ export default function ProductionCommandCenter() {
               <div className="space-y-3">
                 {columnBatches.map(batch => {
                   const isPhase1 = batch.phase === 'PHASE_1';
+                  const isUpdating = updatingId === batch.batch_id;
+                  
                   return (
                     <div key={batch.batch_id} className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
                       <div className="flex justify-between items-start mb-2">
                         <h4 className="font-bold text-slate-800 text-base leading-tight pr-2">{batch.dish_name}</h4>
-                        <div className="flex flex-col items-end gap-1">
+                        <div className="flex flex-col items-end gap-1 shrink-0">
                           <div className="flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded">
-                            <Clock className="w-3 h-3" /> {batch.deadline}
+                            <Clock className="w-3 h-3" /> {batch.deadline?.slice(0, 5)}
                           </div>
                           <span className={`text-[10px] font-black px-1.5 py-0.5 rounded uppercase ${isPhase1 ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
                             {isPhase1 ? 'Đợt 1' : 'Đợt 2'}
@@ -191,9 +204,12 @@ export default function ProductionCommandCenter() {
                       {statusInfo.next && (
                         <button 
                           onClick={() => handleNextStatus(batch)}
-                          className="w-full py-2 bg-slate-800 text-white rounded-lg text-xs font-bold hover:bg-slate-900 transition flex items-center justify-center gap-1 mt-3"
+                          disabled={isUpdating}
+                          className="w-full py-2 bg-slate-800 text-white rounded-lg text-xs font-bold hover:bg-slate-900 transition flex items-center justify-center gap-1 mt-3 disabled:opacity-70"
                         >
-                          {statusInfo.next === 'DELIVERED' ? (
+                          {isUpdating ? (
+                            <><Loader2 className="w-3.5 h-3.5 animate-spin"/> Đang lưu...</>
+                          ) : statusInfo.next === 'DELIVERED' ? (
                             <><Truck className="w-3.5 h-3.5"/> Bàn giao</>
                           ) : statusInfo.next === 'PACKAGED' ? (
                             <><PackageOpen className="w-3.5 h-3.5"/> Đóng khay</>
@@ -222,8 +238,8 @@ export default function ProductionCommandCenter() {
 
       {/* MODAL BÀN GIAO */}
       {showDeliverModal && (
-        <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-fadeIn">
+        <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
             <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white">
               <h3 className="font-bold text-lg flex items-center gap-2"><Truck className="w-5 h-5 text-emerald-400"/> Bàn giao Tầng 2</h3>
               <button onClick={() => setShowDeliverModal(null)} className="hover:text-red-400"><X className="w-5 h-5"/></button>
@@ -247,8 +263,8 @@ export default function ProductionCommandCenter() {
             </div>
             <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
               <button onClick={() => setShowDeliverModal(null)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
-              <button onClick={handleConfirmDeliver} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-2">
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Xác nhận Giao
+              <button onClick={handleConfirmDeliver} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-2 disabled:opacity-50">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Xác nhận
               </button>
             </div>
           </div>
