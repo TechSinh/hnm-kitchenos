@@ -2,12 +2,13 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import {
   Utensils, Coffee, Soup, Search, ShoppingCart, Trash2, Plus, Minus,
   CreditCard, Banknote, QrCode, User, CheckCircle, X, Printer,
-  LayoutGrid, RotateCcw, AlertCircle, Users, Contact
+  LayoutGrid, RotateCcw, AlertCircle, Users, Contact, Loader2
 } from 'lucide-react';
 import { useERP } from '../../contexts/ERPContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { formatMoney } from '../../utils/formatters';
+import { toast } from 'sonner';
 
 const CATEGORIES = [
   { id: 'ALL', name: 'Tất cả món', icon: LayoutGrid },
@@ -24,39 +25,34 @@ const CUSTOMER_TYPES = [
   { id: 'STAFF', label: 'Nhân viên', icon: Users },
 ];
 
+// Fallback menu nếu Database chưa có món nào
 const FALLBACK_MENU = [
-  { id: 'C01', cat: 'COM', name: 'Cơm sườn nướng', keywords: 'com suon cs', price: 45000, stock: 20, hasModifiers: false, icon: '🍛' },
-  { 
-    id: 'P01', cat: 'PHO', name: 'Phở Bò', keywords: 'pho bo pb', price: 40000, stock: 50, hasModifiers: true, icon: '🍜',
+  { id: 'C01', cat: 'COM', name: 'Cơm sườn nướng', keywords: 'com suon', price: 45000, stock: 20, hasModifiers: false, icon: '🍛' },
+  { id: 'P01', cat: 'PHO', name: 'Phở Bò', keywords: 'pho bo', price: 40000, stock: 50, hasModifiers: true, icon: '🍜',
     modifiers: [{ group: 'Loại thịt', options: ['Tái', 'Chín', 'Nạm'] }, { group: 'Kích cỡ', options: ['Tiêu chuẩn', 'Lớn (+10k)'] }]
   },
-  { id: 'CF01', cat: 'CAFE', name: 'Cafe sữa đá', keywords: 'cafe sua cf', price: 25000, stock: 99, hasModifiers: false, icon: '🥤' }
+  { id: 'CF01', cat: 'CAFE', name: 'Cafe sữa đá', keywords: 'cafe sua', price: 25000, stock: 99, hasModifiers: false, icon: '🥤' }
 ];
 
 export default function Floor2POSScreen() {
-  const { posMenu, refreshAll } = useERP();
-  const { userProfile } = useAuth();
+  const { posMenu } = useERP(); // Lấy thực đơn từ Context (nếu đã có)
+  const { session } = useAuth();
   const searchRef = useRef(null);
 
   const [activeCat, setActiveCat] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [cart, setCart] = useState([]);
   const [customerType, setCustomerType] = useState('GUEST');
-  
+
   const [modifierItem, setModifierItem] = useState(null);
   const [selectedModifiers, setSelectedModifiers] = useState({});
   const [showPayment, setShowPayment] = useState(false);
   const [payMethod, setPayMethod] = useState('CASH');
   const [cashReceived, setCashReceived] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [toast, setToast] = useState(null);
 
-  const displayMenu = posMenu.length > 0 ? posMenu : FALLBACK_MENU;
-
-  const showToast = (msg, type = 'success') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+  // Nếu Context trống (chưa kết nối Dishes), dùng Fallback
+  const displayMenu = posMenu && posMenu.length > 0 ? posMenu : FALLBACK_MENU;
 
   const filteredMenu = useMemo(() => {
     return displayMenu.filter(item => {
@@ -69,6 +65,7 @@ export default function Floor2POSScreen() {
   const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
   const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
 
+  // Phím tắt
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
@@ -80,8 +77,8 @@ export default function Floor2POSScreen() {
   }, [cart]);
 
   const handleItemClick = useCallback((item) => {
-    if (item.stock <= 0) return showToast('Món này đã hết hàng!', 'error');
-    
+    if (item.stock <= 0) return toast.error('Món này đã hết hàng!');
+
     if (item.hasModifiers) {
       setModifierItem(item);
       const defaultMods = {};
@@ -95,7 +92,7 @@ export default function Floor2POSScreen() {
   const addToCart = (item, mods) => {
     const modString = Object.values(mods).join('_');
     const cartItemId = `${item.id}_${modString}`;
-    
+
     let extraPrice = 0;
     if (mods['Kích cỡ'] === 'Lớn (+10k)') extraPrice += 10000;
     const finalPrice = item.price + extraPrice;
@@ -124,35 +121,27 @@ export default function Floor2POSScreen() {
 
   const handleProcessPayment = async () => {
     if (cart.length === 0 || isProcessing) return;
-    if (payMethod === 'CASH' && Number(cashReceived) < cartTotal) return showToast('Khách đưa chưa đủ tiền!', 'error');
+    if (payMethod === 'CASH' && Number(cashReceived) < cartTotal) return toast.error('Khách đưa chưa đủ tiền!');
 
     setIsProcessing(true);
-    const transactionData = {
-      cashier_id: userProfile?.user_id || null,
-      customer_type: customerType,
-      payment_method: payMethod,
-      total_amount: cartTotal,
-      items_json: cart,
-      created_at: new Date().toISOString()
-    };
-
     try {
-      // Cố gắng lưu vào Supabase
-      const { error } = await supabase.from('sales_transactions').insert([transactionData]);
+      // Lưu giao dịch vào Database (sales_transactions)
+      const { error } = await supabase.from('sales_transactions').insert([{
+        cashier_id: session?.user?.id || null,
+        customer_type: customerType,
+        payment_method: payMethod,
+        total_gross_amount: cartTotal,
+        items_json: cart, // Lưu nguyên giỏ hàng dưới dạng JSON
+        created_at: new Date().toISOString()
+      }]);
+
       if (error) throw error;
-      
-      showToast(`Đã thu ${formatMoney(cartTotal)} thành công!`);
+
+      toast.success(`Đã thu ${formatMoney(cartTotal)} thành công!`);
       clearCart();
-      refreshAll(); // Cập nhật lại tồn kho POS
     } catch (err) {
-      console.error("Lỗi lưu Supabase:", err);
-      // CƠ CHẾ OFFLINE QUEUE
-      const offlineQueue = JSON.parse(localStorage.getItem('hnm_pos_offline_queue') || '[]');
-      offlineQueue.push(transactionData);
-      localStorage.setItem('hnm_pos_offline_queue', JSON.stringify(offlineQueue));
-      
-      showToast('Mất kết nối! Đã lưu đơn Offline.', 'error');
-      clearCart();
+      console.error("Lỗi POS:", err);
+      toast.error("Lỗi khi thanh toán: " + err.message);
     } finally {
       setIsProcessing(false);
     }
@@ -162,24 +151,21 @@ export default function Floor2POSScreen() {
 
   return (
     <div className="h-screen bg-slate-100 flex flex-col overflow-hidden font-sans select-none">
-      {toast && (
-        <div className={`fixed top-6 right-6 z-[200] px-5 py-3 rounded-xl shadow-2xl text-white text-sm font-bold animate-fadeIn ${toast.type === 'error' ? 'bg-red-500' : 'bg-emerald-500'}`}>
-          {toast.msg}
-        </div>
-      )}
-
+      {/* HEADER */}
       <header className="bg-white border-b border-slate-200 h-16 px-4 flex items-center justify-between shrink-0 shadow-sm z-10">
         <div className="flex items-center gap-3 w-1/3">
           <div className="bg-blue-600 p-2 rounded-lg text-white shadow-md"><Utensils className="w-5 h-5" /></div>
           <div>
             <h1 className="font-bold text-lg text-slate-800 leading-tight">POS Tầng 2</h1>
-            <p className="text-[11px] text-slate-500 font-bold">Thu ngân: <span className="text-blue-600">{userProfile?.full_name || 'POS-T2-01'}</span></p>
+            <p className="text-[11px] text-slate-500 font-bold">Thu ngân: <span className="text-blue-600">POS-T2-01</span></p>
           </div>
         </div>
+
         <div className="relative w-1/3">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input ref={searchRef} type="text" placeholder="Tìm món (F2)..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-9 pr-12 py-2 bg-slate-100 border-2 border-transparent focus:bg-white focus:border-blue-500 rounded-xl text-sm font-semibold outline-none transition-all" />
         </div>
+
         <div className="w-1/3 flex justify-end items-center gap-4">
           <div className="bg-slate-100 px-4 py-1.5 rounded-lg border border-slate-200 flex items-center gap-2">
             <span className="text-xs font-bold text-slate-500 uppercase">Đơn hiện tại:</span>
@@ -189,13 +175,14 @@ export default function Floor2POSScreen() {
       </header>
 
       <main className="flex-1 flex overflow-hidden">
+        {/* CỘT TRÁI: MENU */}
         <div className="flex-[2] flex flex-col min-w-0 bg-slate-50">
           <div className="p-3 bg-white border-b border-slate-200 shrink-0 overflow-x-auto no-scrollbar flex gap-2">
             {CATEGORIES.map(cat => {
               const Icon = cat.icon;
               const isActive = activeCat === cat.id;
               return (
-                <button key={cat.id} onClick={() => setActiveCat(cat.id)} className={`flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold whitespace-nowrap transition-all duration-150 border-2 ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md transform scale-[1.02]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}`}>
+                <button key={cat.id} onClick={() => setActiveCat(cat.id)} className={`flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold whitespace-nowrap transition-all border-2 ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md transform scale-[1.02]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}`}>
                   <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} /> {cat.name}
                 </button>
               );
@@ -208,11 +195,7 @@ export default function Floor2POSScreen() {
                 <button key={item.id} onClick={() => handleItemClick(item)} disabled={item.stock <= 0} className={`bg-white p-3 rounded-2xl border-2 shadow-sm text-left flex flex-col justify-between h-32 relative overflow-hidden transition-all group ${item.stock <= 0 ? 'opacity-50 border-slate-200 cursor-not-allowed grayscale' : 'border-transparent hover:border-blue-400 hover:shadow-lg active:scale-95'}`}>
                   <div className="flex justify-between items-start">
                     <span className="text-3xl">{item.icon || '🍽️'}</span>
-                    {item.stock <= 0 ? (
-                      <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded">Hết</span>
-                    ) : item.stock < 10 ? (
-                      <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded">Còn {item.stock}</span>
-                    ) : null}
+                    {item.stock <= 0 ? <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded">Hết</span> : item.stock < 10 ? <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded">Còn {item.stock}</span> : null}
                   </div>
                   <div>
                     <div className="font-bold text-slate-800 text-sm leading-tight line-clamp-2 mb-1 group-hover:text-blue-700">{item.name}</div>
@@ -227,6 +210,7 @@ export default function Floor2POSScreen() {
           </div>
         </div>
 
+        {/* CỘT PHẢI: CART */}
         <div className="flex-1 max-w-[420px] bg-white border-l border-slate-200 flex flex-col shadow-[-10px_0_20px_-10px_rgba(0,0,0,0.05)] z-10 shrink-0">
           <div className="p-3 border-b border-slate-100 bg-slate-50/50">
             <div className="flex justify-between items-center mb-3">
@@ -286,6 +270,7 @@ export default function Floor2POSScreen() {
         </div>
       </main>
 
+      {/* MODAL TÙY CHỌN (Giữ nguyên) */}
       {modifierItem && (
         <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
@@ -310,6 +295,7 @@ export default function Floor2POSScreen() {
         </div>
       )}
 
+      {/* MODAL THANH TOÁN */}
       {showPayment && (
         <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
@@ -341,7 +327,9 @@ export default function Floor2POSScreen() {
             </div>
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex gap-2">
               <button onClick={() => setShowPayment(false)} className="px-6 py-3 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 transition">Hủy</button>
-              <button onClick={handleProcessPayment} disabled={(payMethod === 'CASH' && Number(cashReceived) < cartTotal) || isProcessing} className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold text-lg hover:bg-blue-700 shadow-md transition disabled:opacity-50 flex items-center justify-center gap-2">{isProcessing ? 'Đang xử lý...' : <><CheckCircle className="w-5 h-5" /> HOÀN TẤT (F9)</>}</button>
+              <button onClick={handleProcessPayment} disabled={(payMethod === 'CASH' && Number(cashReceived) < cartTotal) || isProcessing} className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold text-lg hover:bg-blue-700 shadow-md transition disabled:opacity-50 flex items-center justify-center gap-2">
+                {isProcessing ? <><Loader2 className="w-5 h-5 animate-spin"/> Đang lưu...</> : <><CheckCircle className="w-5 h-5" /> HOÀN TẤT (F9)</>}
+              </button>
             </div>
           </div>
         </div>
