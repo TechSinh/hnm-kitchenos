@@ -13,6 +13,7 @@ import ExecutiveDashboard from './features/dashboard/ExecutiveDashboard';
 import PosTerminal from './features/pos/PosTerminal';
 import Floor2POSScreen from './features/pos/Floor2POSScreen';
 import PosAndKitchenHub from './features/pos-sync/PosAndKitchenHub';
+import MealDistributionHub from './features/pos/MealDistributionHub'; 
 
 // ===== II. DANH MỤC & ĐỊNH MỨC =====
 import ProductManager from './features/products/ProductManager';
@@ -24,7 +25,7 @@ import MenuOptimizationModule from './features/menu-plan/MenuOptimizationModule'
 import ProductionCommandCenter from './features/b1-routing/ProductionCommandCenter';
 import PatientManager from './features/patients/PatientManager';
 import ClinicalMealsManager from './features/clinical-meals/ClinicalMealsManager';
-import WasteManager from './features/waste/WasteManager';
+import WasteManager from './features/waste/WasteManager'; 
 
 // ===== IV. QUẢN TRỊ KHO =====
 import InventoryProcurementSuite from './features/inventory/InventoryProcurementSuite';
@@ -32,11 +33,13 @@ import WarehouseManager from './features/warehouse/WarehouseManager';
 import ExportManager from './features/inventory/ExportManager';
 import StocktakeManager from './features/inventory/StocktakeManager';
 import ExpiryWarningManager from './features/inventory/ExpiryWarningManager';
+import KitchenWIPManager from './features/warehouse/KitchenWIPManager'; // 🟢 THÊM MỚI
 
 // ===== V. THU MUA & NCC =====
 import SupplierManager from './features/supplier-management/SupplierManager';
 import PriceHistoryManager from './features/pricing/PriceHistoryManager';
 import PurchaseOrderManager from './features/po/PurchaseOrderManager';
+import PricingAndPOAutomation from './features/pricing/PricingAndPOAutomation'; 
 
 // ===== VI. TÀI CHÍNH & NHÂN SỰ =====
 import FinanceControlSuite from './features/finance/FinanceControlSuite';
@@ -61,16 +64,17 @@ export default function App() {
               {/* Trang Đăng nhập */}
               <Route path="/login" element={<LoginPage />} />
 
-              {/* Các Route yêu cầu đăng nhập (Cho phép cả Admin và Viewer xem toàn bộ) */}
+              {/* Các Route yêu cầu đăng nhập */}
               <Route element={<ProtectedRoute />}>
                 <Route element={<MainLayout />}>
 
                   {/* ===== I. BÁN HÀNG & ĐIỂM BÁN ===== */}
                   <Route index element={<ExecutiveDashboard />} />
+                  <Route path="/meal-distribution" element={<MealDistributionHub />} /> 
+                  <Route path="/pos-canteen" element={<Floor2POSScreen />} />
                   <Route path="/pos-remote" element={<PosAndKitchenHub />} />
                   <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
                   <Route path="/pos-mart" element={<PosTerminal />} />
-                  <Route path="/pos-canteen" element={<Floor2POSScreen />} />
 
                   {/* ===== II. DANH MỤC & ĐỊNH MỨC ===== */}
                   <Route path="/products" element={<ProductManager />} />
@@ -90,11 +94,13 @@ export default function App() {
                   <Route path="/export" element={<ExportManager />} />
                   <Route path="/stocktake" element={<StocktakeManager />} />
                   <Route path="/expiry" element={<ExpiryWarningManager />} />
+                  {/* 🟢 THÊM ROUTE KHO BẾP WIP */}
+                  <Route path="/kitchen-wip" element={<KitchenWIPManager />} />
 
                   {/* ===== V. THU MUA & NCC ===== */}
                   <Route path="/suppliers" element={<SupplierManager />} />
                   <Route path="/po" element={<PurchaseOrderManager />} />
-                  <Route path="/pricing" element={<PriceHistoryManager />} />
+                  <Route path="/pricing" element={<PricingAndPOAutomation />} />
 
                   {/* ===== VI. TÀI CHÍNH & NHÂN SỰ ===== */}
                   <Route path="/finance" element={<FinanceControlSuite />} />

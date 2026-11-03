@@ -5,7 +5,8 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
 export default function SystemSettings() {
-  const { session, userRole } = useAuth();
+  // 🟢 SỬA TẠI ĐÂY: Đổi userRole thành role
+  const { session, role } = useAuth(); 
   const [activeTab, setActiveTab] = useState('profile'); // profile | security | config
   
   // State Loading & Message
@@ -162,7 +163,8 @@ export default function SystemSettings() {
                     <h3 className="text-xl font-bold text-slate-800">{session?.user?.email?.split('@')[0] || 'Quản trị viên'}</h3>
                     <p className="text-sm text-slate-500 mt-1">Email: {session?.user?.email || 'Chưa cập nhật'}</p>
                     <span className="inline-block mt-2 px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold uppercase">
-                      Quyền: {userRole || 'Viewer'}
+                      {/* 🟢 SỬA TẠI ĐÂY: Đổi userRole thành role */}
+                      Quyền: {role || 'Viewer'}
                     </span>
                   </div>
                 </div>
