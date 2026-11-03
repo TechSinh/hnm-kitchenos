@@ -1,14 +1,10 @@
-import { useState, useEffect } from 'react';
-import { 
-  Wallet, ShieldCheck, Utensils, Search, FileSpreadsheet, 
-  Lock, Eye, X, Calculator, TrendingUp 
-} from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Wallet, ShieldCheck, Utensils, Search, FileSpreadsheet, Lock, Eye, X, TrendingUp, RefreshCw, AlertCircle } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 
-// ==========================================
-// HÀM TIỆN ÍCH
-// ==========================================
 const formatVND = (amount: number) => {
-  if (!amount || amount === 0) return <span className="text-slate-400">—</span>;
+  if (!amount && amount !== 0) return <span className="text-slate-400">—</span>;
   return <span>{Math.round(amount).toLocaleString('vi-VN')} đ</span>;
 };
 
@@ -23,75 +19,130 @@ const getRoleBadge = (role: string) => {
   }
 };
 
-// ==========================================
-// MOCK DATA (Sẽ thay bằng API gọi Supabase sau)
-// ==========================================
-const initialMockData = [
-  { id: '1', name: 'Nguyễn Văn A', role: 'KITCHEN_MANAGER', baseSalary: 15000000, insuranceSalary: 6000000, workdays: 26, earlyShifts: 4, otHours: 0, advance: 0, isInsuranceEnabled: true },
-  { id: '2', name: 'Trần Thị B', role: 'HEAD_CHEF', baseSalary: 12000000, insuranceSalary: 5000000, workdays: 24, earlyShifts: 10, otHours: 5, advance: 1000000, isInsuranceEnabled: true },
-  { id: '3', name: 'Lê Văn C', role: 'CHEF', baseSalary: 8000000, insuranceSalary: 4500000, workdays: 26, earlyShifts: 0, otHours: 10, advance: 0, isInsuranceEnabled: true },
-  { id: '4', name: 'Phạm Thị D', role: 'SERVER_CASHIER', baseSalary: 6000000, insuranceSalary: 4500000, workdays: 2, earlyShifts: 1, otHours: 0, advance: 0, isInsuranceEnabled: false }, // Nhân viên mới, 2 công, tắt BH
-  { id: '5', name: 'Hoàng Văn E', role: 'CLEANER_WASHER', baseSalary: 5000000, insuranceSalary: 4500000, workdays: 0, earlyShifts: 0, otHours: 0, advance: 0, isInsuranceEnabled: true },
-];
-
 export default function PayrollManager() {
-  const [payrollData, setPayrollData] = useState<any[]>(initialMockData);
+  const [users, setUsers] = useState<any[]>([]);
+  const [attendance, setAttendance] = useState<any[]>([]);
+  const [advances, setAdvances] = useState<any[]>([]);
+  const [penalties, setPenalties] = useState<any[]>([]);
+  
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState('2026-11');
+  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const [loading, setLoading] = useState(true);
+  
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEmp, setSelectedEmp] = useState<any>(null);
 
-  // Hàm tính toán toàn bộ dữ liệu
-  const processedData = payrollData.map(emp => {
-    // 1. Lương theo công (Chia 26 ngày công chuẩn)
-    const luongTheoCong = Math.round((emp.baseSalary / 26) * emp.workdays);
-    
-    // 2. Phụ cấp (Cơm 30k/công + Sáng 15k/ca sớm + Tăng ca 50k/giờ)
-    const tienAnCa = emp.workdays * 30000;
-    const tienAnSang = emp.earlyShifts * 15000;
-    const tienTangCa = emp.otHours * 50000;
-    const tienPhuCap = tienAnCa + tienAnSang + tienTangCa;
-    
-    // 3. Trích BHXH (Chỉ trừ khi làm >= 14 công VÀ Kế toán bật checkbox)
-    const trichBHXH = (emp.workdays >= 14 && emp.isInsuranceEnabled) ? Math.round(emp.insuranceSalary * 0.105) : 0;
-    const congTyDongBH = (emp.workdays >= 14 && emp.isInsuranceEnabled) ? Math.round(emp.insuranceSalary * 0.215) : 0;
-    
-    // 4. Thực lĩnh
-    const thucLinh = luongTheoCong + tienPhuCap - trichBHXH - emp.advance;
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      // Tính toán ngày đầu tháng và ngày đầu tháng tiếp theo (để query an toàn)
+      const firstDay = `${selectedMonth}-01`;
+      const [year, month] = selectedMonth.split('-').map(Number);
+      // Tạo ngày đầu tiên của tháng tiếp theo
+      const nextMonthDate = new Date(year, month, 1); 
+      const firstDayNextMonth = nextMonthDate.toISOString().split('T')[0];
 
-    return {
-      ...emp,
-      luongTheoCong,
-      tienAnCa,
-      tienAnSang,
-      tienTangCa,
-      tienPhuCap,
-      trichBHXH,
-      congTyDongBH,
-      thucLinh
-    };
-  });
+      // 1. Lấy danh sách nhân sự (Base salary)
+      const { data: userData, error: userErr } = await supabase
+        .from('users')
+        .select('*')
+        .eq('status', 'ACTIVE');
+      if (userErr) throw userErr;
+      
+      // 2. Lấy dữ liệu chấm công trong tháng đang chọn
+      const { data: attData, error: attErr } = await supabase
+        .from('attendance')
+        .select('*')
+        .gte('work_date', firstDay)
+        .lt('work_date', firstDayNextMonth); // Dùng lt (less than) ngày đầu tháng sau
+      if (attErr) throw attErr;
 
-  // Tính toán KPIs
+      // 3. Lấy Tạm ứng
+      const { data: advData, error: advErr } = await supabase
+        .from('payroll_advances')
+        .select('*')
+        .gte('advance_date', firstDay)
+        .lt('advance_date', firstDayNextMonth);
+      if (advErr) throw advErr;
+
+      // 4. Lấy Xử phạt (Chỉ lấy các lỗi đã duyệt)
+      const { data: penData, error: penErr } = await supabase
+        .from('penalties')
+        .select('*')
+        .eq('status', 'APPLIED')
+        .gte('penalty_date', firstDay)
+        .lt('penalty_date', firstDayNextMonth);
+      if (penErr) throw penErr;
+
+      setUsers(userData || []);
+      setAttendance(attData || []);
+      setAdvances(advData || []);
+      setPenalties(penData || []);
+    } catch (err: any) {
+      console.error("Lỗi chi tiết:", err);
+      toast.error("Lỗi tải dữ liệu: " + (err.message || 'Không xác định'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchData(); }, [selectedMonth]);
+
+  // TÍNH TOÁN LƯƠNG REAL-TIME
+  const processedData = useMemo(() => {
+    return users.map(emp => {
+      // 1. Tính công thực tế & Ca sớm (trước 5h sáng)
+      const empAtt = attendance.filter(a => a.user_id === emp.user_id);
+      const workdays = empAtt.length;
+      
+      const earlyShifts = empAtt.filter(a => {
+        if (!a.check_in_time) return false;
+        const time = new Date(a.check_in_time);
+        // Giờ VN = Giờ UTC + 7
+        const vnHour = (time.getUTCHours() + 7) % 24;
+        const vnMinute = time.getUTCMinutes();
+        return vnHour < 5 || (vnHour === 5 && vnMinute === 0);
+      }).length;
+
+      // 2. Tính tiền tạm ứng & phạt
+      const empAdvance = advances.filter(a => a.user_id === emp.user_id).reduce((s, a) => s + Number(a.amount), 0);
+      const empPenalty = penalties.filter(p => p.user_id === emp.user_id).reduce((s, p) => s + Number(p.amount), 0);
+
+      // 3. Lương (Giả định 26 ngày công chuẩn)
+      const baseSalary = emp.base_salary || 0;
+      const insuranceSalary = emp.insurance_salary || baseSalary;
+      const luongTheoCong = Math.round((baseSalary / 26) * workdays);
+
+      // 4. Phụ cấp (Cơm 30k/công + Sáng 15k/ca sớm)
+      const tienAnCa = workdays * 30000;
+      const tienAnSang = earlyShifts * 15000;
+      const tienPhuCap = tienAnCa + tienAnSang;
+
+      // 5. Trích BHXH (Chỉ trừ khi làm >= 14 công)
+      const trichBHXH = workdays >= 14 ? Math.round(insuranceSalary * 0.105) : 0;
+      const congTyDongBH = workdays >= 14 ? Math.round(insuranceSalary * 0.215) : 0;
+
+      // 6. Thực lĩnh
+      const thucLinh = luongTheoCong + tienPhuCap - trichBHXH - empAdvance - empPenalty;
+
+      return {
+        ...emp, workdays, earlyShifts, luongTheoCong, tienAnCa, tienAnSang, 
+        tienPhuCap, trichBHXH, congTyDongBH, advance: empAdvance, penalty: empPenalty, thucLinh
+      };
+    });
+  }, [users, attendance, advances, penalties]);
+
   const totalFund = processedData.reduce((sum, item) => sum + item.thucLinh, 0);
   const totalInsuranceEmp = processedData.reduce((sum, item) => sum + item.trichBHXH, 0);
   const totalInsuranceComp = processedData.reduce((sum, item) => sum + item.congTyDongBH, 0);
   const totalMeal = processedData.reduce((sum, item) => sum + item.tienPhuCap, 0);
 
-  // Cập nhật State khi Kế toán sửa trực tiếp trên bảng
-  const handleUpdate = (id: string, field: string, value: any) => {
-    setPayrollData(prev => prev.map(emp => emp.id === id ? { ...emp, [field]: value } : emp));
-  };
+  const filteredData = processedData.filter(u => u.full_name?.toLowerCase().includes(searchTerm.toLowerCase()));
 
-  const filteredData = processedData.filter(u => 
-    u.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  // Xuất Excel (CSV)
   const handleExportExcel = () => {
-    const headers = ['Nhân viên', 'Chức vụ', 'Lương CB', 'Công', 'Ca sớm', 'Tăng ca', 'Lương công', 'Phụ cấp', 'BHXH trừ', 'Tạm ứng', 'Thực lĩnh'];
+    const headers = ['Nhân viên', 'Chức vụ', 'Lương CB', 'Công', 'Ca sớm', 'Lương công', 'Phụ cấp', 'BHXH trừ', 'Tạm ứng', 'Phạt', 'Thực lĩnh'];
     const rows = filteredData.map(r => [
-      r.name, r.role, r.baseSalary, r.workdays, r.earlyShifts, r.otHours, r.luongTheoCong, r.tienPhuCap, r.trichBHXH, r.advance, r.thucLinh
+      r.full_name, r.role_code, r.base_salary, r.workdays, r.earlyShifts, r.luongTheoCong, r.tienPhuCap, r.trichBHXH, r.advance, r.penalty, r.thucLinh
     ]);
     const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -104,19 +155,19 @@ export default function PayrollManager() {
 
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
-      {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Bảng công & Tính lương</h1>
-          <p className="text-sm text-slate-500">Quản lý lương, bảo hiểm và phúc lợi nhân sự</p>
+          <p className="text-sm text-slate-500">Dữ liệu đồng bộ tự động từ Chấm công & Xử phạt</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <input 
-            type="month" 
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)}
             className="border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-emerald-500"
           />
+          <button onClick={fetchData} className="p-2 bg-white border rounded-lg hover:bg-slate-50" title="Làm mới dữ liệu">
+            <RefreshCw className={`w-4 h-4 text-slate-600 ${loading ? 'animate-spin' : ''}`} />
+          </button>
           <button onClick={handleExportExcel} className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg font-bold shadow-sm transition flex items-center gap-2 text-sm">
             <FileSpreadsheet size={18} /> Xuất Excel
           </button>
@@ -126,7 +177,6 @@ export default function PayrollManager() {
         </div>
       </div>
 
-      {/* 4 THẺ KPI */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
           <p className="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-2 uppercase tracking-wide"><Wallet size={16} className="text-emerald-500"/> Tổng quỹ lương thực lĩnh</p>
@@ -146,16 +196,18 @@ export default function PayrollManager() {
         </div>
       </div>
 
-      {/* BẢNG LƯƠNG */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
           <div className="relative w-72">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input 
-              type="text" placeholder="Tìm nhân viên..." value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              type="text" placeholder="Tìm nhân viên..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
+          </div>
+          <div className="text-xs font-semibold text-slate-500 flex items-center gap-1">
+            <AlertCircle size={14} className="text-blue-500"/> 
+            Đang hiển thị dữ liệu tháng {selectedMonth.split('-')[1]}/{selectedMonth.split('-')[0]}
           </div>
         </div>
         
@@ -169,36 +221,30 @@ export default function PayrollManager() {
                 <th className="p-3 text-right">Lương CB</th>
                 <th className="p-3 text-right">Lương công</th>
                 <th className="p-3 text-right text-orange-600">Phụ cấp</th>
-                <th className="p-3 text-center">Đóng BH</th>
                 <th className="p-3 text-right text-blue-600">Trừ BHXH</th>
                 <th className="p-3 text-right text-purple-600">Tạm ứng</th>
+                <th className="p-3 text-right text-red-600">Phạt</th>
                 <th className="p-3 text-right text-slate-800">Thực lĩnh</th>
                 <th className="p-3 text-center"></th>
               </tr>
             </thead>
             <tbody>
-              {filteredData.map((row) => (
-                <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50 transition">
+              {loading ? (
+                <tr><td colSpan="11" className="text-center py-8 text-slate-500">Đang đồng bộ dữ liệu...</td></tr>
+              ) : filteredData.map((row) => (
+                <tr key={row.user_id} className="border-b border-slate-100 hover:bg-slate-50 transition">
                   <td className="p-3">
-                    <div className="font-bold text-slate-800 text-sm mb-0.5">{row.name}</div>
-                    <div>{getRoleBadge(row.role)}</div>
+                    <div className="font-bold text-slate-800 text-sm mb-0.5">{row.full_name}</div>
+                    <div>{getRoleBadge(row.role_code)}</div>
                   </td>
-                  <td className="p-3 text-center">
-                    <input type="number" value={row.workdays} onChange={(e) => handleUpdate(row.id, 'workdays', Number(e.target.value))} className="w-14 text-center border rounded p-1 font-bold text-sm focus:ring-1 focus:ring-emerald-500" />
-                  </td>
-                  <td className="p-3 text-center">
-                    <input type="number" value={row.earlyShifts} onChange={(e) => handleUpdate(row.id, 'earlyShifts', Number(e.target.value))} className="w-14 text-center border rounded p-1 text-sm focus:ring-1 focus:ring-emerald-500" />
-                  </td>
-                  <td className="p-3 text-right text-slate-500 text-xs">{formatVND(row.baseSalary)}</td>
+                  <td className="p-3 text-center font-bold text-blue-600">{row.workdays}</td>
+                  <td className="p-3 text-center font-bold text-amber-600">{row.earlyShifts}</td>
+                  <td className="p-3 text-right text-slate-500 text-xs">{formatVND(row.base_salary)}</td>
                   <td className="p-3 text-right font-semibold">{formatVND(row.luongTheoCong)}</td>
                   <td className="p-3 text-right text-orange-600 text-xs font-semibold">{formatVND(row.tienPhuCap)}</td>
-                  <td className="p-3 text-center">
-                    <input type="checkbox" checked={row.isInsuranceEnabled} onChange={(e) => handleUpdate(row.id, 'isInsuranceEnabled', e.target.checked)} className="w-4 h-4 accent-emerald-600 cursor-pointer" title="Bật/tắt đóng BHXH tháng này" />
-                  </td>
                   <td className="p-3 text-right text-red-500 text-xs font-semibold">{row.trichBHXH > 0 ? `-${Math.round(row.trichBHXH).toLocaleString()} đ` : '—'}</td>
-                  <td className="p-3 text-right">
-                    <input type="number" value={row.advance} onChange={(e) => handleUpdate(row.id, 'advance', Number(e.target.value))} className="w-20 text-right border rounded p-1 text-xs text-purple-600 focus:ring-1 focus:ring-emerald-500" />
-                  </td>
+                  <td className="p-3 text-right text-purple-600 text-xs font-semibold">{row.advance > 0 ? `-${Math.round(row.advance).toLocaleString()} đ` : '—'}</td>
+                  <td className="p-3 text-right text-red-600 text-xs font-semibold">{row.penalty > 0 ? `-${Math.round(row.penalty).toLocaleString()} đ` : '—'}</td>
                   <td className="p-3 text-right font-black text-blue-700 bg-blue-50/30">{formatVND(row.thucLinh)}</td>
                   <td className="p-3 text-center">
                     <button onClick={() => { setSelectedEmp(row); setIsModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Xem phiếu lương">
@@ -212,7 +258,7 @@ export default function PayrollManager() {
         </div>
       </div>
 
-      {/* MODAL PHIẾU LƯƠNG (PAYSLIP) */}
+      {/* MODAL PHIẾU LƯƠNG */}
       {isModalOpen && selectedEmp && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
@@ -226,14 +272,14 @@ export default function PayrollManager() {
             
             <div className="p-6">
               <div className="text-center mb-6 pb-4 border-b border-dashed">
-                <p className="font-bold text-lg">{selectedEmp.name}</p>
-                <div className="mt-1">{getRoleBadge(selectedEmp.role)}</div>
+                <p className="font-bold text-lg">{selectedEmp.full_name}</p>
+                <div className="mt-1">{getRoleBadge(selectedEmp.role_code)}</div>
               </div>
 
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Lương cơ bản:</span>
-                  <span className="font-semibold">{formatVND(selectedEmp.baseSalary)}</span>
+                  <span className="font-semibold">{formatVND(selectedEmp.base_salary)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Lương theo công ({selectedEmp.workdays}/26):</span>
@@ -254,6 +300,10 @@ export default function PayrollManager() {
                 <div className="flex justify-between">
                   <span className="text-slate-500">Tạm ứng:</span>
                   <span className="font-semibold text-purple-600">-{formatVND(selectedEmp.advance)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Tiền phạt vi phạm:</span>
+                  <span className="font-semibold text-red-600">-{formatVND(selectedEmp.penalty)}</span>
                 </div>
                 
                 <div className="pt-4 mt-2 border-t-2 border-slate-200 flex justify-between items-center">

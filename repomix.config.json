@@ -1,0 +1,49 @@
+{
+  "output": {
+    "filePath": "HNM-KitchenOS-Codebase.md",
+    "style": "markdown",
+    "fileSummary": true,
+    "directoryStructure": true,
+    "files": true,
+    "removeComments": true,
+    "showLineNumbers": false,
+    "topFilesLength": 10,
+    "instructionFilePath": "repomix-instruction.md"
+  },
+  "include": [
+    "src/**/*",
+    "supabase/**/*",
+    "public/**/*",
+    "*.json",
+    "*.md",
+    "*.ts",
+    "*.tsx",
+    "*.js",
+    "*.jsx",
+    "*.css",
+    "*.html",
+    ".env.example"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/.git/**",
+      "**/coverage/**",
+      "**/*.log",
+      "**/*.lock",
+      "package-lock.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+      "**/*.zip",
+      "**/*.bundle",
+      "**/*.sql"
+    ]
+  },
+  "security": {
+    "enableSecurityCheck": true
+  }
+}
