@@ -1,4 +1,3 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ERPProvider } from './contexts/ERPContext';
 import { AuthProvider } from './contexts/AuthContext';
@@ -33,7 +32,7 @@ import WarehouseManager from './features/warehouse/WarehouseManager';
 import ExportManager from './features/inventory/ExportManager';
 import StocktakeManager from './features/inventory/StocktakeManager';
 import ExpiryWarningManager from './features/inventory/ExpiryWarningManager';
-import KitchenWIPManager from './features/warehouse/KitchenWIPManager'; // 🟢 THÊM MỚI
+import KitchenWIPManager from './features/warehouse/KitchenWIPManager';
 
 // ===== V. THU MUA & NCC =====
 import SupplierManager from './features/supplier-management/SupplierManager';
@@ -94,7 +93,6 @@ export default function App() {
                   <Route path="/export" element={<ExportManager />} />
                   <Route path="/stocktake" element={<StocktakeManager />} />
                   <Route path="/expiry" element={<ExpiryWarningManager />} />
-                  {/* 🟢 THÊM ROUTE KHO BẾP WIP */}
                   <Route path="/kitchen-wip" element={<KitchenWIPManager />} />
 
                   {/* ===== V. THU MUA & NCC ===== */}
