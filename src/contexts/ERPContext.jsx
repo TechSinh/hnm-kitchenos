@@ -33,16 +33,19 @@ export const ERPProvider = ({ children }) => {
 
   const fetchAllData = async () => {
     try {
-      const [resIng, resDishes, resBatches] = await Promise.all([
+      // 🟢 Sử dụng Promise.allSettled để nếu 1 bảng lỗi, các bảng khác vẫn tải được
+      const results = await Promise.allSettled([
         supabase.from('ingredients').select('*'),
         supabase.from('dishes').select('*').eq('status', 'ACTIVE'),
         supabase.from('production_batches').select('*').eq('batch_date', new Date().toISOString().split('T')[0])
       ]);
 
+      const [resIng, resDishes, resBatches] = results;
+
       // 1. Đồng bộ Nguyên liệu
-      if (resIng.data && resIng.data.length > 0) {
+      if (resIng.status === 'fulfilled' && resIng.value.data) {
         const mappedPrices = {};
-        resIng.data.forEach(item => {
+        resIng.value.data.forEach(item => {
           const key = item.ingredient_code || item.ingredient_id;
           mappedPrices[key] = { name: item.item_name, price: item.standard_price, unit: item.unit };
         });
@@ -50,8 +53,15 @@ export const ERPProvider = ({ children }) => {
       }
 
       // 2. Đồng bộ Món ăn & Mẻ nấu
-      if (resDishes.data) setDishes(resDishes.data);
-      if (resBatches.data) setBatches(resBatches.data);
+      if (resDishes.status === 'fulfilled' && resDishes.value.data) {
+        setDishes(resDishes.value.data);
+      } else {
+        console.warn("Không tải được bảng dishes, có thể bảng trống hoặc thiếu cột.");
+      }
+
+      if (resBatches.status === 'fulfilled' && resBatches.value.data) {
+        setBatches(resBatches.value.data);
+      }
 
     } catch (err) {
       console.error("Lỗi tải dữ liệu ERP toàn cục:", err);
@@ -85,20 +95,20 @@ export const ERPProvider = ({ children }) => {
 
   // Tính toán POS Menu dựa trên số lượng B1 đã giao và số lượng đã bán
   const posMenu = React.useMemo(() => {
-    if (dishes.length === 0) return []; // Nếu chưa có món, UI POS sẽ fallback hiển thị mảng rỗng
+    if (dishes.length === 0) return []; 
 
     return dishes.map(dish => {
       // Tìm các mẻ nấu của món này đã giao
-      const deliveredBatches = batches.filter(b => b.dish_name === dish.dish_name && b.status === 'DELIVERED');
+      const deliveredBatches = batches.filter(b => b.dish_name === dish.name && b.status === 'DELIVERED');
       const totalStock = deliveredBatches.reduce((sum, b) => sum + (b.delivered_qty || 0), 0);
 
       return {
-        id: dish.dish_id,
-        name: dish.dish_name,
+        id: dish.id,
+        name: dish.name,
         price: dish.selling_price,
-        cat: dish.dish_type,
+        cat: dish.category,
         stock: totalStock,
-        keywords: dish.dish_name.toLowerCase() // Hỗ trợ tìm kiếm
+        keywords: dish.name.toLowerCase() 
       };
     });
   }, [dishes, batches]);
