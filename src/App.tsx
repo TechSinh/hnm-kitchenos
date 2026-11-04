@@ -50,6 +50,8 @@ import StaffManager from './features/staff/StaffManager';
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
 import InspectionAndPenalty from './features/qa/InspectionAndPenalty';
+import ThreeStepInspector from './features/qa/ThreeStepInspector';
+import CCPMonitor from './features/qa/CCPMonitor'; // 🟢 IMPORT MÀN HÌNH CCP MỚI
 import DocumentManager from './features/documents/DocumentManager';
 import SystemSettings from './features/settings/SystemSettings';
 
@@ -110,6 +112,13 @@ export default function App() {
 
                   {/* ===== VII. KIỂM TRA & TÀI LIỆU ===== */}
                   <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
+                  
+                  {/* 🟢 ROUTE MỚI CHO SỔ KIỂM THỰC */}
+                  <Route path="/qa-three-step" element={<ThreeStepInspector />} />
+                  
+                  {/* 🟢 ROUTE MỚI CHO KIỂM SOÁT NHIỆT ĐỘ (CCP) */}
+                  <Route path="/qa-ccp" element={<CCPMonitor />} />
+                  
                   <Route path="/documents" element={<DocumentManager />} />
                   <Route path="/settings" element={<SystemSettings />} />
 
