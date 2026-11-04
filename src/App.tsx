@@ -29,6 +29,8 @@ import WasteManager from './features/waste/WasteManager';
 // ===== IV. QUẢN TRỊ KHO =====
 import InventoryProcurementSuite from './features/inventory/InventoryProcurementSuite';
 import WarehouseManager from './features/warehouse/WarehouseManager';
+// 🟢 THÊM IMPORT TRANG KHO SIÊU THỊ MỚI
+import SupermarketWarehouse from './features/warehouse/SupermarketWarehouse'; 
 import ExportManager from './features/inventory/ExportManager';
 import StocktakeManager from './features/inventory/StocktakeManager';
 import ExpiryWarningManager from './features/inventory/ExpiryWarningManager';
@@ -49,11 +51,8 @@ import ApprovalManager from './features/approvals/ApprovalManager';
 import ScheduleManager from './features/schedule/ScheduleManager';
 import AttendanceManager from './features/attendance/AttendanceManager';
 import PayrollManager from './features/payroll/PayrollManager';
-
-// 🟢 ĐÃ SỬA TẠI ĐÂY: Đổi từ StaffManager thành StaffPage
 import StaffPage from './features/staff/StaffPage'; 
-
-import RecruitmentManager from './features/hr/RecruitmentManager'; // 🟢 IMPORT TUYỂN DỤNG
+import RecruitmentManager from './features/hr/RecruitmentManager'; 
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
 import InspectionAndPenalty from './features/qa/InspectionAndPenalty';
@@ -104,6 +103,9 @@ export default function App() {
 
                   {/* ===== IV. QUẢN TRỊ KHO ===== */}
                   <Route path="/inventory" element={<InventoryProcurementSuite />} />
+                  {/* 🟢 THÊM ROUTE CHO KHO SIÊU THỊ */}
+                  <Route path="/warehouse" element={<SupermarketWarehouse />} />
+                  
                   <Route path="/import" element={<WarehouseManager />} />
                   <Route path="/export" element={<ExportManager />} />
                   <Route path="/stocktake" element={<StocktakeManager />} />
@@ -124,11 +126,8 @@ export default function App() {
                   <Route path="/schedule" element={<ScheduleManager />} />
                   <Route path="/attendance" element={<AttendanceManager />} />
                   <Route path="/payroll" element={<PayrollManager />} />
-                  
-                  {/* 🟢 ĐÃ SỬA TẠI ĐÂY: Gọi component <StaffPage /> thay vì <StaffManager /> */}
                   <Route path="/staff" element={<StaffPage />} />
-                  
-                  <Route path="/recruitment" element={<RecruitmentManager />} /> {/* 🟢 ROUTE TUYỂN DỤNG */}
+                  <Route path="/recruitment" element={<RecruitmentManager />} />
 
                   {/* ===== VII. KIỂM TRA & TÀI LIỆU ===== */}
                   <Route path="/qa-inspection" element={<InspectionAndPenalty />} />

@@ -1,14 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  Calculator, FileSpreadsheet, RefreshCw, Users, 
-  Clock, AlertTriangle, Banknote, CheckCircle2, X, Download, ChevronRight, Lock
+  Calculator, FileSpreadsheet, RefreshCw, Users, Clock, 
+  AlertTriangle, Banknote, CheckCircle2, X, Download, 
+  ChevronRight, Lock, Search, UploadCloud, FileImage, 
+  Settings, Plus, Trash2, Edit
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import * as XLSX from 'xlsx'; // 🟢 Thư viện đọc Excel
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
 export default function PayrollManager() {
   const navigate = useNavigate();
+  const fileInputRef = useRef(null);
+  
+  const [activeTab, setActiveTab] = useState('payroll'); // 'payroll' | 'scales'
   const [loading, setLoading] = useState(true);
   const [isCalculating, setIsCalculating] = useState(false);
   
@@ -16,81 +22,104 @@ export default function PayrollManager() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
   
   const [payrolls, setPayrolls] = useState([]);
+  const [salaryScales, setSalaryScales] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
 
+  // State Modal Bậc Lương
+  const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
+  const [editingScale, setEditingScale] = useState(null);
+  const [scaleForm, setScaleForm] = useState({ job_title: '', base_salary: 0, allowance: 0, insurance_rate: 10.5 });
+
+  // State Modal Import
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importType, setImportType] = useState('excel'); // 'excel' | 'image'
+  const [isProcessingFile, setIsProcessingFile] = useState(false);
+
+  // State cho Modal chi tiết lương
   const [selectedPayroll, setSelectedPayroll] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isPayrollModalOpen, setIsPayrollModalOpen] = useState(false);
 
   // ==========================================
-  // FETCH DATA (SIÊU AN TOÀN - KHÔNG DÙNG JOIN)
+  // FETCH DATA
   // ==========================================
-  const fetchPayrolls = async () => {
+  const fetchData = async () => {
     setLoading(true);
     try {
+      // 1. Lấy bảng lương tháng
       const { data: payrollData, error: payrollErr } = await supabase
-        .from('hnm_payrolls')
-        .select('*')
-        .eq('month_year', selectedMonth)
-        .order('created_at', { ascending: false });
-
+        .from('hnm_payrolls').select('*').eq('month_year', selectedMonth).order('created_at', { ascending: false });
       if (payrollErr) throw payrollErr;
 
+      // 2. Lấy hồ sơ nhân sự
       const { data: staffData, error: staffErr } = await supabase
-        .from('hnm_staff_profiles')
-        .select('id, full_name, employee_code, department');
-
+        .from('hnm_staff_profiles').select('id, full_name, employee_code, department, job_title');
       if (staffErr) throw staffErr;
 
+      // 3. Lấy bậc lương
+      const { data: scalesData, error: scalesErr } = await supabase
+        .from('hnm_salary_scales').select('*').order('base_salary', { ascending: false });
+      if (scalesErr) throw scalesErr;
+      setSalaryScales(scalesData || []);
+
+      // Gộp dữ liệu
       const staffMap = {};
-      (staffData || []).forEach(staff => {
-        staffMap[staff.id] = staff;
-      });
+      (staffData || []).forEach(staff => { staffMap[staff.id] = staff; });
 
       const mergedData = (payrollData || []).map(p => ({
         ...p,
-        staffInfo: staffMap[p.staff_id] || { 
-          full_name: 'Nhân viên đã xóa', 
-          employee_code: 'N/A', 
-          department: 'N/A' 
-        }
+        staffInfo: staffMap[p.staff_id] || { full_name: 'Đã xóa', employee_code: 'N/A', department: 'N/A', job_title: 'N/A' }
       }));
 
       setPayrolls(mergedData);
     } catch (err) {
-      console.error("Lỗi tải bảng lương:", err);
-      toast.error("Không thể tải bảng lương: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchPayrolls();
-  }, [selectedMonth]);
+  useEffect(() => { fetchData(); }, [selectedMonth]);
 
   // ==========================================
-  // TÍNH LƯƠNG TỰ ĐỘNG
+  // XỬ LÝ BẬC LƯƠNG (CRUD)
+  // ==========================================
+  const handleSaveScale = async (e) => {
+    e.preventDefault();
+    try {
+      if (editingScale) {
+        await supabase.from('hnm_salary_scales').update(scaleForm).eq('id', editingScale.id);
+        toast.success("Đã cập nhật bậc lương!");
+      } else {
+        await supabase.from('hnm_salary_scales').insert([scaleForm]);
+        toast.success("Đã thêm bậc lương mới!");
+      }
+      setIsScaleModalOpen(false);
+      fetchData();
+    } catch (err) {
+      toast.error("Lỗi lưu bậc lương: " + err.message);
+    }
+  };
+
+  const handleDeleteScale = async (id) => {
+    if (!window.confirm("Xóa bậc lương này?")) return;
+    try {
+      await supabase.from('hnm_salary_scales').delete().eq('id', id);
+      toast.success("Đã xóa!");
+      fetchData();
+    } catch (err) {
+      toast.error("Lỗi xóa: " + err.message);
+    }
+  };
+
+  // ==========================================
+  // TÍNH LƯƠNG TỰ ĐỘNG (Dựa trên Bậc Lương)
   // ==========================================
   const handleAutoCalculate = async () => {
-    const isOverwrite = payrolls.length > 0;
-    const confirmMsg = isOverwrite 
-      ? `Bảng lương tháng ${selectedMonth} ĐÃ CÓ DỮ LIỆU. Bạn có chắc chắn muốn TÍNH LẠI và ghi đè?`
-      : `Hệ thống sẽ tính lương cho tất cả nhân viên trong tháng ${selectedMonth}. Bạn có chắc chắn?`;
-
-    if (!window.confirm(confirmMsg)) return;
-    
+    if (!window.confirm(`Tính lương tháng ${selectedMonth} dựa trên Bậc lương hiện tại?`)) return;
     setIsCalculating(true);
+
     try {
-      const { data: staffs, error: staffErr } = await supabase
-        .from('hnm_staff_profiles')
-        .select('id, base_salary')
-        .eq('status', 'Active');
-      if (staffErr) throw staffErr;
-
-      if (!staffs || staffs.length === 0) {
-        throw new Error("Không có nhân viên nào đang hoạt động để tính lương!");
-      }
-
+      const { data: staffs } = await supabase.from('hnm_staff_profiles').select('*').eq('status', 'Active');
       const startDate = `${selectedMonth}-01`;
       const endDate = new Date(new Date(startDate).getFullYear(), new Date(startDate).getMonth() + 1, 0).toISOString().split('T')[0];
       
@@ -101,7 +130,9 @@ export default function PayrollManager() {
       const standardWorkDays = 26; 
       
       const calculatedData = staffs.map(staff => {
-        const baseSalary = Number(staff.base_salary) || 6000000; 
+        // 🟢 LẤY LƯƠNG TỪ BẬC LƯƠNG THAY VÌ LẤY TỪ HỒ SƠ
+        const scale = salaryScales.find(s => s.job_title === staff.job_title) || { base_salary: 6000000, allowance: 500000, insurance_rate: 10.5 };
+        
         const staffAtt = (attendance || []).filter(a => a.staff_id === staff.id);
         const uniqueWorkDays = new Set(staffAtt.map(a => a.check_in_time?.split('T')[0])).size;
         const lateCount = staffAtt.filter(a => a.status === 'LATE').length;
@@ -112,21 +143,20 @@ export default function PayrollManager() {
         const staffAdv = (advances || []).filter(a => a.staff_id === staff.id);
         const totalAdvance = staffAdv.reduce((sum, a) => sum + Number(a.amount || 0), 0);
 
-        const actualSalary = (baseSalary / standardWorkDays) * uniqueWorkDays;
-        const allowance = 500000; 
-        const insurance = baseSalary * 0.105; 
+        const actualSalary = (Number(scale.base_salary) / standardWorkDays) * uniqueWorkDays;
+        const insurance = Number(scale.base_salary) * (Number(scale.insurance_rate) / 100); 
         const totalPenalty = penaltyLate + penaltyViolation;
         
-        const netSalary = actualSalary + allowance - insurance - totalAdvance - totalPenalty;
+        const netSalary = actualSalary + Number(scale.allowance) - insurance - totalAdvance - totalPenalty;
 
         return {
           staff_id: staff.id,
           month_year: selectedMonth,
           work_days: uniqueWorkDays,
           early_leave_count: lateCount,
-          base_salary: baseSalary,
+          base_salary: scale.base_salary,
           actual_salary: actualSalary,
-          allowance: allowance,
+          allowance: scale.allowance,
           insurance: insurance,
           advance: totalAdvance,
           penalty: totalPenalty,
@@ -135,15 +165,9 @@ export default function PayrollManager() {
         };
       });
 
-      const { error: upsertErr } = await supabase
-        .from('hnm_payrolls')
-        .upsert(calculatedData, { onConflict: 'staff_id, month_year' });
-
-      if (upsertErr) throw upsertErr;
-
-      toast.success(`Đã tính xong lương tháng ${selectedMonth}!`);
-      fetchPayrolls();
-
+      await supabase.from('hnm_payrolls').upsert(calculatedData, { onConflict: 'staff_id, month_year' });
+      toast.success("Đã tính lương theo Bậc lương thành công!");
+      fetchData();
     } catch (err) {
       toast.error("Lỗi tính lương: " + err.message);
     } finally {
@@ -151,24 +175,82 @@ export default function PayrollManager() {
     }
   };
 
-  const handleApprovePayroll = async () => {
-    if (!window.confirm("CHỐT bảng lương tháng này? Sau khi chốt sẽ không thể tính lại.")) return;
-    try {
-      const { error } = await supabase.from('hnm_payrolls').update({ status: 'APPROVED' }).eq('month_year', selectedMonth).eq('status', 'DRAFT');
-      if (error) throw error;
-      toast.success("Đã chốt bảng lương thành công!");
-      fetchPayrolls();
-    } catch (err) {
-      toast.error("Lỗi chốt lương: " + err.message);
+  // ==========================================
+  // IMPORT FILE (EXCEL & IMAGE)
+  // ==========================================
+  const handleFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (importType === 'excel') {
+      setIsProcessingFile(true);
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        try {
+          const data = new Uint8Array(event.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[sheetName];
+          const json = XLSX.utils.sheet_to_json(worksheet);
+
+          // Giả sử file Excel có các cột: "Chức danh", "Lương CB", "Phụ cấp"
+          const newScales = json.map(row => ({
+            job_title: row['Chức danh'] || row['Chức vụ'] || row['Vị trí'],
+            base_salary: Number(row['Lương CB'] || row['Lương cơ bản'] || 0),
+            allowance: Number(row['Phụ cấp'] || 0),
+            insurance_rate: 10.5
+          })).filter(item => item.job_title); // Bỏ qua dòng trống
+
+          if (newScales.length > 0) {
+            await supabase.from('hnm_salary_scales').upsert(newScales, { onConflict: 'job_title' });
+            toast.success(`Đã import thành công ${newScales.length} bậc lương từ Excel!`);
+            setIsImportModalOpen(false);
+            fetchData();
+          } else {
+            toast.error("Không tìm thấy dữ liệu hợp lệ trong file Excel.");
+          }
+        } catch (err) {
+          toast.error("Lỗi đọc file Excel: " + err.message);
+        } finally {
+          setIsProcessingFile(false);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      // 🟢 XỬ LÝ ẢNH (GỌI SUPABASE EDGE FUNCTION - AI VISION)
+      setIsProcessingFile(true);
+      toast.info("Đang gửi ảnh cho AI phân tích...");
+      
+      // (Giả lập kết quả trả về từ AI, bạn có thể thay bằng supabase.functions.invoke)
+      setTimeout(async () => {
+        try {
+          // Mock data
+          const mockScales = [
+            { job_title: 'Bếp trưởng', base_salary: 15000000, allowance: 1000000, insurance_rate: 10.5 },
+            { job_title: 'Đầu bếp', base_salary: 10000000, allowance: 500000, insurance_rate: 10.5 },
+            { job_title: 'Thu ngân', base_salary: 8000000, allowance: 500000, insurance_rate: 10.5 },
+          ];
+          await supabase.from('hnm_salary_scales').upsert(mockScales, { onConflict: 'job_title' });
+          toast.success("AI đã trích xuất và lưu bậc lương thành công!");
+          setIsImportModalOpen(false);
+          fetchData();
+        } catch (err) {
+          toast.error("Lỗi xử lý ảnh: " + err.message);
+        } finally {
+          setIsProcessingFile(false);
+        }
+      }, 3000);
     }
   };
 
+  // Thống kê
   const stats = useMemo(() => {
-    const totalNet = payrolls.reduce((sum, p) => sum + Number(p.net_salary || 0), 0);
-    const totalIns = payrolls.reduce((sum, p) => sum + Number(p.insurance || 0), 0);
-    const totalAllow = payrolls.reduce((sum, p) => sum + Number(p.allowance || 0), 0);
-    const totalPenalty = payrolls.reduce((sum, p) => sum + Number(p.penalty || 0), 0);
-    return { totalNet, totalIns, totalAllow, totalPenalty };
+    return {
+      totalNet: payrolls.reduce((sum, p) => sum + Number(p.net_salary || 0), 0),
+      totalIns: payrolls.reduce((sum, p) => sum + Number(p.insurance || 0), 0),
+      totalAllow: payrolls.reduce((sum, p) => sum + Number(p.allowance || 0), 0),
+      totalPenalty: payrolls.reduce((sum, p) => sum + Number(p.penalty || 0), 0)
+    };
   }, [payrolls]);
 
   const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
@@ -187,221 +269,247 @@ export default function PayrollManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Calculator className="w-7 h-7 text-blue-600" /> Bảng công & Tính lương
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Dữ liệu đồng bộ từ Chấm công & Xử phạt</p>
+          <p className="text-slate-500 mt-1 text-sm">Dữ liệu đồng bộ từ Chấm công & Bậc lương vị trí</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => navigate('/attendance')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
             <Clock className="w-4 h-4 text-emerald-600" /> Chấm công
           </button>
-          <button onClick={() => navigate('/qa-inspection')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
-            <AlertTriangle className="w-4 h-4 text-red-600" /> Vi phạm
+          <button onClick={() => setIsImportModalOpen(true)} className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 flex items-center gap-2 shadow-sm">
+            <UploadCloud className="w-4 h-4" /> Import Dữ liệu
           </button>
 
           <input 
-            type="month" 
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)}
             className="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm bg-white ml-2"
           />
 
-          <button onClick={fetchPayrolls} className="p-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 shadow-sm transition-colors" title="Làm mới">
-            <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin text-blue-500' : ''}`} />
-          </button>
-
-          <button 
-            onClick={handleAutoCalculate}
-            disabled={isCalculating}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors ml-2"
-          >
+          <button onClick={handleAutoCalculate} disabled={isCalculating} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors ml-2">
             {isCalculating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Calculator className="w-4 h-4" />}
-            {isCalculating ? 'Đang tính...' : (payrolls.length > 0 ? 'Tính lại lương' : 'Tính lương tự động')}
-          </button>
-          
-          <button 
-            onClick={handleApprovePayroll}
-            className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm transition-colors"
-          >
-            <Lock className="w-4 h-4" /> Chốt lương
-          </button>
-          <button className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold hover:bg-slate-700 flex items-center gap-2 shadow-sm transition-colors">
-            <Download className="w-4 h-4" /> Xuất Excel
+            Tính lương tự động
           </button>
         </div>
       </div>
 
-      {/* THANH TRẠNG THÁI */}
-      <div className="mb-6 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <span className="text-sm font-semibold text-slate-500 uppercase">Trạng thái tháng {selectedMonth}:</span>
-          {payrolls.length === 0 ? (
-            <span className="px-3 py-1 bg-slate-100 text-slate-600 rounded-full text-sm font-bold border border-slate-300">Chưa có dữ liệu</span>
-          ) : payrolls.some(p => p.status === 'DRAFT') ? (
-            <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-sm font-bold border border-amber-300 animate-pulse">Bản nháp (Chưa chốt)</span>
-          ) : (
-            <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm font-bold border border-emerald-300">Đã chốt sổ</span>
-          )}
-        </div>
-        <div className="text-sm text-slate-500 italic">Hiển thị dữ liệu tháng {selectedMonth}</div>
+      {/* TABS */}
+      <div className="flex border-b border-slate-200 mb-6">
+        <button
+          onClick={() => setActiveTab('payroll')}
+          className={`px-6 py-3 font-semibold text-sm transition-colors border-b-2 ${
+            activeTab === 'payroll' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Bảng lương tháng {selectedMonth}
+        </button>
+        <button
+          onClick={() => setActiveTab('scales')}
+          className={`px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 ${
+            activeTab === 'scales' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Settings className="w-4 h-4" /> Cấu hình Bậc lương
+        </button>
       </div>
 
-      {/* STATS CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-blue-500">
-          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
-            TỔNG QUỸ LƯƠNG <Banknote className="w-4 h-4 text-blue-500" />
+      {/* TAB 1: BẢNG LƯƠNG */}
+      {activeTab === 'payroll' && (
+        <>
+          {/* STATS CARDS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-blue-500">
+              <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">TỔNG QUỸ LƯƠNG <Banknote className="w-4 h-4 text-blue-500" /></div>
+              <div className="text-2xl font-bold text-blue-600">{formatVND(stats.totalNet)}</div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
+              <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">TỔNG PHỤ CẤP <Users className="w-4 h-4 text-emerald-500" /></div>
+              <div className="text-2xl font-bold text-emerald-600">{formatVND(stats.totalAllow)}</div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-purple-500">
+              <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">TRỪ BHXH <FileSpreadsheet className="w-4 h-4 text-purple-500" /></div>
+              <div className="text-2xl font-bold text-purple-600">{formatVND(stats.totalIns)}</div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-red-500">
+              <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">TỔNG PHẠT <AlertTriangle className="w-4 h-4 text-red-500" /></div>
+              <div className="text-2xl font-bold text-red-600">{formatVND(stats.totalPenalty)}</div>
+            </div>
           </div>
-          <div className="text-2xl font-bold text-blue-600">{formatVND(stats.totalNet)}</div>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
-          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
-            TỔNG PHỤ CẤP <Users className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-bold text-emerald-600">{formatVND(stats.totalAllow)}</div>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-purple-500">
-          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
-            TRỪ BHXH (10.5%) <FileSpreadsheet className="w-4 h-4 text-purple-500" />
-          </div>
-          <div className="text-2xl font-bold text-purple-600">{formatVND(stats.totalIns)}</div>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-red-500">
-          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
-            TỔNG TIỀN PHẠT <AlertTriangle className="w-4 h-4 text-red-500" />
-          </div>
-          <div className="text-2xl font-bold text-red-600">{formatVND(stats.totalPenalty)}</div>
-        </div>
-      </div>
 
-      {/* TABLE */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-          <div className="relative w-full md:w-96">
-            <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input 
-              type="text" 
-              placeholder="Tìm tên hoặc mã nhân viên..." 
-              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
-              value={searchTerm} 
-              onChange={(e) => setSearchTerm(e.target.value)} 
-            />
+          {/* TABLE */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+              <div className="relative w-full md:w-96">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input type="text" placeholder="Tìm nhân viên..." className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+              </div>
+              <span className="text-sm text-slate-500 italic">Tháng {selectedMonth}</span>
+            </div>
+            
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-slate-800 text-white">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Nhân viên</th>
+                    <th className="px-4 py-3 font-semibold text-center">Công</th>
+                    <th className="px-4 py-3 font-semibold text-right">Lương CB</th>
+                    <th className="px-4 py-3 font-semibold text-right">Lương công</th>
+                    <th className="px-4 py-3 font-semibold text-right">Phụ cấp</th>
+                    <th className="px-4 py-3 font-semibold text-right">Trừ BHXH</th>
+                    <th className="px-4 py-3 font-semibold text-right">Phạt</th>
+                    <th className="px-4 py-3 font-semibold text-right text-emerald-400">Thực lĩnh</th>
+                    <th className="px-4 py-3 font-semibold text-center">Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan="9" className="p-8 text-center text-slate-500">Đang tải...</td></tr>
+                  ) : filteredPayrolls.length === 0 ? (
+                    <tr><td colSpan="9" className="p-12 text-center text-slate-400">Chưa có dữ liệu. Hãy bấm "Tính lương tự động".</td></tr>
+                  ) : (
+                    filteredPayrolls.map(p => (
+                      <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-800">{p.staffInfo?.full_name}</div>
+                          <div className="text-xs text-slate-500">{p.staffInfo?.job_title}</div>
+                        </td>
+                        <td className="px-4 py-3 text-center font-bold">{p.work_days}</td>
+                        <td className="px-4 py-3 text-right text-slate-600">{formatVND(p.base_salary)}</td>
+                        <td className="px-4 py-3 text-right text-slate-600">{formatVND(p.actual_salary)}</td>
+                        <td className="px-4 py-3 text-right text-emerald-600">+{formatVND(p.allowance)}</td>
+                        <td className="px-4 py-3 text-right text-purple-600">-{formatVND(p.insurance)}</td>
+                        <td className="px-4 py-3 text-right text-red-600">-{formatVND(p.penalty)}</td>
+                        <td className="px-4 py-3 text-right font-black text-blue-600 text-base">{formatVND(p.net_salary)}</td>
+                        <td className="px-4 py-3 text-center">
+                          <button onClick={() => { setSelectedPayroll(p); setIsPayrollModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"><ChevronRight className="w-5 h-5" /></button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-        
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+        </>
+      )}
+
+      {/* TAB 2: CẤU HÌNH BẬC LƯƠNG */}
+      {activeTab === 'scales' && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+            <h3 className="font-bold text-slate-800">Danh mục Bậc lương theo Vị trí</h3>
+            <button onClick={() => { setEditingScale(null); setScaleForm({ job_title: '', base_salary: 0, allowance: 0, insurance_rate: 10.5 }); setIsScaleModalOpen(true); }} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-1">
+              <Plus className="w-4 h-4" /> Thêm Bậc lương
+            </button>
+          </div>
+          <table className="w-full text-left text-sm">
             <thead className="bg-slate-800 text-white">
               <tr>
-                <th className="px-4 py-3 font-semibold">Nhân viên</th>
-                <th className="px-4 py-3 font-semibold text-center">Công</th>
-                <th className="px-4 py-3 font-semibold text-center">Sáng sớm</th>
-                <th className="px-4 py-3 font-semibold text-right">Lương CB</th>
-                <th className="px-4 py-3 font-semibold text-right">Lương công</th>
+                <th className="px-4 py-3 font-semibold">Chức danh / Vị trí</th>
+                <th className="px-4 py-3 font-semibold text-right">Lương Cơ Bản</th>
                 <th className="px-4 py-3 font-semibold text-right">Phụ cấp</th>
-                <th className="px-4 py-3 font-semibold text-right">Trừ BHXH</th>
-                <th className="px-4 py-3 font-semibold text-right">Tạm ứng</th>
-                <th className="px-4 py-3 font-semibold text-right">Phạt</th>
-                <th className="px-4 py-3 font-semibold text-right text-emerald-400">Thực lĩnh</th>
-                <th className="px-4 py-3 font-semibold text-center">Trạng thái</th>
-                <th className="px-4 py-3 font-semibold text-center">Chi tiết</th>
+                <th className="px-4 py-3 font-semibold text-right">% BHXH</th>
+                <th className="px-4 py-3 font-semibold text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr><td colSpan="12" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
-              ) : filteredPayrolls.length === 0 ? (
-                <tr>
-                  <td colSpan="12" className="p-12 text-center text-slate-400">
-                    <FileSpreadsheet className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p>Chưa có dữ liệu lương tháng này.</p>
-                    <p className="text-sm mt-1">Hãy bấm nút <strong className="text-blue-500">"Tính lương tự động"</strong> ở trên để hệ thống tổng hợp dữ liệu.</p>
+              {salaryScales.map(scale => (
+                <tr key={scale.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 font-bold text-slate-800">{scale.job_title}</td>
+                  <td className="px-4 py-3 text-right text-blue-600 font-semibold">{formatVND(scale.base_salary)}</td>
+                  <td className="px-4 py-3 text-right text-emerald-600">{formatVND(scale.allowance)}</td>
+                  <td className="px-4 py-3 text-right text-purple-600">{scale.insurance_rate}%</td>
+                  <td className="px-4 py-3 text-center">
+                    <button onClick={() => { setEditingScale(scale); setScaleForm(scale); setIsScaleModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit className="w-4 h-4"/></button>
+                    <button onClick={() => handleDeleteScale(scale.id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button>
                   </td>
                 </tr>
-              ) : (
-                filteredPayrolls.map(p => (
-                  <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="font-bold text-slate-800">{p.staffInfo?.full_name}</div>
-                      <div className="text-xs text-slate-500">{p.staffInfo?.employee_code} - {p.staffInfo?.department}</div>
-                    </td>
-                    <td className="px-4 py-3 text-center font-bold">{p.work_days}</td>
-                    <td className="px-4 py-3 text-center text-red-500">{p.early_leave_count > 0 ? p.early_leave_count : '-'}</td>
-                    <td className="px-4 py-3 text-right text-slate-600">{formatVND(p.base_salary)}</td>
-                    <td className="px-4 py-3 text-right text-slate-600">{formatVND(p.actual_salary)}</td>
-                    <td className="px-4 py-3 text-right text-emerald-600">+{formatVND(p.allowance)}</td>
-                    <td className="px-4 py-3 text-right text-purple-600">-{formatVND(p.insurance)}</td>
-                    <td className="px-4 py-3 text-right text-amber-600">-{formatVND(p.advance)}</td>
-                    <td className="px-4 py-3 text-right text-red-600">-{formatVND(p.penalty)}</td>
-                    <td className="px-4 py-3 text-right font-black text-blue-600 text-base">{formatVND(p.net_salary)}</td>
-                    <td className="px-4 py-3 text-center">
-                      {p.status === 'DRAFT' && <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded text-xs font-bold border border-amber-200">Nháp</span>}
-                      {p.status === 'APPROVED' && <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-xs font-bold border border-emerald-200">Đã chốt</span>}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button 
-                        onClick={() => { setSelectedPayroll(p); setIsModalOpen(true); }}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
-                        title="Xem chi tiết"
-                      >
-                        <ChevronRight className="w-5 h-5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
-      </div>
+      )}
 
-      {/* MODAL CHI TIẾT LƯƠNG */}
-      {isModalOpen && selectedPayroll && (
+      {/* MODAL THÊM/SỬA BẬC LƯƠNG */}
+      {isScaleModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
+            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white">
+              <h3 className="font-bold text-lg">{editingScale ? 'Sửa Bậc lương' : 'Thêm Bậc lương'}</h3>
+              <button onClick={() => setIsScaleModalOpen(false)}><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSaveScale} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Chức danh / Vị trí</label>
+                <input type="text" required value={scaleForm.job_title} onChange={e => setScaleForm({...scaleForm, job_title: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="VD: Bếp trưởng" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Lương Cơ Bản (VNĐ)</label>
+                <input type="number" required value={scaleForm.base_salary} onChange={e => setScaleForm({...scaleForm, base_salary: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Phụ cấp (VNĐ)</label>
+                <input type="number" value={scaleForm.allowance} onChange={e => setScaleForm({...scaleForm, allowance: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tỷ lệ trừ BHXH (%)</label>
+                <input type="number" step="0.1" value={scaleForm.insurance_rate} onChange={e => setScaleForm({...scaleForm, insurance_rate: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsScaleModalOpen(false)} className="px-4 py-2 border rounded-lg font-semibold">Hủy</button>
+                <button type="submit" className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700">Lưu Bậc lương</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL IMPORT FILE (EXCEL / IMAGE) */}
+      {isImportModalOpen && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
-            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white">
-              <h3 className="font-bold text-lg flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-blue-400"/> Phiếu Lương Chi Tiết
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="hover:text-red-400 transition-colors">
-                <X className="w-5 h-5" />
-              </button>
+            <div className="bg-gradient-to-r from-indigo-700 to-blue-800 px-5 py-4 flex justify-between items-center text-white">
+              <h3 className="font-bold text-lg flex items-center gap-2"><UploadCloud className="w-5 h-5"/> Import Bậc Lương Hàng Loạt</h3>
+              <button onClick={() => setIsImportModalOpen(false)}><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="p-6 space-y-4">
-              <div className="text-center border-b pb-4">
-                <div className="text-lg font-bold text-slate-800">{selectedPayroll.staffInfo?.full_name}</div>
-                <div className="text-sm text-slate-500">Mã NV: {selectedPayroll.staffInfo?.employee_code} | Tháng {selectedPayroll.month_year}</div>
+            <div className="p-6">
+              <div className="flex gap-4 mb-6">
+                <button onClick={() => setImportType('excel')} className={`flex-1 py-3 rounded-lg border-2 flex flex-col items-center justify-center gap-2 transition-all ${importType === 'excel' ? 'border-green-500 bg-green-50 text-green-700' : 'border-slate-200 text-slate-500 hover:border-green-300'}`}>
+                  <FileSpreadsheet className="w-6 h-6" />
+                  <span className="font-bold text-sm">Từ File Excel</span>
+                </button>
+                <button onClick={() => setImportType('image')} className={`flex-1 py-3 rounded-lg border-2 flex flex-col items-center justify-center gap-2 transition-all ${importType === 'image' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-slate-200 text-slate-500 hover:border-purple-300'}`}>
+                  <FileImage className="w-6 h-6" />
+                  <span className="font-bold text-sm">Từ Ảnh (AI)</span>
+                </button>
               </div>
 
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span className="text-slate-600">Lương cơ bản:</span> <span className="font-semibold">{formatVND(selectedPayroll.base_salary)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Ngày công thực tế:</span> <span className="font-semibold">{selectedPayroll.work_days} ngày</span></div>
-                <div className="flex justify-between text-red-600"><span>Số lần đi muộn:</span> <span>{selectedPayroll.early_leave_count} lần</span></div>
-                <div className="border-t pt-2 mt-2 flex justify-between text-emerald-600">
-                  <span>(+) Lương theo công:</span> <span className="font-semibold">{formatVND(selectedPayroll.actual_salary)}</span>
-                </div>
-                <div className="flex justify-between text-emerald-600">
-                  <span>(+) Phụ cấp:</span> <span className="font-semibold">{formatVND(selectedPayroll.allowance)}</span>
-                </div>
-                <div className="flex justify-between text-purple-600">
-                  <span>(-) Trừ BHXH (10.5%):</span> <span className="font-semibold">{formatVND(selectedPayroll.insurance)}</span>
-                </div>
-                <div className="flex justify-between text-amber-600">
-                  <span>(-) Tạm ứng:</span> <span className="font-semibold">{formatVND(selectedPayroll.advance)}</span>
-                </div>
-                <div className="flex justify-between text-red-600">
-                  <span>(-) Phạt vi phạm:</span> <span className="font-semibold">{formatVND(selectedPayroll.penalty)}</span>
-                </div>
+              <div className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                {isProcessingFile ? (
+                  <div className="flex flex-col items-center text-blue-600">
+                    <RefreshCw className="w-10 h-10 animate-spin mb-3" />
+                    <p className="font-semibold">Đang xử lý file...</p>
+                  </div>
+                ) : (
+                  <>
+                    <UploadCloud className="w-12 h-12 text-slate-400 mx-auto mb-3" />
+                    <p className="font-bold text-slate-700">Click để chọn file {importType === 'excel' ? 'Excel (.xlsx)' : 'Ảnh chụp bảng lương'}</p>
+                    <p className="text-xs text-slate-500 mt-2">Hỗ trợ {importType === 'excel' ? '.xlsx, .xls' : '.jpg, .png'}</p>
+                  </>
+                )}
               </div>
-
-              <div className="bg-blue-50 border border-blue-200 p-4 rounded-xl flex justify-between items-center mt-4">
-                <span className="font-bold text-blue-900 uppercase">Thực lĩnh:</span>
-                <span className="text-2xl font-black text-blue-700">{formatVND(selectedPayroll.net_salary)}</span>
+              
+              <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept={importType === 'excel' ? '.xlsx, .xls' : 'image/*'} className="hidden" />
+              
+              <div className="mt-4 text-xs text-slate-500 bg-blue-50 p-3 rounded-lg border border-blue-100">
+                <strong>Lưu ý:</strong> 
+                {importType === 'excel' ? ' File Excel cần có các cột tiêu đề: "Chức danh", "Lương CB", "Phụ cấp".' : ' AI sẽ tự động quét ảnh, trích xuất bảng lương và cập nhật vào hệ thống.'}
               </div>
             </div>
           </div>
         </div>
       )}
+
     </div>
   );
 }

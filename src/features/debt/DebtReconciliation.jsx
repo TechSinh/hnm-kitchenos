@@ -1,18 +1,21 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   FileText, AlertCircle, Building2, RefreshCw, 
-  Search, CreditCard, History, Download, X, CheckCircle2
+  Search, CreditCard, History, Download, X, CheckCircle2, Filter
 } from 'lucide-react';
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell 
 } from 'recharts';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
 export default function DebtReconciliation() {
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  
   const [debts, setDebts] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState('ALL');
 
   // State cho Modal Thanh toán
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
@@ -21,72 +24,85 @@ export default function DebtReconciliation() {
   const [paymentMethod, setPaymentMethod] = useState('Chuyển khoản');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Hàm tự động dò tìm ID của Nhà cung cấp (đề phòng DB dùng supplier_id hoặc uuid)
-  const getSupplierId = (s) => s.id || s.supplier_id || s.uuid || s.code;
-  
-  // Hàm tự động dò tìm cột tiền
-  const getAmount = (obj) => {
-    if (!obj) return 0;
-    const keys = ['total_amount', 'amount', 'total_price', 'total', 'value', 'final_amount', 'paid_amount'];
-    for (let key of keys) {
-      if (obj[key] !== undefined && obj[key] !== null) return Number(obj[key]);
-    }
-    return 0;
-  };
+  // State cho Modal Lịch sử
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [historyData, setHistoryData] = useState([]);
 
+  // ==========================================
+  // FETCH VÀ TÍNH TOÁN CÔNG NỢ
+  // ==========================================
   const fetchDebtData = async () => {
     setLoading(true);
     try {
-      // 1. Lấy danh sách Nhà cung cấp (Dùng select('*') để tránh lỗi sai tên cột)
+      // 1. Kiểm tra quyền Admin
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
+        setIsAdmin(roleData?.role === 'ADMIN');
+      }
+
+      // 2. Lấy dữ liệu từ 3 bảng
       const { data: suppliers, error: supError } = await supabase.from('suppliers').select('*');
       if (supError) throw supError;
 
-      // 2. Lấy Đơn mua hàng
       const { data: pos, error: poError } = await supabase.from('purchase_orders').select('*');
       if (poError) throw poError;
 
-      // 3. Lấy Phiếu thanh toán
       const { data: payments, error: payError } = await supabase.from('supplier_payments').select('*');
       if (payError) throw payError;
 
-      // 4. TÍNH TOÁN CÔNG NỢ
+      if (!suppliers || suppliers.length === 0) {
+        setDebts([]);
+        setLoading(false);
+        return;
+      }
+
+      // 3. Tính toán nợ cho từng NCC
       const calculatedDebts = suppliers.map(supplier => {
-        const sId = getSupplierId(supplier);
-        
+        const sId = supplier.id || supplier.supplier_id || supplier.code;
+
         // Tính tổng mua
-        const supplierPOs = pos.filter(po => (po.supplier_id === sId || po.supplier_code === sId));
-        const totalPurchase = supplierPOs.reduce((sum, po) => sum + getAmount(po), 0);
+        const supplierPOs = pos.filter(po => 
+          po.supplier_id === sId || po.supplier_code === sId || po.supplier_uuid === sId
+        );
+        const totalPurchase = supplierPOs.reduce((sum, po) => {
+          const amt = po.total_amount || po.final_amount || po.total || po.amount || 0;
+          return sum + Number(amt);
+        }, 0);
 
         // Tính tổng đã trả
-        const supplierPayments = payments.filter(pay => (pay.supplier_id === sId || pay.supplier_code === sId));
-        const totalPaid = supplierPayments.reduce((sum, pay) => sum + getAmount(pay), 0);
+        const supplierPayments = payments.filter(pay => 
+          pay.supplier_id === sId || pay.supplier_code === sId || pay.supplier_uuid === sId
+        );
+        const totalPaid = supplierPayments.reduce((sum, pay) => sum + Number(pay.amount || pay.paid_amount || 0), 0);
 
         const currentDebt = totalPurchase - totalPaid;
 
-        // Tính tuổi nợ (Aging)
+        // Tính tuổi nợ (Giả sử hạn thanh toán là 30 ngày kể từ ngày tạo PO)
         let overdueDays = 0;
         if (currentDebt > 0 && supplierPOs.length > 0) {
-          // Lấy ngày tạo PO cũ nhất để tính tuổi nợ
           const oldestPO = supplierPOs.reduce((oldest, current) => {
             return new Date(current.created_at) < new Date(oldest.created_at) ? current : oldest;
           });
           const today = new Date();
           const poDate = new Date(oldestPO.created_at);
           const diffTime = Math.abs(today - poDate);
-          overdueDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          overdueDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) - 30; // Trừ đi 30 ngày hạn mức
+          if (overdueDays < 0) overdueDays = 0;
         }
 
         return {
           id: sId,
-          name: supplier.name || supplier.supplier_name || 'Không xác định',
+          name: supplier.name || supplier.supplier_name || supplier.company_name || 'Không xác định',
           phone: supplier.phone || supplier.phone_number,
           totalPurchase,
           totalPaid,
           currentDebt,
-          overdueDays
+          overdueDays,
+          paymentsList: supplierPayments // Lưu lại để xem lịch sử
         };
       })
-      .filter(item => item.currentDebt > 0) // Chỉ lấy NCC đang nợ
+      .filter(item => item.currentDebt > 0)
       .sort((a, b) => b.currentDebt - a.currentDebt);
 
       setDebts(calculatedDebts);
@@ -102,17 +118,18 @@ export default function DebtReconciliation() {
     fetchDebtData();
   }, []);
 
-  // Xử lý thanh toán
+  // ==========================================
+  // XỬ LÝ THANH TOÁN (CHỈ ADMIN)
+  // ==========================================
   const handlePayment = async (e) => {
     e.preventDefault();
-    if (!paymentAmount || Number(paymentAmount) <= 0) {
-      return toast.error("Vui lòng nhập số tiền thanh toán hợp lệ!");
-    }
+    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền thanh toán!");
+    if (!paymentAmount || Number(paymentAmount) <= 0) return toast.error("Vui lòng nhập số tiền hợp lệ!");
 
     setIsSubmitting(true);
     try {
       const { error } = await supabase.from('supplier_payments').insert([{
-        supplier_id: selectedSupplier.id, // Lưu ID NCC
+        supplier_id: selectedSupplier.id,
         amount: Number(paymentAmount),
         payment_method: paymentMethod,
         payment_date: new Date().toISOString(),
@@ -124,7 +141,7 @@ export default function DebtReconciliation() {
       toast.success(`Đã thanh toán ${formatVND(Number(paymentAmount))} cho ${selectedSupplier.name}`);
       setIsPayModalOpen(false);
       setPaymentAmount('');
-      fetchDebtData(); // Tải lại bảng
+      fetchDebtData(); 
     } catch (err) {
       toast.error("Lỗi khi thanh toán: " + err.message);
     } finally {
@@ -132,36 +149,46 @@ export default function DebtReconciliation() {
     }
   };
 
-  const formatVND = (amount) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+  const openHistory = (supplier) => {
+    setSelectedSupplier(supplier);
+    setHistoryData(supplier.paymentsList || []);
+    setIsHistoryModalOpen(true);
   };
 
-  // Thống kê tổng quan
+  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+
+  // ==========================================
+  // TÍNH TOÁN THỐNG KÊ & BIỂU ĐỒ
+  // ==========================================
   const stats = useMemo(() => {
     const totalDebt = debts.reduce((sum, item) => sum + item.currentDebt, 0);
     
     // Phân tích tuổi nợ
     let inTerm = 0, over30 = 0, over60 = 0;
     debts.forEach(d => {
-      if (d.overdueDays <= 30) inTerm += d.currentDebt;
-      else if (d.overdueDays <= 60) over30 += d.currentDebt;
+      if (d.overdueDays === 0) inTerm += d.currentDebt;
+      else if (d.overdueDays <= 30) over30 += d.currentDebt;
       else over60 += d.currentDebt;
     });
 
     return { totalDebt, suppliersCount: debts.length, inTerm, over30, over60 };
   }, [debts]);
 
-  // Dữ liệu biểu đồ tuổi nợ
   const agingChartData = [
-    { name: 'Trong hạn (<30 ngày)', amount: stats.inTerm, color: '#22c55e' },
-    { name: 'Quá hạn 30-60 ngày', amount: stats.over30, color: '#f59e0b' },
-    { name: 'Quá hạn >60 ngày', amount: stats.over60, color: '#ef4444' },
+    { name: 'Trong hạn', amount: stats.inTerm, color: '#10b981' }, // Xanh lá
+    { name: 'Quá hạn 1-30 ngày', amount: stats.over30, color: '#f59e0b' }, // Vàng cam
+    { name: 'Quá hạn >30 ngày', amount: stats.over60, color: '#ef4444' }, // Đỏ
   ];
 
-  const filteredDebts = debts.filter(d => 
-    d.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    d.phone?.includes(searchTerm)
-  );
+  const filteredDebts = useMemo(() => {
+    return debts.filter(d => {
+      const matchSearch = d.name.toLowerCase().includes(searchTerm.toLowerCase()) || d.phone?.includes(searchTerm);
+      let matchStatus = true;
+      if (filterStatus === 'IN_TERM') matchStatus = d.overdueDays === 0;
+      if (filterStatus === 'OVERDUE') matchStatus = d.overdueDays > 0;
+      return matchSearch && matchStatus;
+    });
+  }, [debts, searchTerm, filterStatus]);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -178,14 +205,14 @@ export default function DebtReconciliation() {
             <Download className="w-4 h-4" /> Xuất Excel
           </button>
           <button onClick={fetchDebtData} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors">
-            <RefreshCw className="w-4 h-4" /> Làm mới
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
         </div>
       </div>
 
-      {/* STATS CARDS */}
+      {/* STATS CARDS & CHART */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-blue-500 relative overflow-hidden">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-blue-500 flex flex-col justify-center">
           <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
             TỔNG NỢ HIỆN TẠI <CreditCard className="w-4 h-4 text-blue-500" />
           </div>
@@ -193,7 +220,7 @@ export default function DebtReconciliation() {
           <div className="text-xs text-slate-500 mt-2">Từ {stats.suppliersCount} nhà cung cấp</div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-red-500 relative overflow-hidden">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-red-500 flex flex-col justify-center">
           <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
             NỢ QUÁ HẠN NGUY HIỂM <AlertCircle className="w-4 h-4 text-red-500" />
           </div>
@@ -201,9 +228,10 @@ export default function DebtReconciliation() {
           <div className="text-xs text-red-500 mt-2">Cần ưu tiên xử lý ngay</div>
         </div>
 
+        {/* BIỂU ĐỒ TUỔI NỢ */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-center">
           <h3 className="text-sm font-semibold text-slate-700 mb-2">Biểu đồ tuổi nợ</h3>
-          <div className="h-20 w-full">
+          <div className="h-24 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={agingChartData} layout="vertical" margin={{ top: 0, right: 0, left: 0, bottom: 0 }}>
                 <XAxis type="number" hide />
@@ -217,29 +245,39 @@ export default function DebtReconciliation() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="flex justify-between text-[10px] text-slate-500 mt-1">
+          <div className="flex justify-between text-[10px] text-slate-500 mt-2">
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span>Trong hạn</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500"></span>30-60 ngày</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500"></span>&gt;60 ngày</span>
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500"></span>1-30 ngày</span>
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500"></span>&gt;30 ngày</span>
           </div>
         </div>
       </div>
 
-      {/* FILTER & TABLE */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row justify-between gap-4 bg-slate-50">
-          <div className="relative w-full md:w-96">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input 
-              type="text" 
-              placeholder="Tìm tên nhà cung cấp, SĐT..." 
-              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
-              value={searchTerm} 
-              onChange={(e) => setSearchTerm(e.target.value)} 
-            />
-          </div>
+      {/* FILTER & SEARCH */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row justify-between gap-4">
+        <div className="relative w-full md:w-96">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input 
+            type="text" placeholder="Tìm tên nhà cung cấp, SĐT..." 
+            className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
+            value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} 
+          />
         </div>
-        
+        <div className="flex items-center gap-2">
+          <Filter className="w-4 h-4 text-slate-500" />
+          <select 
+            value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-sm font-semibold"
+          >
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="IN_TERM">Trong hạn</option>
+            <option value="OVERDUE">Quá hạn</option>
+          </select>
+        </div>
+      </div>
+
+      {/* TABLE */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-800 text-white">
@@ -257,21 +295,20 @@ export default function DebtReconciliation() {
               {loading ? (
                 <tr><td colSpan="7" className="text-center py-8 text-slate-500">Đang tính toán công nợ...</td></tr>
               ) : filteredDebts.length === 0 ? (
-                <tr><td colSpan="7" className="text-center py-8 text-slate-500">Tuyệt vời! Không có nhà cung cấp nào đang nợ.</td></tr>
+                <tr><td colSpan="7" className="text-center py-8 text-slate-500">Không có dữ liệu nợ.</td></tr>
               ) : (
                 filteredDebts.map((debt) => {
-                  // Tính % đã thanh toán
                   const paidPercent = debt.totalPurchase > 0 
                     ? Math.min(100, Math.round((debt.totalPaid / debt.totalPurchase) * 100)) 
                     : 0;
 
                   return (
-                    <tr key={debt.id} className="hover:bg-slate-50">
+                    <tr key={debt.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-800 flex items-center gap-2">
                           <Building2 className="w-4 h-4 text-slate-400" /> {debt.name}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 ml-6">{debt.phone || 'Chưa có SĐT'}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{debt.phone || 'Chưa có SĐT'}</div>
                       </td>
                       <td className="px-4 py-3 text-right text-slate-600 font-medium">
                         {formatVND(debt.totalPurchase)}
@@ -291,9 +328,9 @@ export default function DebtReconciliation() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-center">
-                        {debt.overdueDays > 60 ? (
+                        {debt.overdueDays > 30 ? (
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-bold bg-red-100 text-red-700"><AlertCircle className="w-3 h-3"/> Nợ xấu ({debt.overdueDays} ngày)</span>
-                        ) : debt.overdueDays > 30 ? (
+                        ) : debt.overdueDays > 0 ? (
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-bold bg-amber-100 text-amber-700"><AlertCircle className="w-3 h-3"/> Quá hạn {debt.overdueDays} ngày</span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-bold bg-emerald-100 text-emerald-700"><CheckCircle2 className="w-3 h-3"/> Trong hạn</span>
@@ -301,15 +338,19 @@ export default function DebtReconciliation() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-2">
-                          <button className="px-2 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded transition-colors" title="Lịch sử giao dịch">
+                          <button onClick={() => openHistory(debt)} className="px-2 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded transition-colors" title="Lịch sử">
                             <History className="w-4 h-4" />
                           </button>
-                          <button 
-                            onClick={() => { setSelectedSupplier(debt); setIsPayModalOpen(true); }}
-                            className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded flex items-center gap-1 transition-colors shadow-sm"
-                          >
-                            <CreditCard className="w-3 h-3" /> Trả tiền
-                          </button>
+                          
+                          {/* CHỈ ADMIN MỚI THẤY NÚT TRẢ TIỀN */}
+                          {isAdmin && (
+                            <button 
+                              onClick={() => { setSelectedSupplier(debt); setIsPayModalOpen(true); }}
+                              className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded flex items-center gap-1 transition-colors shadow-sm"
+                            >
+                              <CreditCard className="w-3 h-3" /> Trả tiền
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -347,13 +388,9 @@ export default function DebtReconciliation() {
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số tiền thanh toán (VNĐ)</label>
                 <input 
-                  type="number" 
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
-                  placeholder="Nhập số tiền..."
-                  max={selectedSupplier.currentDebt}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg"
-                  required
+                  type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)}
+                  placeholder="Nhập số tiền..." max={selectedSupplier.currentDebt}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg" required
                 />
                 <p className="text-xs text-slate-500 mt-1">* Không vượt quá số tiền đang nợ.</p>
               </div>
@@ -361,20 +398,16 @@ export default function DebtReconciliation() {
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hình thức thanh toán</label>
                 <select 
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
                 >
                   <option value="Chuyển khoản">Chuyển khoản Ngân hàng</option>
                   <option value="Tiền mặt">Tiền mặt</option>
-                  <option value="Khác">Khác</option>
                 </select>
               </div>
 
               <div className="pt-4 border-t flex justify-end gap-2">
-                <button type="button" onClick={() => setIsPayModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">
-                  Hủy
-                </button>
+                <button type="button" onClick={() => setIsPayModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">Hủy</button>
                 <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 transition-colors shadow-sm">
                   {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                   {isSubmitting ? 'Đang xử lý...' : 'Xác nhận Trả tiền'}
@@ -384,6 +417,52 @@ export default function DebtReconciliation() {
           </div>
         </div>
       )}
+
+      {/* MODAL LỊCH SỬ THANH TOÁN */}
+      {isHistoryModalOpen && selectedSupplier && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
+            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <History className="w-5 h-5 text-blue-400"/> Lịch sử thanh toán
+              </h3>
+              <button onClick={() => setIsHistoryModalOpen(false)} className="hover:text-red-400 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="p-5">
+              <div className="mb-4 text-sm font-semibold text-slate-700">Nhà cung cấp: <span className="text-blue-600">{selectedSupplier.name}</span></div>
+              
+              <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-2 font-semibold">Ngày trả</th>
+                      <th className="px-4 py-2 font-semibold">Hình thức</th>
+                      <th className="px-4 py-2 font-semibold text-right">Số tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {historyData.length === 0 ? (
+                      <tr><td colSpan="3" className="text-center py-6 text-slate-500">Chưa có giao dịch nào.</td></tr>
+                    ) : (
+                      historyData.map((pay, idx) => (
+                        <tr key={idx}>
+                          <td className="px-4 py-2 text-slate-600">{new Date(pay.payment_date || pay.created_at).toLocaleDateString('vi-VN')}</td>
+                          <td className="px-4 py-2 text-slate-600">{pay.payment_method}</td>
+                          <td className="px-4 py-2 text-right font-bold text-emerald-600">{formatVND(pay.amount || pay.paid_amount)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
