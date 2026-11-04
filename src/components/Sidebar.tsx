@@ -9,7 +9,7 @@ import {
   Boxes, FileText, DollarSign, Calendar,
   ClipboardCheck, HeartPulse, Trash2, TrendingDown,
   UserCog, Wallet, Cog, PackageOpen, ClipboardList,
-  Thermometer // 🟢 Thêm icon Thermometer cho CCP
+  Thermometer, Calculator
 } from 'lucide-react';
 
 type SectionId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -149,6 +149,9 @@ export default function Sidebar() {
               <Link to="/kitchen-wip" className={getSubLinkClass('/kitchen-wip')}>
                 <PackageOpen size={16} /> Kho Bếp (WIP)
               </Link>
+              <Link to="/yield-rate" className={getSubLinkClass('/yield-rate')}>
+                <Calculator size={16} /> Hao hụt sơ chế (Yield)
+              </Link>
             </div>
           )}
         </div>
@@ -206,16 +209,12 @@ export default function Sidebar() {
               <Link to="/qa-inspection" className={getSubLinkClass('/qa-inspection')}>
                 <ShieldCheck size={16} /> Kiểm tra & Xử phạt
               </Link>
-              
               <Link to="/qa-three-step" className={getSubLinkClass('/qa-three-step')}>
                 <ClipboardList size={16} /> Sổ kiểm thực 3 bước
               </Link>
-
-              {/* 🟢 MENU MỚI CHO CCP */}
               <Link to="/qa-ccp" className={getSubLinkClass('/qa-ccp')}>
                 <Thermometer size={16} /> Kiểm soát Nhiệt độ (CCP)
               </Link>
-
               <Link to="/documents" className={getSubLinkClass('/documents')}>
                 <FileText size={16} /> Tài liệu & AI kiểm duyệt
               </Link>

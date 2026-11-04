@@ -33,6 +33,7 @@ import ExportManager from './features/inventory/ExportManager';
 import StocktakeManager from './features/inventory/StocktakeManager';
 import ExpiryWarningManager from './features/inventory/ExpiryWarningManager';
 import KitchenWIPManager from './features/warehouse/KitchenWIPManager';
+import YieldRateManager from './features/inventory/YieldRateManager';
 
 // ===== V. THU MUA & NCC =====
 import SupplierManager from './features/supplier-management/SupplierManager';
@@ -51,7 +52,7 @@ import StaffManager from './features/staff/StaffManager';
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
 import InspectionAndPenalty from './features/qa/InspectionAndPenalty';
 import ThreeStepInspector from './features/qa/ThreeStepInspector';
-import CCPMonitor from './features/qa/CCPMonitor'; // 🟢 IMPORT MÀN HÌNH CCP MỚI
+import CCPMonitor from './features/qa/CCPMonitor'; 
 import DocumentManager from './features/documents/DocumentManager';
 import SystemSettings from './features/settings/SystemSettings';
 
@@ -62,10 +63,8 @@ export default function App() {
         <ERPProvider>
           <BrowserRouter>
             <Routes>
-              {/* Trang Đăng nhập */}
               <Route path="/login" element={<LoginPage />} />
 
-              {/* Các Route yêu cầu đăng nhập */}
               <Route element={<ProtectedRoute />}>
                 <Route element={<MainLayout />}>
 
@@ -96,6 +95,7 @@ export default function App() {
                   <Route path="/stocktake" element={<StocktakeManager />} />
                   <Route path="/expiry" element={<ExpiryWarningManager />} />
                   <Route path="/kitchen-wip" element={<KitchenWIPManager />} />
+                  <Route path="/yield-rate" element={<YieldRateManager />} />
 
                   {/* ===== V. THU MUA & NCC ===== */}
                   <Route path="/suppliers" element={<SupplierManager />} />
@@ -112,20 +112,14 @@ export default function App() {
 
                   {/* ===== VII. KIỂM TRA & TÀI LIỆU ===== */}
                   <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
-                  
-                  {/* 🟢 ROUTE MỚI CHO SỔ KIỂM THỰC */}
                   <Route path="/qa-three-step" element={<ThreeStepInspector />} />
-                  
-                  {/* 🟢 ROUTE MỚI CHO KIỂM SOÁT NHIỆT ĐỘ (CCP) */}
                   <Route path="/qa-ccp" element={<CCPMonitor />} />
-                  
                   <Route path="/documents" element={<DocumentManager />} />
                   <Route path="/settings" element={<SystemSettings />} />
 
                 </Route>
               </Route>
 
-              {/* Fallback 404 → về Dashboard */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>
