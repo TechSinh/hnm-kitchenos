@@ -1,37 +1,55 @@
-import { useState, useEffect } from 'react';
-import { ShieldAlert, AlertTriangle, CheckCircle2, Search, Plus, Camera, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { 
+  ShieldAlert, AlertTriangle, Plus, Search, Trash2, X, Save, RefreshCw, 
+  Printer, FileText, CheckCircle2
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
 export default function InspectionAndPenalty() {
-  const [penalties, setPenalties] = useState([]);
-  const [users, setUsers] = useState([]);
+  const [violations, setViolations] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  // Form State
-  const [form, setForm] = useState({
-    user_id: '',
-    area: '',
-    error_type: '',
+  // State cho tính năng in
+  const [printTarget, setPrintTarget] = useState(null);
+
+  const [formData, setFormData] = useState({
+    employee_id: '',
+    location: '',
+    violation_type: '',
+    deduction_amount: 0,
     rule_reference: '',
-    amount: 0,
-    notes: '',
-    status: 'APPLIED' // Mặc định áp dụng luôn
+    notes: ''
   });
 
+  // ==========================================
+  // FETCH DATA
+  // ==========================================
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [resPen, resUser] = await Promise.all([
-        supabase.from('penalties').select('*, users(full_name, role_code)').order('created_at', { ascending: false }),
-        supabase.from('users').select('*').eq('status', 'ACTIVE')
-      ]);
-      setPenalties(resPen.data || []);
-      setUsers(resUser.data || []);
+      const { data: staffData, error: staffError } = await supabase
+        .from('hnm_staff_profiles')
+        .select('id, employee_code, full_name, department')
+        .eq('status', 'Active')
+        .order('full_name');
+      if (staffError) throw staffError;
+      setEmployees(staffData || []);
+
+      const { data: violationData, error: violationError } = await supabase
+        .from('hnm_violations')
+        .select('*, employee:employee_id(full_name, employee_code, department)')
+        .order('created_at', { ascending: false });
+      if (violationError) throw violationError;
+      setViolations(violationData || []);
+
     } catch (err) {
-      toast.error("Lỗi tải dữ liệu: " + err.message);
+      console.error(err);
+      toast.error('Lỗi tải dữ liệu: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -39,161 +57,398 @@ export default function InspectionAndPenalty() {
 
   useEffect(() => { fetchData(); }, []);
 
-  const handleSave = async () => {
-    if (!form.user_id || !form.error_type || !form.amount) return toast.warning('Vui lòng nhập đủ thông tin!');
+  // ==========================================
+  // HANDLERS
+  // ==========================================
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formData.employee_id || !formData.violation_type) {
+      return toast.error('Vui lòng chọn nhân viên và nhập nội dung vi phạm!');
+    }
+
     setSaving(true);
     try {
-      const { error } = await supabase.from('penalties').insert([{
-        user_id: form.user_id,
-        error_type: form.error_type,
-        rule_reference: form.rule_reference,
-        amount: Number(form.amount),
-        notes: form.notes,
-        status: 'APPLIED'
+      const { error } = await supabase.from('hnm_violations').insert([{
+        ...formData,
+        deduction_amount: Number(formData.deduction_amount) || 0
       }]);
       if (error) throw error;
-      toast.success('Đã lưu biên bản xử phạt!');
+
+      toast.success('Đã lập biên bản vi phạm!');
       setIsModalOpen(false);
-      setForm({ user_id: '', area: '', error_type: '', rule_reference: '', amount: 0, notes: '', status: 'APPLIED' });
+      setFormData({ employee_id: '', location: '', violation_type: '', deduction_amount: 0, rule_reference: '', notes: '' });
       fetchData();
     } catch (err) {
-      toast.error("Lỗi: " + err.message);
+      toast.error('Lỗi: ' + err.message);
     } finally {
       setSaving(false);
     }
   };
 
-  const kpis = {
-    total: penalties.length,
-    penaltySum: penalties.reduce((sum, p) => sum + Number(p.amount), 0),
-    warnings: penalties.filter(p => p.amount === 0).length
+  const handleDelete = async (id) => {
+    if (!window.confirm('Bạn có chắc muốn xóa biên bản này?')) return;
+    try {
+      await supabase.from('hnm_violations').delete().eq('id', id);
+      toast.success('Đã xóa biên bản!');
+      fetchData();
+    } catch (err) {
+      toast.error('Lỗi xóa: ' + err.message);
+    }
   };
 
+  // Hàm kích hoạt in
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const filteredViolations = violations.filter(v => 
+    v.employee?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    v.violation_type?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const totalFines = violations.reduce((sum, v) => sum + Number(v.deduction_amount), 0);
+
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans relative">
+      
+      {/* CSS ẨN GIAO DIỆN KHI IN */}
+      <style>
+        {`
+          @media print {
+            body * {
+              visibility: hidden;
+            }
+            #printable-area, #printable-area * {
+              visibility: visible;
+            }
+            #printable-area {
+              position: absolute;
+              left: 0;
+              top: 0;
+              width: 100%;
+              padding: 0;
+              margin: 0;
+              background: white;
+              color: black;
+            }
+            .no-print {
+              display: none !important;
+            }
+            @page { size: A4; margin: 20mm; }
+          }
+        `}
+      </style>
+
+      {/* HEADER */}
+      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <ShieldAlert className="text-red-500" /> Nhật ký Kiểm tra & Xử phạt
+            <ShieldAlert className="w-7 h-7 text-red-600" /> Nghiệp vụ Kiểm tra & Kỷ luật
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Ghi nhận vi phạm và tự động trừ vào lương nhân viên.</p>
+          <p className="text-slate-500 mt-1 text-sm">Quản lý biên bản vi phạm và mức phạt nhân sự</p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={fetchData} className="px-3 py-2 bg-white border rounded-lg"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
-          <button onClick={() => setIsModalOpen(true)} className="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-lg font-bold shadow-sm transition flex items-center gap-2 text-sm">
-            <Plus size={18} /> Lập Biên bản mới
-          </button>
+        <button
+          onClick={() => setIsModalOpen(true)}
+          className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 flex items-center gap-2 shadow-sm transition-colors"
+        >
+          <Plus className="w-4 h-4" /> Lập biên bản
+        </button>
+      </div>
+
+      {/* STATS CARDS */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 no-print">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-sm font-semibold text-slate-500 mb-1">Tổng số vụ vi phạm</div>
+          <div className="text-2xl font-bold text-slate-800">{violations.length} <span className="text-sm font-normal text-slate-500">vụ</span></div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-sm font-semibold text-slate-500 mb-1">Tổng tiền phạt</div>
+          <div className="text-2xl font-bold text-red-600">{totalFines.toLocaleString('vi-VN')} <span className="text-sm font-normal text-slate-500">VNĐ</span></div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-sm font-semibold text-slate-500 mb-1">Nhân sự đang hoạt động</div>
+          <div className="text-2xl font-bold text-emerald-600">{employees.length} <span className="text-sm font-normal text-slate-500">người</span></div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <p className="text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wide">Tổng số vi phạm</p>
-          <p className="text-3xl font-black text-slate-800">{kpis.total} <span className="text-sm font-medium text-slate-500">vụ</span></p>
+      {/* FILTER & TABLE */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden no-print">
+        <div className="p-4 border-b border-slate-100">
+          <div className="relative w-full md:w-96">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input 
+              type="text" 
+              placeholder="Tìm tên nhân viên, nội dung vi phạm..." 
+              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none" 
+              value={searchTerm} 
+              onChange={(e) => setSearchTerm(e.target.value)} 
+            />
+          </div>
         </div>
-        <div className="bg-amber-50 p-5 rounded-2xl shadow-sm border border-amber-200">
-          <p className="text-xs font-semibold text-amber-600 mb-1 uppercase tracking-wide flex items-center gap-1"><Camera size={14}/> Nhắc nhở (Không phạt)</p>
-          <p className="text-3xl font-black text-amber-600">{kpis.warnings} <span className="text-sm font-medium text-amber-500">vụ</span></p>
-        </div>
-        <div className="bg-red-50 p-5 rounded-2xl shadow-sm border border-red-200">
-          <p className="text-xs font-semibold text-red-600 mb-1 uppercase tracking-wide flex items-center gap-1"><AlertTriangle size={14}/> Tổng tiền phạt</p>
-          <p className="text-3xl font-black text-red-600">{kpis.penaltySum.toLocaleString('vi-VN')} đ</p>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <table className="w-full text-left text-sm whitespace-normal">
-          <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b">
-            <tr>
-              <th className="p-4 w-48">Nhân viên</th>
-              <th className="p-4 w-48">Lỗi vi phạm</th>
-              <th className="p-4 w-72">Căn cứ quy tắc</th>
-              <th className="p-4 text-center">Ngày</th>
-              <th className="p-4 text-right">Mức phạt</th>
-              <th className="p-4 text-center">Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan="6" className="text-center py-8 text-slate-500">Đang tải...</td></tr>
-            ) : penalties.map(v => (
-              <tr key={v.penalty_id} className="border-b border-slate-100 hover:bg-slate-50 transition">
-                <td className="p-4">
-                  <div className="font-bold text-slate-800">{v.users?.full_name}</div>
-                  <div className="text-xs text-blue-600 font-medium mt-1">{v.users?.role_code}</div>
-                </td>
-                <td className="p-4 font-semibold text-red-600">{v.error_type}</td>
-                <td className="p-4 text-xs text-slate-500 italic bg-slate-50/50">{v.rule_reference || '-'}</td>
-                <td className="p-4 text-center font-bold text-slate-700">{new Date(v.penalty_date).toLocaleDateString('vi-VN')}</td>
-                <td className="p-4 text-right font-black text-red-600">
-                  {v.amount > 0 ? `-${v.amount.toLocaleString()} đ` : 'Nhắc nhở'}
-                </td>
-                <td className="p-4 text-center">
-                   <span className="text-emerald-600 text-xs font-bold">● Đã trừ lương</span>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Ngày lập</th>
+                <th className="px-4 py-3 font-semibold">Nhân viên vi phạm</th>
+                <th className="px-4 py-3 font-semibold">Nội dung vi phạm</th>
+                <th className="px-4 py-3 font-semibold">Khu vực</th>
+                <th className="px-4 py-3 font-semibold text-right">Mức phạt</th>
+                <th className="px-4 py-3 font-semibold text-center">Thao tác</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan="6" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+              ) : filteredViolations.length === 0 ? (
+                <tr><td colSpan="6" className="p-8 text-center text-slate-500">Chưa có biên bản vi phạm nào.</td></tr>
+              ) : (
+                filteredViolations.map(v => (
+                  <tr key={v.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 text-slate-500">{new Date(v.created_at).toLocaleDateString('vi-VN')}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-slate-800">{v.employee?.full_name || 'N/A'}</div>
+                      <div className="text-xs text-slate-500">{v.employee?.employee_code}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-700">{v.violation_type}</div>
+                      <div className="text-xs text-slate-500 truncate max-w-xs">{v.rule_reference}</div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{v.location || '-'}</td>
+                    <td className="px-4 py-3 text-right font-bold text-red-600">
+                      {Number(v.deduction_amount).toLocaleString('vi-VN')} đ
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button 
+                        onClick={() => setPrintTarget(v)} 
+                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors mr-1" 
+                        title="In Biên bản"
+                      >
+                        <Printer className="w-4 h-4"/>
+                      </button>
+                      <button 
+                        onClick={() => handleDelete(v.id)} 
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors" 
+                        title="Xóa"
+                      >
+                        <Trash2 className="w-4 h-4"/>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
+      {/* MODAL LẬP BIÊN BẢN */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
-            <div className="bg-slate-800 p-5 text-white flex justify-between items-start">
-              <div>
-                <h2 className="text-xl font-bold">Lập Biên bản Vi phạm</h2>
-                <p className="text-slate-300 text-sm mt-1">Khoản phạt sẽ tự động trừ vào lương tháng này</p>
-              </div>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">✕</button>
-            </div>
-            
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Nhân viên vi phạm <span className="text-red-500">*</span></label>
-                  <select className="w-full border border-slate-300 rounded-lg p-2.5" value={form.user_id} onChange={e => setForm({...form, user_id: e.target.value})}>
-                    <option value="">-- Chọn nhân viên --</option>
-                    {users.map(u => <option key={u.user_id} value={u.user_id}>{u.full_name} ({u.role_code})</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Khu vực xảy ra</label>
-                  <input type="text" className="w-full border border-slate-300 rounded-lg p-2.5" placeholder="VD: Hầm B1..." value={form.area} onChange={e => setForm({...form, area: e.target.value})} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Lỗi vi phạm <span className="text-red-500">*</span></label>
-                  <input type="text" className="w-full border border-slate-300 rounded-lg p-2.5 font-semibold text-red-600" placeholder="VD: Mất tem mác thực phẩm" value={form.error_type} onChange={e => setForm({...form, error_type: e.target.value})} />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Mức phạt (VNĐ) <span className="text-red-500">*</span></label>
-                  <input type="number" className="w-full border border-slate-300 rounded-lg p-2.5 font-bold text-blue-600" placeholder="VD: 100000" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-slate-700 block mb-1">Căn cứ quy tắc</label>
-                <input type="text" className="w-full border border-slate-300 rounded-lg p-2.5 text-sm" placeholder="VD: Quy tắc 01: 100% thực phẩm phải có tem..." value={form.rule_reference} onChange={e => setForm({...form, rule_reference: e.target.value})} />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-slate-700 block mb-1">Ghi chú thêm</label>
-                <textarea rows="2" className="w-full border border-slate-300 rounded-lg p-2.5 text-sm" placeholder="Đã nhắc nhở..." value={form.notes} onChange={e => setForm({...form, notes: e.target.value})}></textarea>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-4 border-t flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-lg">Hủy</button>
-              <button onClick={handleSave} disabled={saving} className="px-6 py-2 text-sm font-bold text-white bg-red-600 rounded-lg flex items-center gap-2">
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : 'Lưu Biên bản'}
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fadeIn flex flex-col max-h-[90vh]">
+            <div className="bg-slate-800 px-6 py-4 flex justify-between items-center text-white shrink-0">
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-red-400" /> Lập Biên bản Vi phạm
+              </h2>
+              <button onClick={() => setIsModalOpen(false)} className="hover:text-red-400 transition-colors">
+                <X className="w-5 h-5" />
               </button>
             </div>
+
+            <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                    Nhân viên vi phạm <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    name="employee_id"
+                    value={formData.employee_id}
+                    onChange={handleChange}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none bg-white font-medium"
+                    required
+                  >
+                    <option value="">-- Chọn nhân viên --</option>
+                    {employees.map(emp => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.full_name} ({emp.employee_code}) - {emp.department}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Khu vực xảy ra</label>
+                  <input
+                    type="text"
+                    name="location"
+                    value={formData.location}
+                    onChange={handleChange}
+                    placeholder="VD: Hầm B1..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                    Mức phạt (VNĐ) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    name="deduction_amount"
+                    value={formData.deduction_amount}
+                    onChange={handleChange}
+                    placeholder="0"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none"
+                    required
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                    Nội dung vi phạm <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="violation_type"
+                    value={formData.violation_type}
+                    onChange={handleChange}
+                    placeholder="VD: Mất tem mác thực phẩm..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none"
+                    required
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Căn cứ quy tắc</label>
+                  <input
+                    type="text"
+                    name="rule_reference"
+                    value={formData.rule_reference}
+                    onChange={handleChange}
+                    placeholder="VD: Quy tắc 01: 100% thực phẩm phải có tem..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ghi chú thêm</label>
+                  <textarea
+                    name="notes"
+                    value={formData.notes}
+                    onChange={handleChange}
+                    rows="2"
+                    placeholder="Đã nhắc nhở..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 outline-none resize-none"
+                  ></textarea>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t flex justify-end gap-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">
+                  Hủy
+                </button>
+                <button type="submit" disabled={saving} className="px-4 py-2 bg-red-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-red-700 transition-colors">
+                  {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  {saving ? 'Đang lưu...' : 'Lưu biên bản'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
+
+      {/* MODAL IN BIÊN BẢN RĂN ĐE (A4 PRINT VIEW) */}
+      {printTarget && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto no-print">
+          
+          {/* Nút điều khiển (Sẽ bị ẩn khi in) */}
+          <div className="fixed top-4 right-4 flex gap-2 z-50">
+            <button 
+              onClick={() => setPrintTarget(null)} 
+              className="px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"
+            >
+              <X className="w-5 h-5" /> Đóng
+            </button>
+            <button 
+              onClick={handlePrint} 
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg shadow-lg font-semibold hover:bg-blue-700 transition flex items-center gap-2 animate-bounce"
+            >
+              <Printer className="w-5 h-5" /> In Ngay
+            </button>
+          </div>
+
+          {/* NỘI DUNG TỜ A4 (Vùng In) */}
+          <div className="bg-white w-full max-w-[210mm] min-h-[297mm] p-10 md:p-16 shadow-2xl text-slate-900 my-8" id="printable-area">
+            
+            {/* Header Quốc hiệu */}
+            <div className="text-center mb-8">
+              <h3 className="font-bold text-lg uppercase">Công ty Cổ phần TM Hoàng Nhật Minh</h3>
+              <h3 className="font-bold text-lg uppercase mb-4">Bộ phận Bếp ăn Bệnh viện Bạch Mai CS2</h3>
+              <div className="border-t border-black w-32 mx-auto mb-4"></div>
+              
+              <h1 className="text-2xl font-black uppercase mb-1">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</h1>
+              <h2 className="text-lg font-bold mb-6">Độc lập - Tự do - Hạnh phúc</h2>
+              
+              <div className="border-b-2 border-black w-48 mx-auto mb-8"></div>
+              
+              <h1 className="text-3xl font-black text-red-600 uppercase tracking-wider mb-2">BIÊN BẢN XỬ LÝ KỶ LUẬT</h1>
+              <p className="italic text-sm">(Lập ngày {new Date(printTarget.created_at).toLocaleDateString('vi-VN')})</p>
+            </div>
+
+            {/* Nội dung */}
+            <div className="space-y-4 text-base leading-relaxed">
+              <p><strong>Hôm nay, ngày {new Date(printTarget.created_at).getDate()} tháng {new Date(printTarget.created_at).getMonth() + 1} năm {new Date(printTarget.created_at).getFullYear()}, tại Văn phòng Ban Quản lý Bếp ăn.</strong></p>
+              <p><strong>Chúng tôi gồm:</strong></p>
+              <ul className="list-disc pl-6 space-y-2">
+                <li><strong>Đại diện Ban Giám Đốc / Quản lý:</strong> Ông/Bà ...........................................</li>
+                <li><strong>Nhân viên vi phạm:</strong> <span className="font-bold text-lg">{printTarget.employee?.full_name || '...................................'}</span></li>
+                <li><strong>Mã nhân viên:</strong> {printTarget.employee?.employee_code || '..............'}</li>
+                <li><strong>Bộ phận công tác:</strong> {printTarget.employee?.department || '..............'}</li>
+              </ul>
+
+              <p className="mt-6"><strong>Nội dung sự việc:</strong></p>
+              <div className="p-4 bg-slate-50 border border-slate-300 rounded text-lg font-medium">
+                Nhân viên đã vi phạm nội quy/quy định của Công ty với lỗi: <span className="text-red-600 font-bold">"{printTarget.violation_type}"</span>
+              </div>
+              
+              <ul className="list-disc pl-6 space-y-2 mt-4">
+                <li><strong>Khu vực xảy ra:</strong> {printTarget.location || 'Không xác định'}</li>
+                <li><strong>Căn cứ quy định:</strong> {printTarget.rule_reference || 'Theo quy định chung của công ty'}</li>
+                {printTarget.notes && <li><strong>Ghi chú/Ghi nhận:</strong> {printTarget.notes}</li>}
+              </ul>
+
+              <p className="mt-6 font-bold text-lg">
+                Hình thức xử lý: Phạt tiền <span className="text-red-600 text-2xl">{Number(printTarget.deduction_amount).toLocaleString('vi-VN')} VNĐ</span> (Bằng chữ: ......................................)
+              </p>
+
+              <p className="mt-6 italic text-sm">
+                Yêu cầu nhân viên nghiêm túc rút kinh nghiệm, khắc phục hậu quả. Nếu tái phạm, Công ty sẽ áp dụng các hình thức kỷ luật cao hơn theo quy định của Bộ luật Lao động hiện hành.
+              </p>
+              <p>Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị pháp lý như nhau./.</p>
+            </div>
+
+            {/* Chữ ký */}
+            <div className="flex justify-between mt-16 text-center">
+              <div className="w-1/2">
+                <h3 className="font-bold mb-1 uppercase">Người vi phạm</h3>
+                <p className="italic text-sm mb-16">(Ký và ghi rõ họ tên)</p>
+              </div>
+              <div className="w-1/2">
+                <h3 className="font-bold mb-1 uppercase">Đại diện Quản lý</h3>
+                <p className="italic text-sm mb-16">(Ký và ghi rõ họ tên)</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

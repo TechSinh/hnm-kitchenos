@@ -1,224 +1,360 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Fingerprint, CheckCircle2, Clock, LogIn, LogOut, 
+  CalendarDays, Banknote, RefreshCw, AlertCircle, FileSpreadsheet
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { Clock, LogIn, LogOut, CheckCircle2, UserCircle2, Sunrise, Utensils } from 'lucide-react';
+import { toast } from 'sonner';
+
+// Cấu hình 4 ca làm việc (Khớp với Lịch trực)
+const SHIFTS_CONFIG = [
+  { id: 'SANG', name: 'Ca Sáng', start: '06:00', end: '14:00' },
+  { id: 'TRUA', name: 'Ca Trưa', start: '10:00', end: '18:00' }, // Ví dụ
+  { id: 'CHIEU', name: 'Ca Chiều', start: '14:00', end: '22:00' },
+  { id: 'DEM', name: 'Ca Đêm', start: '22:00', end: '06:00' },
+];
 
 export default function AttendanceManager() {
-  const [users, setUsers] = useState<any[]>([]);
-  const [selectedUser, setSelectedUser] = useState('');
-  const [shift, setShift] = useState('Sáng');
-  const [todayLogs, setTodayLogs] = useState<any[]>([]);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState({ text: '', type: '' });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const [employees, setEmployees] = useState([]);
+  const [todayLogs, setTodayLogs] = useState([]);
+  
+  // State Form
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [selectedShift, setSelectedShift] = useState('SANG');
 
-  // Lấy ngày hôm nay theo định dạng YYYY-MM-DD
-  const today = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  // ==========================================
+  // FETCH DATA
+  // ==========================================
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      // 1. Lấy danh sách nhân viên Active
+      const { data: staffData, error: staffErr } = await supabase
+        .from('hnm_staff_profiles')
+        .select('id, full_name, employee_code, department')
+        .eq('status', 'Active')
+        .order('full_name');
+      
+      if (staffErr) throw staffErr;
+      setEmployees(staffData || []);
+
+      // 2. Lấy lịch sử chấm công hôm nay
+      const { data: logsData, error: logsErr } = await supabase
+        .from('hnm_attendance')
+        .select(`
+          *,
+          staff:staff_id (full_name, employee_code)
+        `)
+        .eq('work_date', todayStr)
+        .order('created_at', { ascending: false });
+
+      if (logsErr) throw logsErr;
+      setTodayLogs(logsData || []);
+
+    } catch (err) {
+      console.error("Lỗi tải dữ liệu chấm công:", err);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchData();
   }, []);
 
-  async function fetchData() {
-    setLoading(true);
-    // 1. Lấy danh sách nhân viên
-    const { data: userData } = await supabase.from('users').select('*').eq('status', 'ACTIVE');
-    if (userData && userData.length > 0) {
-      setUsers(userData);
-      setSelectedUser(userData[0].user_id);
-    }
+  // ==========================================
+  // LOGIC XỬ LÝ CHECK IN / OUT
+  // ==========================================
+  // Kiểm tra xem nhân viên đã chấm công hôm nay chưa
+  const getEmployeeLog = (empId) => {
+    return todayLogs.find(log => log.staff_id === empId);
+  };
 
-    // 2. Lấy lịch sử chấm công hôm nay
-    const { data: logData } = await supabase
-      .from('attendance')
-      .select('*, users(full_name, role_code)')
-      .eq('work_date', today)
-      .order('check_in_time', { ascending: false });
-    
-    if (logData) setTodayLogs(logData);
-    setLoading(false);
-  }
+  const handleCheckInOut = async (e) => {
+    e.preventDefault();
+    if (!selectedEmployeeId) return toast.error("Vui lòng chọn nhân viên!");
 
-  // Hàm xử lý Check-in
-  async function handleCheckIn() {
-    if (!selectedUser) return;
-    setMessage({ text: '', type: '' });
+    const existingLog = getEmployeeLog(selectedEmployeeId);
+    setIsSubmitting(true);
 
     try {
-      const now = new Date();
-      const { error } = await supabase.from('attendance').insert({
-        user_id: selectedUser,
-        work_date: today,
-        shift: shift,
-        check_in_time: now.toISOString(),
-        status: 'PRESENT'
-      });
+      const now = new Date().toISOString();
 
-      if (error) {
-        if (error.code === '23505') throw new Error('Nhân viên này đã chấm công ca này hôm nay rồi!');
-        throw error;
+      if (!existingLog) {
+        // TRƯỜNG HỢP 1: CHƯA CHẤM CÔNG -> CHECK IN
+        const shiftInfo = SHIFTS_CONFIG.find(s => s.id === selectedShift);
+        
+        // Tính toán đi muộn (So sánh giờ hiện tại với giờ bắt đầu ca)
+        const [startHour, startMinute] = shiftInfo.start.split(':').map(Number);
+        const shiftStartTime = new Date();
+        shiftStartTime.setHours(startHour, startMinute, 0, 0);
+        
+        let status = 'PRESENT';
+        if (new Date() > shiftStartTime) {
+          status = 'LATE'; // Đi muộn
+        }
+
+        const { error } = await supabase.from('hnm_attendance').insert([{
+          staff_id: selectedEmployeeId,
+          work_date: todayStr,
+          check_in_time: now,
+          shift_type: selectedShift,
+          status: status,
+          source: 'MANUAL'
+        }]);
+
+        if (error) throw error;
+        toast.success(`Đã ghi nhận VÀO CA (${shiftInfo.name}). ${status === 'LATE' ? 'Trạng thái: Đi muộn!' : ''}`);
+
+      } else if (existingLog && !existingLog.check_out_time) {
+        // TRƯỜNG HỢP 2: ĐÃ CHECK IN, CHƯA CHECK OUT -> CHECK OUT
+        const { error } = await supabase
+          .from('hnm_attendance')
+          .update({ check_out_time: now })
+          .eq('id', existingLog.id);
+
+        if (error) throw error;
+        toast.success("Đã ghi nhận TAN CA thành công!");
+
+      } else {
+        // TRƯỜNG HỢP 3: ĐÃ CHECK IN VÀ OUT RỒI
+        toast.error("Nhân viên này đã hoàn thành ca làm việc hôm nay!");
       }
 
-      // Kiểm tra xem có được ăn sáng không (Trước 5h00 sáng theo giờ VN)
-      const vnHour = (now.getUTCHours() + 7) % 24;
-      const vnMinute = now.getUTCMinutes();
-      const isEarly = vnHour < 5 || (vnHour === 5 && vnMinute === 0);
-
-      setMessage({ 
-        text: `Check-in thành công! ${isEarly ? '🌟 Được cộng 15.000đ tiền ăn sáng.' : ''}`, 
-        type: 'success' 
-      });
+      setSelectedEmployeeId(''); // Reset form
       fetchData();
-    } catch (err: any) {
-      setMessage({ text: err.message, type: 'error' });
+    } catch (err) {
+      toast.error("Lỗi chấm công: " + err.message);
+    } finally {
+      setIsSubmitting(false);
     }
-  }
+  };
 
-  // Hàm xử lý Check-out (Cập nhật giờ ra)
-  async function handleCheckOut(logId: string) {
-    try {
-      const { error } = await supabase
-        .from('attendance')
-        .update({ check_out_time: new Date().toISOString() })
-        .eq('id', logId);
+  // Thống kê nhanh
+  const stats = useMemo(() => {
+    const totalIn = todayLogs.length;
+    const lateCount = todayLogs.filter(l => l.status === 'LATE').length;
+    const completed = todayLogs.filter(l => l.check_out_time).length;
+    return { totalIn, lateCount, completed };
+  }, [todayLogs]);
 
-      if (error) throw error;
-      fetchData();
-    } catch (err: any) {
-      alert("Lỗi check-out: " + err.message);
-    }
-  }
+  // Format giờ
+  const formatTime = (isoString) => {
+    if (!isoString) return '--:--';
+    return new Date(isoString).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex justify-between items-end">
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      {/* HEADER & LIÊN KẾT MENU */}
+      <div className="mb-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Máy Chấm Công</h1>
-          <p className="text-sm text-slate-500">Hôm nay: {new Date().toLocaleDateString('vi-VN')}</p>
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <Fingerprint className="w-7 h-7 text-blue-600" /> Máy Chấm Công
+          </h1>
+          <p className="text-slate-500 mt-1 text-sm">Hôm nay, {new Date().toLocaleDateString('vi-VN')}</p>
+        </div>
+        
+        <div className="flex flex-wrap items-center gap-3">
+          <button 
+            onClick={() => navigate('/schedule')}
+            className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors"
+          >
+            <CalendarDays className="w-4 h-4 text-blue-600" /> Xem Lịch trực
+          </button>
+          <button 
+            onClick={() => navigate('/payroll')}
+            className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors"
+          >
+            <Banknote className="w-4 h-4 text-emerald-600" /> Bảng lương
+          </button>
+          <button 
+            onClick={fetchData}
+            className="px-3 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold hover:bg-slate-700 flex items-center gap-2 shadow-sm transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
+          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* CỘT TRÁI: FORM CHECK-IN */}
-        <div className="lg:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-          <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-            <UserCircle2 className="text-emerald-600" /> Chấm công vào ca
-          </h2>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        {/* CỘT TRÁI: FORM CHẤM CÔNG */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <h2 className="font-bold text-lg text-slate-800 flex items-center gap-2 mb-4 border-b pb-2">
+              <LogIn className="w-5 h-5 text-emerald-600" /> Chấm công vào ca
+            </h2>
 
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-slate-700 block mb-1">Chọn nhân viên</label>
-              <select 
-                value={selectedUser} 
-                onChange={e => setSelectedUser(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-emerald-500 outline-none"
+            <form onSubmit={handleCheckInOut} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">Chọn nhân viên</label>
+                <select 
+                  value={selectedEmployeeId}
+                  onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
+                  required
+                >
+                  <option value="">-- Chọn nhân viên --</option>
+                  {employees.map(emp => {
+                    const log = getEmployeeLog(emp.id);
+                    return (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.full_name} ({emp.employee_code}) 
+                        {log ? (log.check_out_time ? ' - Đã xong ca' : ' - Đang trong ca') : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {/* Chọn ca - Chỉ hiển thị khi chưa có log, hoặc đã tan ca (để chọn ca khác) */}
+              {(!selectedEmployeeId || !getEmployeeLog(selectedEmployeeId) || getEmployeeLog(selectedEmployeeId)?.check_out_time) && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Ca làm việc</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {SHIFTS_CONFIG.map(shift => (
+                      <button
+                        key={shift.id}
+                        type="button"
+                        onClick={() => setSelectedShift(shift.id)}
+                        className={`p-2 rounded-lg border text-sm font-semibold transition-all ${
+                          selectedShift === shift.id 
+                            ? 'bg-blue-50 border-blue-500 text-blue-700 shadow-sm' 
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {shift.name} <br/>
+                        <span className="text-xs font-normal text-slate-500">{shift.start} - {shift.end}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Hiển thị thông tin nếu nhân viên đang trong ca */}
+              {selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out_time && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2">
+                  <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-sm font-bold text-amber-800">Đang trong ca làm việc</div>
+                    <div className="text-xs text-amber-700">Giờ vào: {formatTime(getEmployeeLog(selectedEmployeeId).check_in_time)}</div>
+                  </div>
+                </div>
+              )}
+
+              <button 
+                type="submit" 
+                disabled={isSubmitting || !selectedEmployeeId}
+                className={`w-full py-3 rounded-lg font-bold text-white flex items-center justify-center gap-2 shadow-sm transition-colors ${
+                  selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out_time
+                    ? 'bg-rose-600 hover:bg-rose-700' 
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
               >
-                {users.map(u => (
-                  <option key={u.user_id} value={u.user_id}>{u.full_name} ({u.role_code})</option>
-                ))}
-              </select>
+                {isSubmitting ? <RefreshCw className="w-5 h-5 animate-spin" /> : 
+                 (selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out_time) 
+                   ? <><LogOut className="w-5 h-5"/> XÁC NHẬN TAN CA</> 
+                   : <><LogIn className="w-5 h-5"/> XÁC NHẬN VÀO CA</>
+                }
+              </button>
+            </form>
+          </div>
+
+          {/* THỐNG KÊ NHANH */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+              <div className="text-xs font-semibold text-slate-500 uppercase">Đã vào ca</div>
+              <div className="text-2xl font-bold text-blue-600">{stats.totalIn} <span className="text-sm font-normal text-slate-500">người</span></div>
             </div>
-
-            <div>
-              <label className="text-sm font-medium text-slate-700 block mb-1">Ca làm việc</label>
-              <div className="grid grid-cols-2 gap-2">
-                {['Sáng', 'Trưa', 'Chiều', 'Đêm'].map(s => (
-                  <button
-                    key={s}
-                    onClick={() => setShift(s)}
-                    className={`py-2 rounded-lg text-sm font-semibold border transition ${
-                      shift === s ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    Ca {s}
-                  </button>
-                ))}
-              </div>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+              <div className="text-xs font-semibold text-slate-500 uppercase">Đi muộn</div>
+              <div className="text-2xl font-bold text-red-600">{stats.lateCount} <span className="text-sm font-normal text-slate-500">người</span></div>
             </div>
-
-            <button 
-              onClick={handleCheckIn}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow-md transition active:scale-95 flex items-center justify-center gap-2 mt-4"
-            >
-              <LogIn size={20} /> XÁC NHẬN VÀO CA
-            </button>
-
-            {message.text && (
-              <div className={`p-3 rounded-lg text-sm font-medium text-center ${message.type === 'error' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                {message.text}
-              </div>
-            )}
           </div>
         </div>
 
         {/* CỘT PHẢI: LỊCH SỬ CHẤM CÔNG HÔM NAY */}
-        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="p-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <Clock className="text-blue-500" /> Lịch sử vào ca hôm nay
-            </h2>
-            <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold">
-              {todayLogs.length} lượt
-            </span>
-          </div>
-          
-          {loading ? (
-            <div className="p-10 text-center">Đang tải...</div>
-          ) : todayLogs.length === 0 ? (
-            <div className="p-10 text-center text-slate-400">Chưa có ai chấm công hôm nay</div>
-          ) : (
-            <div className="overflow-x-auto">
+        <div className="lg:col-span-8">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden h-full flex flex-col">
+            <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+              <h2 className="font-bold text-lg text-slate-800 flex items-center gap-2">
+                <Clock className="w-5 h-5 text-blue-600" /> Lịch sử chấm công hôm nay
+              </h2>
+              <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2.5 py-1 rounded-full">
+                {todayLogs.length} lượt
+              </span>
+            </div>
+            
+            <div className="overflow-x-auto flex-1">
               <table className="w-full text-left text-sm">
-                <thead className="bg-white text-slate-500 border-b">
+                <thead className="bg-white text-slate-500 border-b border-slate-200 sticky top-0">
                   <tr>
-                    <th className="p-4">Nhân viên</th>
-                    <th className="p-4">Ca</th>
-                    <th className="p-4">Giờ vào</th>
-                    <th className="p-4 text-center">Phúc lợi</th>
-                    <th className="p-4 text-center">Trạng thái</th>
+                    <th className="px-4 py-3 font-semibold">Nhân viên</th>
+                    <th className="px-4 py-3 font-semibold text-center">Ca</th>
+                    <th className="px-4 py-3 font-semibold text-center">Giờ vào</th>
+                    <th className="px-4 py-3 font-semibold text-center">Giờ ra</th>
+                    <th className="px-4 py-3 font-semibold text-center">Trạng thái</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {todayLogs.map((log) => {
-                    const checkInTime = new Date(log.check_in_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-                    const isEarly = (new Date(log.check_in_time).getUTCHours() + 7) % 24 <= 5;
-                    
-                    return (
-                      <tr key={log.id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="p-4 font-bold text-slate-800">{log.users?.full_name}</td>
-                        <td className="p-4 font-medium">Ca {log.shift}</td>
-                        <td className="p-4 text-emerald-600 font-bold">{checkInTime}</td>
-                        <td className="p-4">
-                          <div className="flex gap-2 justify-center">
-                             <span title="1 suất cơm miễn phí (30k)" className="bg-emerald-100 text-emerald-700 p-1.5 rounded-md flex items-center gap-1 text-xs font-bold">
-                               <Utensils size={14} /> Cơm
-                             </span>
-                             {isEarly && (
-                               <span title="Ăn sáng (15k) do đi làm trước 5h" className="bg-amber-100 text-amber-700 p-1.5 rounded-md flex items-center gap-1 text-xs font-bold">
-                                 <Sunrise size={14} /> Sáng
-                               </span>
-                             )}
-                          </div>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan="5" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                  ) : todayLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan="5" className="p-12 text-center text-slate-400">
+                        <Fingerprint className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                        <p>Chưa có ai chấm công hôm nay</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    todayLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-800">{log.staff?.full_name}</div>
+                          <div className="text-xs text-slate-500 font-mono">{log.staff?.employee_code}</div>
                         </td>
-                        <td className="p-4 text-center">
-                          {log.check_out_time ? (
-                            <span className="text-slate-400 font-medium flex items-center justify-center gap-1 text-xs">
-                              <CheckCircle2 size={14}/> Đã về ({new Date(log.check_out_time).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'})})
+                        <td className="px-4 py-3 text-center">
+                          <span className="bg-slate-100 text-slate-700 px-2 py-1 rounded text-xs font-bold">
+                            {SHIFTS_CONFIG.find(s => s.id === log.shift_type)?.name || log.shift_type}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-center font-bold text-emerald-600">
+                          {formatTime(log.check_in_time)}
+                        </td>
+                        <td className="px-4 py-3 text-center font-bold text-rose-600">
+                          {formatTime(log.check_out_time)}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          {log.status === 'LATE' ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+                              <AlertCircle className="w-3 h-3"/> Đi muộn
+                            </span>
+                          ) : log.check_out_time ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded">
+                              <CheckCircle2 className="w-3 h-3"/> Đã xong ca
                             </span>
                           ) : (
-                            <button 
-                              onClick={() => handleCheckOut(log.id)}
-                              className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 mx-auto"
-                            >
-                              <LogOut size={14}/> Check-out
-                            </button>
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-200">
+                              <Clock className="w-3 h-3"/> Đang làm
+                            </span>
                           )}
                         </td>
                       </tr>
-                    );
-                  })}
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

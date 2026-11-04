@@ -40,20 +40,29 @@ import SupplierManager from './features/supplier-management/SupplierManager';
 import PriceHistoryManager from './features/pricing/PriceHistoryManager';
 import PurchaseOrderManager from './features/po/PurchaseOrderManager';
 import PricingAndPOAutomation from './features/pricing/PricingAndPOAutomation'; 
+import ContractManager from './features/contracts/ContractManager';
 
 // ===== VI. TÀI CHÍNH & NHÂN SỰ =====
 import FinanceControlSuite from './features/finance/FinanceControlSuite';
 import DebtReconciliation from './features/debt/DebtReconciliation';
+import ApprovalManager from './features/approvals/ApprovalManager'; 
 import ScheduleManager from './features/schedule/ScheduleManager';
 import AttendanceManager from './features/attendance/AttendanceManager';
 import PayrollManager from './features/payroll/PayrollManager';
-import StaffManager from './features/staff/StaffManager';
+
+// 🟢 ĐÃ SỬA TẠI ĐÂY: Đổi từ StaffManager thành StaffPage
+import StaffPage from './features/staff/StaffPage'; 
+
+import RecruitmentManager from './features/hr/RecruitmentManager'; // 🟢 IMPORT TUYỂN DỤNG
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
 import InspectionAndPenalty from './features/qa/InspectionAndPenalty';
 import ThreeStepInspector from './features/qa/ThreeStepInspector';
 import CCPMonitor from './features/qa/CCPMonitor'; 
+import SatisfactionSurvey from './features/qa/SatisfactionSurvey'; 
+import PublicSurvey from './features/qa/PublicSurvey'; 
 import DocumentManager from './features/documents/DocumentManager';
+import CorrespondenceManager from './features/documents/CorrespondenceManager'; 
 import SystemSettings from './features/settings/SystemSettings';
 
 export default function App() {
@@ -63,8 +72,13 @@ export default function App() {
         <ERPProvider>
           <BrowserRouter>
             <Routes>
+              {/* Trang Đăng nhập */}
               <Route path="/login" element={<LoginPage />} />
 
+              {/* 🟢 TRANG KHẢO SÁT CÔNG KHAI (Không cần đăng nhập) */}
+              <Route path="/survey" element={<PublicSurvey />} />
+
+              {/* Các Route yêu cầu đăng nhập (Hệ thống nội bộ) */}
               <Route element={<ProtectedRoute />}>
                 <Route element={<MainLayout />}>
 
@@ -101,19 +115,27 @@ export default function App() {
                   <Route path="/suppliers" element={<SupplierManager />} />
                   <Route path="/po" element={<PurchaseOrderManager />} />
                   <Route path="/pricing" element={<PricingAndPOAutomation />} />
+                  <Route path="/contracts" element={<ContractManager />} />
 
                   {/* ===== VI. TÀI CHÍNH & NHÂN SỰ ===== */}
                   <Route path="/finance" element={<FinanceControlSuite />} />
                   <Route path="/debt" element={<DebtReconciliation />} />
+                  <Route path="/approvals" element={<ApprovalManager />} /> 
                   <Route path="/schedule" element={<ScheduleManager />} />
                   <Route path="/attendance" element={<AttendanceManager />} />
                   <Route path="/payroll" element={<PayrollManager />} />
-                  <Route path="/staff" element={<StaffManager />} />
+                  
+                  {/* 🟢 ĐÃ SỬA TẠI ĐÂY: Gọi component <StaffPage /> thay vì <StaffManager /> */}
+                  <Route path="/staff" element={<StaffPage />} />
+                  
+                  <Route path="/recruitment" element={<RecruitmentManager />} /> {/* 🟢 ROUTE TUYỂN DỤNG */}
 
                   {/* ===== VII. KIỂM TRA & TÀI LIỆU ===== */}
                   <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
                   <Route path="/qa-three-step" element={<ThreeStepInspector />} />
                   <Route path="/qa-ccp" element={<CCPMonitor />} />
+                  <Route path="/qa-survey" element={<SatisfactionSurvey />} /> 
+                  <Route path="/correspondences" element={<CorrespondenceManager />} /> 
                   <Route path="/documents" element={<DocumentManager />} />
                   <Route path="/settings" element={<SystemSettings />} />
 
