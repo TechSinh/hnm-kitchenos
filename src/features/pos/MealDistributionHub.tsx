@@ -1,383 +1,503 @@
-import { useState, useEffect } from 'react';
-import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
-import { toast } from 'sonner';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
-  Search, CreditCard, CheckCircle2, AlertTriangle, 
-  Coffee, Utensils, ChevronRight, UserCheck,
-  Minus, Plus, Loader2, Banknote, History, Clock
+  UserCheck, ScanLine, Utensils, History, 
+  CheckCircle2, RefreshCw, AlertCircle, XCircle, 
+  Search, User, Coffee, Trash2 
 } from 'lucide-react';
-
-// 🟢 Thêm category để phân biệt món Sáng/Ca
-type Dish = { id: string; name: string; selling_price: number; food_cost_percentage: number; category: string; };
-type HistoryLog = { 
-  id: string; 
-  dishName: string; 
-  mealType: 'SÁNG' | 'CA'; 
-  time: string; 
-  amountDeducted: number;
-};
-type Staff = { id: string; name: string; email: string; check_in_time: string; total_hours: number; };
+import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 
 export default function MealDistributionHub() {
-  const { user } = useAuth();
-  const [dishes, setDishes] = useState<Dish[]>([]);
-  const [isLoadingMenu, setIsLoadingMenu] = useState(true);
+  const inputRef = useRef(null);
   
-  const [staffCode, setStaffCode] = useState('');
-  const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
-  
-  const [activeMealType, setActiveMealType] = useState<'SÁNG' | 'CA'>('CA');
-  const [selectedDish, setSelectedDish] = useState<Dish | null>(null);
-  const [quantity, setQuantity] = useState<number>(1); 
-  
-  const [history, setHistory] = useState<HistoryLog[]>([]);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [employeeCode, setEmployeeCode] = useState('');
+  const [employee, setEmployee] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
 
-  useEffect(() => {
-    fetchMenu();
-  }, []);
+  const [attendanceStatus, setAttendanceStatus] = useState({
+    isLate: false,
+    isVeryEarly: false,
+    checkInTime: null,
+    lateMinutes: 0
+  });
+
+  const [menuItems, setMenuItems] = useState([]);
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [activeCategory, setActiveCategory] = useState('Món Chính');
+
+  const [history, setHistory] = useState([]);
+  const [isDistributing, setIsDistributing] = useState(false);
+  const [selectedLogIds, setSelectedLogIds] = useState([]);
+
+  // ==========================================
+  // 1. LẤY DỮ LIỆU
+  // ==========================================
+  const checkAdmin = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
+      setIsAdmin(data?.role === 'ADMIN');
+    }
+  };
+
+  const fetchHistory = async () => {
+    try {
+      const { data } = await supabase
+        .from('hnm_meal_distributions')
+        .select('*')
+        .order('distributed_at', { ascending: false })
+        .limit(20);
+      setHistory(data || []);
+      setSelectedLogIds([]);
+    } catch (err) {
+      console.error("Lỗi tải lịch sử:", err);
+    }
+  };
 
   const fetchMenu = async () => {
-    setIsLoadingMenu(true);
     try {
-      const today = new Date();
-      const offset = today.getTimezoneOffset();
-      const localDate = new Date(today.getTime() - (offset * 60 * 1000));
-      const todayStr = localDate.toISOString().split('T')[0];
-      
-      // 🟢 Lấy thêm category
-      const { data, error } = await supabase
-        .from('daily_menus')
-        .select(`dish_id, products (product_id, product_name, selling_price, category)`)
-        .eq('serve_date', todayStr);
+      const { data } = await supabase
+        .from('hnm_menu_items')
+        .select('*')
+        .eq('is_active', true);
+      setMenuItems(data || []);
+    } catch (err) {
+      console.error("Lỗi tải thực đơn:", err);
+    }
+  };
 
-      if (error) throw error;
+  useEffect(() => {
+    checkAdmin();
+    fetchHistory();
+    fetchMenu();
+    if (inputRef.current) inputRef.current.focus();
+  }, []);
 
-      const formattedData = (data || []).map((item: any) => ({
-        id: item.products?.product_id || item.dish_id,
-        name: item.products?.product_name || 'Món ăn không xác định',
-        selling_price: item.products?.selling_price || 0,
-        category: item.products?.category || 'Món chính',
-        food_cost_percentage: Math.floor(Math.random() * 50) + 20 
-      }));
-      setDishes(formattedData);
-    } catch (err: any) {
-      toast.error('Lỗi tải thực đơn: ' + err.message);
+  // ==========================================
+  // 2. TÌM KIẾM NHÂN VIÊN
+  // ==========================================
+  const handleSearchEmployee = async (e) => {
+    e.preventDefault();
+    if (!employeeCode.trim()) return toast.error("Vui lòng nhập mã nhân viên!");
+
+    setIsSearching(true);
+    setSelectedItems([]);
+    setEmployee(null);
+
+    try {
+      const { data: empData, error: empErr } = await supabase
+        .from('hnm_staff_profiles')
+        .select('*')
+        .eq('employee_code', employeeCode.trim())
+        .eq('status', 'Active')
+        .single();
+
+      if (empErr || !empData) throw new Error("Không tìm thấy nhân viên hoặc đã nghỉ việc.");
+      setEmployee(empData);
+
+      const todayStr = new Date().toISOString().split('T')[0];
+      const { data: attData } = await supabase
+        .from('hnm_attendance')
+        .select('*')
+        .eq('staff_id', empData.id)
+        .eq('work_date', todayStr)
+        .maybeSingle();
+
+      let isLate = false;
+      let isVeryEarly = false;
+      let checkInTime = null;
+      let lateMinutes = 0;
+
+      if (attData && attData.check_in_time) {
+        const checkInDate = new Date(attData.check_in_time);
+        checkInTime = checkInDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
+        const standardStart = new Date(); standardStart.setHours(6, 0, 0, 0); 
+        const veryEarlyTime = new Date(); veryEarlyTime.setHours(4, 30, 0, 0);
+
+        if (checkInDate > standardStart) {
+          isLate = true;
+          lateMinutes = Math.floor((checkInDate - standardStart) / 60000);
+        }
+
+        if (checkInDate <= veryEarlyTime) {
+          isVeryEarly = true;
+        }
+      } else {
+        isLate = true; 
+      }
+
+      setAttendanceStatus({ isLate, isVeryEarly, checkInTime, lateMinutes });
+      setActiveCategory(isVeryEarly ? 'Điểm tâm sáng' : 'Món Chính');
+
+      toast.success(`Xin chào, ${empData.full_name}!`);
+    } catch (err) {
+      toast.error(err.message);
     } finally {
-      setIsLoadingMenu(false);
+      setIsSearching(false);
     }
   };
 
-  const handleScanStaff = () => {
-    if (staffCode !== 'NV001') {
-      toast.error('Mã nhân viên không hợp lệ!');
-      return;
-    }
-
-    const mockStaff: Staff = {
-      id: 'staff-uuid-123',
-      name: 'Nguyễn Văn A (Khoa Dinh Dưỡng)',
-      email: 'nva@hnm.vn',
-      check_in_time: '04:55', 
-      total_hours: 8.5,       
-    };
-
-    setSelectedStaff(mockStaff);
-    setHistory([]); 
-    setSelectedDish(null);
-    
-    // Mặc định mở tab Ca
-    setActiveMealType('CA');
-    toast.success(`Đã nhận diện: ${mockStaff.name}`);
+  const handleReset = () => {
+    setEmployee(null);
+    setEmployeeCode('');
+    setSelectedItems([]);
+    setAttendanceStatus({ isLate: false, isVeryEarly: false, checkInTime: null, lateMinutes: 0 });
+    if (inputRef.current) inputRef.current.focus();
   };
 
-  const getMealQuota = (type: 'SÁNG' | 'CA') => {
-    if (!selectedStaff) return { isEligible: false, maxAmount: 0, usedCount: 0 };
+  // ==========================================
+  // 3. LOGIC TÍNH TIỀN (PHÂN BỔ THEO TAB)
+  // ==========================================
+  const getOriginalPrice = (item) => Number(item.price) || 0;
+
+  const toggleItem = (item) => {
+    if (!employee) return toast.warning("Vui lòng xác thực nhân viên trước!");
     
-    let isEligible = false;
-    let maxAmount = 0;
-
-    if (type === 'SÁNG' && selectedStaff.check_in_time <= '05:00') {
-      isEligible = true; maxAmount = 15000;
-    } else if (type === 'CA' && selectedStaff.total_hours >= 8) {
-      isEligible = true; maxAmount = 40000;
+    const isSelected = selectedItems.find(i => i.id === item.id);
+    if (isSelected) {
+      setSelectedItems(prev => prev.filter(i => i.id !== item.id));
+    } else {
+      // 🟢 GẮN THÊM THUỘC TÍNH: Món này được chọn ở Tab nào (Sáng hay Trưa)
+      setSelectedItems(prev => [...prev, { ...item, selectedMealType: activeCategory }]);
     }
-
-    const usedCount = history.filter(h => h.mealType === type).length;
-    return { isEligible, maxAmount, usedCount };
   };
 
-  // 🟢 HÀM TÍNH TIỀN THÔNG MINH (Tự động nhận diện Sáng/Ca dựa trên Category)
-  const calculatePayment = (dish: Dish, qty: number) => {
-    // Nếu là Món nước (Cháo, Phở, Bún) -> Tính vào Suất Sáng (15k)
-    // Nếu là Món chính (Cơm) -> Tính vào Suất Ca (40k)
-    const mealType: 'SÁNG' | 'CA' = dish.category === 'Món nước' ? 'SÁNG' : 'CA';
+  const totalDeduction = useMemo(() => {
+    if (selectedItems.length === 0) return 0;
     
-    const quota = getMealQuota(mealType);
-    const totalPrice = dish.selling_price * qty;
+    let breakfastTotal = 0;
+    let lunchTotal = 0;
+    
+    // 1. Phân loại tổng tiền theo Tab
+    selectedItems.forEach(item => {
+      const price = getOriginalPrice(item);
+      if (item.selectedMealType === 'Điểm tâm sáng') {
+        breakfastTotal += price;
+      } else {
+        lunchTotal += price;
+      }
+    });
 
-    // Nếu không đủ điều kiện hoặc đã dùng hết suất của loại đó -> Trả full giá
-    if (!quota.isEligible || quota.usedCount >= 1) {
-      return { amount: totalPrice, type: mealType }; 
+    let finalDeduction = 0;
+
+    // 2. Tính tiền cho Bữa Sáng
+    if (breakfastTotal > 0) {
+      // Nếu đi làm sớm, được miễn phí 15.000đ cho bữa sáng
+      const allowance = attendanceStatus.isVeryEarly ? 15000 : 0;
+      finalDeduction += Math.max(0, breakfastTotal - allowance);
     }
 
-    // Nếu còn suất: Chỉ trả phần vượt quá định mức
-    const amountOver = totalPrice - quota.maxAmount;
-    return { amount: amountOver > 0 ? amountOver : 0, type: mealType };
-  };
-
-  const paymentInfo = selectedDish ? calculatePayment(selectedDish, quantity) : { amount: 0, type: 'CA' as const };
-
-  const handleDistribute = async () => {
-    if (!selectedStaff || !selectedDish || !user) return;
-
-    setIsProcessing(true);
+    // 3. Tính tiền cho Bữa Trưa
+    if (lunchTotal > 0) {
+      // Nếu không đi muộn, được miễn phí 40.000đ cho bữa trưa
+      const allowance = !attendanceStatus.isLate ? 40000 : 0;
+      finalDeduction += Math.max(0, lunchTotal - allowance);
+    }
     
+    return finalDeduction;
+  }, [selectedItems, attendanceStatus]);
+
+  // ==========================================
+  // 4. XÁC NHẬN CẤP PHÁT
+  // ==========================================
+  const handleConfirmDistribution = async () => {
+    if (!employee) return toast.error("Chưa xác thực nhân viên!");
+    if (selectedItems.length === 0) return toast.error("Vui lòng chọn ít nhất 1 món ăn!");
+
+    setIsDistributing(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 600));
-
-      const newLog: HistoryLog = {
-        id: Date.now().toString(),
-        dishName: selectedDish.name,
-        mealType: paymentInfo.type, // Ghi nhận đúng loại suất đã bị trừ
-        time: new Date().toLocaleTimeString('vi-VN', { hour12: false }), // 🟢 Giờ chính xác
-        amountDeducted: paymentInfo.amount
+      const payload = {
+        staff_id: employee.id,
+        staff_name: employee.full_name,
+        meal_type: activeCategory,
+        items_json: selectedItems,
+        total_deduction: totalDeduction
       };
 
-      setHistory(prev => [newLog, ...prev]);
+      const { error } = await supabase.from('hnm_meal_distributions').insert([payload]);
+      if (error) throw error;
 
-      const actionText = paymentInfo.amount > 0 
-        ? `Trừ lương: ${new Intl.NumberFormat('vi-VN').format(paymentInfo.amount)} đ` 
-        : 'Miễn phí 100%';
-
-      toast.success(`Cấp phát: ${selectedDish.name} (${actionText})`);
-      
-      setSelectedDish(null);
-      setQuantity(1);
-    } catch (err: any) {
-      toast.error('Lỗi: ' + err.message);
+      toast.success(`Đã cấp phát thành công cho ${employee.full_name}!`);
+      handleReset();
+      fetchHistory();
+    } catch (err) {
+      toast.error("Lỗi cấp phát: " + err.message);
     } finally {
-      setIsProcessing(false);
+      setIsDistributing(false);
     }
   };
 
-  // Lọc món hiển thị theo Tab (Sáng chỉ hiện món nước, Ca chỉ hiện món chính)
-  const filteredDishes = dishes.filter(d => 
-    activeMealType === 'SÁNG' ? d.category === 'Món nước' : d.category === 'Món chính'
-  );
-
-  const isDishHidden = (dishName: string) => {
-    return history.some(h => h.dishName === dishName);
+  // ==========================================
+  // 5. XÓA LỊCH SỬ
+  // ==========================================
+  const toggleLogSelection = (id) => {
+    setSelectedLogIds(prev => 
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
   };
 
+  const handleDeleteSelectedLogs = async () => {
+    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền xóa!");
+    if (!window.confirm(`Xóa ${selectedLogIds.length} dòng lịch sử đã chọn?`)) return;
+
+    try {
+      await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds);
+      toast.success(`Đã xóa lịch sử!`);
+      fetchHistory();
+    } catch (err) {
+      toast.error("Lỗi xóa: " + err.message);
+    }
+  };
+
+  // ==========================================
+  // 6. LỌC MÓN ĂN HIỂN THỊ
+  // ==========================================
+  const getDisplayMenu = () => {
+    if (activeCategory === 'Điểm tâm sáng') {
+      // Lấy các món được đánh dấu là Điểm tâm hoặc Đồ uống
+      return menuItems.filter(item => 
+        ['Điểm tâm', 'Đồ uống'].includes(item.category) || item.item_name.includes('Phở') || item.item_name.includes('Bún')
+      );
+    }
+    // Món chính hiển thị toàn bộ (trừ Đồ uống)
+    return menuItems.filter(item => item.category !== 'Đồ uống');
+  };
+
+  const currentMenuList = getDisplayMenu();
+  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+
   return (
-    <div className="h-[calc(100vh-64px)] p-4 bg-slate-100 flex gap-4 font-sans">
-      
-      {/* CỘT 1: XÁC THỰC & VÍ SUẤT ĂN */}
-      <div className="w-[30%] flex flex-col gap-4">
-        <div className="bg-white rounded-2xl shadow-sm border p-5">
-          <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <UserCheck className="text-blue-600" /> Trạm Xác Thực
-          </h2>
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans flex flex-col h-screen overflow-hidden">
+      {/* HEADER */}
+      <div className="mb-4 flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <Utensils className="w-7 h-7 text-blue-600" /> Trạm Cấp Phát Suất Ăn
+          </h1>
+          <p className="text-slate-500 text-sm">Hệ thống tính tiền tự động dựa trên giờ chấm công</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
+        
+        {/* CỘT 1: XÁC THỰC NHÂN VIÊN */}
+        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-full overflow-hidden">
+          <div className="p-4 border-b bg-blue-50 flex items-center gap-2 text-blue-700 font-bold">
+            <ScanLine className="w-5 h-5" /> Trạm Xác Thực
+          </div>
           
-          <div className="flex gap-2 mb-4">
-            <input 
-              type="text" 
-              placeholder="Nhập mã NV (VD: NV001)" 
-              className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-blue-500 font-medium"
-              value={staffCode}
-              onChange={(e) => setStaffCode(e.target.value.toUpperCase())}
-              onKeyDown={(e) => e.key === 'Enter' && handleScanStaff()}
-            />
-            <button onClick={handleScanStaff} className="bg-slate-800 text-white px-4 rounded-xl hover:bg-slate-700 transition">
-              <CreditCard size={20} />
-            </button>
-          </div>
-
-          {selectedStaff && (
-            <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
-              <p className="text-sm text-slate-500 font-medium">Nhân viên</p>
-              <p className="text-lg font-bold text-slate-800 mb-2">{selectedStaff.name}</p>
-              <div className="flex justify-between text-xs text-slate-500 font-medium">
-                <span>Vào: {selectedStaff.check_in_time}</span>
-                <span>Tổng: {selectedStaff.total_hours}h</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* VÍ SUẤT ĂN */}
-        {selectedStaff && (
-          <div className="bg-white rounded-2xl shadow-sm border p-5 flex-1">
-            <h3 className="font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <Banknote className="text-green-600" /> Ví Suất Ăn
-            </h3>
-            
-            <div className="space-y-3">
-              {/* Suất Sáng */}
-              <div className={`p-3 rounded-lg border ${getMealQuota('SÁNG').isEligible ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-slate-50 opacity-60'}`}>
-                <div className="flex justify-between items-center mb-1">
-                  <span className="font-bold text-sm text-slate-700">Suất Sáng (Món nước)</span>
-                  <span className="text-xs font-bold text-green-600">Max 15k</span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  {getMealQuota('SÁNG').isEligible ? 'Đủ điều kiện (Vào trước 5h)' : 'Không đủ điều kiện'}
-                </p>
-                <p className="text-xs font-bold mt-1 text-slate-700">
-                  Đã dùng: {getMealQuota('SÁNG').usedCount}/1
-                </p>
-              </div>
-
-              {/* Suất Ca */}
-              <div className={`p-3 rounded-lg border ${getMealQuota('CA').isEligible ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-slate-50 opacity-60'}`}>
-                <div className="flex justify-between items-center mb-1">
-                  <span className="font-bold text-sm text-slate-700">Suất Ca (Món chính)</span>
-                  <span className="text-xs font-bold text-blue-600">Max 40k</span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  {getMealQuota('CA').isEligible ? 'Đủ điều kiện (Làm >= 8h)' : 'Không đủ điều kiện'}
-                </p>
-                <p className="text-xs font-bold mt-1 text-slate-700">
-                  Đã dùng: {getMealQuota('CA').usedCount}/1
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* CỘT 2: THỰC ĐƠN */}
-      <div className="w-[40%] bg-white rounded-2xl shadow-sm border flex flex-col">
-        <div className="p-5 border-b">
-          <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
-            <Utensils className="text-orange-500" /> Thực Đơn Hôm Nay
-          </h2>
-          <div className="flex bg-slate-100 p-1 rounded-xl">
-            <button 
-              onClick={() => { setActiveMealType('SÁNG'); setSelectedDish(null); }}
-              className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${activeMealType === 'SÁNG' ? 'bg-white text-green-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Món Nước (Suất Sáng)
-            </button>
-            <button 
-              onClick={() => { setActiveMealType('CA'); setSelectedDish(null); }}
-              className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${activeMealType === 'CA' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Món Chính (Suất Ca)
-            </button>
-          </div>
-        </div>
-
-        <div className="p-4 grid grid-cols-2 gap-3 overflow-y-auto content-start flex-1 bg-slate-50">
-          {isLoadingMenu ? (
-            <div className="col-span-full text-center py-10 text-slate-400"><Loader2 className="animate-spin mx-auto mb-2"/> Đang tải...</div>
-          ) : filteredDishes.length === 0 ? (
-            <div className="col-span-full text-center py-10 text-slate-400 italic">Không có món nào trong mục này</div>
-          ) : filteredDishes.map(dish => {
-            const isHidden = isDishHidden(dish.name);
-            const isSelected = selectedDish?.id === dish.id;
-
-            return (
-              <div 
-                key={dish.id} 
-                onClick={() => !isHidden && setSelectedDish(dish)}
-                className={`relative p-3 rounded-xl border-2 transition-all duration-200 flex flex-col ${
-                  isHidden ? 'opacity-40 bg-slate-200 border-slate-200 cursor-not-allowed grayscale' :
-                  isSelected ? 'border-blue-500 bg-blue-50 shadow-md scale-[1.02] cursor-pointer' : 
-                  'border-white bg-white hover:border-blue-200 hover:shadow-sm cursor-pointer'
-                }`}
-              >
-                {isHidden && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white/50 z-10 rounded-xl">
-                    <span className="bg-slate-800 text-white text-[10px] px-2 py-1 rounded font-bold -rotate-12">ĐÃ CHỌN</span>
+          <div className="p-6 flex-1 flex flex-col overflow-y-auto">
+            {!employee ? (
+              <form onSubmit={handleSearchEmployee} className="space-y-4 mt-10">
+                <div>
+                  <label className="block text-sm font-bold text-slate-600 mb-2 uppercase">Quét / Nhập mã nhân viên</label>
+                  <div className="relative">
+                    <Search className="w-5 h-5 absolute left-3 top-3 text-slate-400" />
+                    <input 
+                      ref={inputRef}
+                      type="text" 
+                      value={employeeCode}
+                      onChange={(e) => setEmployeeCode(e.target.value)}
+                      placeholder="VD: IT_HOANG1" 
+                      className="w-full pl-10 pr-4 py-3 border-2 border-blue-200 rounded-xl focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none text-lg font-bold text-slate-800 transition-all uppercase"
+                      disabled={isSearching}
+                    />
                   </div>
-                )}
-                
-                <h3 className={`font-bold text-sm line-clamp-2 ${isHidden ? 'text-slate-500' : 'text-slate-800'}`}>{dish.name}</h3>
-                <p className={`font-semibold mt-auto pt-2 text-sm ${isHidden ? 'text-slate-500' : 'text-blue-600'}`}>
-                  {new Intl.NumberFormat('vi-VN').format(dish.selling_price)} đ
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="p-4 border-t bg-white rounded-b-2xl">
-           {selectedDish && (
-             <div className="flex justify-between items-center mb-3">
-               <div className="text-sm font-semibold text-slate-700">Số lượng:</div>
-               <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
-                  <button onClick={() => setQuantity(Math.max(1, quantity - 1))} className="p-1 hover:bg-white rounded shadow-sm"><Minus size={16}/></button>
-                  <span className="font-bold w-8 text-center">{quantity}</span>
-                  <button onClick={() => setQuantity(quantity + 1)} className="p-1 hover:bg-white rounded shadow-sm"><Plus size={16}/></button>
-               </div>
-             </div>
-           )}
-           
-           <button 
-            onClick={handleDistribute}
-            disabled={!selectedStaff || !selectedDish || isProcessing}
-            className="w-full bg-blue-600 text-white px-6 py-3 rounded-xl font-bold text-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2 transition-all"
-          >
-            {isProcessing ? <><Loader2 className="animate-spin" size={20}/> Đang xử lý...</> : 'Xác Nhận Cấp Phát'}
-            {!isProcessing && <ChevronRight size={20} />}
-          </button>
-        </div>
-      </div>
-
-      {/* CỘT 3: LỊCH SỬ CẤP PHÁT */}
-      <div className="w-[30%] bg-white rounded-2xl shadow-sm border p-5 flex flex-col">
-        <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-          <History className="text-purple-600" /> Lịch Sử Cấp Phát
-        </h2>
-
-        {!selectedStaff ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
-            <UserCheck size={40} className="mb-2 opacity-20" />
-            <p className="text-sm">Vui lòng quẹt thẻ nhân viên</p>
-          </div>
-        ) : history.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
-            <Clock size={40} className="mb-2 opacity-20" />
-            <p className="text-sm">Chưa có giao dịch nào</p>
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto space-y-3">
-            {history.map((log) => (
-              <div key={log.id} className="p-3 bg-slate-50 border rounded-xl relative overflow-hidden">
-                <div className={`absolute left-0 top-0 bottom-0 w-1 ${log.mealType === 'CA' ? 'bg-blue-500' : 'bg-green-500'}`}></div>
-                <div className="flex justify-between items-start mb-1 pl-2">
-                  <span className="font-bold text-slate-800 text-sm">{log.dishName}</span>
-                  <span className="text-[10px] font-bold bg-slate-200 px-1.5 py-0.5 rounded text-slate-600 flex items-center gap-1">
-                    <Clock size={10} /> {log.time}
-                  </span>
                 </div>
-                <div className="pl-2 flex justify-between items-center mt-2">
-                  <span className="text-xs font-semibold text-slate-500">Trừ vào: Suất {log.mealType}</span>
-                  {log.amountDeducted > 0 ? (
-                    <span className="text-xs font-bold text-orange-600">- {new Intl.NumberFormat('vi-VN').format(log.amountDeducted)} đ</span>
+                <button 
+                  type="submit" 
+                  disabled={isSearching}
+                  className="w-full py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
+                >
+                  {isSearching ? <RefreshCw className="w-5 h-5 animate-spin" /> : <UserCheck className="w-5 h-5" />}
+                  Xác Nhận
+                </button>
+              </form>
+            ) : (
+              <div className="flex flex-col items-center animate-fadeIn pb-4">
+                <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-4 ${attendanceStatus.isLate ? 'bg-rose-100' : 'bg-emerald-100'}`}>
+                  <User className={`w-10 h-10 ${attendanceStatus.isLate ? 'text-rose-600' : 'text-emerald-600'}`} />
+                </div>
+                <h3 className="text-xl font-bold text-slate-800 text-center">{employee.full_name}</h3>
+                <p className="text-sm text-slate-500 mb-1">{employee.job_title}</p>
+                <p className="text-xs font-mono bg-slate-100 px-2 py-1 rounded text-slate-600 mb-4">{employee.employee_code}</p>
+                
+                {/* TRẠNG THÁI CHẤM CÔNG */}
+                <div className={`w-full p-3 rounded-lg text-sm font-semibold text-center border mb-4 ${attendanceStatus.isLate ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                  {attendanceStatus.isLate ? (
+                    <div className="flex flex-col items-center gap-1">
+                      <AlertCircle className="w-5 h-5 mb-1" />
+                      <span>Đi muộn {attendanceStatus.lateMinutes} phút</span>
+                      <span className="text-xs font-normal text-rose-600">Không được miễn phí. Tính giá 100%.</span>
+                    </div>
+                  ) : attendanceStatus.isVeryEarly ? (
+                    <div className="flex flex-col items-center gap-1">
+                      <Coffee className="w-5 h-5 mb-1" />
+                      <span>Đi làm sớm (Vào ca: {attendanceStatus.checkInTime})</span>
+                      <span className="text-xs font-normal text-emerald-600">Được miễn phí tối đa 15.000đ (Điểm tâm)</span>
+                    </div>
                   ) : (
-                    <span className="text-xs font-bold text-green-600">Miễn phí</span>
+                    <div className="flex flex-col items-center gap-1">
+                      <CheckCircle2 className="w-5 h-5 mb-1" />
+                      <span>Đúng giờ (Vào ca: {attendanceStatus.checkInTime || 'Chưa chấm'})</span>
+                      <span className="text-xs font-normal text-emerald-600">Được miễn phí tối đa 40.000đ (Suất ăn)</span>
+                    </div>
                   )}
                 </div>
+
+                {/* TỔNG TIỀN TRỪ LƯƠNG */}
+                <div className={`w-full p-4 rounded-xl text-center mb-4 border ${totalDeduction > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'}`}>
+                  <div className="text-xs uppercase font-bold text-slate-500 mb-1">Tổng tiền trừ lương</div>
+                  <div className={`text-2xl font-black ${totalDeduction > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {totalDeduction > 0 ? `- ${formatVND(totalDeduction)}` : 'Miễn phí (0 đ)'}
+                  </div>
+                </div>
+
+                <div className="mt-auto w-full">
+                  <button 
+                    onClick={handleReset}
+                    className="w-full py-2 bg-slate-100 text-slate-600 font-semibold rounded-lg border border-slate-300 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <XCircle className="w-4 h-4" /> Hủy & Quét người khác
+                  </button>
+                </div>
               </div>
-            ))}
+            )}
           </div>
-        )}
-        
-        {history.length > 0 && (
-          <div className="pt-4 border-t mt-2">
-            <div className="flex justify-between text-sm font-bold text-slate-700">
-              <span>Tổng trừ lương:</span>
-              <span className="text-orange-600">
-                {new Intl.NumberFormat('vi-VN').format(history.reduce((sum, item) => sum + item.amountDeducted, 0))} đ
-              </span>
+        </div>
+
+        {/* CỘT 2: THỰC ĐƠN HÔM NAY */}
+        <div className={`lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-full overflow-hidden transition-opacity ${!employee ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="p-4 border-b bg-amber-50 flex items-center gap-2 text-amber-700 font-bold">
+            <Utensils className="w-5 h-5" /> Thực Đơn Cấp Phát
+          </div>
+          
+          <div className="p-4 flex-1 flex flex-col min-h-0">
+            <div className="flex bg-slate-100 p-1 rounded-lg mb-4 shrink-0">
+              <button
+                onClick={() => setActiveCategory('Điểm tâm sáng')}
+                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Điểm tâm sáng' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                Điểm tâm sáng
+              </button>
+              <button
+                onClick={() => setActiveCategory('Món Chính')}
+                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Món Chính' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                Món Chính (Suất Ăn)
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {currentMenuList.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                  <AlertCircle className="w-10 h-10 mb-2 opacity-50" />
+                  <p>Không có món nào trong mục này</p>
+                </div>
+              ) : (
+                currentMenuList.map(item => {
+                  const isSelected = selectedItems.find(i => i.id === item.id);
+                  const price = getOriginalPrice(item);
+
+                  return (
+                    <div 
+                      key={item.id}
+                      onClick={() => toggleItem(item)}
+                      className={`p-3 rounded-lg border-2 transition-all flex justify-between items-center cursor-pointer ${
+                        isSelected ? 'border-amber-500 bg-amber-50' : 'border-slate-100 hover:border-amber-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div>
+                        <div className={`font-bold flex items-center gap-2 ${isSelected ? 'text-amber-700' : 'text-slate-700'}`}>
+                          {item.item_name}
+                        </div>
+                        <div className="text-xs text-slate-500">{item.category}</div>
+                      </div>
+                      
+                      <div className="text-right flex items-center gap-3">
+                        <div className="text-sm font-bold text-slate-600">
+                          {formatVND(price)}
+                        </div>
+                        {isSelected && <CheckCircle2 className="w-5 h-5 text-amber-500" />}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="mt-4 pt-4 border-t shrink-0">
+              <button 
+                onClick={handleConfirmDistribution}
+                disabled={isDistributing || selectedItems.length === 0}
+                className="w-full py-3 bg-amber-600 text-white font-bold rounded-xl hover:bg-amber-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-amber-200"
+              >
+                {isDistributing ? <RefreshCw className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
+                Xác Nhận Cấp Phát ({selectedItems.length} món)
+              </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
 
+        {/* CỘT 3: LỊCH SỬ */}
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-full overflow-hidden">
+          <div className="p-4 border-b bg-slate-50 flex justify-between items-center">
+            <div className="flex items-center gap-2 text-slate-700 font-bold">
+              <History className="w-5 h-5" /> Lịch Sử
+            </div>
+            {isAdmin && selectedLogIds.length > 0 && (
+              <button 
+                onClick={handleDeleteSelectedLogs}
+                className="px-2 py-1 bg-rose-100 text-rose-700 font-bold text-xs rounded hover:bg-rose-200 transition-colors flex items-center gap-1"
+              >
+                <Trash2 className="w-3 h-3" /> Xóa ({selectedLogIds.length})
+              </button>
+            )}
+          </div>
+          
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {history.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                <UserCheck className="w-12 h-12 mb-2 opacity-20" />
+                <p className="text-sm text-center">Chưa có lịch sử</p>
+              </div>
+            ) : (
+              history.map((log) => (
+                <div key={log.id} className="flex gap-3 relative before:absolute before:left-3.5 before:top-8 before:bottom-0 before:w-0.5 before:bg-slate-200 last:before:hidden pb-4">
+                  {isAdmin && (
+                    <input 
+                      type="checkbox" 
+                      checked={selectedLogIds.includes(log.id)}
+                      onChange={() => toggleLogSelection(log.id)}
+                      className="w-4 h-4 mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0 z-10"
+                    />
+                  )}
+                  <div className="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 z-10 border-2 border-white">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-slate-800">{log.staff_name}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {new Date(log.distributed_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} - {new Date(log.distributed_at).toLocaleDateString('vi-VN')}
+                    </div>
+                    <div className="text-xs text-slate-600 mt-1 bg-slate-50 p-1.5 rounded border border-slate-100 line-clamp-2">
+                      {log.items_json?.map(i => i.item_name).join(', ')}
+                    </div>
+                    {log.total_deduction > 0 && (
+                      <div className="text-xs font-bold text-rose-600 mt-1">
+                        - {formatVND(log.total_deduction)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 }

@@ -1,203 +1,304 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Package, Plus, Search, Edit2, Trash2, X, Save,
-  AlertTriangle, RefreshCw, Calendar, Barcode, DollarSign
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { 
+  Package, Plus, Search, Edit, Trash2, X, Save, RefreshCw, 
+  UploadCloud, AlertCircle 
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
-
-const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
-const formatDate = (dateStr) => {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
-  return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
-};
-
-const CATEGORIES = {
-  DRINK: { label: 'Nước ngọt', color: 'bg-blue-100 text-blue-700' },
-  SNACK: { label: 'Bánh kẹo', color: 'bg-amber-100 text-amber-700' },
-  DAIRY: { label: 'Sữa & Từ sữa', color: 'bg-emerald-100 text-emerald-700' },
-  FMCG: { label: 'Đồ khô / Gia vị', color: 'bg-slate-200 text-slate-700' },
-};
-
-const EMPTY_FORM = {
-  sku: '', product_name: '', category: 'DRINK', unit: 'Lon',
-  import_price: '', selling_price: '', stock_quantity: '', min_stock: '10',
-  expiry_date: '', status: 'ACTIVE'
-};
-
-const INPUT_CLS = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+import { toast } from 'sonner';
 
 export default function ProductManager() {
-  const [products, setProducts] = useState([]);
+  const fileInputRef = useRef(null);
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [products, setProducts] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterCat, setFilterCat] = useState('ALL');
+  const [activeCategory, setActiveCategory] = useState('Tất cả');
 
-  // Modals
+  // State Modal
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [form, setForm] = useState({
+    name: '', sku: '', price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: ''
+  });
 
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  // ==========================================
+  // 1. KIỂM TRA QUYỀN & LẤY DỮ LIỆU
+  // ==========================================
+  const checkAdmin = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
+      setIsAdmin(data?.role === 'ADMIN');
+    }
+  };
 
-  // Fetch Data
   const fetchProducts = async () => {
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('products')
         .select('*')
-        .order('created_at', { ascending: false });
+        .order('name', { ascending: true });
+      
       if (error) throw error;
       setProducts(data || []);
     } catch (err) {
-      alert("Lỗi tải dữ liệu: " + err.message);
+      toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchProducts(); }, []);
+  useEffect(() => {
+    checkAdmin();
+    fetchProducts();
+  }, []);
 
-  // Filters
-  const filteredProducts = useMemo(() => {
-    return products.filter(p => {
-      const matchSearch = p.product_name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          p.sku.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchCat = filterCat === 'ALL' || p.category === filterCat;
-      return matchSearch && matchCat;
-    });
-  }, [products, searchTerm, filterCat]);
+  // ==========================================
+  // 2. HÀM PHÂN LOẠI & CHUẨN HÓA DỮ LIỆU
+  // ==========================================
+  const guessCategory = (name) => {
+    const n = name.toLowerCase();
+    if (n.includes('pepsi') || n.includes('coca') || n.includes('trà') || n.includes('sting') || n.includes('nước') || n.includes('mirinda') || n.includes('7up') || n.includes('twister') || n.includes('aquafina') || n.includes('rockstar') || n.includes('juicy')) return 'Nước ngọt';
+    if (n.includes('yến')) return 'Yến sào';
+    if (n.includes('sữa') || n.includes('fami') || n.includes('vinamilk')) return 'Sữa & Từ sữa';
+    if (n.includes('bánh') || n.includes('kẹo') || n.includes('quẩy') || n.includes('đậu') || n.includes('hạt') || n.includes('bắp')) return 'Bánh kẹo';
+    if (n.includes('cơm') || n.includes('phở') || n.includes('bún') || n.includes('cháo') || n.includes('miến')) return 'Đồ khô / Gia vị';
+    return 'Khác';
+  };
 
-  // KPIs
-  const kpis = useMemo(() => {
-    const totalValue = products.reduce((sum, p) => sum + (p.stock_quantity * p.import_price), 0);
-    const lowStockCount = products.filter(p => p.stock_quantity <= p.min_stock).length;
-    
-    // Cảnh báo cận Date (Dưới 30 ngày)
-    const today = new Date();
-    const nearExpiryCount = products.filter(p => {
-      if (!p.expiry_date) return false;
-      const exp = new Date(p.expiry_date);
-      const diffDays = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
-      return diffDays <= 30;
-    }).length;
+  const guessUnit = (name) => {
+    const n = name.toLowerCase();
+    if (n.includes('chai')) return 'Chai';
+    if (n.includes('lon')) return 'Lon';
+    if (n.includes('hộp')) return 'Hộp';
+    if (n.includes('gói')) return 'Gói';
+    if (n.includes('suất') || n.includes('tô') || n.includes('bát')) return 'Suất';
+    return 'Cái';
+  };
 
-    return { totalValue, lowStockCount, nearExpiryCount, totalProducts: products.length };
-  }, [products]);
+  // ==========================================
+  // 3. XỬ LÝ IMPORT FILE CSV/EXCEL (ĐÃ FIX LỖI TRÙNG LẶP)
+  // ==========================================
+  const handleFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền Import!");
 
-  // Actions
-  const handleSave = async () => {
-    if (!form.sku || !form.product_name || !form.selling_price) {
-      return alert('Vui lòng nhập Mã SKU, Tên hàng và Giá bán!');
-    }
+    setIsImporting(true);
+    const reader = new FileReader();
 
-    setSaving(true);
+    reader.onload = async (event) => {
+      try {
+        const data = new Uint8Array(event.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(worksheet);
+
+        // Tiền xử lý dữ liệu
+        const rawData = json
+          .filter(row => row['Tên sản phẩm']) // Bỏ dòng trống
+          .map(row => {
+            // Làm sạch giá: "10.000 ₫" -> 10000
+            const priceStr = String(row['Giá bán'] || '0');
+            const cleanPrice = Number(priceStr.replace(/[^\d]/g, '')) || 0;
+
+            const name = String(row['Tên sản phẩm']).trim();
+            
+            return {
+              name: name,
+              sku: row['Mã vạch'] ? String(row['Mã vạch']).trim() : `SP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`,
+              price: cleanPrice,
+              category: guessCategory(name),
+              unit: guessUnit(name),
+              stock_quantity: 0,
+              expiry_date: null
+            };
+          });
+
+        if (rawData.length === 0) {
+          throw new Error("Không tìm thấy dữ liệu hợp lệ trong file.");
+        }
+
+        // 🟢 LỌC TRÙNG LẶP: Dùng Map để giữ lại 1 dòng duy nhất cho mỗi Tên sản phẩm
+        // (Nếu có 2 dòng cùng tên, dòng sau sẽ ghi đè dòng trước)
+        const uniqueData = Array.from(
+          new Map(rawData.map(item => [item.name, item])).values()
+        );
+
+        // 🟢 GỌI UPSERT VÀ BẮT LỖI CHI TIẾT
+        const { data: upsertData, error } = await supabase
+          .from('products')
+          .upsert(uniqueData, { onConflict: 'name' })
+          .select();
+
+        if (error) {
+          console.error("Chi tiết lỗi Supabase:", error);
+          throw new Error(error.message || error.details || "Lỗi không xác định từ Database");
+        }
+
+        toast.success(`Import thành công ${upsertData.length} sản phẩm (Đã lọc bỏ trùng lặp)!`);
+        fetchProducts();
+      } catch (err) {
+        toast.error("Lỗi Import: " + err.message);
+        console.error(err);
+      } finally {
+        setIsImporting(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    };
+
+    reader.readAsArrayBuffer(file);
+  };
+
+  // ==========================================
+  // 4. CRUD SẢN PHẨM (CHỈ ADMIN)
+  // ==========================================
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền lưu!");
+    if (!form.name) return toast.error("Vui lòng nhập tên sản phẩm!");
+
     try {
       const payload = {
-        ...form,
-        import_price: Number(form.import_price) || 0,
-        selling_price: Number(form.selling_price) || 0,
-        stock_quantity: Number(form.stock_quantity) || 0,
-        min_stock: Number(form.min_stock) || 10,
-        expiry_date: form.expiry_date || null,
+        name: form.name,
+        sku: form.sku || `SP-${Date.now()}`,
+        price: Number(form.price),
+        category: form.category,
+        unit: form.unit,
+        stock_quantity: Number(form.stock_quantity),
+        expiry_date: form.expiry_date || null
       };
 
       if (editingId) {
-        const { error } = await supabase.from('products').update(payload).eq('product_id', editingId);
+        const { error } = await supabase.from('products').update(payload).eq('id', editingId);
         if (error) throw error;
-        alert('Cập nhật hàng hóa thành công!');
+        toast.success('Cập nhật sản phẩm thành công!');
       } else {
         const { error } = await supabase.from('products').insert([payload]);
         if (error) throw error;
-        alert('Thêm hàng hóa thành công!');
+        toast.success('Thêm sản phẩm thành công!');
       }
-      
       setShowModal(false);
       fetchProducts();
     } catch (err) {
-      alert("Lỗi: " + err.message);
-    } finally {
-      setSaving(false);
+      toast.error("Lỗi lưu: " + err.message);
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
+  const handleDelete = async (id) => {
+    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền xóa!");
+    if (!window.confirm("Bạn có chắc muốn xóa sản phẩm này?")) return;
+
     try {
-      const { error } = await supabase.from('products').delete().eq('product_id', deleteTarget.product_id);
+      const { error } = await supabase.from('products').delete().eq('id', id);
       if (error) throw error;
-      alert('Đã xóa hàng hóa!');
-      setDeleteTarget(null);
+      toast.success("Đã xóa sản phẩm!");
       fetchProducts();
     } catch (err) {
-      alert("Lỗi khi xóa: " + err.message);
+      toast.error("Lỗi xóa: " + err.message);
     }
   };
+
+  // ==========================================
+  // 5. BỘ LỌC & TÌM KIẾM
+  // ==========================================
+  const categories = ['Tất cả', 'Nước ngọt', 'Yến sào', 'Sữa & Từ sữa', 'Bánh kẹo', 'Đồ khô / Gia vị', 'Khác'];
+
+  const filteredProducts = useMemo(() => {
+    return products.filter(p => {
+      const matchSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) || p.sku?.includes(searchTerm);
+      const matchCategory = activeCategory === 'Tất cả' || p.category === activeCategory;
+      return matchSearch && matchCategory;
+    });
+  }, [products, searchTerm, activeCategory]);
+
+  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      
       {/* HEADER */}
-      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="mb-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Package className="w-7 h-7 text-blue-600" /> Hàng hóa Siêu thị
           </h1>
           <p className="text-slate-500 mt-1 text-sm">Quản lý danh mục FMCG, Đồ uống & Bánh kẹo cho POS T1 & T4</p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={fetchProducts} disabled={loading} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-50 flex items-center gap-2">
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
-          </button>
-          <button 
-            onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowModal(true); }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"
-          >
-            <Plus className="w-4 h-4" /> Thêm Hàng hóa
-          </button>
+
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-3">
+            <input 
+              type="file" 
+              ref={fileInputRef} 
+              onChange={handleFileUpload} 
+              accept=".csv, .xlsx, .xls" 
+              className="hidden" 
+            />
+            <button 
+              onClick={() => fileInputRef.current?.click()} 
+              disabled={isImporting}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 flex items-center gap-2 shadow-sm transition-colors"
+            >
+              {isImporting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
+              {isImporting ? 'Đang Import...' : 'Import CSV/Excel'}
+            </button>
+            
+            <button 
+              onClick={() => { setForm({ name: '', sku: '', price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: '' }); setEditingId(null); setShowModal(true); }} 
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Thêm Hàng hóa
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* THỐNG KÊ NHANH */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-blue-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1">TỔNG MẶT HÀNG</div>
+          <div className="text-2xl font-bold text-blue-600">{products.length} <span className="text-sm font-normal text-slate-500">sản phẩm</span></div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1">GIÁ TRỊ TỒN KHO</div>
+          <div className="text-2xl font-bold text-emerald-600">
+            {formatVND(products.reduce((sum, p) => sum + (p.price * p.stock_quantity), 0))}
+          </div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-amber-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1">CẬN DATE (&lt;30 NGÀY)</div>
+          <div className="text-2xl font-bold text-amber-600">0 <span className="text-sm font-normal text-slate-500">mặt hàng</span></div>
         </div>
       </div>
 
-      {/* KPI CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase flex justify-between">Tổng mặt hàng <Package className="w-4 h-4 text-slate-400"/></div>
-          <div className="text-2xl font-bold text-slate-800 mt-1">{kpis.totalProducts}</div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase flex justify-between">Giá trị tồn kho <DollarSign className="w-4 h-4 text-blue-500"/></div>
-          <div className="text-xl font-bold text-blue-600 mt-1">{formatMoney(kpis.totalValue)}</div>
-        </div>
-        <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 shadow-sm">
-          <div className="text-xs font-bold text-amber-600 uppercase flex justify-between">Sắp hết hàng <AlertTriangle className="w-4 h-4 text-amber-500"/></div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">{kpis.lowStockCount} <span className="text-sm font-normal">mặt hàng</span></div>
-        </div>
-        <div className="bg-rose-50 rounded-xl border border-rose-200 p-4 shadow-sm">
-          {/* ĐÃ SỬA LỖI PARSE TẠI ĐÂY: &lt;30 ngày */}
-          <div className="text-xs font-bold text-rose-600 uppercase flex justify-between">Cận Date (&lt;30 ngày) <Calendar className="w-4 h-4 text-rose-500"/></div>
-          <div className="text-2xl font-bold text-rose-700 mt-1">{kpis.nearExpiryCount} <span className="text-sm font-normal">mặt hàng</span></div>
-        </div>
-      </div>
-
-      {/* FILTER BAR */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row justify-between gap-4">
-        <div className="flex bg-slate-100 p-1 rounded-lg overflow-x-auto">
-          <button onClick={() => setFilterCat('ALL')} className={`px-4 py-1.5 rounded-md text-sm font-bold whitespace-nowrap transition ${filterCat === 'ALL' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>Tất cả</button>
-          {Object.entries(CATEGORIES).map(([key, val]) => (
-            <button key={key} onClick={() => setFilterCat(key)} className={`px-4 py-1.5 rounded-md text-sm font-bold whitespace-nowrap transition ${filterCat === key ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>
-              {val.label}
+      {/* FILTER & SEARCH */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-6 flex flex-col md:flex-row justify-between gap-4">
+        <div className="flex overflow-x-auto space-x-2 pb-2 md:pb-0">
+          {categories.map(cat => (
+            <button
+              key={cat}
+              onClick={() => setActiveCategory(cat)}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                activeCategory === cat ? 'bg-blue-100 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {cat}
             </button>
           ))}
         </div>
-        <div className="relative w-full md:w-96">
+        
+        <div className="relative w-full md:w-96 shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input 
             type="text" 
             placeholder="Tìm theo Tên hoặc Mã vạch (SKU)..." 
-            className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
+            value={searchTerm} 
+            onChange={(e) => setSearchTerm(e.target.value)} 
           />
         </div>
       </div>
@@ -205,148 +306,145 @@ export default function ProductManager() {
       {/* TABLE */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+          <table className="w-full text-left text-sm">
             <thead className="bg-slate-800 text-white">
               <tr>
                 <th className="px-4 py-3 font-semibold">Mã vạch (SKU)</th>
                 <th className="px-4 py-3 font-semibold">Tên hàng hóa</th>
-                <th className="px-4 py-3 font-semibold">Phân loại</th>
-                <th className="px-4 py-3 font-semibold text-right">Giá nhập</th>
+                <th className="px-4 py-3 font-semibold text-center">Phân loại</th>
                 <th className="px-4 py-3 font-semibold text-right">Giá bán</th>
                 <th className="px-4 py-3 font-semibold text-center">Tồn kho</th>
                 <th className="px-4 py-3 font-semibold text-center">Hạn sử dụng</th>
-                <th className="px-4 py-3 font-semibold text-right">Thao tác</th>
+                {isAdmin && <th className="px-4 py-3 font-semibold text-center">Thao tác</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="8" className="text-center py-8 text-slate-500">Đang tải dữ liệu...</td></tr>
+                <tr><td colSpan="7" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
               ) : filteredProducts.length === 0 ? (
-                <tr><td colSpan="8" className="text-center py-8 text-slate-500">Không tìm thấy hàng hóa nào.</td></tr>
-              ) : filteredProducts.map(p => {
-                const cat = CATEGORIES[p.category] || CATEGORIES.FMCG;
-                const isLowStock = p.stock_quantity <= p.min_stock;
-                
-                // Check expiry
-                let expiryColor = 'text-slate-600';
-                let isNearExpiry = false;
-                if (p.expiry_date) {
-                  const daysLeft = Math.ceil((new Date(p.expiry_date) - new Date()) / (1000 * 60 * 60 * 24));
-                  if (daysLeft <= 30) { expiryColor = 'text-rose-600 font-bold'; isNearExpiry = true; }
-                  else if (daysLeft <= 60) { expiryColor = 'text-amber-600 font-bold'; }
-                }
-
-                return (
-                  <tr key={p.product_id} className="hover:bg-slate-50 transition">
-                    <td className="px-4 py-3 font-mono text-xs text-slate-500 flex items-center gap-1">
-                      <Barcode className="w-3.5 h-3.5"/> {p.sku}
-                    </td>
-                    <td className="px-4 py-3 font-bold text-slate-800">{p.product_name}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-1 rounded-md text-xs font-bold ${cat.color}`}>{cat.label}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-600">{formatMoney(p.import_price)}</td>
-                    <td className="px-4 py-3 text-right font-bold text-blue-600">{formatMoney(p.selling_price)}</td>
+                <tr><td colSpan="7" className="p-8 text-center text-slate-500">Không tìm thấy sản phẩm nào. Hãy Import file CSV.</td></tr>
+              ) : (
+                filteredProducts.map(p => (
+                  <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{p.sku || '---'}</td>
+                    <td className="px-4 py-3 font-bold text-slate-800">{p.name}</td>
                     <td className="px-4 py-3 text-center">
-                      <span className={`px-2 py-1 rounded-md text-xs font-bold ${isLowStock ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>
-                        {p.stock_quantity} {p.unit}
+                      <span className={`inline-block px-2 py-1 rounded text-xs font-bold ${
+                        p.category === 'Nước ngọt' ? 'bg-blue-100 text-blue-700' :
+                        p.category === 'Yến sào' ? 'bg-amber-100 text-amber-700' :
+                        p.category === 'Sữa & Từ sữa' ? 'bg-emerald-100 text-emerald-700' :
+                        'bg-slate-100 text-slate-600'
+                      }`}>
+                        {p.category || 'Khác'}
                       </span>
                     </td>
+                    <td className="px-4 py-3 text-right font-bold text-blue-600">{formatVND(p.price)}</td>
                     <td className="px-4 py-3 text-center">
-                      <span className={`text-xs ${expiryColor} ${isNearExpiry ? 'bg-rose-50 px-2 py-1 rounded border border-rose-200' : ''}`}>
-                        {p.expiry_date ? formatDate(p.expiry_date) : '-'}
-                      </span>
+                      <span className="font-semibold text-slate-700">{p.stock_quantity}</span> {p.unit}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <button onClick={() => { setForm(p); setEditingId(p.product_id); setShowModal(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit2 className="w-4 h-4"/></button>
-                      <button onClick={() => setDeleteTarget(p)} className="p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button>
+                    <td className="px-4 py-3 text-center">
+                      {p.expiry_date ? (
+                        <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-1 rounded">
+                          {new Date(p.expiry_date).toLocaleDateString('vi-VN')}
+                        </span>
+                      ) : '-'}
                     </td>
+                    {isAdmin && (
+                      <td className="px-4 py-3 text-center">
+                        <button 
+                          onClick={() => { setForm(p); setEditingId(p.id); setShowModal(true); }} 
+                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1" 
+                          title="Sửa"
+                        >
+                          <Edit className="w-4 h-4"/>
+                        </button>
+                        <button 
+                          onClick={() => handleDelete(p.id)} 
+                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded" 
+                          title="Xóa"
+                        >
+                          <Trash2 className="w-4 h-4"/>
+                        </button>
+                      </td>
+                    )}
                   </tr>
-                );
-              })}
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* MODAL THÊM/SỬA */}
+      {/* MODAL THÊM/SỬA (CHỈ ADMIN) */}
       {showModal && (
-        <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fadeIn">
-            <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white">
-              <h3 className="font-bold text-lg flex items-center gap-2"><Package className="w-5 h-5 text-blue-400"/> {editingId ? 'Sửa Hàng hóa' : 'Thêm Hàng hóa Mới'}</h3>
-              <button onClick={() => setShowModal(false)} className="hover:text-red-400 transition"><X className="w-5 h-5"/></button>
-            </div>
-            
-            <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã vạch / SKU <span className="text-red-500">*</span></label>
-                <input type="text" className={INPUT_CLS} value={form.sku} onChange={e => setForm({...form, sku: e.target.value})} placeholder="VD: 893500110001" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tên hàng hóa <span className="text-red-500">*</span></label>
-                <input type="text" className={INPUT_CLS} value={form.product_name} onChange={e => setForm({...form, product_name: e.target.value})} placeholder="VD: Nước ngọt Coca" />
-              </div>
-              
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Phân loại</label>
-                <select className={INPUT_CLS} value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
-                  {Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Đơn vị tính</label>
-                <input type="text" className={INPUT_CLS} value={form.unit} onChange={e => setForm({...form, unit: e.target.value})} placeholder="VD: Lon, Chai, Hộp, Gói" />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Giá nhập (VNĐ)</label>
-                <input type="number" className={INPUT_CLS} value={form.import_price} onChange={e => setForm({...form, import_price: e.target.value})} placeholder="VD: 7500" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Giá bán (VNĐ) <span className="text-red-500">*</span></label>
-                <input type="number" className={INPUT_CLS} value={form.selling_price} onChange={e => setForm({...form, selling_price: e.target.value})} placeholder="VD: 10000" />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số lượng tồn kho</label>
-                <input type="number" className={INPUT_CLS} value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: e.target.value})} placeholder="VD: 100" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tồn kho tối thiểu (Cảnh báo)</label>
-                <input type="number" className={INPUT_CLS} value={form.min_stock} onChange={e => setForm({...form, min_stock: e.target.value})} placeholder="VD: 10" />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hạn sử dụng</label>
-                <input type="date" className={INPUT_CLS} value={form.expiry_date} onChange={e => setForm({...form, expiry_date: e.target.value})} />
-              </div>
-            </div>
-
-            <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
-              <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition">Hủy</button>
-              <button onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm flex items-center gap-1 transition disabled:opacity-50">
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} {editingId ? 'Cập nhật' : 'Thêm mới'}
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
+            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white">
+              <h3 className="font-bold text-lg">{editingId ? 'Sửa Hàng hóa' : 'Thêm Hàng hóa Mới'}</h3>
+              <button onClick={() => setShowModal(false)} className="hover:text-red-400 transition-colors">
+                <X className="w-5 h-5"/>
               </button>
             </div>
+            
+            <form onSubmit={handleSave} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tên sản phẩm <span className="text-red-500">*</span></label>
+                <input type="text" required value={form.name} onChange={e => setForm({...form, name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã vạch (SKU)</label>
+                  <input type="text" value={form.sku} onChange={e => setForm({...form, sku: e.target.value})} placeholder="Để trống tự sinh" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Giá bán (VNĐ)</label>
+                  <input type="number" required value={form.price} onChange={e => setForm({...form, price: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Phân loại</label>
+                  <select value={form.category} onChange={e => setForm({...form, category: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                    {categories.filter(c => c !== 'Tất cả').map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Đơn vị tính</label>
+                  <select value={form.unit} onChange={e => setForm({...form, unit: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                    <option value="Chai">Chai</option>
+                    <option value="Lon">Lon</option>
+                    <option value="Hộp">Hộp</option>
+                    <option value="Gói">Gói</option>
+                    <option value="Suất">Suất</option>
+                    <option value="Cái">Cái</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tồn kho</label>
+                  <input type="number" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hạn sử dụng</label>
+                  <input type="date" value={form.expiry_date || ''} onChange={e => setForm({...form, expiry_date: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t flex justify-end gap-2">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
+                <button type="submit" className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2">
+                  <Save className="w-4 h-4"/> Lưu sản phẩm
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* MODAL XÓA */}
-      {deleteTarget && (
-        <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center animate-fadeIn">
-            <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-3" />
-            <h3 className="font-bold text-lg text-slate-800 mb-2">Xóa hàng hóa?</h3>
-            <p className="text-sm text-slate-600 mb-6">Bạn có chắc muốn xóa <strong>{deleteTarget.product_name}</strong> khỏi hệ thống?</p>
-            <div className="flex justify-center gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
-              <button onClick={handleDelete} className="px-4 py-2 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700">Xóa</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
