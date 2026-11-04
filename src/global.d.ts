@@ -1,17 +1,6 @@
+// src/global.d.ts
+
+// Khai báo cho TypeScript biết rằng: Hãy bỏ qua việc kiểm tra kiểu dữ liệu
+// khi import các file .jsx và .js. Hãy coi chúng như kiểu 'any'.
 declare module '*.jsx';
-declare module './features/dishes/DishBOManager';
-declare module './features/menu-plan/MenuOptimizationModule';
-declare module './features/products/ProductManager';
-declare module './features/debt/DebtReconciliation';
-declare module './features/inventory/ExportManager';
-declare module './features/drinks/DrinkRecipeManager';
-declare module './features/waste/WasteManager';
-declare module './features/inventory/StocktakeManager';
-declare module './features/pricing/PriceHistoryManager';
-declare module './features/po/PurchaseOrderManager';
-declare module './features/inventory/ExpiryWarningManager';
-declare module './features/patients/PatientManager';
-declare module './features/schedule/ScheduleManager';
-declare module './features/b1-routing/ProductionCommandCenter';
-declare module '../components/Sidebar';
-declare module '../components/ErrorBoundary';
+declare module '*.js';

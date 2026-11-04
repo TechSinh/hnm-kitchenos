@@ -1,321 +1,403 @@
-import { useState, useMemo, useEffect } from 'react';
-import { Wallet, ShieldCheck, Utensils, Search, FileSpreadsheet, Lock, Eye, X, TrendingUp, RefreshCw, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Calculator, FileSpreadsheet, RefreshCw, Users, 
+  Clock, AlertTriangle, Banknote, CheckCircle2, X, Download, ChevronRight, Lock
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
-const formatVND = (amount: number) => {
-  if (!amount && amount !== 0) return <span className="text-slate-400">—</span>;
-  return <span>{Math.round(amount).toLocaleString('vi-VN')} đ</span>;
-};
-
-const getRoleBadge = (role: string) => {
-  switch (role) {
-    case 'KITCHEN_MANAGER': return <span className="bg-purple-100 text-purple-700 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap">Quản lý chung</span>;
-    case 'HEAD_CHEF': return <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap">Bếp trưởng</span>;
-    case 'CHEF': return <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap">Đầu bếp chính</span>;
-    case 'SERVER_CASHIER': return <span className="bg-teal-100 text-teal-700 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap">Thu ngân & PV</span>;
-    case 'CLEANER_WASHER': return <span className="bg-slate-200 text-slate-700 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap">Tạp vụ & Rửa</span>;
-    default: return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-[11px] font-bold">{role}</span>;
-  }
-};
-
 export default function PayrollManager() {
-  const [users, setUsers] = useState<any[]>([]);
-  const [attendance, setAttendance] = useState<any[]>([]);
-  const [advances, setAdvances] = useState<any[]>([]);
-  const [penalties, setPenalties] = useState<any[]>([]);
-  
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [isCalculating, setIsCalculating] = useState(false);
   
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedEmp, setSelectedEmp] = useState<any>(null);
+  const currentMonthStr = new Date().toISOString().slice(0, 7);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
+  
+  const [payrolls, setPayrolls] = useState([]);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const fetchData = async () => {
+  const [selectedPayroll, setSelectedPayroll] = useState(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // ==========================================
+  // FETCH DATA (SIÊU AN TOÀN - KHÔNG DÙNG JOIN)
+  // ==========================================
+  const fetchPayrolls = async () => {
     setLoading(true);
     try {
-      // Tính toán ngày đầu tháng và ngày đầu tháng tiếp theo (để query an toàn)
-      const firstDay = `${selectedMonth}-01`;
-      const [year, month] = selectedMonth.split('-').map(Number);
-      // Tạo ngày đầu tiên của tháng tiếp theo
-      const nextMonthDate = new Date(year, month, 1); 
-      const firstDayNextMonth = nextMonthDate.toISOString().split('T')[0];
-
-      // 1. Lấy danh sách nhân sự (Base salary)
-      const { data: userData, error: userErr } = await supabase
-        .from('users')
+      const { data: payrollData, error: payrollErr } = await supabase
+        .from('hnm_payrolls')
         .select('*')
-        .eq('status', 'ACTIVE');
-      if (userErr) throw userErr;
-      
-      // 2. Lấy dữ liệu chấm công trong tháng đang chọn
-      const { data: attData, error: attErr } = await supabase
-        .from('attendance')
-        .select('*')
-        .gte('work_date', firstDay)
-        .lt('work_date', firstDayNextMonth); // Dùng lt (less than) ngày đầu tháng sau
-      if (attErr) throw attErr;
+        .eq('month_year', selectedMonth)
+        .order('created_at', { ascending: false });
 
-      // 3. Lấy Tạm ứng
-      const { data: advData, error: advErr } = await supabase
-        .from('payroll_advances')
-        .select('*')
-        .gte('advance_date', firstDay)
-        .lt('advance_date', firstDayNextMonth);
-      if (advErr) throw advErr;
+      if (payrollErr) throw payrollErr;
 
-      // 4. Lấy Xử phạt (Chỉ lấy các lỗi đã duyệt)
-      const { data: penData, error: penErr } = await supabase
-        .from('penalties')
-        .select('*')
-        .eq('status', 'APPLIED')
-        .gte('penalty_date', firstDay)
-        .lt('penalty_date', firstDayNextMonth);
-      if (penErr) throw penErr;
+      const { data: staffData, error: staffErr } = await supabase
+        .from('hnm_staff_profiles')
+        .select('id, full_name, employee_code, department');
 
-      setUsers(userData || []);
-      setAttendance(attData || []);
-      setAdvances(advData || []);
-      setPenalties(penData || []);
-    } catch (err: any) {
-      console.error("Lỗi chi tiết:", err);
-      toast.error("Lỗi tải dữ liệu: " + (err.message || 'Không xác định'));
+      if (staffErr) throw staffErr;
+
+      const staffMap = {};
+      (staffData || []).forEach(staff => {
+        staffMap[staff.id] = staff;
+      });
+
+      const mergedData = (payrollData || []).map(p => ({
+        ...p,
+        staffInfo: staffMap[p.staff_id] || { 
+          full_name: 'Nhân viên đã xóa', 
+          employee_code: 'N/A', 
+          department: 'N/A' 
+        }
+      }));
+
+      setPayrolls(mergedData);
+    } catch (err) {
+      console.error("Lỗi tải bảng lương:", err);
+      toast.error("Không thể tải bảng lương: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchData(); }, [selectedMonth]);
+  useEffect(() => {
+    fetchPayrolls();
+  }, [selectedMonth]);
 
-  // TÍNH TOÁN LƯƠNG REAL-TIME
-  const processedData = useMemo(() => {
-    return users.map(emp => {
-      // 1. Tính công thực tế & Ca sớm (trước 5h sáng)
-      const empAtt = attendance.filter(a => a.user_id === emp.user_id);
-      const workdays = empAtt.length;
+  // ==========================================
+  // TÍNH LƯƠNG TỰ ĐỘNG
+  // ==========================================
+  const handleAutoCalculate = async () => {
+    const isOverwrite = payrolls.length > 0;
+    const confirmMsg = isOverwrite 
+      ? `Bảng lương tháng ${selectedMonth} ĐÃ CÓ DỮ LIỆU. Bạn có chắc chắn muốn TÍNH LẠI và ghi đè?`
+      : `Hệ thống sẽ tính lương cho tất cả nhân viên trong tháng ${selectedMonth}. Bạn có chắc chắn?`;
+
+    if (!window.confirm(confirmMsg)) return;
+    
+    setIsCalculating(true);
+    try {
+      const { data: staffs, error: staffErr } = await supabase
+        .from('hnm_staff_profiles')
+        .select('id, base_salary')
+        .eq('status', 'Active');
+      if (staffErr) throw staffErr;
+
+      if (!staffs || staffs.length === 0) {
+        throw new Error("Không có nhân viên nào đang hoạt động để tính lương!");
+      }
+
+      const startDate = `${selectedMonth}-01`;
+      const endDate = new Date(new Date(startDate).getFullYear(), new Date(startDate).getMonth() + 1, 0).toISOString().split('T')[0];
       
-      const earlyShifts = empAtt.filter(a => {
-        if (!a.check_in_time) return false;
-        const time = new Date(a.check_in_time);
-        // Giờ VN = Giờ UTC + 7
-        const vnHour = (time.getUTCHours() + 7) % 24;
-        const vnMinute = time.getUTCMinutes();
-        return vnHour < 5 || (vnHour === 5 && vnMinute === 0);
-      }).length;
+      const { data: attendance } = await supabase.from('hnm_attendance').select('staff_id, check_in_time, status').gte('work_date', startDate).lte('work_date', endDate);
+      const { data: violations } = await supabase.from('hnm_violations').select('employee_id, deduction_amount').gte('created_at', startDate).lte('created_at', `${endDate}T23:59:59`);
+      const { data: advances } = await supabase.from('payroll_advances').select('staff_id, amount').gte('created_at', startDate).lte('created_at', `${endDate}T23:59:59`);
 
-      // 2. Tính tiền tạm ứng & phạt
-      const empAdvance = advances.filter(a => a.user_id === emp.user_id).reduce((s, a) => s + Number(a.amount), 0);
-      const empPenalty = penalties.filter(p => p.user_id === emp.user_id).reduce((s, p) => s + Number(p.amount), 0);
+      const standardWorkDays = 26; 
+      
+      const calculatedData = staffs.map(staff => {
+        const baseSalary = Number(staff.base_salary) || 6000000; 
+        const staffAtt = (attendance || []).filter(a => a.staff_id === staff.id);
+        const uniqueWorkDays = new Set(staffAtt.map(a => a.check_in_time?.split('T')[0])).size;
+        const lateCount = staffAtt.filter(a => a.status === 'LATE').length;
+        
+        const penaltyLate = lateCount * 50000; 
+        const staffVio = (violations || []).filter(v => v.employee_id === staff.id);
+        const penaltyViolation = staffVio.reduce((sum, v) => sum + Number(v.deduction_amount || 0), 0);
+        const staffAdv = (advances || []).filter(a => a.staff_id === staff.id);
+        const totalAdvance = staffAdv.reduce((sum, a) => sum + Number(a.amount || 0), 0);
 
-      // 3. Lương (Giả định 26 ngày công chuẩn)
-      const baseSalary = emp.base_salary || 0;
-      const insuranceSalary = emp.insurance_salary || baseSalary;
-      const luongTheoCong = Math.round((baseSalary / 26) * workdays);
+        const actualSalary = (baseSalary / standardWorkDays) * uniqueWorkDays;
+        const allowance = 500000; 
+        const insurance = baseSalary * 0.105; 
+        const totalPenalty = penaltyLate + penaltyViolation;
+        
+        const netSalary = actualSalary + allowance - insurance - totalAdvance - totalPenalty;
 
-      // 4. Phụ cấp (Cơm 30k/công + Sáng 15k/ca sớm)
-      const tienAnCa = workdays * 30000;
-      const tienAnSang = earlyShifts * 15000;
-      const tienPhuCap = tienAnCa + tienAnSang;
+        return {
+          staff_id: staff.id,
+          month_year: selectedMonth,
+          work_days: uniqueWorkDays,
+          early_leave_count: lateCount,
+          base_salary: baseSalary,
+          actual_salary: actualSalary,
+          allowance: allowance,
+          insurance: insurance,
+          advance: totalAdvance,
+          penalty: totalPenalty,
+          net_salary: netSalary < 0 ? 0 : netSalary,
+          status: 'DRAFT'
+        };
+      });
 
-      // 5. Trích BHXH (Chỉ trừ khi làm >= 14 công)
-      const trichBHXH = workdays >= 14 ? Math.round(insuranceSalary * 0.105) : 0;
-      const congTyDongBH = workdays >= 14 ? Math.round(insuranceSalary * 0.215) : 0;
+      const { error: upsertErr } = await supabase
+        .from('hnm_payrolls')
+        .upsert(calculatedData, { onConflict: 'staff_id, month_year' });
 
-      // 6. Thực lĩnh
-      const thucLinh = luongTheoCong + tienPhuCap - trichBHXH - empAdvance - empPenalty;
+      if (upsertErr) throw upsertErr;
 
-      return {
-        ...emp, workdays, earlyShifts, luongTheoCong, tienAnCa, tienAnSang, 
-        tienPhuCap, trichBHXH, congTyDongBH, advance: empAdvance, penalty: empPenalty, thucLinh
-      };
-    });
-  }, [users, attendance, advances, penalties]);
+      toast.success(`Đã tính xong lương tháng ${selectedMonth}!`);
+      fetchPayrolls();
 
-  const totalFund = processedData.reduce((sum, item) => sum + item.thucLinh, 0);
-  const totalInsuranceEmp = processedData.reduce((sum, item) => sum + item.trichBHXH, 0);
-  const totalInsuranceComp = processedData.reduce((sum, item) => sum + item.congTyDongBH, 0);
-  const totalMeal = processedData.reduce((sum, item) => sum + item.tienPhuCap, 0);
-
-  const filteredData = processedData.filter(u => u.full_name?.toLowerCase().includes(searchTerm.toLowerCase()));
-
-  const handleExportExcel = () => {
-    const headers = ['Nhân viên', 'Chức vụ', 'Lương CB', 'Công', 'Ca sớm', 'Lương công', 'Phụ cấp', 'BHXH trừ', 'Tạm ứng', 'Phạt', 'Thực lĩnh'];
-    const rows = filteredData.map(r => [
-      r.full_name, r.role_code, r.base_salary, r.workdays, r.earlyShifts, r.luongTheoCong, r.tienPhuCap, r.trichBHXH, r.advance, r.penalty, r.thucLinh
-    ]);
-    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `BangLuong_${selectedMonth}.csv`);
-    document.body.appendChild(link);
-    link.click();
+    } catch (err) {
+      toast.error("Lỗi tính lương: " + err.message);
+    } finally {
+      setIsCalculating(false);
+    }
   };
 
+  const handleApprovePayroll = async () => {
+    if (!window.confirm("CHỐT bảng lương tháng này? Sau khi chốt sẽ không thể tính lại.")) return;
+    try {
+      const { error } = await supabase.from('hnm_payrolls').update({ status: 'APPROVED' }).eq('month_year', selectedMonth).eq('status', 'DRAFT');
+      if (error) throw error;
+      toast.success("Đã chốt bảng lương thành công!");
+      fetchPayrolls();
+    } catch (err) {
+      toast.error("Lỗi chốt lương: " + err.message);
+    }
+  };
+
+  const stats = useMemo(() => {
+    const totalNet = payrolls.reduce((sum, p) => sum + Number(p.net_salary || 0), 0);
+    const totalIns = payrolls.reduce((sum, p) => sum + Number(p.insurance || 0), 0);
+    const totalAllow = payrolls.reduce((sum, p) => sum + Number(p.allowance || 0), 0);
+    const totalPenalty = payrolls.reduce((sum, p) => sum + Number(p.penalty || 0), 0);
+    return { totalNet, totalIns, totalAllow, totalPenalty };
+  }, [payrolls]);
+
+  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+
+  const filteredPayrolls = payrolls.filter(p => 
+    p.staffInfo?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    p.staffInfo?.employee_code?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      
+      {/* HEADER */}
+      <div className="mb-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Bảng công & Tính lương</h1>
-          <p className="text-sm text-slate-500">Dữ liệu đồng bộ tự động từ Chấm công & Xử phạt</p>
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <Calculator className="w-7 h-7 text-blue-600" /> Bảng công & Tính lương
+          </h1>
+          <p className="text-slate-500 mt-1 text-sm">Dữ liệu đồng bộ từ Chấm công & Xử phạt</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => navigate('/attendance')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
+            <Clock className="w-4 h-4 text-emerald-600" /> Chấm công
+          </button>
+          <button onClick={() => navigate('/qa-inspection')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
+            <AlertTriangle className="w-4 h-4 text-red-600" /> Vi phạm
+          </button>
+
           <input 
-            type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)}
-            className="border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-emerald-500"
+            type="month" 
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm bg-white ml-2"
           />
-          <button onClick={fetchData} className="p-2 bg-white border rounded-lg hover:bg-slate-50" title="Làm mới dữ liệu">
-            <RefreshCw className={`w-4 h-4 text-slate-600 ${loading ? 'animate-spin' : ''}`} />
+
+          <button onClick={fetchPayrolls} className="p-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 shadow-sm transition-colors" title="Làm mới">
+            <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin text-blue-500' : ''}`} />
           </button>
-          <button onClick={handleExportExcel} className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg font-bold shadow-sm transition flex items-center gap-2 text-sm">
-            <FileSpreadsheet size={18} /> Xuất Excel
+
+          <button 
+            onClick={handleAutoCalculate}
+            disabled={isCalculating}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors ml-2"
+          >
+            {isCalculating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Calculator className="w-4 h-4" />}
+            {isCalculating ? 'Đang tính...' : (payrolls.length > 0 ? 'Tính lại lương' : 'Tính lương tự động')}
           </button>
-          <button className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg font-bold shadow-sm transition flex items-center gap-2 text-sm">
-            <Lock size={18} /> Chốt bảng lương
+          
+          <button 
+            onClick={handleApprovePayroll}
+            className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm transition-colors"
+          >
+            <Lock className="w-4 h-4" /> Chốt lương
+          </button>
+          <button className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold hover:bg-slate-700 flex items-center gap-2 shadow-sm transition-colors">
+            <Download className="w-4 h-4" /> Xuất Excel
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <p className="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-2 uppercase tracking-wide"><Wallet size={16} className="text-emerald-500"/> Tổng quỹ lương thực lĩnh</p>
-          <p className="text-2xl font-black text-slate-800">{formatVND(totalFund)}</p>
+      {/* THANH TRẠNG THÁI */}
+      <div className="mb-6 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <span className="text-sm font-semibold text-slate-500 uppercase">Trạng thái tháng {selectedMonth}:</span>
+          {payrolls.length === 0 ? (
+            <span className="px-3 py-1 bg-slate-100 text-slate-600 rounded-full text-sm font-bold border border-slate-300">Chưa có dữ liệu</span>
+          ) : payrolls.some(p => p.status === 'DRAFT') ? (
+            <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-sm font-bold border border-amber-300 animate-pulse">Bản nháp (Chưa chốt)</span>
+          ) : (
+            <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm font-bold border border-emerald-300">Đã chốt sổ</span>
+          )}
         </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <p className="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-2 uppercase tracking-wide"><ShieldCheck size={16} className="text-blue-500"/> BHXH NV đóng (10.5%)</p>
-          <p className="text-2xl font-black text-blue-600">{formatVND(totalInsuranceEmp)}</p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <p className="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-2 uppercase tracking-wide"><TrendingUp size={16} className="text-purple-500"/> BHXH C.ty đóng (21.5%)</p>
-          <p className="text-2xl font-black text-purple-600">{formatVND(totalInsuranceComp)}</p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <p className="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-2 uppercase tracking-wide"><Utensils size={16} className="text-orange-500"/> Phúc lợi ăn uống</p>
-          <p className="text-2xl font-black text-orange-600">{formatVND(totalMeal)}</p>
-        </div>
+        <div className="text-sm text-slate-500 italic">Hiển thị dữ liệu tháng {selectedMonth}</div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
-          <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input 
-              type="text" placeholder="Tìm nhân viên..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
+      {/* STATS CARDS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-blue-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
+            TỔNG QUỸ LƯƠNG <Banknote className="w-4 h-4 text-blue-500" />
           </div>
-          <div className="text-xs font-semibold text-slate-500 flex items-center gap-1">
-            <AlertCircle size={14} className="text-blue-500"/> 
-            Đang hiển thị dữ liệu tháng {selectedMonth.split('-')[1]}/{selectedMonth.split('-')[0]}
+          <div className="text-2xl font-bold text-blue-600">{formatVND(stats.totalNet)}</div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
+            TỔNG PHỤ CẤP <Users className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="text-2xl font-bold text-emerald-600">{formatVND(stats.totalAllow)}</div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-purple-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
+            TRỪ BHXH (10.5%) <FileSpreadsheet className="w-4 h-4 text-purple-500" />
+          </div>
+          <div className="text-2xl font-bold text-purple-600">{formatVND(stats.totalIns)}</div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-red-500">
+          <div className="text-sm font-semibold text-slate-500 mb-1 flex justify-between">
+            TỔNG TIỀN PHẠT <AlertTriangle className="w-4 h-4 text-red-500" />
+          </div>
+          <div className="text-2xl font-bold text-red-600">{formatVND(stats.totalPenalty)}</div>
+        </div>
+      </div>
+
+      {/* TABLE */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+          <div className="relative w-full md:w-96">
+            <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input 
+              type="text" 
+              placeholder="Tìm tên hoặc mã nhân viên..." 
+              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
+              value={searchTerm} 
+              onChange={(e) => setSearchTerm(e.target.value)} 
+            />
           </div>
         </div>
         
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider">
+            <thead className="bg-slate-800 text-white">
               <tr>
-                <th className="p-3">Nhân viên</th>
-                <th className="p-3 text-center">Công</th>
-                <th className="p-3 text-center">Sáng sớm</th>
-                <th className="p-3 text-right">Lương CB</th>
-                <th className="p-3 text-right">Lương công</th>
-                <th className="p-3 text-right text-orange-600">Phụ cấp</th>
-                <th className="p-3 text-right text-blue-600">Trừ BHXH</th>
-                <th className="p-3 text-right text-purple-600">Tạm ứng</th>
-                <th className="p-3 text-right text-red-600">Phạt</th>
-                <th className="p-3 text-right text-slate-800">Thực lĩnh</th>
-                <th className="p-3 text-center"></th>
+                <th className="px-4 py-3 font-semibold">Nhân viên</th>
+                <th className="px-4 py-3 font-semibold text-center">Công</th>
+                <th className="px-4 py-3 font-semibold text-center">Sáng sớm</th>
+                <th className="px-4 py-3 font-semibold text-right">Lương CB</th>
+                <th className="px-4 py-3 font-semibold text-right">Lương công</th>
+                <th className="px-4 py-3 font-semibold text-right">Phụ cấp</th>
+                <th className="px-4 py-3 font-semibold text-right">Trừ BHXH</th>
+                <th className="px-4 py-3 font-semibold text-right">Tạm ứng</th>
+                <th className="px-4 py-3 font-semibold text-right">Phạt</th>
+                <th className="px-4 py-3 font-semibold text-right text-emerald-400">Thực lĩnh</th>
+                <th className="px-4 py-3 font-semibold text-center">Trạng thái</th>
+                <th className="px-4 py-3 font-semibold text-center">Chi tiết</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="11" className="text-center py-8 text-slate-500">Đang đồng bộ dữ liệu...</td></tr>
-              ) : filteredData.map((row) => (
-                <tr key={row.user_id} className="border-b border-slate-100 hover:bg-slate-50 transition">
-                  <td className="p-3">
-                    <div className="font-bold text-slate-800 text-sm mb-0.5">{row.full_name}</div>
-                    <div>{getRoleBadge(row.role_code)}</div>
-                  </td>
-                  <td className="p-3 text-center font-bold text-blue-600">{row.workdays}</td>
-                  <td className="p-3 text-center font-bold text-amber-600">{row.earlyShifts}</td>
-                  <td className="p-3 text-right text-slate-500 text-xs">{formatVND(row.base_salary)}</td>
-                  <td className="p-3 text-right font-semibold">{formatVND(row.luongTheoCong)}</td>
-                  <td className="p-3 text-right text-orange-600 text-xs font-semibold">{formatVND(row.tienPhuCap)}</td>
-                  <td className="p-3 text-right text-red-500 text-xs font-semibold">{row.trichBHXH > 0 ? `-${Math.round(row.trichBHXH).toLocaleString()} đ` : '—'}</td>
-                  <td className="p-3 text-right text-purple-600 text-xs font-semibold">{row.advance > 0 ? `-${Math.round(row.advance).toLocaleString()} đ` : '—'}</td>
-                  <td className="p-3 text-right text-red-600 text-xs font-semibold">{row.penalty > 0 ? `-${Math.round(row.penalty).toLocaleString()} đ` : '—'}</td>
-                  <td className="p-3 text-right font-black text-blue-700 bg-blue-50/30">{formatVND(row.thucLinh)}</td>
-                  <td className="p-3 text-center">
-                    <button onClick={() => { setSelectedEmp(row); setIsModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Xem phiếu lương">
-                      <Eye size={18} />
-                    </button>
+                <tr><td colSpan="12" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+              ) : filteredPayrolls.length === 0 ? (
+                <tr>
+                  <td colSpan="12" className="p-12 text-center text-slate-400">
+                    <FileSpreadsheet className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                    <p>Chưa có dữ liệu lương tháng này.</p>
+                    <p className="text-sm mt-1">Hãy bấm nút <strong className="text-blue-500">"Tính lương tự động"</strong> ở trên để hệ thống tổng hợp dữ liệu.</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredPayrolls.map(p => (
+                  <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-slate-800">{p.staffInfo?.full_name}</div>
+                      <div className="text-xs text-slate-500">{p.staffInfo?.employee_code} - {p.staffInfo?.department}</div>
+                    </td>
+                    <td className="px-4 py-3 text-center font-bold">{p.work_days}</td>
+                    <td className="px-4 py-3 text-center text-red-500">{p.early_leave_count > 0 ? p.early_leave_count : '-'}</td>
+                    <td className="px-4 py-3 text-right text-slate-600">{formatVND(p.base_salary)}</td>
+                    <td className="px-4 py-3 text-right text-slate-600">{formatVND(p.actual_salary)}</td>
+                    <td className="px-4 py-3 text-right text-emerald-600">+{formatVND(p.allowance)}</td>
+                    <td className="px-4 py-3 text-right text-purple-600">-{formatVND(p.insurance)}</td>
+                    <td className="px-4 py-3 text-right text-amber-600">-{formatVND(p.advance)}</td>
+                    <td className="px-4 py-3 text-right text-red-600">-{formatVND(p.penalty)}</td>
+                    <td className="px-4 py-3 text-right font-black text-blue-600 text-base">{formatVND(p.net_salary)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {p.status === 'DRAFT' && <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded text-xs font-bold border border-amber-200">Nháp</span>}
+                      {p.status === 'APPROVED' && <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-xs font-bold border border-emerald-200">Đã chốt</span>}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button 
+                        onClick={() => { setSelectedPayroll(p); setIsModalOpen(true); }}
+                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                        title="Xem chi tiết"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* MODAL PHIẾU LƯƠNG */}
-      {isModalOpen && selectedEmp && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="bg-slate-800 p-5 text-white flex justify-between items-start">
-              <div>
-                <h2 className="text-xl font-bold">Phiếu Lương</h2>
-                <p className="text-slate-300 text-sm mt-1">Kỳ lương: Tháng {selectedMonth.split('-')[1]}/{selectedMonth.split('-')[0]}</p>
-              </div>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg transition"><X size={20}/></button>
+      {/* MODAL CHI TIẾT LƯƠNG */}
+      {isModalOpen && selectedPayroll && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
+            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-blue-400"/> Phiếu Lương Chi Tiết
+              </h3>
+              <button onClick={() => setIsModalOpen(false)} className="hover:text-red-400 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
             </div>
             
-            <div className="p-6">
-              <div className="text-center mb-6 pb-4 border-b border-dashed">
-                <p className="font-bold text-lg">{selectedEmp.full_name}</p>
-                <div className="mt-1">{getRoleBadge(selectedEmp.role_code)}</div>
+            <div className="p-6 space-y-4">
+              <div className="text-center border-b pb-4">
+                <div className="text-lg font-bold text-slate-800">{selectedPayroll.staffInfo?.full_name}</div>
+                <div className="text-sm text-slate-500">Mã NV: {selectedPayroll.staffInfo?.employee_code} | Tháng {selectedPayroll.month_year}</div>
               </div>
 
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Lương cơ bản:</span>
-                  <span className="font-semibold">{formatVND(selectedEmp.base_salary)}</span>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-600">Lương cơ bản:</span> <span className="font-semibold">{formatVND(selectedPayroll.base_salary)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Ngày công thực tế:</span> <span className="font-semibold">{selectedPayroll.work_days} ngày</span></div>
+                <div className="flex justify-between text-red-600"><span>Số lần đi muộn:</span> <span>{selectedPayroll.early_leave_count} lần</span></div>
+                <div className="border-t pt-2 mt-2 flex justify-between text-emerald-600">
+                  <span>(+) Lương theo công:</span> <span className="font-semibold">{formatVND(selectedPayroll.actual_salary)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Lương theo công ({selectedEmp.workdays}/26):</span>
-                  <span className="font-semibold">{formatVND(selectedEmp.luongTheoCong)}</span>
+                <div className="flex justify-between text-emerald-600">
+                  <span>(+) Phụ cấp:</span> <span className="font-semibold">{formatVND(selectedPayroll.allowance)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Phụ cấp ăn ca ({selectedEmp.workdays} công):</span>
-                  <span className="font-semibold text-emerald-600">+{formatVND(selectedEmp.tienAnCa)}</span>
+                <div className="flex justify-between text-purple-600">
+                  <span>(-) Trừ BHXH (10.5%):</span> <span className="font-semibold">{formatVND(selectedPayroll.insurance)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Phụ cấp ăn sáng ({selectedEmp.earlyShifts} ca):</span>
-                  <span className="font-semibold text-emerald-600">+{formatVND(selectedEmp.tienAnSang)}</span>
+                <div className="flex justify-between text-amber-600">
+                  <span>(-) Tạm ứng:</span> <span className="font-semibold">{formatVND(selectedPayroll.advance)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Trích nộp BHXH (10.5%):</span>
-                  <span className="font-semibold text-red-500">-{formatVND(selectedEmp.trichBHXH)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Tạm ứng:</span>
-                  <span className="font-semibold text-purple-600">-{formatVND(selectedEmp.advance)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Tiền phạt vi phạm:</span>
-                  <span className="font-semibold text-red-600">-{formatVND(selectedEmp.penalty)}</span>
-                </div>
-                
-                <div className="pt-4 mt-2 border-t-2 border-slate-200 flex justify-between items-center">
-                  <span className="font-bold text-slate-800 uppercase">Thực lĩnh:</span>
-                  <span className="font-black text-xl text-blue-700">{formatVND(selectedEmp.thucLinh)}</span>
+                <div className="flex justify-between text-red-600">
+                  <span>(-) Phạt vi phạm:</span> <span className="font-semibold">{formatVND(selectedPayroll.penalty)}</span>
                 </div>
               </div>
-            </div>
-            
-            <div className="bg-slate-50 p-4 border-t flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">Đóng</button>
-              <button className="px-4 py-2 text-sm font-bold text-white bg-slate-800 rounded-lg hover:bg-slate-900 transition">In phiếu</button>
+
+              <div className="bg-blue-50 border border-blue-200 p-4 rounded-xl flex justify-between items-center mt-4">
+                <span className="font-bold text-blue-900 uppercase">Thực lĩnh:</span>
+                <span className="text-2xl font-black text-blue-700">{formatVND(selectedPayroll.net_salary)}</span>
+              </div>
             </div>
           </div>
         </div>
