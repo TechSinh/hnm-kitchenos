@@ -37,7 +37,7 @@ const MENU_GROUPS = [
   {
     group: 'III. QUẢN TRỊ BẾP & LỆNH NẤU',
     items: [
-      { name: 'Lệnh nấu (B1 Routing)', path: '/b1-routing', icon: ChefHat, adminOnly: false },
+      { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
       { name: 'Bệnh nhân (Dinh dưỡng)', path: '/patients', icon: ClipboardList, adminOnly: false },
       { name: 'Suất ăn Bệnh lý', path: '/clinical-meals', icon: Utensils, adminOnly: false },
       { name: 'Hao hụt / Waste', path: '/waste', icon: ShieldAlert, adminOnly: false },

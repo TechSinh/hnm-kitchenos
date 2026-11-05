@@ -54,6 +54,6 @@ Khi tôi yêu cầu tạo hoặc chỉnh sửa Component tài liệu, phải tu�
 - Bố cục bắt buộc 3 khối:
   1. Header (`bg-[#0284C7]`): Tiêu đề "HƯỚNG DẪN THAO TÁC [TÊN THAO TÁC]" + Mã hiệu (`HD.xx.HNM` - Theo `QT.xx.HNM`) + Thông điệp kỹ thuật + Vị trí dán hiện trường.
   2. Luồng 5 bước thao tác: Đánh số rõ ràng từ `[1]` đến `[5]` trong khung viền `border-[#BAE6FD]`, bắt buộc kèm định lượng thông số kỹ thuật (nhiệt độ °C, thời gian phút/giây) và mã biểu mẫu ghi nhận `BM.xx.HNM.xx`.
-  3. Khối Xử lý sự cố & Nghiêm cấm (`border-[#DC2626] bg-[#FEF2F2]`):
-     - Quy tắc xử lý khi không đạt: "DỪNG - BÁO NGAY - GHI LẠI".
-     - Cột Nghiêm cấm: Tối đa 3-4 dòng IN HOA, mỗi dòng bắt đầu bằng từ "CẤM...".
+  3. Khối Xử lý sự cố & Nghiêm cấm (`border-[#DC2626] bg-[#FEF2F2]`): - Quy tắc xử lý khi không đạt: "DỪNG - BÁO NGAY - GHI LẠI". - Cột Nghiêm cấm: Tối đa 3-4 dòng IN HOA, mỗi dòng bắt đầu bằng từ "CẤM...".
+     \*\*\*Lưu ý : Khi tự code và thay đổi nội dung gì, cần xuất bản báo cáo để tôi biết các thay đổi
+     Đặc biệt khi tôi yêu cầu bạn hãy luôn nhớ phải tuân thủ nghiêm ngặt các quy tắc kỹ thuật & văn phong HNM-KitchenOS, không được phép sáng tạo nội dung ngoài khuôn khổ đã định. Các quy tắc này là bắt buộc 100% và không được phép vi phạm. Luôn đồng bộ các nội dung văn bản, nhãn hiển thị, mock data, labels trong code với các quy tắc đã nêu. Các mục liên quan như nhân viên hay lương hoặc bệnh nhân với suất ăn bệnh lý phải được liên thông, đồng bộ với nhau

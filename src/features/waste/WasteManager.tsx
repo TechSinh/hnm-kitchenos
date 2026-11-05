@@ -4,8 +4,14 @@ import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { 
   Search, Plus, RefreshCw, AlertTriangle, 
-  TrendingDown, ListFilter, X, Save, Loader2 
+  TrendingDown, X, Save, Loader2, FileSpreadsheet
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
+
+const STATIONS = [
+  'Bếp cơm', 'Bếp cháo', 'Bếp bún - phở', 'Bếp bún chả',
+  'Bếp bánh bao', 'Kho nguyên liệu', 'Bếp suất ăn bệnh lý'
+];
 
 export default function WasteManager() {
   const { user } = useAuth();
@@ -15,6 +21,10 @@ export default function WasteManager() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [productionBatches, setProductionBatches] = useState<any[]>([]);
+  const [recordDate, setRecordDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().slice(0, 10));
+  const [streamFilter, setStreamFilter] = useState('ALL');
 
   // Form states
   const [formData, setFormData] = useState({
@@ -22,7 +32,10 @@ export default function WasteManager() {
     quantity: '',
     item_type: 'INGREDIENT',
     reason_category: 'OVERCOOKED',
-    notes: ''
+    notes: '',
+    service_stream: 'GENERAL',
+    station: 'Kho nguyên liệu',
+    production_batch_id: ''
   });
 
   // Thống kê
@@ -35,6 +48,7 @@ export default function WasteManager() {
   useEffect(() => {
     fetchWastes();
     fetchProducts();
+    fetchProductionBatches();
   }, []);
 
   const fetchProducts = async () => {
@@ -86,6 +100,19 @@ export default function WasteManager() {
     }
   };
 
+  const fetchProductionBatches = async () => {
+    const { data } = await supabase
+      .from('production_batches')
+      .select('*')
+      .eq('batch_date', recordDate)
+      .order('created_at', { ascending: false });
+    setProductionBatches(data || []);
+  };
+
+  useEffect(() => {
+    fetchProductionBatches();
+  }, [recordDate]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.product_id || !formData.quantity) {
@@ -104,16 +131,31 @@ export default function WasteManager() {
         quantity: parseFloat(formData.quantity),
         unit: selectedProd?.unit || 'kg',
         reason_category: formData.reason_category,
-        notes: formData.notes,
         estimated_loss_value: estimatedLoss,
-        created_by: user?.id
+        record_date: recordDate,
+        created_by: user?.id,
+        notes: [
+          formData.notes.trim(),
+          `[Luồng: ${formData.service_stream === 'THERAPEUTIC' ? 'Suất ăn bệnh lý' : 'Kinh doanh thường'}]`,
+          `[Tổ: ${formData.station}]`,
+          formData.production_batch_id ? `[Lệnh nấu: ${formData.production_batch_id}]` : '',
+        ].filter(Boolean).join(' ')
       }]);
 
       if (error) throw error;
 
       toast.success('Đã ghi nhận hao hụt!');
       setIsModalOpen(false);
-      setFormData({ product_id: '', quantity: '', item_type: 'INGREDIENT', reason_category: 'OVERCOOKED', notes: '' });
+      setFormData({
+        product_id: '',
+        quantity: '',
+        item_type: 'INGREDIENT',
+        reason_category: 'OVERCOOKED',
+        notes: '',
+        service_stream: 'GENERAL',
+        station: 'Kho nguyên liệu',
+        production_batch_id: '',
+      });
       fetchWastes();
     } catch (err: any) {
       toast.error('Lỗi khi lưu: ' + err.message);
@@ -132,9 +174,30 @@ export default function WasteManager() {
   };
 
   const filteredWastes = wastes.filter(w => 
-    w.products?.product_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    w.notes?.toLowerCase().includes(searchTerm.toLowerCase())
+    (w.record_date || new Date(w.created_at).toISOString().slice(0, 10)) === dateFilter &&
+    (streamFilter === 'ALL' ||
+      w.notes?.includes(streamFilter === 'THERAPEUTIC' ? '[Luồng: Suất ăn bệnh lý]' : '[Luồng: Kinh doanh thường]')) &&
+    (
+      w.products?.product_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      w.notes?.toLowerCase().includes(searchTerm.toLowerCase())
+    )
   );
+
+  const exportWasteReport = () => {
+    const rows = filteredWastes.map((waste) => ({
+      Ngày: waste.record_date || '',
+      'Loại thất thoát': waste.item_type === 'COOKED_MEAL' ? 'Suất ăn đã nấu' : 'Nguyên liệu thô',
+      'Nguyên liệu/Món': waste.products?.product_name || '',
+      'Số lượng': waste.quantity || 0,
+      'Đơn vị': waste.unit || '',
+      'Lý do': getReasonLabel(waste.reason_category),
+      'Thiệt hại (đ)': waste.estimated_loss_value || 0,
+      'Ghi chú': waste.notes || '',
+    }));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), 'Hao hụt');
+    XLSX.writeFile(workbook, `Bao_cao_hao_hut_${dateFilter}.xlsx`);
+  };
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen font-sans">
@@ -145,9 +208,12 @@ export default function WasteManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <TrendingDown className="text-red-600" /> Giám sát Hao hụt
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Ghi nhận nguyên liệu bỏ đi, tự động trừ tồn kho & Lỗ</p>
+          <p className="text-sm text-slate-500 mt-1">Đồng bộ lệnh nấu, nguyên vật liệu và Food Cost theo từng tổ bếp</p>
         </div>
         <div className="flex gap-3">
+          <button onClick={exportWasteReport} className="flex items-center gap-2 bg-white border border-sky-200 px-4 py-2 rounded-lg text-sky-700 hover:bg-sky-50 transition">
+            <FileSpreadsheet size={18} /> Xuất Excel
+          </button>
           <button onClick={fetchWastes} className="flex items-center gap-2 bg-white border px-4 py-2 rounded-lg text-slate-700 hover:bg-slate-50 transition">
             <RefreshCw size={18} /> Làm mới
           </button>
@@ -175,7 +241,7 @@ export default function WasteManager() {
 
       {/* BẢNG DỮ LIỆU */}
       <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-        <div className="p-4 border-b flex justify-between items-center bg-slate-50">
+        <div className="p-4 border-b flex flex-wrap gap-3 items-center bg-slate-50">
           <div className="relative w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input 
@@ -186,6 +252,17 @@ export default function WasteManager() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(event) => setDateFilter(event.target.value)}
+            className="rounded-lg border px-3 py-2 text-sm"
+          />
+          <select value={streamFilter} onChange={(event) => setStreamFilter(event.target.value)} className="rounded-lg border px-3 py-2 text-sm font-semibold">
+            <option value="ALL">Tất cả luồng</option>
+            <option value="GENERAL">Kinh doanh thường</option>
+            <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
+          </select>
         </div>
 
         <table className="w-full text-left">
@@ -241,6 +318,38 @@ export default function WasteManager() {
             </div>
             
             <form onSubmit={handleSave} className="p-4 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">Ngày ghi nhận</label>
+                  <input type="date" value={recordDate} onChange={event => setRecordDate(event.target.value)} className="w-full px-3 py-2 border rounded-lg outline-none" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">Luồng vận hành</label>
+                  <select value={formData.service_stream} onChange={event => setFormData({ ...formData, service_stream: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
+                    <option value="GENERAL">Kinh doanh thường</option>
+                    <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-600 mb-1">Tổ thực hiện</label>
+                <select value={formData.station} onChange={event => setFormData({ ...formData, station: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
+                  {STATIONS.map(station => <option key={station} value={station}>{station}</option>)}
+                </select>
+              </div>
+              {productionBatches.length > 0 && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-600 mb-1">Liên kết lệnh nấu</label>
+                  <select value={formData.production_batch_id} onChange={event => setFormData({ ...formData, production_batch_id: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
+                    <option value="">Không liên kết lệnh nấu</option>
+                    {productionBatches.map(batch => (
+                      <option key={batch.batch_id || batch.id} value={batch.batch_id || batch.id}>
+                        {batch.dish_name || 'Món nấu'} - {batch.target_qty || batch.quantity || 0} suất
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Loại thất thoát</label>
                 <select value={formData.item_type} onChange={e => setFormData({...formData, item_type: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none">
