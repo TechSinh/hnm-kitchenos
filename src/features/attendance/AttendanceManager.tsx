@@ -6,6 +6,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { loadCanonicalStaff } from '../../lib/staffDirectory';
 
 // Cấu hình 4 ca làm việc (Khớp với Lịch trực)
 const SHIFTS_CONFIG = [
@@ -27,7 +28,12 @@ export default function AttendanceManager() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedShift, setSelectedShift] = useState('SANG');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const now = new Date();
+  const todayStr = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0')
+  ].join('-');
 
   // ==========================================
   // FETCH DATA
@@ -36,27 +42,24 @@ export default function AttendanceManager() {
     setLoading(true);
     try {
       // 1. Lấy danh sách nhân viên Active
-      const { data: staffData, error: staffErr } = await supabase
-        .from('hnm_staff_profiles')
-        .select('id, full_name, employee_code, department')
-        .eq('status', 'Active')
-        .order('full_name');
-      
-      if (staffErr) throw staffErr;
-      setEmployees(staffData || []);
+      const staffDirectory = await loadCanonicalStaff();
+      setEmployees([...staffDirectory].sort((a, b) =>
+        a.full_name.localeCompare(b.full_name, 'vi')
+      ));
 
       // 2. Lấy lịch sử chấm công hôm nay
       const { data: logsData, error: logsErr } = await supabase
         .from('hnm_attendance')
-        .select(`
-          *,
-          staff:staff_id (full_name, employee_code)
-        `)
+        .select('*')
         .eq('work_date', todayStr)
         .order('created_at', { ascending: false });
 
       if (logsErr) throw logsErr;
-      setTodayLogs(logsData || []);
+      const staffById = new Map(staffDirectory.map((staff) => [staff.id, staff]));
+      setTodayLogs((logsData || []).map((log) => ({
+        ...log,
+        staff: staffById.get(log.staff_id) || null
+      })));
 
     } catch (err) {
       console.error("Lỗi tải dữ liệu chấm công:", err);

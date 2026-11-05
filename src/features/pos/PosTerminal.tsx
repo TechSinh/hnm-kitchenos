@@ -114,6 +114,10 @@ export default function PosTerminal() {
       toast.error('Giỏ hàng đang trống!');
       return;
     }
+    if (paymentMethod === 'CASH' && Number(customerCash) < totalAmount) {
+      toast.error('Tiền khách đưa chưa đủ!');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -155,6 +159,60 @@ export default function PosTerminal() {
     if (stationName.includes('Cơm') || stationName.includes('Phở') || stationName.includes('Bún')) return <Utensils size={18} />;
     if (stationName.includes('Cháo')) return <Soup size={18} />;
     return <Utensils size={18} />;
+  };
+
+  const getItemIcon = (itemName: string, stationName: string) => {
+    const name = itemName.toLowerCase();
+    const type =
+      /bánh mì|sandwich/.test(name) ? 'sandwich' :
+      /bánh bao/.test(name) ? 'bao' :
+      /bánh|croissant/.test(name) ? 'bread' :
+      /cơm/.test(name) ? 'rice' :
+      /phở/.test(name) ? 'pho' :
+      /bún/.test(name) ? 'noodle' :
+      /cháo/.test(name) ? 'porridge' :
+      /súp|canh/.test(name) ? 'soup' :
+      /cà phê|coffee/.test(name) ? 'coffee' :
+      /trà xanh/.test(name) ? 'green-tea' :
+      /trà|tea/.test(name) ? 'tea' :
+      /nước ép|juice/.test(name) ? 'juice' :
+      /sữa|milk/.test(name) ? 'milk' :
+      /nước|pepsi|coca|sting|soda/.test(name) ? 'drink' :
+      /bia/.test(name) ? 'beer' :
+      /trứng/.test(name) ? 'egg' :
+      /gà/.test(name) ? 'chicken' :
+      /bò|thịt/.test(name) ? 'meat' :
+      /salad|rau/.test(name) ? 'salad' :
+      stationName.includes('Nước') ? 'drink' : 'dish';
+
+    const illustrations: Record<string, JSX.Element> = {
+      sandwich: <><path d="M9 32h46l-5 8H14z" fill="#d97706"/><path d="M14 31l5-10 24-5 12 15z" fill="#fbbf24"/><path d="m16 29 8-4 6 5 7-7 10 8" fill="#a3e635"/><path d="m20 32 12-7 8 8" stroke="#ef4444" strokeWidth="4"/></>,
+      bao: <><ellipse cx="32" cy="28" rx="20" ry="12" fill="#fff7ed"/><path d="M12 28c4 18 36 18 40 0" fill="#fed7aa"/><path d="M20 27c3-9 21-9 24 0" fill="none" stroke="#fdba74" strokeWidth="3"/></>,
+      bread: <><path d="M8 35c0-13 11-20 24-20s24 7 24 20H8z" fill="#d97706"/><path d="M14 31c4-10 11-15 18-15M24 32c4-11 11-16 18-16M35 33c3-9 8-14 14-15" fill="none" stroke="#fcd34d" strokeWidth="3"/></>,
+      rice: <><path d="M10 31h44c-2 15-10 20-22 20S12 46 10 31z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="2"/><ellipse cx="32" cy="28" rx="20" ry="7" fill="#fefce8"/><path d="M23 25l5-3m4 5 6-5m0 8 5-6" stroke="#fde047" strokeWidth="2"/></>,
+      pho: <><path d="M9 31h46c-2 16-10 21-23 21S11 47 9 31z" fill="#fff7ed" stroke="#f59e0b" strokeWidth="2"/><path d="M16 31c7 5 8-5 15 0s9-4 15 0M18 28c7 5 8-4 14 0s9-4 13 0" fill="none" stroke="#ca8a04" strokeWidth="3"/><path d="m23 18 18 8m-14-14 18 8" stroke="#22c55e" strokeWidth="3"/></>,
+      noodle: <><path d="M9 31h46c-2 16-10 21-23 21S11 47 9 31z" fill="#fef2f2" stroke="#ef4444" strokeWidth="2"/><path d="M16 30c4-7 9 6 14 0s9 6 14 0M18 35c5-7 8 4 14 0s8 3 13 0" fill="none" stroke="#fbbf24" strokeWidth="3"/><path d="M23 24c4 2 7 1 10-2m0 3c4 2 7 1 10-2" stroke="#22c55e" strokeWidth="3"/></>,
+      porridge: <><ellipse cx="32" cy="34" rx="23" ry="18" fill="#fff7ed" stroke="#d97706" strokeWidth="2"/><ellipse cx="32" cy="31" rx="18" ry="10" fill="#fef3c7"/><path d="m25 27 2 4m8-6 2 5m-5 5 2 3" stroke="#d97706" strokeWidth="2"/></>,
+      soup: <><path d="M8 32h48c-3 15-11 20-24 20S11 47 8 32z" fill="#dcfce7" stroke="#16a34a" strokeWidth="2"/><path d="M14 31c9-3 27-3 36 0" stroke="#fb923c" strokeWidth="4"/><circle cx="24" cy="27" r="5" fill="#f97316"/><circle cx="39" cy="28" r="4" fill="#22c55e"/></>,
+      coffee: <><path d="M12 25h34v17c0 8-6 12-17 12S12 50 12 42z" fill="#f8fafc" stroke="#334155" strokeWidth="2"/><ellipse cx="29" cy="25" rx="17" ry="6" fill="#78350f"/><path d="M46 29h5c9 0 8 15-3 15h-2" fill="none" stroke="#334155" strokeWidth="2"/><path d="M20 18c-4-5 4-8 0-13M30 18c-4-5 4-8 0-13" stroke="#94a3b8" strokeWidth="2" fill="none"/></>,
+      'green-tea': <><path d="M12 27h39v20c0 7-6 10-19 10S12 54 12 47z" fill="#f0fdf4" stroke="#16a34a" strokeWidth="2"/><ellipse cx="31" cy="27" rx="19" ry="5" fill="#84cc16"/><path d="M51 31h5c7 0 6 12-4 12" fill="none" stroke="#16a34a" strokeWidth="2"/></>,
+      tea: <><path d="M12 28h38v19c0 7-6 10-19 10S12 54 12 47z" fill="#fff7ed" stroke="#c2410c" strokeWidth="2"/><ellipse cx="31" cy="28" rx="19" ry="6" fill="#f59e0b"/><path d="M51 32h5c7 0 6 12-4 12" fill="none" stroke="#c2410c" strokeWidth="2"/></>,
+      milk: <><path d="M19 13h20l8 8v35H19z" fill="#f8fafc" stroke="#38bdf8" strokeWidth="2"/><path d="M19 13l8 8h20l-8-8z" fill="#bae6fd"/><path d="M23 29h20v18H23z" fill="#7dd3fc"/><path d="M28 34h10v8H28z" fill="#fff"/></>,
+      juice: <><path d="m18 14 8-2h13l7 8-4 37H18z" fill="#fb923c" stroke="#ea580c" strokeWidth="2"/><path d="m26 12 7 18 7-10" stroke="#fff7ed" strokeWidth="4"/><path d="M34 9l11-5" stroke="#7dd3fc" strokeWidth="3"/></>,
+      drink: <><path d="M18 11h28l-4 46H22z" fill="#38bdf8" stroke="#0369a1" strokeWidth="2"/><path d="m24 10 20-6M21 24h22" stroke="#f8fafc" strokeWidth="3"/><ellipse cx="32" cy="12" rx="13" ry="3" fill="#bae6fd"/></>,
+      beer: <><path d="M14 19h34v35H14z" fill="#f59e0b" stroke="#b45309" strokeWidth="2"/><path d="M48 27h7c4 0 6 5 5 10s-4 9-12 9" fill="#fde68a" stroke="#b45309" strokeWidth="2"/><ellipse cx="31" cy="19" rx="17" ry="7" fill="#fff7ed"/><circle cx="25" cy="35" r="3" fill="#fde68a"/><circle cx="36" cy="42" r="2" fill="#fde68a"/></>,
+      egg: <><ellipse cx="32" cy="35" rx="24" ry="18" fill="#f8fafc"/><ellipse cx="32" cy="35" rx="15" ry="13" fill="#f59e0b"/><circle cx="28" cy="31" r="4" fill="#fde68a"/></>,
+      chicken: <><path d="M9 42c7-18 27-22 42-10-3 14-19 23-33 15-4-2-6-4-9-5z" fill="#d97706"/><path d="M19 35c9-8 17-6 24 1" fill="none" stroke="#fcd34d" strokeWidth="4"/><path d="M47 31l9-6 2 7-10 5z" fill="#ef4444"/></>,
+      meat: <><path d="M10 38c5-20 21-26 39-18 14 7-2 33-20 31-14-1-24-5-19-13z" fill="#dc2626"/><path d="M18 38c9-13 21-15 31-8" fill="none" stroke="#fca5a5" strokeWidth="5"/></>,
+      salad: <><ellipse cx="32" cy="40" rx="24" ry="14" fill="#f8fafc" stroke="#94a3b8" strokeWidth="2"/><path d="M12 36c6-18 15-18 20-6 7-18 17-13 19 3 8-5 13 4 7 10-13-3-32-4-46-7z" fill="#22c55e"/><circle cx="25" cy="34" r="4" fill="#ef4444"/><circle cx="41" cy="31" r="4" fill="#fde047"/></>,
+      dish: <><circle cx="32" cy="33" r="24" fill="#f8fafc" stroke="#94a3b8" strokeWidth="2"/><circle cx="32" cy="33" r="17" fill="#fff" stroke="#cbd5e1" strokeWidth="2"/><path d="M22 34c7-9 15-9 21 0-6 8-15 8-21 0z" fill="#f97316"/></>
+    };
+
+    return (
+      <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow-sm" role="img" aria-label={itemName}>
+        {illustrations[type]}
+      </svg>
+    );
   };
 
   return (
@@ -219,6 +277,9 @@ export default function PosTerminal() {
                 >
                   <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
                     {item.station_name}
+                  </div>
+                  <div className="flex h-14 items-center justify-center rounded-lg bg-gradient-to-br from-slate-50 to-slate-100 mb-2">
+                    {getItemIcon(item.item_name, item.station_name)}
                   </div>
                   <h3 className="font-bold text-slate-800 text-sm leading-tight mb-2 flex-1">
                     {item.item_name}
@@ -362,10 +423,15 @@ export default function PosTerminal() {
                       onChange={(e) => setCustomerCash(e.target.value)}
                       className="w-full border border-slate-300 rounded-xl px-4 py-3 text-lg font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                    {Number(customerCash) > totalAmount && (
+                    {Number(customerCash) >= totalAmount && (
                       <p className="text-sm font-semibold text-emerald-600 mt-2 flex justify-between">
                         <span>Tiền thừa trả khách:</span>
                         <span>{(Number(customerCash) - totalAmount).toLocaleString('vi-VN')} đ</span>
+                      </p>
+                    )}
+                    {Number(customerCash) > 0 && Number(customerCash) < totalAmount && (
+                      <p className="text-sm font-semibold text-red-600 mt-2">
+                        Còn thiếu {(totalAmount - Number(customerCash)).toLocaleString('vi-VN')} đ
                       </p>
                     )}
                   </div>

@@ -86,14 +86,36 @@ export default function MealDistributionHub() {
     setEmployee(null);
 
     try {
-      const { data: empData, error: empErr } = await supabase
+      const code = employeeCode.trim().toUpperCase();
+
+      let empData = null;
+      const { data: profileData } = await supabase
         .from('hnm_staff_profiles')
         .select('*')
-        .eq('employee_code', employeeCode.trim())
         .eq('status', 'Active')
+        .ilike('employee_code', code)
         .single();
 
-      if (empErr || !empData) throw new Error("Không tìm thấy nhân viên hoặc đã nghỉ việc.");
+      empData = profileData;
+
+      if (!empData) {
+        const { data: staffData } = await supabase
+          .from('staff')
+          .select('*')
+          .ilike('staff_code', code)
+          .maybeSingle();
+
+        if (staffData) {
+          empData = {
+            ...staffData,
+            employee_code: staffData.staff_code,
+            job_title: staffData.position || 'Nhân viên',
+            status: staffData.status || 'Active'
+          };
+        }
+      }
+
+      if (!empData) throw new Error("Không tìm thấy mã nhân viên hoặc nhân viên đã nghỉ việc.");
       setEmployee(empData);
 
       const todayStr = new Date().toISOString().split('T')[0];
@@ -299,7 +321,7 @@ export default function MealDistributionHub() {
                       ref={inputRef}
                       type="text" 
                       value={employeeCode}
-                      onChange={(e) => setEmployeeCode(e.target.value)}
+                      onChange={(e) => setEmployeeCode(e.target.value.toUpperCase())}
                       placeholder="VD: IT_HOANG1" 
                       className="w-full pl-10 pr-4 py-3 border-2 border-blue-200 rounded-xl focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none text-lg font-bold text-slate-800 transition-all uppercase"
                       disabled={isSearching}

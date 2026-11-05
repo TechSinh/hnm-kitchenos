@@ -208,14 +208,46 @@ export default function ProductManager() {
   const categories = ['Tất cả', 'Nước ngọt', 'Yến sào', 'Sữa & Từ sữa', 'Bánh kẹo', 'Đồ khô / Gia vị', 'Khác'];
 
   const filteredProducts = useMemo(() => {
+    const keyword = searchTerm.trim().toLowerCase();
+
     return products.filter(p => {
-      const matchSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) || p.sku?.includes(searchTerm);
+      const matchSearch =
+        String(p.name || '').toLowerCase().includes(keyword) ||
+        String(p.sku || '').toLowerCase().includes(keyword);
       const matchCategory = activeCategory === 'Tất cả' || p.category === activeCategory;
       return matchSearch && matchCategory;
     });
   }, [products, searchTerm, activeCategory]);
 
+  const nearExpiryCount = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const limit = new Date(today);
+    limit.setDate(limit.getDate() + 30);
+
+    return products.filter(p => {
+      if (!p.expiry_date) return false;
+      const expiryDate = new Date(`${p.expiry_date}T00:00:00`);
+      return expiryDate <= limit;
+    }).length;
+  }, [products]);
+
   const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+
+  const openEditModal = (product) => {
+    setForm({
+      name: product.name || '',
+      sku: product.sku || '',
+      price: Number(product.price || 0),
+      category: product.category || 'Nước ngọt',
+      unit: product.unit || 'Cái',
+      stock_quantity: Number(product.stock_quantity || 0),
+      expiry_date: product.expiry_date || ''
+    });
+    setEditingId(product.id);
+    setShowModal(true);
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -271,7 +303,7 @@ export default function ProductManager() {
         </div>
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-amber-500">
           <div className="text-sm font-semibold text-slate-500 mb-1">CẬN DATE (&lt;30 NGÀY)</div>
-          <div className="text-2xl font-bold text-amber-600">0 <span className="text-sm font-normal text-slate-500">mặt hàng</span></div>
+          <div className="text-2xl font-bold text-amber-600">{nearExpiryCount} <span className="text-sm font-normal text-slate-500">mặt hàng</span></div>
         </div>
       </div>
 
@@ -352,7 +384,7 @@ export default function ProductManager() {
                     {isAdmin && (
                       <td className="px-4 py-3 text-center">
                         <button 
-                          onClick={() => { setForm(p); setEditingId(p.id); setShowModal(true); }} 
+                          onClick={() => openEditModal(p)}
                           className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1" 
                           title="Sửa"
                         >
