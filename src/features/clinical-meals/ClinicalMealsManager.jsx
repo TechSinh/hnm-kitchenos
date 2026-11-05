@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Syringe, Activity, Soup, CheckCircle, Clock, Plus, Search, Edit2, Printer, X, Save, AlertCircle, Stethoscope, MapPin, QrCode, ClipboardList } from 'lucide-react';
+import { Trash2, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 
 const DIET_TYPES = {
   BOM_XONG: { label: 'Bơm xông Xilanh', color: 'bg-red-100 text-red-700 border-red-300', icon: Syringe },
@@ -17,8 +19,37 @@ const STATUS = {
   DELIVERED: { label: 'Đã giao khoa', color: 'text-emerald-600 bg-emerald-100' },
 };
 
-const EMPTY_FORM = { patient_name: '', bed: '', dept: 'ICU', doctor: '', diagnosis: '', diet: 'BINH_THUONG', formula: '', details: '', time: '11:30' };
+const EMPTY_FORM = { patient_pid: '', patient_name: '', bed: '', dept: 'ICU', doctor: '', diagnosis: '', diet: 'BINH_THUONG', formula: '', details: '', time: '11:30' };
 const INPUT_CLS = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+const DIET_CODE_MAP = {
+  BOM_XONG: ['bơm', 'xông', 'xilanh'],
+  AN_NHAT: ['nhạt', 'ít muối'],
+  CHAO_XAY: ['cháo', 'xay', 'mịn'],
+  TIEU_DUONG: ['đái tháo đường', 'tiểu đường'],
+  BINH_THUONG: ['bình thường']
+};
+
+const normalizeTherapeuticOrder = (order) => {
+  const dietText = String(order.diet_code || '').toLowerCase();
+  const diet = Object.entries(DIET_CODE_MAP).find(([, keywords]) => keywords.some(keyword => dietText.includes(keyword)))?.[0] || 'BINH_THUONG';
+  const bed = String(order.room_bed || '').replace(/^.*[-/]\s*[Gg]\.?/, '').trim() || order.room_bed || '';
+  const statusMap = { Pending: 'PENDING', Processing: 'PREPARING', PREPARING: 'PREPARING', PACKAGED: 'PACKAGED', Delivered: 'DELIVERED', DELIVERED: 'DELIVERED', Cancelled: 'PENDING' };
+
+  return {
+    ...order,
+    patient_name: order.patient_name || '',
+    bed,
+    dept: order.department || '',
+    doctor: '',
+    diagnosis: '',
+    diet,
+    formula: order.diet_code || '',
+    details: `${order.meal_session || ''} - Mã BN: ${order.patient_pid || ''}`,
+    time: order.meal_session === 'Sáng' ? '06:30' : order.meal_session === 'Trưa' ? '11:30' : '16:30',
+    status: statusMap[order.status] || 'PENDING'
+  };
+};
 
 export default function ClinicalMealsManager() {
   const [meals, setMeals] = useState([]);
@@ -33,12 +64,21 @@ export default function ClinicalMealsManager() {
 
   const fetchMeals = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from('clinical_orders').select('*').order('created_at', { ascending: false });
-    if (!error) setMeals(data);
+    const { data, error } = await supabase.from('hnm_therapeutic_orders').select('*').order('created_at', { ascending: false });
+    if (!error) setMeals((data || []).map(normalizeTherapeuticOrder));
     setLoading(false);
   };
 
-  useEffect(() => { fetchMeals(); }, []);
+  useEffect(() => {
+    fetchMeals();
+    const channel = supabase.channel('clinical-meals-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   const filteredMeals = useMemo(() => {
     return meals.filter(m => {
@@ -49,19 +89,51 @@ export default function ClinicalMealsManager() {
   }, [meals, searchTerm, filterDept]);
 
   const handleSave = async () => {
-    if (!form.patient_name || !form.bed) return alert('Nhập tên và giường!');
-    if (editingId) {
-      await supabase.from('clinical_orders').update(form).eq('id', editingId);
-    } else {
-      await supabase.from('clinical_orders').insert([form]);
+    if (!form.patient_name || !form.bed) {
+      toast.error('Nhập tên bệnh nhân và giường');
+      return;
     }
+    const therapeuticForm = {
+      patient_pid: form.patient_pid || `BN-${form.id || Date.now()}`,
+      patient_name: form.patient_name,
+      department: form.dept,
+      room_bed: form.bed,
+      diet_code: DIET_TYPES[form.diet]?.label || form.diet,
+      meal_session: form.time < '12:00' ? 'Sáng' : form.time < '16:00' ? 'Trưa' : 'Chiều',
+      order_date: form.order_date || new Date().toISOString().split('T')[0],
+      status: form.status === 'DELIVERED' ? 'Delivered' : form.status === 'PREPARING' || form.status === 'PACKAGED' ? 'Processing' : 'Pending'
+    };
+    const { error } = editingId
+      ? await supabase.from('hnm_therapeutic_orders').update(therapeuticForm).eq('id', editingId)
+      : await supabase.from('hnm_therapeutic_orders').insert([therapeuticForm]);
+    if (error) {
+      toast.error(`Không lưu được y lệnh: ${error.message}`);
+      return;
+    }
+    toast.success(editingId ? 'Đã cập nhật y lệnh' : 'Đã thêm y lệnh');
     setShowOrderModal(false);
     fetchMeals();
   };
 
   const updateStatus = async (id, status) => {
-    await supabase.from('clinical_orders').update({ status }).eq('id', id);
+    const mappedStatus = status === 'DELIVERED' ? 'Delivered' : status === 'PENDING' ? 'Pending' : 'Processing';
+    const { error } = await supabase.from('hnm_therapeutic_orders').update({ status: mappedStatus }).eq('id', id);
+    if (error) {
+      toast.error(`Không cập nhật được trạng thái: ${error.message}`);
+      return;
+    }
     setMeals(prev => prev.map(m => m.id === id ? { ...m, status } : m));
+  };
+
+  const handleDelete = async (meal) => {
+    if (!window.confirm(`Xóa y lệnh của bệnh nhân ${meal.patient_name}?`)) return;
+    const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
+    if (error) {
+      toast.error(`Không xóa được y lệnh: ${error.message}`);
+      return;
+    }
+    toast.success('Đã xóa y lệnh khỏi nguồn dữ liệu chung');
+    fetchMeals();
   };
 
   return (
@@ -71,7 +143,18 @@ export default function ClinicalMealsManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý</h1>
           <p className="text-slate-500 mt-1 text-sm">Y lệnh dinh dưỡng chuyên biệt & In tem nhãn nhiệt</p>
         </div>
-        <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowOrderModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"><Plus className="w-4 h-4" /> Thêm Y lệnh</button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={fetchMeals}
+            disabled={loading}
+            className="px-3 py-2 bg-white text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+            title="Đồng bộ dữ liệu mới nhất"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowOrderModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"><Plus className="w-4 h-4" /> Thêm Y lệnh</button>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4 flex gap-4">
@@ -124,8 +207,11 @@ export default function ClinicalMealsManager() {
                       </select>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => setShowLabelModal(meal)} className="px-3 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-bold mb-2 w-full flex justify-center gap-1"><Printer className="w-3.5 h-3.5" /> In Tem</button>
-                      <button onClick={() => { setForm(meal); setEditingId(meal.id); setShowOrderModal(true); }} className="text-xs font-semibold text-blue-600 hover:underline">Sửa</button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button onClick={() => setShowLabelModal(meal)} className="p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100" title="In tem"><Printer className="w-4 h-4" /></button>
+                        <button onClick={() => { setForm(meal); setEditingId(meal.id); setShowOrderModal(true); }} className="p-2 rounded-lg border border-slate-200 text-blue-600 hover:bg-blue-50" title="Sửa y lệnh"><Edit2 className="w-4 h-4" /></button>
+                        <button onClick={() => handleDelete(meal)} className="p-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50" title="Xóa y lệnh"><Trash2 className="w-4 h-4" /></button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -167,12 +253,16 @@ export default function ClinicalMealsManager() {
             <div className="bg-slate-900 px-4 py-3 flex justify-between text-white"><h3 className="font-bold">{editingId ? 'Sửa' : 'Thêm'} Y lệnh</h3><button onClick={() => setShowOrderModal(false)}><X className="w-5 h-5"/></button></div>
             <div className="p-5 space-y-4">
                <div className="grid grid-cols-2 gap-4">
+                  <input type="text" placeholder="Mã bệnh nhân (PID)" className={INPUT_CLS} value={form.patient_pid || ''} onChange={e => setForm({...form, patient_pid: e.target.value})} />
                   <input type="text" placeholder="Tên BN" className={INPUT_CLS} value={form.patient_name} onChange={e => setForm({...form, patient_name: e.target.value})} />
-                  <input type="text" placeholder="Giường (VD: G.12)" className={INPUT_CLS} value={form.bed} onChange={e => setForm({...form, bed: e.target.value})} />
                </div>
                <div className="grid grid-cols-2 gap-4">
+                  <input type="text" placeholder="Giường (VD: G.12)" className={INPUT_CLS} value={form.bed} onChange={e => setForm({...form, bed: e.target.value})} />
                   <select className={INPUT_CLS} value={form.dept} onChange={e => setForm({...form, dept: e.target.value})}><option>ICU</option><option>Tim Mạch</option><option>Nội Thận</option></select>
+               </div>
+               <div className="grid grid-cols-2 gap-4">
                   <select className={INPUT_CLS} value={form.diet} onChange={e => setForm({...form, diet: e.target.value})}>{Object.entries(DIET_TYPES).map(([k,v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+                  <select className={INPUT_CLS} value={form.status || 'PENDING'} onChange={e => setForm({...form, status: e.target.value})}>{Object.entries(STATUS).map(([k,v]) => <option key={k} value={k}>{v.label}</option>)}</select>
                </div>
                <input type="text" placeholder="Bác sĩ chỉ định" className={INPUT_CLS} value={form.doctor} onChange={e => setForm({...form, doctor: e.target.value})} />
                <input type="text" placeholder="Công thức / Món ăn" className={INPUT_CLS} value={form.formula} onChange={e => setForm({...form, formula: e.target.value})} />
