@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase'; 
+import { syncStaffToProfiles } from '../../lib/staffDirectory';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
   Plus, Upload, Eye, Edit, Trash2, Search, Users, X, 
@@ -25,14 +26,27 @@ export default function StaffPage() {
 
   const fetchStaff = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('staff')
-      .select('*')
-      .order('created_at', { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from('staff')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    if (!error) setStaffData(data || []);
-    setSelectedIds([]);
-    setLoading(false);
+      if (error) throw error;
+
+      setStaffData(data || []);
+      try {
+        await syncStaffToProfiles(data || []);
+      } catch (syncError) {
+        console.error('Không thể đồng bộ hồ sơ nhân sự:', syncError);
+      }
+    } catch (error) {
+      console.error('Không thể tải danh sách nhân sự:', error);
+      alert('Không thể tải danh sách nhân sự: ' + error.message);
+    } finally {
+      setSelectedIds([]);
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -76,14 +90,36 @@ export default function StaffPage() {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Xóa nhân sự này?')) return;
-    await supabase.from('staff').delete().eq('id', id);
+    const staff = staffData.find((item) => item.id === id);
+    const { error } = await supabase.from('staff').delete().eq('id', id);
+    if (error) {
+      alert('Lỗi: ' + error.message);
+      return;
+    }
+    if (staff?.staff_code) {
+      try {
+        await syncStaffToProfiles([{ ...staff, status: 'inactive' }]);
+      } catch (syncError) {
+        console.error('Không thể cập nhật hồ sơ nhân sự đã xóa:', syncError);
+      }
+    }
     fetchStaff();
   };
 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
     if (!window.confirm(`Bạn có chắc chắn muốn xóa ${selectedIds.length} nhân sự đã chọn?`)) return;
-    await supabase.from('staff').delete().in('id', selectedIds);
+    const deletedStaff = staffData.filter((staff) => selectedIds.includes(staff.id));
+    const { error } = await supabase.from('staff').delete().in('id', selectedIds);
+    if (error) {
+      alert('Lỗi: ' + error.message);
+      return;
+    }
+    try {
+      await syncStaffToProfiles(deletedStaff.map((staff) => ({ ...staff, status: 'inactive' })));
+    } catch (syncError) {
+      console.error('Không thể cập nhật hồ sơ nhân sự đã xóa:', syncError);
+    }
     fetchStaff();
   };
 
@@ -366,12 +402,18 @@ export default function StaffPage() {
             
             <form onSubmit={async (e) => {
               e.preventDefault();
-              const { error } = editingStaff
-                ? await supabase.from('staff').update(formData).eq('id', editingStaff.id)
-                : await supabase.from('staff').insert([formData]);
+              const { data: savedStaff, error } = editingStaff
+                ? await supabase.from('staff').update(formData).eq('id', editingStaff.id).select('*')
+                : await supabase.from('staff').insert([formData]).select('*');
               
               if (error) alert('Lỗi: ' + error.message);
               else {
+                const staffRows = savedStaff || [editingStaff ? { ...editingStaff, ...formData } : formData];
+                try {
+                  await syncStaffToProfiles(Array.isArray(staffRows) ? staffRows : [staffRows]);
+                } catch (syncError) {
+                  console.error('Không thể đồng bộ hồ sơ nhân sự:', syncError);
+                }
                 setIsModalOpen(false);
                 fetchStaff();
               }

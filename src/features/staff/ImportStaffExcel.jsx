@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase'; 
+import { syncStaffToProfiles } from '../../lib/staffDirectory';
 import { useAuth } from '../../contexts/AuthContext';
 
 const parseCSV = (text) => {
@@ -170,6 +171,7 @@ export default function ImportStaffExcel() {
       setProgress(Math.round((ok / rows.length) * 100));
     }
 
+    await syncStaffToProfiles(rows);
     setImporting(false);
     alert(`Đã import thành công ${ok} nhân sự!`);
     navigate('/staff');

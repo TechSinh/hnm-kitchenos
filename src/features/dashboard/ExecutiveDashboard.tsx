@@ -10,18 +10,13 @@ import {
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
-// Dữ liệu biểu đồ tròn
+// Biểu đồ chi phí được xây dựng lại khi có dữ liệu danh mục thực tế.
 const FOOD_COST_COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#a855f7', '#f59e0b'];
-const FOOD_COST_DATA = [
-  { name: 'Thịt & Hải sản', value: 45 },
-  { name: 'Rau củ quả', value: 25 },
-  { name: 'Gạo & Tinh bột', value: 15 },
-  { name: 'Gia vị & Phụ liệu', value: 10 },
-  { name: 'Vật tư tiêu hao', value: 5 },
-];
+const FOOD_COST_DATA: never[] = [];
 
 export default function ExecutiveDashboard() {
   const [loading, setLoading] = useState(true);
+  const [period, setPeriod] = useState<'day' | 'week' | 'month'>('day');
   const [stats, setStats] = useState({
     revenueToday: 0,
     foodCostPercent: 0,
@@ -36,61 +31,114 @@ export default function ExecutiveDashboard() {
     setLoading(true);
     try {
       const now = new Date();
-      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-      
-      // 1. Lấy Doanh thu & Lịch sử giao dịch POS hôm nay
-      // 🟢 SỬA LỖI: Dùng select('*') để tránh lỗi nếu DB không có cột order_code
+      const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      if (period === 'week') {
+        const day = startDate.getDay() || 7;
+        startDate.setDate(startDate.getDate() - day + 1);
+      } else if (period === 'month') {
+        startDate.setDate(1);
+      }
+
+      const startIso = startDate.toISOString();
+      const startDateKey = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
+      const endDateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
       const { data: posOrders, error: posError } = await supabase
         .from('sales_transactions')
         .select('*') 
         .eq('status', 'COMPLETED')
-        .gte('created_at', startOfToday)
+        .gte('created_at', startIso)
         .order('created_at', { ascending: false });
 
       if (posError) throw posError;
-
-      // Cộng dồn TẤT CẢ các đơn hàng
       const revenuePOS = posOrders?.reduce((sum, order) => sum + Number(order.total_gross_amount || 0), 0) || 0;
-
-      // Lấy 5 giao dịch gần nhất để hiển thị bảng
       setRecentTransactions(posOrders?.slice(0, 5) || []);
 
-      // 2. Lấy Suất ăn bệnh lý hôm nay
       const { data: clinicalOrders, error: clinicalError } = await supabase
         .from('hnm_therapeutic_orders')
         .select('id, total_price')
         .eq('status', 'Completed')
-        .eq('order_date', now.toISOString().split('T')[0]);
+        .gte('order_date', startDate.toISOString().split('T')[0])
+        .lte('order_date', now.toISOString().split('T')[0]);
 
       if (clinicalError) throw clinicalError;
       
       const revenueClinical = clinicalOrders?.reduce((sum, order) => sum + Number(order.total_price || 0), 0) || 0;
       const mealsCount = clinicalOrders?.length || 0;
-
       const totalRevenue = revenuePOS + revenueClinical;
 
-      // 3. Tính toán chi phí (Giả lập Food Cost 48.2% và Net Profit)
-      const mockFoodCostPercent = 48.2;
-      const mockNetProfit = totalRevenue * 0.15;
+      const { data: exports } = await supabase
+        .from('stock_exports')
+        .select('export_date, total_value, total_amount, created_at');
+      const cogs = (exports || [])
+        .filter(item => {
+          const dateKey = String(item.export_date || item.created_at || '').slice(0, 10);
+          return dateKey >= startDateKey && dateKey <= endDateKey;
+        })
+        .reduce((sum, item) => sum + Number(item.total_value || item.total_amount || 0), 0);
+
+      const { data: operatingCosts } = await supabase.from('daily_operating_costs').select('*');
+      const opex = (operatingCosts || [])
+        .filter(item => {
+          const dateKey = String(item.cost_date || item.expense_date || item.created_at || '').slice(0, 10);
+          return dateKey >= startDateKey && dateKey <= endDateKey;
+        })
+        .reduce((sum, item) => sum + Number(item.amount || item.cost || 0), 0);
+
+      const monthKey = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}`;
+      const { data: payrolls } = await supabase.from('hnm_payrolls').select('*');
+      const monthlyPayroll = (payrolls || [])
+        .filter(item => String(item.month_year || '').slice(0, 7) === monthKey)
+        .reduce((sum, item) => sum + Number(item.total_amount || item.total_salary || 0), 0);
+      const daysInPeriod = period === 'month'
+        ? Math.max(1, now.getDate())
+        : period === 'week'
+          ? Math.max(1, Math.ceil((now.getTime() - startDate.getTime()) / 86400000) + 1)
+          : 1;
+      const payrollCost = period === 'month'
+        ? monthlyPayroll
+        : monthlyPayroll / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() * daysInPeriod;
+
+      const foodCostPercent = totalRevenue > 0 ? (cogs / totalRevenue) * 100 : 0;
+      const netProfit = totalRevenue - cogs - opex - payrollCost;
 
       setStats({
         revenueToday: totalRevenue,
-        foodCostPercent: mockFoodCostPercent,
-        netProfitToday: mockNetProfit,
+        foodCostPercent,
+        netProfitToday: netProfit,
         mealsToday: mealsCount,
       });
 
-      // 4. Biểu đồ xu hướng 7 ngày
-      const mockTrend = [
-        { date: '29/10', revenue: 0, cost: 0 },
-        { date: '30/10', revenue: 0, cost: 0 },
-        { date: '31/10', revenue: 0, cost: 0 },
-        { date: '01/11', revenue: 0, cost: 0 },
-        { date: '02/11', revenue: totalRevenue > 0 ? totalRevenue : 50000, cost: 20000 },
-        { date: '03/11', revenue: 90000, cost: 45000 },
-        { date: '04/11', revenue: totalRevenue, cost: totalRevenue * 0.48 },
-      ];
-      setTrendData(mockTrend);
+      const trendFrom = new Date(now);
+      trendFrom.setDate(trendFrom.getDate() - 6);
+      trendFrom.setHours(0, 0, 0, 0);
+      const { data: trendOrders } = await supabase
+        .from('sales_transactions')
+        .select('created_at, total_gross_amount')
+        .eq('status', 'COMPLETED')
+        .gte('created_at', trendFrom.toISOString());
+
+      const trendDays = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(trendFrom);
+        date.setDate(trendFrom.getDate() + index);
+        const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        return { key, date: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }), revenue: 0, cost: 0 };
+      });
+
+      (trendOrders || []).forEach(order => {
+        const key = String(order.created_at || '').slice(0, 10);
+        const day = trendDays.find(item => item.key === key);
+        if (day) day.revenue += Number(order.total_gross_amount || 0);
+      });
+
+      (exports || []).forEach(item => {
+        const key = String(item.export_date || item.created_at || '').slice(0, 10);
+        const day = trendDays.find(entry => entry.key === key);
+        if (day) day.cost += Number(item.total_value || item.total_amount || 0);
+      });
+
+      setTrendData(trendDays);
 
     } catch (err) {
       console.error("Lỗi tải Dashboard:", err.message);
@@ -102,11 +150,13 @@ export default function ExecutiveDashboard() {
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+  }, [period]);
 
   const formatVND = (amount) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
   };
+
+  const periodLabel = period === 'day' ? 'Hôm nay' : period === 'week' ? 'Tuần này' : 'Tháng này';
 
   if (loading) {
     return (
@@ -124,9 +174,21 @@ export default function ExecutiveDashboard() {
           <h1 className="text-2xl font-bold text-slate-800">Tổng quan Tài chính</h1>
         </div>
         <div className="flex gap-2 bg-slate-200 p-1 rounded-lg">
-          <button className="px-4 py-1.5 bg-white shadow-sm rounded-md text-sm font-semibold text-slate-800">Hôm nay</button>
-          <button className="px-4 py-1.5 text-sm font-semibold text-slate-500 hover:text-slate-800">Tuần này</button>
-          <button className="px-4 py-1.5 text-sm font-semibold text-slate-500 hover:text-slate-800">Tháng này</button>
+          {[
+            ['day', 'Hôm nay'],
+            ['week', 'Tuần này'],
+            ['month', 'Tháng này'],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setPeriod(value as 'day' | 'week' | 'month')}
+              className={`px-4 py-1.5 rounded-md text-sm font-semibold ${
+                period === value ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -135,7 +197,7 @@ export default function ExecutiveDashboard() {
         {/* Doanh thu */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex justify-between items-start">
           <div>
-            <div className="text-sm font-semibold text-slate-500 mb-1">Doanh thu (Hôm nay)</div>
+            <div className="text-sm font-semibold text-slate-500 mb-1">Doanh thu ({periodLabel})</div>
             <div className="text-2xl font-bold text-slate-800">{formatVND(stats.revenueToday)}</div>
           </div>
           <div className="p-2 bg-slate-100 rounded-lg text-slate-400">
@@ -147,7 +209,7 @@ export default function ExecutiveDashboard() {
         <div className="bg-red-50 p-5 rounded-xl border border-red-100 shadow-sm flex justify-between items-start">
           <div>
             <div className="text-sm font-semibold text-red-600 mb-1">Food Cost</div>
-            <div className="text-2xl font-bold text-red-600">{stats.foodCostPercent}%</div>
+            <div className="text-2xl font-bold text-red-600">{stats.foodCostPercent.toFixed(1)}%</div>
             <div className="text-xs text-red-500 mt-1">Trần an toàn: 35%</div>
           </div>
           <div className="p-2 bg-red-100 rounded-lg text-red-500">
@@ -169,7 +231,7 @@ export default function ExecutiveDashboard() {
         {/* Suất ăn */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex justify-between items-start">
           <div>
-            <div className="text-sm font-semibold text-slate-500 mb-1">Suất đã phát (Hôm nay)</div>
+            <div className="text-sm font-semibold text-slate-500 mb-1">Suất đã phát ({periodLabel})</div>
             <div className="text-2xl font-bold text-slate-800">{stats.mealsToday} <span className="text-sm font-normal text-slate-500">suất</span></div>
           </div>
           <div className="p-2 bg-slate-100 rounded-lg text-slate-400">
@@ -182,8 +244,15 @@ export default function ExecutiveDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Biểu đồ tròn */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-slate-800 mb-4">Cơ cấu Food Cost (Ước tính)</h3>
+          <h3 className="font-bold text-slate-800 mb-4">Cơ cấu Food Cost</h3>
           <div className="h-64">
+            {FOOD_COST_DATA.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center text-slate-400">
+                <DollarSign className="w-10 h-10 mb-2 opacity-30" />
+                <p className="text-sm font-semibold">Chưa có dữ liệu phân loại chi phí</p>
+                <p className="text-xs mt-1">Kết nối danh mục nguyên liệu để hiển thị biểu đồ.</p>
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -203,6 +272,7 @@ export default function ExecutiveDashboard() {
                 <Legend verticalAlign="bottom" height={36} iconType="circle" />
               </PieChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
