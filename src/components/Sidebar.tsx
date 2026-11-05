@@ -9,8 +9,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
 
-// CẤU TRÚC MENU
 const MENU_GROUPS = [
   {
     group: 'TỔNG QUAN',
@@ -72,7 +72,8 @@ const MENU_GROUPS = [
       { name: 'Lịch trực', path: '/schedule', icon: Calendar, adminOnly: false },
       { name: 'Chấm công', path: '/attendance', icon: Clock, adminOnly: false },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
-      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: true },
+      // 🟢 Đã sửa adminOnly thành false để mọi người cùng thấy danh sách
+      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false }, 
       { name: 'Tuyển dụng', path: '/recruitment', icon: Briefcase, adminOnly: true },
     ]
   },
@@ -98,46 +99,32 @@ const MENU_GROUPS = [
 export default function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { role } = useAuth();
   
-  // State User & Admin
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
 
-  // Mặc định mở tất cả các nhóm menu
   const [openGroups, setOpenGroups] = useState<{ [key: number]: boolean }>({
     0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true
   });
 
-  // ==========================================
-  // 1. KIỂM TRA QUYỀN ADMIN & LẤY THÔNG TIN USER
-  // ==========================================
   useEffect(() => {
     const fetchUser = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        // Lấy Role
-        const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
-        const role = roleData?.role;
-        setIsAdmin(role === 'ADMIN');
-        
-        // Map Role ra tiếng Việt
         let roleLabel = 'Nhân viên';
         if (role === 'ADMIN') roleLabel = 'Quản trị viên';
         else if (role === 'CASHIER') roleLabel = 'Thu ngân';
         else if (role === 'VIEWER') roleLabel = 'Người xem';
 
-        // Lấy Tên hiển thị từ email (hoặc bảng profiles nếu có)
         const displayName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'admin';
-
         setUserProfile({ name: displayName, roleLabel });
       }
     };
     fetchUser();
-  }, []);
+  }, [role]);
 
-  // ==========================================
-  // 2. TỰ ĐỘNG MỞ NHÓM MENU CHỨA TRANG HIỆN TẠI
-  // ==========================================
   useEffect(() => {
     MENU_GROUPS.forEach((group, index) => {
       const hasActiveChild = group.items.some(item => item.path === location.pathname);
@@ -159,8 +146,6 @@ export default function Sidebar() {
 
   return (
     <div className="w-64 bg-[#0f172a] text-slate-300 h-screen flex flex-col border-r border-slate-800 shadow-2xl">
-      
-      {/* LOGO KHU VỰC */}
       <div className="h-16 flex items-center px-6 border-b border-slate-800 shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
@@ -173,9 +158,9 @@ export default function Sidebar() {
         </div>
       </div>
 
-      {/* DANH SÁCH MENU */}
       <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1">
         {MENU_GROUPS.map((group, groupIndex) => {
+          // Lọc menu dựa trên quyền Admin
           const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin);
           if (visibleItems.length === 0) return null;
 
@@ -219,21 +204,17 @@ export default function Sidebar() {
         })}
       </div>
 
-      {/* 🟢 FOOTER: THÔNG TIN USER & ĐĂNG XUẤT */}
       <div className="p-4 border-t border-slate-800 shrink-0 bg-[#0b1120]">
         <div className="flex items-center gap-3 mb-4">
-          {/* Avatar */}
           <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-lg border-2 border-slate-600 shrink-0">
             <User className="w-5 h-5" />
           </div>
-          {/* Tên & Role */}
           <div className="flex-1 overflow-hidden">
             <div className="text-sm font-bold text-white truncate capitalize">{userProfile.name}</div>
             <div className="text-[10px] text-blue-400 font-semibold truncate uppercase">{userProfile.roleLabel}</div>
           </div>
         </div>
         
-        {/* Nút Đăng xuất */}
         <button 
           onClick={handleLogout}
           className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm font-semibold hover:bg-red-600 hover:text-white transition-colors"
