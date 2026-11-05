@@ -5,6 +5,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import MainLayout from './layouts/MainLayout';
 import ProtectedRoute from './components/ProtectedRoute';
+import AdminRoute from './components/AdminRoute'; // Bắt buộc phải có để bảo vệ trang Import/Sync
 import LoginPage from './features/auth/LoginPage';
 
 // ===== I. BÁN HÀNG & ĐIỂM BÁN =====
@@ -29,7 +30,6 @@ import WasteManager from './features/waste/WasteManager';
 // ===== IV. QUẢN TRỊ KHO =====
 import InventoryProcurementSuite from './features/inventory/InventoryProcurementSuite';
 import WarehouseManager from './features/warehouse/WarehouseManager';
-// 🟢 THÊM IMPORT TRANG KHO SIÊU THỊ MỚI
 import SupermarketWarehouse from './features/warehouse/SupermarketWarehouse'; 
 import ExportManager from './features/inventory/ExportManager';
 import StocktakeManager from './features/inventory/StocktakeManager';
@@ -52,6 +52,8 @@ import ScheduleManager from './features/schedule/ScheduleManager';
 import AttendanceManager from './features/attendance/AttendanceManager';
 import PayrollManager from './features/payroll/PayrollManager';
 import StaffPage from './features/staff/StaffPage'; 
+import ImportStaffExcel from './features/staff/ImportStaffExcel'; 
+import SyncExternalData from './features/staff/SyncExternalData'; // 🟢 IMPORT TRANG ĐỒNG BỘ MỚI
 import RecruitmentManager from './features/hr/RecruitmentManager'; 
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
@@ -103,9 +105,7 @@ export default function App() {
 
                   {/* ===== IV. QUẢN TRỊ KHO ===== */}
                   <Route path="/inventory" element={<InventoryProcurementSuite />} />
-                  {/* 🟢 THÊM ROUTE CHO KHO SIÊU THỊ */}
                   <Route path="/warehouse" element={<SupermarketWarehouse />} />
-                  
                   <Route path="/import" element={<WarehouseManager />} />
                   <Route path="/export" element={<ExportManager />} />
                   <Route path="/stocktake" element={<StocktakeManager />} />
@@ -126,7 +126,29 @@ export default function App() {
                   <Route path="/schedule" element={<ScheduleManager />} />
                   <Route path="/attendance" element={<AttendanceManager />} />
                   <Route path="/payroll" element={<PayrollManager />} />
+                  
+                  {/* Phân hệ Nhân sự & Bảng lương */}
                   <Route path="/staff" element={<StaffPage />} />
+                  
+                  <Route 
+                    path="/staff/import" 
+                    element={
+                      <AdminRoute>
+                        <ImportStaffExcel />
+                      </AdminRoute>
+                    } 
+                  />
+
+                  {/* 🟢 ROUTE ĐỒNG BỘ BẢO HIỂM & STK NGÂN HÀNG */}
+                  <Route 
+                    path="/staff/sync" 
+                    element={
+                      <AdminRoute>
+                        <SyncExternalData />
+                      </AdminRoute>
+                    } 
+                  />
+                  
                   <Route path="/recruitment" element={<RecruitmentManager />} />
 
                   {/* ===== VII. KIỂM TRA & TÀI LIỆU ===== */}
