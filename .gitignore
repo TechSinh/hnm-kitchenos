@@ -6,3 +6,7 @@
 .env.local
 .env.*.local
 hnm-secrets.txt
+
+node_modules/
+dist/
+.vite/
