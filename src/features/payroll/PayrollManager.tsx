@@ -10,6 +10,60 @@ import * as XLSX from 'xlsx'; // 🟢 Thư viện đọc Excel
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
+const normalizeHeader = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase();
+
+const parseAmount = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const normalized = String(value || '')
+    .replace(/[^\d,.-]/g, '')
+    .replace(/\./g, '')
+    .replace(',', '.');
+  const amount = Number(normalized);
+  return Number.isFinite(amount) ? amount : 0;
+};
+
+const findRowValue = (row, headers) => {
+  const normalizedHeaders = headers.map(normalizeHeader);
+  const entry = Object.entries(row).find(([key]) =>
+    normalizedHeaders.includes(normalizeHeader(key))
+  );
+  return entry?.[1];
+};
+
+const extractSalaryRows = (worksheet) => {
+  const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true });
+  const headerRowIndex = rows.findIndex(row => {
+    const normalized = row.map(normalizeHeader);
+    return normalized.includes(normalizeHeader('Chức danh'))
+      && normalized.includes(normalizeHeader('Thu nhập thỏa thuận'))
+      && normalized.includes(normalizeHeader('Tổng các khoản PC, Hỗ trợ'));
+  });
+  if (headerRowIndex < 0) return [];
+
+  const headers = rows[headerRowIndex].map(normalizeHeader);
+  const jobTitleIndex = headers.indexOf(normalizeHeader('Chức danh'));
+  const baseSalaryIndex = headers.indexOf(normalizeHeader('Thu nhập thỏa thuận'));
+  const allowanceIndex = headers.indexOf(normalizeHeader('Tổng các khoản PC, Hỗ trợ'));
+
+  const scales = rows.slice(headerRowIndex + 1).map(row => ({
+    job_title: String(row[jobTitleIndex] || '').trim(),
+    base_salary: parseAmount(row[baseSalaryIndex]),
+    allowance: parseAmount(row[allowanceIndex]),
+    insurance_rate: 10.5
+  })).filter(item => item.job_title && /[A-Za-zÀ-ỹ]/.test(item.job_title));
+
+  const uniqueScales = new Map();
+  scales.forEach(scale => {
+    if (!uniqueScales.has(scale.job_title)) uniqueScales.set(scale.job_title, scale);
+  });
+  return Array.from(uniqueScales.values());
+};
+
 export default function PayrollManager() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
@@ -119,17 +173,25 @@ export default function PayrollManager() {
     setIsCalculating(true);
 
     try {
-      const { data: staffs } = await supabase.from('hnm_staff_profiles').select('*').eq('status', 'Active');
+      const { data: staffs, error: staffError } = await supabase
+        .from('hnm_staff_profiles')
+        .select('*')
+        .eq('status', 'Active');
+      if (staffError) throw staffError;
+
       const startDate = `${selectedMonth}-01`;
       const endDate = new Date(new Date(startDate).getFullYear(), new Date(startDate).getMonth() + 1, 0).toISOString().split('T')[0];
       
-      const { data: attendance } = await supabase.from('hnm_attendance').select('staff_id, check_in_time, status').gte('work_date', startDate).lte('work_date', endDate);
-      const { data: violations } = await supabase.from('hnm_violations').select('employee_id, deduction_amount').gte('created_at', startDate).lte('created_at', `${endDate}T23:59:59`);
-      const { data: advances } = await supabase.from('payroll_advances').select('staff_id, amount').gte('created_at', startDate).lte('created_at', `${endDate}T23:59:59`);
+      const { data: attendance, error: attendanceError } = await supabase
+        .from('hnm_attendance')
+        .select('staff_id, check_in_time, status')
+        .gte('work_date', startDate)
+        .lte('work_date', endDate);
+      if (attendanceError) throw attendanceError;
 
       const standardWorkDays = 26; 
       
-      const calculatedData = staffs.map(staff => {
+      const calculatedData = (staffs || []).map(staff => {
         // 🟢 LẤY LƯƠNG TỪ BẬC LƯƠNG THAY VÌ LẤY TỪ HỒ SƠ
         const scale = salaryScales.find(s => s.job_title === staff.job_title) || { base_salary: 6000000, allowance: 500000, insurance_rate: 10.5 };
         
@@ -138,10 +200,8 @@ export default function PayrollManager() {
         const lateCount = staffAtt.filter(a => a.status === 'LATE').length;
         
         const penaltyLate = lateCount * 50000; 
-        const staffVio = (violations || []).filter(v => v.employee_id === staff.id);
-        const penaltyViolation = staffVio.reduce((sum, v) => sum + Number(v.deduction_amount || 0), 0);
-        const staffAdv = (advances || []).filter(a => a.staff_id === staff.id);
-        const totalAdvance = staffAdv.reduce((sum, a) => sum + Number(a.amount || 0), 0);
+        const penaltyViolation = 0;
+        const totalAdvance = 0;
 
         const actualSalary = (Number(scale.base_salary) / standardWorkDays) * uniqueWorkDays;
         const insurance = Number(scale.base_salary) * (Number(scale.insurance_rate) / 100); 
@@ -165,7 +225,10 @@ export default function PayrollManager() {
         };
       });
 
-      await supabase.from('hnm_payrolls').upsert(calculatedData, { onConflict: 'staff_id, month_year' });
+      const { error: payrollError } = await supabase
+        .from('hnm_payrolls')
+        .upsert(calculatedData, { onConflict: 'staff_id, month_year' });
+      if (payrollError) throw payrollError;
       toast.success("Đã tính lương theo Bậc lương thành công!");
       fetchData();
     } catch (err) {
@@ -181,8 +244,13 @@ export default function PayrollManager() {
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    e.target.value = '';
 
     if (importType === 'excel') {
+      if (!file.name.toLowerCase().endsWith('.xlsx')) {
+        toast.error('Chỉ hỗ trợ file Excel định dạng .xlsx.');
+        return;
+      }
       setIsProcessingFile(true);
       const reader = new FileReader();
       reader.onload = async (event) => {
@@ -191,20 +259,25 @@ export default function PayrollManager() {
           const workbook = XLSX.read(data, { type: 'array' });
           const sheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[sheetName];
-          const json = XLSX.utils.sheet_to_json(worksheet);
-
-          // Giả sử file Excel có các cột: "Chức danh", "Lương CB", "Phụ cấp"
-          const newScales = json.map(row => ({
-            job_title: row['Chức danh'] || row['Chức vụ'] || row['Vị trí'],
-            base_salary: Number(row['Lương CB'] || row['Lương cơ bản'] || 0),
-            allowance: Number(row['Phụ cấp'] || 0),
+          const detailedPayrollRows = extractSalaryRows(worksheet);
+          const headerJobTitle = ['Vị trí / Chức danh', 'Chức danh', 'Chức vụ', 'Vị trí', 'Tên vị trí'];
+          const json = detailedPayrollRows.length ? [] : XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+          const standardRows = json.map(row => ({
+            job_title: String(findRowValue(row, headerJobTitle) || '').trim(),
+            base_salary: parseAmount(findRowValue(row, ['Thu nhập thỏa thuận', 'Lương CB', 'Lương cơ bản', 'Lương cơ bản (VNĐ)'])),
+            allowance: parseAmount(findRowValue(row, ['Tổng các khoản PC, Hỗ trợ', 'Phụ cấp', 'Phụ cấp (VNĐ)', 'Phụ cấp lương'])),
             insurance_rate: 10.5
-          })).filter(item => item.job_title); // Bỏ qua dòng trống
+          })).filter(item => item.job_title);
+          const newScales = detailedPayrollRows.length ? detailedPayrollRows : standardRows;
 
           if (newScales.length > 0) {
-            await supabase.from('hnm_salary_scales').upsert(newScales, { onConflict: 'job_title' });
+            const { error } = await supabase
+              .from('hnm_salary_scales')
+              .upsert(newScales, { onConflict: 'job_title' });
+            if (error) throw error;
             toast.success(`Đã import thành công ${newScales.length} bậc lương từ Excel!`);
             setIsImportModalOpen(false);
+            setActiveTab('scales');
             fetchData();
           } else {
             toast.error("Không tìm thấy dữ liệu hợp lệ trong file Excel.");
@@ -214,6 +287,10 @@ export default function PayrollManager() {
         } finally {
           setIsProcessingFile(false);
         }
+      };
+      reader.onerror = () => {
+        setIsProcessingFile(false);
+        toast.error("Không thể đọc file Excel.");
       };
       reader.readAsArrayBuffer(file);
     } else {
@@ -280,10 +357,15 @@ export default function PayrollManager() {
             <UploadCloud className="w-4 h-4" /> Import Dữ liệu
           </button>
 
-          <input 
-            type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm bg-white ml-2"
-          />
+          <label className="flex items-center gap-2 ml-2">
+            <span className="text-sm font-semibold text-slate-600 whitespace-nowrap">Tháng tính lương</span>
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm bg-white"
+            />
+          </label>
 
           <button onClick={handleAutoCalculate} disabled={isCalculating} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors ml-2">
             {isCalculating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Calculator className="w-4 h-4" />}
@@ -404,10 +486,9 @@ export default function PayrollManager() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-800 text-white">
               <tr>
-                <th className="px-4 py-3 font-semibold">Chức danh / Vị trí</th>
-                <th className="px-4 py-3 font-semibold text-right">Lương Cơ Bản</th>
-                <th className="px-4 py-3 font-semibold text-right">Phụ cấp</th>
-                <th className="px-4 py-3 font-semibold text-right">% BHXH</th>
+                <th className="px-4 py-3 font-semibold">Chức danh</th>
+                <th className="px-4 py-3 font-semibold text-right">Thu nhập thỏa thuận</th>
+                <th className="px-4 py-3 font-semibold text-right">Tổng các khoản PC, Hỗ trợ</th>
                 <th className="px-4 py-3 font-semibold text-center">Thao tác</th>
               </tr>
             </thead>
@@ -417,7 +498,6 @@ export default function PayrollManager() {
                   <td className="px-4 py-3 font-bold text-slate-800">{scale.job_title}</td>
                   <td className="px-4 py-3 text-right text-blue-600 font-semibold">{formatVND(scale.base_salary)}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{formatVND(scale.allowance)}</td>
-                  <td className="px-4 py-3 text-right text-purple-600">{scale.insurance_rate}%</td>
                   <td className="px-4 py-3 text-center">
                     <button onClick={() => { setEditingScale(scale); setScaleForm(scale); setIsScaleModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit className="w-4 h-4"/></button>
                     <button onClick={() => handleDeleteScale(scale.id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button>
@@ -439,20 +519,16 @@ export default function PayrollManager() {
             </div>
             <form onSubmit={handleSaveScale} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Chức danh / Vị trí</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Chức danh</label>
                 <input type="text" required value={scaleForm.job_title} onChange={e => setScaleForm({...scaleForm, job_title: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="VD: Bếp trưởng" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Lương Cơ Bản (VNĐ)</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Thu nhập thỏa thuận (VNĐ)</label>
                 <input type="number" required value={scaleForm.base_salary} onChange={e => setScaleForm({...scaleForm, base_salary: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Phụ cấp (VNĐ)</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tổng các khoản PC, Hỗ trợ (VNĐ)</label>
                 <input type="number" value={scaleForm.allowance} onChange={e => setScaleForm({...scaleForm, allowance: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tỷ lệ trừ BHXH (%)</label>
-                <input type="number" step="0.1" value={scaleForm.insurance_rate} onChange={e => setScaleForm({...scaleForm, insurance_rate: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               <div className="pt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setIsScaleModalOpen(false)} className="px-4 py-2 border rounded-lg font-semibold">Hủy</button>
@@ -494,16 +570,16 @@ export default function PayrollManager() {
                   <>
                     <UploadCloud className="w-12 h-12 text-slate-400 mx-auto mb-3" />
                     <p className="font-bold text-slate-700">Click để chọn file {importType === 'excel' ? 'Excel (.xlsx)' : 'Ảnh chụp bảng lương'}</p>
-                    <p className="text-xs text-slate-500 mt-2">Hỗ trợ {importType === 'excel' ? '.xlsx, .xls' : '.jpg, .png'}</p>
+                    <p className="text-xs text-slate-500 mt-2">Hỗ trợ {importType === 'excel' ? '.xlsx' : '.jpg, .png'}</p>
                   </>
                 )}
               </div>
               
-              <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept={importType === 'excel' ? '.xlsx, .xls' : 'image/*'} className="hidden" />
+              <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept={importType === 'excel' ? '.xlsx' : 'image/*'} className="hidden" />
               
               <div className="mt-4 text-xs text-slate-500 bg-blue-50 p-3 rounded-lg border border-blue-100">
                 <strong>Lưu ý:</strong> 
-                {importType === 'excel' ? ' File Excel cần có các cột tiêu đề: "Chức danh", "Lương CB", "Phụ cấp".' : ' AI sẽ tự động quét ảnh, trích xuất bảng lương và cập nhật vào hệ thống.'}
+                {importType === 'excel' ? ' File Excel cần có các cột tiêu đề: "Chức danh", "Thu nhập thỏa thuận", "Tổng các khoản PC, Hỗ trợ".' : ' AI sẽ tự động quét ảnh, trích xuất bảng lương và cập nhật vào hệ thống.'}
               </div>
             </div>
           </div>

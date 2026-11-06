@@ -70,17 +70,22 @@ export async function loadCanonicalStaff() {
     isActive(staff.status)
   );
 
-  try {
-    await syncStaffToProfiles(activeStaff);
-  } catch (syncError) {
-    console.error('Không thể đồng bộ staff sang hnm_staff_profiles:', syncError);
-  }
-
   const { data: profiles, error: profileError } = await supabase
     .from('hnm_staff_profiles')
     .select('id, full_name, employee_code, department, job_title, base_salary, status');
 
-  if (profileError) throw profileError;
+  if (profileError) {
+    console.error('Không thể tải hnm_staff_profiles:', profileError);
+    return activeStaff.map((staff: any) => ({
+      id: staff.id,
+      full_name: staff.full_name,
+      employee_code: staff.staff_code,
+      department: staff.position || '',
+      job_title: staff.position || '',
+      base_salary: Number(staff.base_salary ?? staff.net_income ?? 0),
+      status: 'Active'
+    }));
+  }
 
   const profilesByCode = new Map(
     (profiles || []).map((profile: any) => [normalizeCode(profile.employee_code), profile])

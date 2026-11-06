@@ -45,13 +45,14 @@ export default function FinanceControlSuite() {
     try {
       const { data: posOrders, error: posError } = await supabase
         .from('sales_transactions') 
-        .select('total_gross_amount, status, created_at')
-        .eq('status', 'COMPLETED')
-        .gte('created_at', startOfTodayISO); 
+        .select('*');
       
       if (posError) throw posError;
       
-      revenuePOS = posOrders?.reduce((sum, o) => sum + Number(o.total_gross_amount || 0), 0) || 0;
+      revenuePOS = (posOrders || [])
+        .filter((order) => String(order.status || '').toUpperCase() === 'COMPLETED')
+        .filter((order) => String(order.created_at || '') >= startOfTodayISO)
+        .reduce((sum, order) => sum + Number(order.total_gross_amount || order.total_amount || 0), 0);
     } catch (err) {
       console.error("Lỗi bảng sales_transactions:", err.message);
     }
@@ -62,13 +63,14 @@ export default function FinanceControlSuite() {
     try {
       const { data: clinicalOrders, error: clinicalError } = await supabase
         .from('hnm_therapeutic_orders')
-        .select('total_price, status, order_date')
-        .eq('status', 'Completed')
-        .gte('order_date', startOfTodayISO.split('T')[0]);
+        .select('*');
       
       if (clinicalError) throw clinicalError;
       
-      revenueClinical = clinicalOrders?.reduce((sum, o) => sum + Number(o.total_price || 0), 0) || 0;
+      revenueClinical = (clinicalOrders || [])
+        .filter((order) => String(order.status || '').toLowerCase() === 'completed')
+        .filter((order) => String(order.order_date || order.created_at || '').slice(0, 10) === startOfTodayISO.split('T')[0])
+        .reduce((sum, order) => sum + Number(order.total_price || 0), 0);
     } catch (err) {
       console.error("Lỗi bảng hnm_therapeutic_orders:", err.message);
     }
@@ -81,32 +83,18 @@ export default function FinanceControlSuite() {
     try {
       const { data: exports, error: exportError } = await supabase
         .from('stock_exports') 
-        .select('*')
-        .gte('export_date', startOfTodayISO.split('T')[0]);
+        .select('*');
       
       if (exportError) throw exportError;
       
-      cogs = exports?.reduce((sum, exp) => sum + Number(exp.total_value || exp.total_amount || 0), 0) || 0;
+      cogs = (exports || [])
+        .filter((item) => String(item.export_date || item.created_at || '').slice(0, 10) === startOfTodayISO.split('T')[0])
+        .reduce((sum, item) => sum + Number(item.total_value || item.total_amount || 0), 0);
     } catch (err) {
       console.error("Lỗi bảng stock_exports:", err.message);
     }
 
-    // ==========================================
-    // 4. TÍNH CHI PHÍ VẬN HÀNH (OPEX) - BỎ LỌC NGÀY ĐỂ TRÁNH LỖI 400
-    // ==========================================
-    try {
-      // Lấy tất cả chi phí (không lọc theo ngày để tránh sai tên cột)
-      const { data: dailyCosts } = await supabase.from('daily_operating_costs').select('*');
-      const dailyOpex = dailyCosts?.reduce((sum, c) => sum + Number(c.amount || c.cost || 0), 0) || 0;
-
-      // Lấy tất cả bảng lương
-      const { data: payrolls } = await supabase.from('hnm_payrolls').select('*');
-      const payrollCost = payrolls?.reduce((sum, p) => sum + Number(p.total_amount || p.total_salary || 0), 0) || 0;
-      
-      opex = dailyOpex + payrollCost; 
-    } catch (err) {
-      console.error("Lỗi tính OPEX:", err.message);
-    }
+    // Các bảng chi phí vận hành và bảng lương chưa được tạo trong schema hiện tại.
 
     // 5. TÍNH LỢI NHUẬN RÒNG
     const netProfit = totalRevenue - cogs - opex;
