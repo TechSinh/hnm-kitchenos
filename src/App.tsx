@@ -71,7 +71,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <ERPProvider>
-          <BrowserRouter>
+          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Routes>
               {/* Trang Đăng nhập */}
               <Route path="/login" element={<LoginPage />} />
