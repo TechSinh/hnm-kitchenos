@@ -1,299 +1,124 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Store, Monitor, Coffee, Utensils, ChefHat, 
-  RefreshCw, Activity, Clock, ShoppingCart, 
-  Receipt, Lock, AlertTriangle, CheckCircle2, ChevronRight
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Activity, AlertTriangle, ChefHat, Clock3, RefreshCw, ShoppingCart } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { toast } from 'sonner';
+import { vietnamDate } from '../../utils/vietnamDate.mjs';
+
+function dayBounds(date) {
+  const start = new Date(`${date}T00:00:00+07:00`);
+  const end = new Date(start.getTime() + 86400000);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
 
 export default function PosAndKitchenHub() {
-  const navigate = useNavigate();
-  const [isSyncing, setIsSyncing] = useState(false);
-  
-  // State chứa dữ liệu thực tế
-  const [posRevenue, setPosRevenue] = useState(0);
-  const [posOrders, setPosOrders] = useState(0);
+  const [date, setDate] = useState(vietnamDate());
+  const [sales, setSales] = useState([]);
+  const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState('');
 
-  // Dữ liệu Mock cho Tiến độ Sản xuất (Có thể thay bằng query bảng production_batches)
-  const [productionStats] = useState([
-    { id: 1, name: 'Cơm', current: 520, target: 700, color: 'bg-blue-500' },
-    { id: 2, name: 'Phở', current: 580, target: 700, color: 'bg-emerald-500' },
-    { id: 3, name: 'Bún chá', current: 310, target: 400, color: 'bg-amber-500' },
-    { id: 4, name: 'Cháo', current: 340, target: 400, color: 'bg-purple-500' },
-  ]);
-
-  // Dữ liệu Mock cho các Máy POS
-  const [posTerminals] = useState([
-    { 
-      id: 'T1-MART', name: 'Siêu thị Tiện lợi T1', type: 'mart', floor: 1, 
-      status: 'online', time: '2 giây trước', revenue: 12500000, bills: 145, icon: Store 
-    },
-    { 
-      id: 'T2-01', name: 'POS Ẩm thực T2 - Máy 1', type: 'food', floor: 2, 
-      status: 'online', time: 'Vừa xong', revenue: 4500000, bills: 80, icon: Utensils 
-    },
-    { 
-      id: 'T2-02', name: 'POS Ẩm thực T2 - Máy 2', type: 'food', floor: 2, 
-      status: 'online', time: '1 giây trước', revenue: 3800000, bills: 70, icon: Utensils 
-    },
-    { 
-      id: 'T2-03', name: 'POS Ẩm thực T2 - Máy 3', type: 'food', floor: 2, 
-      status: 'offline', time: 'Queue: 5 bill', revenue: 0, bills: 0, icon: AlertTriangle 
-    },
-    { 
-      id: 'VEND-01', name: 'Tủ nước tự động 1', type: 'vend', floor: 2, 
-      status: 'online', time: '5 giây trước', revenue: 1200000, bills: 60, icon: Coffee,
-      stock: { current: 150, max: 200 }
-    },
-  ]);
-
-  // ==========================================
-  // LẤY DỮ LIỆU THỰC TẾ TỪ SUPABASE
-  // ==========================================
-  const fetchRealData = async () => {
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const today = new Date().toISOString().split('T')[0];
-      
-      // Lấy doanh thu POS thực tế trong ngày
-      const { data: sales } = await supabase
-        .from('sales_transactions')
-        .select('total_gross_amount')
-        .eq('status', 'COMPLETED')
-        .gte('created_at', `${today}T00:00:00`);
-
-      if (sales) {
-        const totalRev = sales.reduce((sum, s) => sum + Number(s.total_gross_amount || 0), 0);
-        setPosRevenue(totalRev);
-        setPosOrders(sales.length);
+      const { start, end } = dayBounds(date);
+      const [salesResult, batchesResult] = await Promise.all([
+        supabase.from('sales_transactions')
+          .select('id,total_gross_amount,status,floor,location,created_at', { count: 'exact' })
+          .eq('status', 'COMPLETED').gte('created_at', start).lt('created_at', end)
+          .order('created_at', { ascending: false }),
+        supabase.from('production_batches')
+          .select('batch_id,dish_name,phase,target_qty,delivered_qty,quantity,status,deadline,batch_date,updated_at', { count: 'exact' })
+          .eq('batch_date', date).order('updated_at', { ascending: false }),
+      ]);
+      if (salesResult.error) throw new Error(`POS: ${salesResult.error.message}`);
+      if (batchesResult.error) throw new Error(`Lệnh nấu: ${batchesResult.error.message}`);
+      if (salesResult.count !== salesResult.data?.length || batchesResult.count !== batchesResult.data?.length) {
+        throw new Error('Dữ liệu bị phân trang hoặc tải chưa đủ; không hiển thị tổng một phần.');
       }
-    } catch (err) {
-      console.error("Lỗi lấy dữ liệu tổng quan:", err);
+      if (salesResult.data.some(row => row.total_gross_amount == null || !Number.isFinite(Number(row.total_gross_amount)))) {
+        throw new Error('Giao dịch POS thiếu giá trị doanh thu hợp lệ.');
+      }
+      setSales(salesResult.data || []);
+      setBatches(batchesResult.data || []);
+      setLastUpdated(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }));
+    } catch (error) {
+      setSales([]);
+      setBatches([]);
+      setLastUpdated('');
+      setLoadError(error.message || 'Không thể tải dữ liệu điều phối.');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [date]);
 
   useEffect(() => {
-    fetchRealData();
-    // Giả lập tự động cập nhật mỗi 30 giây
-    const interval = setInterval(fetchRealData, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    const timer = setTimeout(() => { void fetchData(); }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchData]);
 
-  // ==========================================
-  // XỬ LÝ CÁC NÚT THAO TÁC
-  // ==========================================
-  const handleForceSync = () => {
-    setIsSyncing(true);
-    toast.promise(
-      new Promise(resolve => setTimeout(resolve, 2000)),
-      {
-        loading: 'Đang đồng bộ toàn bộ hệ thống...',
-        success: () => {
-          setIsSyncing(false);
-          fetchRealData();
-          return 'Đồng bộ hoàn tất! Dữ liệu đã được cập nhật.';
-        },
-        error: 'Lỗi đồng bộ',
-      }
-    );
-  };
+  const salesByPoint = useMemo(() => {
+    const groups = new Map();
+    for (const sale of sales) {
+      const key = sale.location?.trim() || (sale.floor ? `Tầng ${sale.floor}` : 'Chưa gán điểm bán');
+      const row = groups.get(key) || { name: key, floor: sale.floor, revenue: 0, count: 0, latest: sale.created_at };
+      row.revenue += Number(sale.total_gross_amount);
+      row.count += 1;
+      if (Date.parse(sale.created_at) > Date.parse(row.latest)) row.latest = sale.created_at;
+      groups.set(key, row);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }, [sales]);
 
-  const handleOpenPOS = (id) => {
-    toast.success(`Đang mở POS: ${id}`);
-    navigate('/pos-mart'); // Chuyển hướng đến trang bán hàng
-  };
+  const revenue = sales.reduce((sum, row) => sum + Number(row.total_gross_amount), 0);
+  const produced = batches.reduce((sum, row) => sum + Number(row.delivered_qty || 0), 0);
+  const target = batches.reduce((sum, row) => sum + Number(row.target_qty || row.quantity || 0), 0);
+  const formatVND = value => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+  const formatQuantity = value => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value);
 
-  const handleViewBills = (id) => {
-    toast.info(`Đang tải 5 hóa đơn gần nhất của ${id}...`);
-    // Thực tế sẽ mở Modal hiển thị danh sách bill
-  };
-
-  const handleCloseShift = (id) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn CHỐT CA cho máy ${id}?`)) return;
-    toast.success(`Đã chốt ca máy ${id}. Tiền mặt trong két đã được ghi nhận.`);
-  };
-
-  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-
-  return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      
-      {/* HEADER */}
-      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+  return <div className="mx-auto max-w-7xl space-y-6 pb-10">
+    <header className="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-6 text-white shadow-xl md:p-8">
+      <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Activity className="w-7 h-7 text-blue-600" /> Trung tâm Điều phối Hầm B1 & POS
-          </h1>
-          <div className="flex items-center gap-4 mt-2 text-sm text-slate-500">
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> 8 POS + 2 Tủ: 8/10 Online</span>
-            <span className="flex items-center gap-1 font-semibold text-blue-600">
-              Doanh thu POS hôm nay: {formatVND(posRevenue)} ({posOrders} đơn)
-            </span>
-          </div>
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-300/10 px-3 py-1 text-xs font-semibold text-blue-200"><Activity size={14} /> ĐIỀU PHỐI VẬN HÀNH · DỮ LIỆU MÁY CHỦ</div>
+          <h1 className="text-2xl font-black tracking-tight md:text-3xl">Trung tâm POS & Bếp vệ tinh</h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-300">Theo dõi giao dịch POS theo điểm bán và tiến độ lệnh nấu đã ghi trong ngày. Đây là màn hình giám sát, không gửi lệnh điều khiển tới thiết bị.</p>
         </div>
-        
-        <button 
-          onClick={handleForceSync} 
-          disabled={isSyncing}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
-        >
-          <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} /> 
-          {isSyncing ? 'Đang đồng bộ...' : 'Force Sync Toàn hệ thống'}
-        </button>
-      </div>
-
-      {/* TIẾN ĐỘ SẢN XUẤT BẾP B1 */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 mb-8">
-        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 mb-6">
-          <ChefHat className="w-5 h-5 text-orange-500" /> Tiến độ Sản xuất Bếp Trung tâm Hầm B1
-        </h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {productionStats.map(stat => {
-            const percent = Math.round((stat.current / stat.target) * 100);
-            return (
-              <div key={stat.id}>
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="font-bold text-slate-700">{stat.name}</span>
-                  <span className="font-semibold text-slate-500">{stat.current} / {stat.target} suất</span>
-                </div>
-                <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <div className={`h-full ${stat.color} transition-all duration-1000 ease-out`} style={{ width: `${percent}%` }}></div>
-                </div>
-                <div className="text-right text-xs text-slate-400 mt-1">{percent}%</div>
-              </div>
-            );
-          })}
+        <div className="flex flex-wrap gap-2">
+          <label className="text-xs text-slate-300">Ngày vận hành<input aria-label="Ngày vận hành" type="date" value={date} onChange={event => setDate(event.target.value)} className="ml-2 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-sm text-white" /></label>
+          <button type="button" onClick={() => void fetchData()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-400 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
         </div>
       </div>
+    </header>
 
-      {/* TẦNG 1 */}
-      <div className="mb-8">
-        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
-          <span className="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-sm">1</span> Tầng 1
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {posTerminals.filter(pos => pos.floor === 1).map(pos => {
-            const Icon = pos.icon;
-            return (
-              <div key={pos.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-shadow">
-                <div className={`h-1.5 w-full ${pos.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500'}`}></div>
-                <div className="p-4 flex-1">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="p-2 bg-blue-50 rounded-lg"><Icon className="w-5 h-5 text-blue-600" /></div>
-                      <div>
-                        <h3 className="font-bold text-slate-800 text-sm">{pos.name}</h3>
-                        <p className="text-xs text-slate-500 font-mono">{pos.id}</p>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-2 mb-4">
-                    <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                      <div className="text-[10px] text-slate-500 uppercase">Doanh thu ca</div>
-                      <div className="font-bold text-slate-800">{formatVND(pos.revenue)}</div>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                      <div className="text-[10px] text-slate-500 uppercase">Đã bán</div>
-                      <div className="font-bold text-slate-800">{pos.bills} đơn</div>
-                    </div>
-                  </div>
+    {loadError && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">Không thể xác nhận dữ liệu đầy đủ: {loadError}</p>}
 
-                  <div className="flex items-center gap-1 text-xs text-slate-500 mb-4">
-                    <Clock className="w-3 h-3" /> {pos.time}
-                  </div>
-                </div>
+    <section className="grid gap-4 md:grid-cols-3">
+      <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Doanh thu POS hoàn thành</p><p className="mt-2 text-2xl font-black text-slate-900">{loading || loadError ? '—' : formatVND(revenue)}</p><p className="mt-1 text-xs text-slate-500">{sales.length} giao dịch · {date}</p></article>
+      <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Lệnh nấu Bếp B1</p><p className="mt-2 text-2xl font-black text-slate-900">{loading || loadError ? '—' : batches.length}</p><p className="mt-1 text-xs text-slate-500">{formatQuantity(produced)} suất đã giao / {formatQuantity(target)} suất chỉ tiêu</p></article>
+      <article className="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm"><p className="text-xs font-bold uppercase tracking-wide text-amber-800">Đồng bộ thiết bị / chốt ca</p><p className="mt-2 text-lg font-black text-amber-950">Chưa xác nhận</p><p className="mt-1 text-xs text-amber-900">Tổng doanh thu không thay thế xác nhận đồng bộ mọi thiết bị hay chốt sổ.</p></article>
+    </section>
 
-                <div className="bg-slate-50 border-t border-slate-200 p-2 flex justify-between gap-1">
-                  <button onClick={() => handleOpenPOS(pos.id)} className="flex-1 py-1.5 flex flex-col items-center text-[10px] font-semibold text-slate-600 hover:bg-slate-200 rounded transition-colors">
-                    <Monitor className="w-4 h-4 mb-1" /> Mở POS
-                  </button>
-                  <button onClick={() => handleViewBills(pos.id)} className="flex-1 py-1.5 flex flex-col items-center text-[10px] font-semibold text-slate-600 hover:bg-slate-200 rounded transition-colors">
-                    <Receipt className="w-4 h-4 mb-1" /> Xem Bill
-                  </button>
-                  <button onClick={() => handleCloseShift(pos.id)} className="flex-1 py-1.5 flex flex-col items-center text-[10px] font-semibold text-rose-600 hover:bg-rose-50 rounded transition-colors">
-                    <Lock className="w-4 h-4 mb-1" /> Chốt ca
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+    <div className="grid gap-6 xl:grid-cols-5">
+      <section className="space-y-4 xl:col-span-3">
+        <div className="flex items-center justify-between"><div><h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><ShoppingCart className="text-blue-700" size={20} /> Điểm bán POS</h2><p className="text-sm text-slate-500">Nhóm theo location/tầng được lưu trên giao dịch; không đại diện tình trạng online của thiết bị.</p></div></div>
+        {loading ? <p role="status" className="rounded-xl border bg-white p-5">Đang tải giao dịch…</p> : salesByPoint.length === 0 ? <p className="rounded-xl border bg-white p-5 text-sm text-slate-600">Không có giao dịch hoàn thành trong ngày đã chọn.</p> : <div className="grid gap-3 md:grid-cols-2">{salesByPoint.map(point => <article key={point.name} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"><div className="flex items-start justify-between"><div><p className="font-bold text-slate-900">{point.name}</p><p className="mt-1 text-xs text-slate-500">{point.floor ? `Tầng ${point.floor}` : 'Chưa gán tầng'}</p></div><span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-800">{point.count} đơn</span></div><p className="mt-4 text-xl font-black text-blue-800">{formatVND(point.revenue)}</p><p className="mt-2 flex items-center gap-1 text-xs text-slate-500"><Clock3 size={13} /> Giao dịch mới nhất {new Date(point.latest).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p></article>)}</div>}
+        <div className="flex flex-wrap gap-2"><Link to="/pos-canteen" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Mở POS T2</Link><Link to="/pos-canteen-t4" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Mở POS T4</Link><Link to="/canteen-shift" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tiến độ & ảnh chụp đối soát</Link></div>
+      </section>
 
-      {/* TẦNG 2 */}
-      <div>
-        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
-          <span className="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-sm">2</span> Tầng 2
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {posTerminals.filter(pos => pos.floor === 2).map(pos => {
-            const Icon = pos.icon;
-            const isOffline = pos.status === 'offline';
-            return (
-              <div key={pos.id} className={`bg-white rounded-xl border shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-shadow ${isOffline ? 'border-rose-200' : 'border-slate-200'}`}>
-                <div className={`h-1.5 w-full ${isOffline ? 'bg-rose-500' : 'bg-emerald-500'}`}></div>
-                <div className="p-4 flex-1">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className={`p-2 rounded-lg ${isOffline ? 'bg-rose-50' : 'bg-blue-50'}`}>
-                        <Icon className={`w-5 h-5 ${isOffline ? 'text-rose-600' : 'text-blue-600'}`} />
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-slate-800 text-sm">{pos.name}</h3>
-                        <p className="text-xs text-slate-500 font-mono">{pos.id}</p>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-2 mb-4">
-                    <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                      <div className="text-[10px] text-slate-500 uppercase">Doanh thu ca</div>
-                      <div className="font-bold text-slate-800">{formatVND(pos.revenue)}</div>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                      <div className="text-[10px] text-slate-500 uppercase">Đã bán</div>
-                      <div className="font-bold text-slate-800">{pos.bills} đơn</div>
-                    </div>
-                  </div>
-
-                  {/* Thanh tồn kho cho tủ nước */}
-                  {pos.stock && (
-                    <div className="mb-4">
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="text-slate-500">Tồn kho:</span>
-                        <span className="font-semibold text-slate-700">{pos.stock.current}/{pos.stock.max} chai</span>
-                      </div>
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-blue-500" style={{ width: `${(pos.stock.current / pos.stock.max) * 100}%` }}></div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className={`flex items-center gap-1 text-xs mb-4 ${isOffline ? 'text-rose-500 font-semibold' : 'text-slate-500'}`}>
-                    {isOffline ? <AlertTriangle className="w-3 h-3" /> : <Clock className="w-3 h-3" />} {pos.time}
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border-t border-slate-200 p-2 flex justify-between gap-1">
-                  <button onClick={() => handleOpenPOS(pos.id)} className="flex-1 py-1.5 flex flex-col items-center text-[10px] font-semibold text-slate-600 hover:bg-slate-200 rounded transition-colors">
-                    <Monitor className="w-4 h-4 mb-1" /> Mở POS
-                  </button>
-                  <button onClick={() => handleViewBills(pos.id)} className="flex-1 py-1.5 flex flex-col items-center text-[10px] font-semibold text-slate-600 hover:bg-slate-200 rounded transition-colors">
-                    <Receipt className="w-4 h-4 mb-1" /> Xem Bill
-                  </button>
-                  <button onClick={() => handleCloseShift(pos.id)} className="flex-1 py-1.5 flex flex-col items-center text-[10px] font-semibold text-rose-600 hover:bg-rose-50 rounded transition-colors">
-                    <Lock className="w-4 h-4 mb-1" /> Chốt ca
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
+      <section className="space-y-4 xl:col-span-2">
+        <div><h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><ChefHat className="text-orange-700" size={20} /> Bếp trung tâm / vệ tinh</h2><p className="text-sm text-slate-500">Chỉ hiển thị lệnh sản xuất thực tế; chưa có phân công hoặc điều khiển bếp vệ tinh.</p></div>
+        {loading ? <p role="status" className="rounded-xl border bg-white p-5">Đang tải lệnh nấu…</p> : batches.length === 0 ? <p className="rounded-xl border bg-white p-5 text-sm text-slate-600">Không có lệnh nấu trong ngày đã chọn.</p> : <div className="space-y-3">{batches.map(batch => {
+          const batchTarget = Number(batch.target_qty || batch.quantity || 0);
+          const delivered = Number(batch.delivered_qty || 0);
+          const percent = batchTarget > 0 ? Math.min(100, Math.max(0, delivered / batchTarget * 100)) : null;
+          return <article key={batch.batch_id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{batch.dish_name || 'Lệnh chưa có tên món'}</h3><p className="mt-1 text-xs text-slate-500">{batch.phase || 'Chưa phân ca'} · Mã {batch.batch_id}</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{batch.status || 'Chưa có trạng thái'}</span></div><div className="mt-3 flex justify-between text-xs text-slate-600"><span>Đã giao: {delivered}</span><span>Mục tiêu: {batchTarget || 'Chưa đặt'}</span></div>{percent == null ? <p className="mt-2 text-xs text-amber-800">Thiếu số lượng mục tiêu để tính tiến độ.</p> : <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500" style={{ width: `${percent}%` }} /></div>}<p className="mt-2 text-right text-xs text-slate-500">{percent == null ? '—' : `${percent.toFixed(0)}%`}{batch.deadline ? ` · Hạn ${String(batch.deadline).slice(0, 5)}` : ''}</p></article>;
+        })}</div>}
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><AlertTriangle className="mr-1 inline" size={14} /> Không có trạng thái online hoặc lệnh từ xa đáng tin cậy; chưa xác minh đồng bộ toàn ca và chưa hỗ trợ điều khiển, mở POS hoặc chốt ca từ màn hình này.</div>
+        <Link to="/b1-routing" className="inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800">Mở điều hành Bếp B1</Link>
+      </section>
     </div>
-  );
+    {lastUpdated && <p className="text-right text-xs text-slate-400">Tải dữ liệu lúc {lastUpdated} (giờ Việt Nam)</p>}
+  </div>;
 }

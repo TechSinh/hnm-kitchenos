@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { ShieldAlert } from 'lucide-react';
 
 export default function ProtectedRoute({ allowedRoles }) {
-  const { session, userRole, loading } = useAuth();
+  const { session, role: userRole, loading } = useAuth();
 
   if (loading) {
     return (

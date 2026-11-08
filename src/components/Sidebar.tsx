@@ -7,7 +7,7 @@ import {
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
   ShoppingBag, PackagePlus, User
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -21,7 +21,10 @@ const MENU_GROUPS = [
   {
     group: 'I. BÁN HÀNG & CẤP PHÁT',
     items: [
-      { name: 'POS Căng tin', path: '/pos-mart', icon: ShoppingCart, adminOnly: false },
+      { name: 'POS Siêu thị T1', path: '/pos-mart', icon: ShoppingCart, adminOnly: false },
+      { name: 'POS Căng tin T2', path: '/pos-canteen', icon: ShoppingCart, adminOnly: false },
+      { name: 'POS Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart, adminOnly: false },
+      { name: 'Ca căng tin & đối soát', path: '/canteen-shift', icon: Clock, adminOnly: false },
       { name: 'Hàng hóa Siêu thị', path: '/products', icon: ShoppingBag, adminOnly: true },
       { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils, adminOnly: false },
       { name: 'POS Remote / Bếp', path: '/pos-remote', icon: ChefHat, adminOnly: false },
@@ -40,24 +43,27 @@ const MENU_GROUPS = [
       { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
       { name: 'Bệnh nhân (Dinh dưỡng)', path: '/patients', icon: ClipboardList, adminOnly: false },
       { name: 'Suất ăn Bệnh lý', path: '/clinical-meals', icon: Utensils, adminOnly: false },
+      { name: 'Nhật ký Rã đông & Sơ chế', path: '/food-preparation', icon: ClipboardList, adminOnly: false },
       { name: 'Hao hụt / Waste', path: '/waste', icon: ShieldAlert, adminOnly: false },
     ]
   },
   {
     group: 'IV. QUẢN TRỊ KHO TOÀN DIỆN',
     items: [
-      { name: 'Nhập/Xuất Kho Siêu thị', path: '/warehouse', icon: PackagePlus, adminOnly: true },
-      { name: 'Tổng quan Kho (Bếp)', path: '/inventory', icon: Package, adminOnly: false },
       { name: 'Nhập kho (Bếp)', path: '/import', icon: Truck, adminOnly: false },
+      { name: 'Tổng quan Kho (Bếp)', path: '/inventory', icon: Package, adminOnly: false },
       { name: 'Xuất kho (Bếp)', path: '/export', icon: Truck, adminOnly: false },
       { name: 'Kiểm kê (Stocktake)', path: '/stocktake', icon: ClipboardList, adminOnly: false },
+      { name: 'Nhập/Xuất Kho Siêu thị', path: '/warehouse', icon: PackagePlus, adminOnly: true },
       { name: 'Cảnh báo Hết hạn', path: '/expiry', icon: AlertCircle, adminOnly: false },
+      { name: 'Nhật ký điều kiện kho', path: '/storage-monitor', icon: ClipboardList, adminOnly: false },
     ]
   },
   {
     group: 'V. THU MUA & NHÀ CUNG CẤP',
     items: [
       { name: 'Nhà cung cấp', path: '/suppliers', icon: Users, adminOnly: false },
+      { name: 'Chấm điểm NCC', path: '/supplier-rating', icon: ClipboardList, adminOnly: true },
       { name: 'Đơn mua hàng (PO)', path: '/po', icon: FileText, adminOnly: false },
       { name: 'Lịch sử Giá', path: '/pricing', icon: TrendingUp, adminOnly: false },
       { name: 'Hợp đồng', path: '/contracts', icon: FileText, adminOnly: false },
@@ -67,6 +73,8 @@ const MENU_GROUPS = [
     group: 'VI. TÀI CHÍNH & NHÂN SỰ',
     items: [
       { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, adminOnly: true },
+      { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: Calculator, adminOnly: true },
+      { name: 'Báo cáo tổng hợp & AI', path: '/management-reports', icon: FileSpreadsheet, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
       { name: 'Đề xuất & Phê duyệt', path: '/approvals', icon: FileText, adminOnly: true },
       { name: 'Lịch trực', path: '/schedule', icon: Calendar, adminOnly: false },
@@ -81,9 +89,13 @@ const MENU_GROUPS = [
     group: 'VII. QA & TÀI LIỆU',
     items: [
       { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, adminOnly: false },
+      { name: 'Sát hạch SOP', path: '/qa-sop-preview', icon: ClipboardList, adminOnly: false },
+      { name: 'Sự cố ATTP', path: '/qa-incidents', icon: ShieldAlert, adminOnly: false },
       { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardList, adminOnly: false },
       { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert, adminOnly: false },
       { name: 'Khảo sát Hài lòng', path: '/qa-survey', icon: FileText, adminOnly: false },
+      { name: 'CSAT 6 tiêu chí', path: '/qa-csat', icon: ClipboardList, adminOnly: false },
+      { name: 'AIDET & Visual A1', path: '/qa-aidet-visual', icon: ClipboardList, adminOnly: false },
       { name: 'Công văn (Văn thư)', path: '/correspondences', icon: FileText, adminOnly: false },
       { name: 'Quản lý Tài liệu', path: '/documents', icon: FileText, adminOnly: false },
     ]
@@ -96,26 +108,37 @@ const MENU_GROUPS = [
   }
 ];
 
-export default function Sidebar() {
+type SidebarProps = { isOpen?: boolean; setIsOpen?: (open: boolean) => void };
+
+export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { role } = useAuth();
+  const { role, user, signOut } = useAuth();
   
   const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
   
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
+  const displayProfile = isMockDataEnabled
+    ? {
+        name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'demo',
+        roleLabel: role === 'ADMIN' ? 'Quản trị viên (Mock)' : 'Bếp chính SABL (Mock)'
+      }
+    : userProfile;
 
   const [openGroups, setOpenGroups] = useState<{ [key: number]: boolean }>({
     0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true
   });
 
   useEffect(() => {
+    if (isMockDataEnabled) return undefined;
+
     const fetchUser = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         let roleLabel = 'Nhân viên';
         if (role === 'ADMIN') roleLabel = 'Quản trị viên';
         else if (role === 'CASHIER') roleLabel = 'Thu ngân';
+        else if (role === 'FINANCE') roleLabel = 'Kế toán';
         else if (role === 'VIEWER') roleLabel = 'Người xem';
 
         const displayName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'admin';
@@ -123,7 +146,7 @@ export default function Sidebar() {
       }
     };
     fetchUser();
-  }, [role]);
+  }, [role, user]);
 
   useEffect(() => {
     MENU_GROUPS.forEach((group, index) => {
@@ -139,29 +162,38 @@ export default function Sidebar() {
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate('/login');
-    toast.success('Đã đăng xuất!');
+    try {
+      await signOut();
+      navigate('/login');
+      toast.success('Đã đăng xuất!');
+    } catch (error) {
+      console.error('Không thể đăng xuất khỏi Supabase:', error);
+      toast.error('Không thể đăng xuất khỏi Supabase. Vui lòng thử lại.');
+    }
   };
 
   return (
-    <div className="w-64 bg-[#0f172a] text-slate-300 h-screen flex flex-col border-r border-slate-800 shadow-2xl">
-      <div className="h-16 flex items-center px-6 border-b border-slate-800 shrink-0">
+    <>
+    {isOpen && <button type="button" aria-label="Đóng menu điều hướng" onClick={() => setIsOpen(false)} className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden" />}
+    <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className="flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-5">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-blue-950/50">
             <ChefHat className="w-5 h-5 text-white" />
           </div>
           <div>
             <h1 className="text-white font-bold text-sm leading-tight">HNM KITCHENOS</h1>
-            <p className="text-[10px] text-slate-400 font-medium">Hệ thống ERP Bếp ăn</p>
+            <p className="text-[10px] font-medium text-slate-400">Vận hành bếp & dịch vụ</p>
           </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1">
+      <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
         {MENU_GROUPS.map((group, groupIndex) => {
           // Lọc menu dựa trên quyền Admin
-          const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin);
+          const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin
+            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll'].includes(item.path))
+            || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase())));
           if (visibleItems.length === 0) return null;
 
           const isOpen = openGroups[groupIndex];
@@ -170,13 +202,13 @@ export default function Sidebar() {
             <div key={groupIndex} className="mb-1">
               <button 
                 onClick={() => toggleGroup(groupIndex)}
-                className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-slate-400 hover:text-white uppercase tracking-wider transition-colors"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
               >
                 <span>{group.group}</span>
                 {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
               </button>
               
-              <div className={`overflow-hidden transition-all duration-300 ${isOpen ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
+              <div className={`overflow-hidden transition-all duration-300 ${isOpen ? 'max-h-[70vh] opacity-100' : 'max-h-0 opacity-0'}`}>
                 <div className="space-y-1 pb-2">
                   {visibleItems.map((item, itemIndex) => {
                     const Icon = item.icon;
@@ -186,13 +218,14 @@ export default function Sidebar() {
                       <NavLink
                         key={itemIndex}
                         to={item.path}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                        onClick={() => setIsOpen(false)}
+                        className={`group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium transition-all ${
                           isActive 
-                            ? 'bg-blue-600/10 text-blue-400 border-l-2 border-blue-500' 
-                            : 'hover:bg-slate-800/50 hover:text-white border-l-2 border-transparent'
+                            ? 'border-blue-400/20 bg-blue-500/15 text-blue-200 shadow-inner shadow-blue-950/20' 
+                            : 'text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-white'
                         }`}
                       >
-                        <Icon className={`w-4 h-4 ${isActive ? 'text-blue-400' : 'text-slate-400'}`} />
+                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-200'}`} />
                         {item.name}
                       </NavLink>
                     );
@@ -202,27 +235,28 @@ export default function Sidebar() {
             </div>
           );
         })}
-      </div>
+      </nav>
 
-      <div className="p-4 border-t border-slate-800 shrink-0 bg-[#0b1120]">
+      <div className="shrink-0 border-t border-white/10 bg-slate-950 p-4">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-lg border-2 border-slate-600 shrink-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-blue-300/20 bg-gradient-to-br from-blue-600 to-indigo-700 text-lg font-bold text-white">
             <User className="w-5 h-5" />
           </div>
           <div className="flex-1 overflow-hidden">
-            <div className="text-sm font-bold text-white truncate capitalize">{userProfile.name}</div>
-            <div className="text-[10px] text-blue-400 font-semibold truncate uppercase">{userProfile.roleLabel}</div>
+            <div className="text-sm font-bold text-white truncate capitalize">{displayProfile.name}</div>
+            <div className="text-[10px] text-blue-400 font-semibold truncate uppercase">{displayProfile.roleLabel}</div>
           </div>
         </div>
         
         <button 
           onClick={handleLogout}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm font-semibold hover:bg-red-600 hover:text-white transition-colors"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:border-rose-300/20 hover:bg-rose-500/10 hover:text-rose-200"
         >
           <LogOut className="w-4 h-4" /> Đăng xuất
         </button>
       </div>
 
-    </div>
+    </aside>
+    </>
   );
 }

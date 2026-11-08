@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { AlertTriangle, CheckCircle, Clock, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -17,23 +17,24 @@ type BatchWarning = {
 export default function ExpiryWarningManager() {
   const [data, setData] = useState<BatchWarning[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    fetchWarnings();
+    let active = true;
+    const fetchWarnings = async () => {
+      const { data: result, error } = await supabase.rpc('fn_get_expiry_warnings');
+      if (!active) return;
+      if (error) {
+        setLoadError(error.message);
+        toast.error('Lỗi tải dữ liệu hạn dùng: ' + error.message);
+      } else {
+        setData(result || []);
+      }
+      setLoading(false);
+    };
+    void fetchWarnings();
+    return () => { active = false; };
   }, []);
-
-  const fetchWarnings = async () => {
-    setLoading(true);
-    // Gọi RPC vừa tạo (có thể truyền warehouse_id nếu cần)
-    const { data: result, error } = await supabase.rpc('fn_get_expiry_warnings');
-    
-    if (error) {
-      toast.error('Lỗi tải dữ liệu hạn dùng: ' + error.message);
-    } else {
-      setData(result || []);
-    }
-    setLoading(false);
-  };
 
   const getLevelBadge = (level: string, daysLeft: number) => {
     switch (level) {
@@ -72,6 +73,8 @@ export default function ExpiryWarningManager() {
           <tbody className="divide-y text-sm">
             {loading ? (
               <tr><td colSpan={6} className="p-4 text-center">Đang quét dữ liệu...</td></tr>
+            ) : loadError ? (
+              <tr><td colSpan={6} role="alert" className="p-4 text-center text-red-700">Không tải được dữ liệu hạn dùng: {loadError}</td></tr>
             ) : data.length === 0 ? (
               <tr><td colSpan={6} className="p-4 text-center text-green-600">Tuyệt vời! Không có lô hàng nào sắp hết hạn.</td></tr>
             ) : (

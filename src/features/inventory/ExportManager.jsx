@@ -1,7 +1,18 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ArrowRightLeft, Plus, Search, Eye, X, Save, RefreshCw, Trash2, Loader2, AlertCircle, Database } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { useAuth } from '../../contexts/AuthContext';
+import { vietnamDate } from '../../utils/vietnamDate.mjs';
+import { executeExport, recoverExport } from './exportRecovery.mjs';
+import { resolveScannedBatch } from './batchScan.mjs';
+import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
+
+const loadBatches = () => loadCompletePages(
+  (from, to) => supabase.from('inventory_batches').select('*', { count: 'exact' })
+    .gt('qty', 0).order('id').range(from, to),
+  batch => batch.id,
+);
 
 const formatDate = (dateStr) => {
   if (!dateStr) return '';
@@ -27,11 +38,26 @@ const INITIAL_FORM = {
   export_code: '',
   export_date: new Date().toISOString().split('T')[0],
   export_type: 'INTERNAL_B1',
+  warehouse: '',
   notes: '',
   items: [{ ingredient_id: '', quantity: '' }]
 };
 
 export default function ExportManager() {
+  const { user } = useAuth();
+  return <ExportPanel key={user?.id || 'anonymous'} userId={user?.id} />;
+}
+
+function ExportPanel({ userId }) {
+  const storageKey = userId ? `hnm.fefo-export.pending.${userId}` : '';
+  const [recovery] = useState(() => {
+    if (!storageKey) return { request: null, error: '' };
+    try { return { request: recoverExport(sessionStorage, storageKey), error: '' }; }
+    catch (error) { return { request: null, error: `Không khôi phục được yêu cầu xuất kho: ${error.message}` }; }
+  });
+  const [pending, setPending] = useState(recovery.request);
+  const [storageError, setStorageError] = useState(recovery.error);
+  const inFlight = useRef(false);
   const [exports, setExports] = useState([]);
   const [ingredients, setIngredients] = useState([]);
   const [batches, setBatches] = useState([]); 
@@ -42,6 +68,7 @@ export default function ExportManager() {
   const [saving, setSaving] = useState(false);
   const [loadingBatches, setLoadingBatches] = useState(false);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [scanCode, setScanCode] = useState('');
 
   const fetchData = async () => {
     setLoading(true);
@@ -49,14 +76,13 @@ export default function ExportManager() {
       const [resExports, resIng, resBatches] = await Promise.all([
         supabase.from('stock_exports').select('*').order('created_at', { ascending: false }),
         supabase.from('ingredients').select('*').order('item_name'),
-        supabase.from('inventory_batches').select('*').gt('qty', 0) 
+        loadBatches()
       ]);
       if (resExports.error) throw resExports.error;
       if (resIng.error) throw resIng.error;
-      if (resBatches.error) throw resBatches.error;
       setExports(resExports.data || []);
       setIngredients(resIng.data || []);
-      setBatches(resBatches.data || []);
+      setBatches(resBatches);
     } catch (err) {
       toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
@@ -69,9 +95,7 @@ export default function ExportManager() {
   const refreshBatches = async () => {
     setLoadingBatches(true);
     try {
-      const { data, error } = await supabase.from('inventory_batches').select('*').gt('qty', 0);
-      if (error) throw error;
-      setBatches(data || []);
+      setBatches(await loadBatches());
       toast.success('Đã cập nhật dữ liệu Lô hàng mới nhất!');
     } catch (err) {
       toast.error('Lỗi làm mới Lô hàng: ' + err.message);
@@ -81,13 +105,17 @@ export default function ExportManager() {
   };
 
   const handleOpenModal = () => {
-    setForm({ ...INITIAL_FORM, export_code: generateExportCode() });
+    if (pending || storageError || !storageKey || inFlight.current) {
+      toast.error('Cần xử lý yêu cầu đang chờ hoặc lỗi lưu trữ trước khi xuất kho.');
+      return;
+    }
+    setForm({ ...INITIAL_FORM, export_date: vietnamDate(), export_code: generateExportCode() });
     refreshBatches();
     setShowModal(true);
   };
 
   const filteredExports = useMemo(() => {
-    return exports.filter(e => e.export_code.toLowerCase().includes(searchTerm.toLowerCase()) || e.notes?.toLowerCase().includes(searchTerm.toLowerCase()));
+    return exports.filter(e => String(e.export_code || '').toLowerCase().includes(searchTerm.toLowerCase()) || e.notes?.toLowerCase().includes(searchTerm.toLowerCase()));
   }, [exports, searchTerm]);
 
   const handleAddItem = () => setForm({ ...form, items: [...form.items, { ingredient_id: '', quantity: '' }] });
@@ -98,52 +126,84 @@ export default function ExportManager() {
     setForm({ ...form, items: newItems });
   };
 
-  const getIngInfo = (id) => ingredients.find(i => i.ingredient_id === id);
-  const getTotalBatchQty = (ingId) => batches.filter(b => b.ingredient_id === ingId).reduce((sum, b) => sum + Number(b.qty || 0), 0);
-
-  const handleSave = async () => {
-    if (!form.export_code || form.export_code.trim() === '') return toast.warning('Mã phiếu xuất không được để trống!');
-    if (form.items.some(i => !i.ingredient_id || !i.quantity || Number(i.quantity) <= 0)) return toast.warning('Vui lòng chọn nguyên liệu và nhập số lượng hợp lệ!');
-
-    // Kiểm tra tổng tồn kho Lô trước khi xuất (để báo lỗi sớm)
-    for (const item of form.items) {
-      const ing = getIngInfo(item.ingredient_id);
-      const availableQty = getTotalBatchQty(item.ingredient_id);
-      if (availableQty < Number(item.quantity)) {
-        return toast.error(`Không đủ số lượng Lô để xuất cho "${ing.item_name}"! (Khả dụng: ${availableQty} ${ing.unit})`);
-      }
-    }
-
-    setSaving(true);
+  const handleScan = () => {
     try {
-      // Chuẩn bị dữ liệu mảng JSON để gửi xuống RPC
-      const itemsPayload = form.items.map(i => ({
-        ingredient_id: i.ingredient_id,
-        quantity: Number(i.quantity)
-      }));
-
-      // GỌI RPC XỬ LÝ TRỌN GÓI (TẠO PHIẾU + TRỪ LÔ FEFO + TRỪ TỔNG)
-      const { data, error } = await supabase.rpc('fn_process_export', {
-        p_export_code: form.export_code.trim(),
-        p_export_date: form.export_date,
-        p_export_type: form.export_type,
-        p_notes: form.notes,
-        p_items: itemsPayload
-      });
-
-      if (error) {
-        if (error.code === '23505') throw new Error('Lỗi trùng mã phiếu. Vui lòng thử lại!');
-        throw error;
+      const batch = resolveScannedBatch(batches, form.warehouse, scanCode);
+      if (!ingredients.some(ingredient => ingredient.ingredient_id === batch.ingredient_id)) {
+        throw new Error('Không tìm thấy nguyên liệu của lô trong danh mục.');
       }
+      setForm(current => {
+        if (current.items.some(item => item.ingredient_id === batch.ingredient_id)) return current;
+        const items = [...current.items];
+        const emptyIndex = items.findIndex(item => !item.ingredient_id && !item.quantity);
+        if (emptyIndex >= 0) items[emptyIndex] = { ...items[emptyIndex], ingredient_id: batch.ingredient_id };
+        else items.push({ ingredient_id: batch.ingredient_id, quantity: '' });
+        return { ...current, items };
+      });
+      setScanCode('');
+      toast.info('Đã chọn nguyên liệu. Máy chủ vẫn chọn lô xuất theo FEFO.');
+    } catch (error) {
+      toast.error(error.message);
+    }
+  };
 
-      toast.success('Xuất kho thành công! Đã tự động trừ Lô (FEFO) và Tồn kho tổng.');
+  const getIngInfo = (id) => ingredients.find(i => i.ingredient_id === id);
+  const getTotalBatchQty = (ingId, exportDate = form.export_date) => {
+    if (!exportDate) return 0;
+    return batches
+      .filter(b => b.ingredient_id === ingId && b.warehouse === form.warehouse
+        && (!b.expiry_date || b.expiry_date >= (exportDate > vietnamDate() ? exportDate : vietnamDate())))
+      .reduce((sum, b) => sum + Number(b.qty || 0), 0);
+  };
+
+  const submitExport = async (request, isRetry) => {
+    if (inFlight.current || storageError || !storageKey) return;
+    inFlight.current = true;
+    setSaving(true);
+    setPending(request);
+    try {
+      await executeExport({
+        storage: sessionStorage, storageKey, request, isRetry,
+        send: async saved => {
+          const { data, error } = await supabase.auth.getSession();
+          if (error) throw error;
+          if (data.session?.user?.id !== userId) throw new Error('Tài khoản đã thay đổi; đăng nhập lại đúng tài khoản.');
+          return supabase.rpc('fn_process_export_fefo_v2', {
+            p_idempotency_key: saved.key, p_export_code: saved.code, p_export_date: saved.date,
+            p_export_type: saved.type, p_notes: saved.notes, p_items: saved.items,
+            p_warehouses: saved.warehouses,
+          });
+        },
+      });
+      setPending(null);
       setShowModal(false);
-      fetchData();
-    } catch (err) {
-      toast.error("Lỗi: " + err.message);
+      toast.success('Xuất kho FEFO thành công.');
+      await fetchData();
+    } catch (error) {
+      try {
+        const saved = recoverExport(sessionStorage, storageKey);
+        setPending(saved);
+        if (saved) setShowModal(false);
+      } catch (failure) {
+        setStorageError(`Không đọc được yêu cầu xuất kho đang chờ: ${failure.message}`);
+        setShowModal(false);
+      }
+      toast.error(`Không xác nhận được xuất kho: ${error.message || 'Lỗi không xác định'}. Kiểm tra yêu cầu đang chờ trước khi tiếp tục.`);
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
+  };
+
+  const handleSave = async () => {
+    if (pending || storageError || !storageKey || inFlight.current) return;
+    if (!form.export_code || form.export_code.trim() === '') return toast.warning('Mã phiếu xuất không được để trống!');
+    if (!form.export_date) return toast.warning('Ngày xuất không được để trống!');
+    if (!form.warehouse) return toast.warning('Chọn kho xuất.');
+    if (form.items.some(i => !i.ingredient_id || !i.quantity || !Number.isFinite(Number(i.quantity)) || Number(i.quantity) <= 0)) return toast.warning('Vui lòng chọn nguyên liệu và nhập số lượng hợp lệ!');
+    await submitExport({ key: crypto.randomUUID(), code: form.export_code.trim(), date: form.export_date,
+      type: form.export_type, notes: form.notes, warehouses: [form.warehouse],
+      items: form.items.map(item => ({ ingredient_id: item.ingredient_id, quantity: Number(item.quantity) })) }, false);
   };
 
   // ... (Phần JSX return giữ nguyên giao diện như cũ, tôi rút gọn ở đây để bạn dễ nhìn, nhưng khi copy nhớ copy toàn bộ file)
@@ -160,6 +220,14 @@ export default function ExportManager() {
           <button onClick={handleOpenModal} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"><Plus className="w-4 h-4" /> Tạo Phiếu Xuất</button>
         </div>
       </div>
+
+      <p className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">Hiện tại: tạo phiếu xuất thủ công, chọn kho và nguyên liệu; máy chủ phân bổ lô theo FEFO. Xuất tự động từ định mức BOM hoặc lệnh sản xuất chưa được kết nối, cần đối chiếu định mức trước khi ghi phiếu.</p>
+
+      {(pending || storageError || !storageKey) && <div role="alert" className="mb-4 rounded border border-amber-400 bg-amber-50 p-4 text-sm">
+        {storageError || (!storageKey ? 'Không xác định được tài khoản xuất kho.' : 'Yêu cầu xuất kho chưa được xác nhận. Gửi lại cùng yêu cầu trước khi tạo phiếu khác.')}
+        <p>Yêu cầu chỉ được lưu trong tab này; nếu đóng tab hoặc đổi thiết bị cần đối soát trước khi xuất lại.</p>
+        {pending && !storageError && <button type="button" disabled={saving} onClick={() => submitExport(pending, true)} className="mt-2 rounded border border-amber-700 bg-white px-3 py-2 font-bold disabled:opacity-50">Gửi lại yêu cầu đang chờ</button>}
+      </div>}
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4">
         <div className="relative w-full md:w-96">
@@ -185,7 +253,7 @@ export default function ExportManager() {
               {loading ? <tr><td colSpan="6" className="text-center py-8 text-slate-500"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></td></tr> : filteredExports.map(ex => {
                 const type = EXPORT_TYPES[ex.export_type] || EXPORT_TYPES.INTERNAL_B1;
                 return (
-                  <tr key={ex.export_id} className="hover:bg-slate-50 transition">
+                  <tr key={ex.id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3 font-bold text-slate-800">{ex.export_code}</td>
                     <td className="px-4 py-3 text-slate-600">{formatDate(ex.export_date)}</td>
                     <td className="px-4 py-3"><span className={`px-2.5 py-1 rounded-md text-xs font-bold ${type.color}`}>{type.label}</span></td>
@@ -205,9 +273,17 @@ export default function ExportManager() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-fadeIn flex flex-col max-h-[90vh]">
             <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white shrink-0">
               <h3 className="font-bold text-lg flex items-center gap-2"><ArrowRightLeft className="w-5 h-5 text-blue-400"/> Tạo Phiếu Xuất Kho</h3>
-              <button onClick={() => setShowModal(false)} className="hover:text-red-400 transition"><X className="w-5 h-5"/></button>
+              <button disabled={saving} onClick={() => setShowModal(false)} className="hover:text-red-400 transition"><X className="w-5 h-5"/></button>
             </div>
-            
+
+            <div><label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Kho xuất <span className="text-red-500">*</span></label>
+              <select disabled={saving || Boolean(pending)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={form.warehouse} onChange={e => setForm({ ...form, warehouse: e.target.value })}>
+                <option value="">-- Chọn kho --</option>
+                {[...new Set(batches.map(batch => batch.warehouse).filter(value => typeof value === 'string' && value.trim()))].sort().map(warehouse => <option key={warehouse} value={warehouse}>{warehouse}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">Tồn hiển thị chỉ tham khảo; máy chủ kiểm tra và khóa lô khi xuất.</p>
+            </div>
+
             <div className="p-5 overflow-y-auto space-y-5">
               <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg text-sm text-blue-800 flex items-start gap-2 justify-between">
                  <div className="flex items-start gap-2"><AlertCircle className="w-5 h-5 shrink-0" /><p>Hệ thống đang áp dụng nguyên tắc <strong>FEFO</strong>.</p></div>
@@ -223,6 +299,15 @@ export default function ExportManager() {
               <div><label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ghi chú</label><input type="text" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="VD: Xuất nguyên liệu cho ca trưa..." value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} /></div>
 
               <div className="border-t border-slate-200 pt-4">
+                <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="fefo-batch-scan">Quét mã lô hoặc UUID</label>
+                <div className="flex gap-2 mb-1">
+                  <input id="fefo-batch-scan" value={scanCode} disabled={saving || Boolean(pending)}
+                    onChange={event => setScanCode(event.target.value)}
+                    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); handleScan(); } }}
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                  <button type="button" disabled={saving || Boolean(pending)} onClick={handleScan} className="rounded-lg bg-slate-700 px-3 text-sm font-bold text-white">Chọn nguyên liệu</button>
+                </div>
+                <p className="mb-3 text-xs text-slate-500">Quét để nhận diện nguyên liệu, không chỉ định lô: máy chủ xuất theo FEFO.</p>
                 <div className="flex justify-between items-center mb-3">
                   <h4 className="font-bold text-slate-800 text-sm">Danh sách hàng xuất</h4>
                   <button onClick={handleAddItem} className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-blue-100"><Plus className="w-3.5 h-3.5"/> Thêm dòng</button>
@@ -257,8 +342,8 @@ export default function ExportManager() {
             </div>
 
             <div className="p-4 border-t bg-slate-50 flex justify-end gap-2 shrink-0">
-              <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition">Hủy</button>
-              <button onClick={handleSave} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm flex items-center gap-2 transition disabled:opacity-50">
+              <button disabled={saving} onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition">Đóng</button>
+              <button onClick={handleSave} disabled={saving || Boolean(pending) || Boolean(storageError)} className="px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm flex items-center gap-2 transition disabled:opacity-50">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Xác nhận Xuất kho
               </button>
             </div>

@@ -17,7 +17,7 @@ const DAYS_OF_WEEK = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Th
 
 export default function ScheduleManager() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [currentDate, setCurrentDate] = useState(new Date());
   
   const [shiftsData, setShiftsData] = useState([]);

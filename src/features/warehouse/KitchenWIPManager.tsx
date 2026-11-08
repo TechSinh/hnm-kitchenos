@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
+import { errorMessage } from '../../utils/errorMessage';
 import { 
   PackageOpen, ArrowRightLeft, CheckCircle2, 
-  Loader2, Box, AlertTriangle 
+  Loader2, AlertTriangle
 } from 'lucide-react';
 
 type Product = {
@@ -12,6 +13,7 @@ type Product = {
   product_name: string;
   unit: string;
 };
+const WIP_TRANSFER_AVAILABLE = false;
 
 export default function KitchenWIPManager() {
   const { user } = useAuth();
@@ -20,7 +22,6 @@ export default function KitchenWIPManager() {
   const [quantity, setQuantity] = useState('');
   
   const [isTransferring, setIsTransferring] = useState(false);
-  const [isBackflushing, setIsBackflushing] = useState(false);
 
   // Lấy danh sách nguyên liệu/món ăn để chuyển kho
   useEffect(() => {
@@ -30,7 +31,9 @@ export default function KitchenWIPManager() {
         .select('product_id, product_name, unit')
         .order('product_name');
       
-      if (!error && data) {
+      if (error) {
+        toast.error('Lỗi tải danh mục sản phẩm: ' + error.message);
+      } else if (data) {
         setProducts(data);
       }
     };
@@ -40,8 +43,13 @@ export default function KitchenWIPManager() {
   // 🟢 HÀM 1: CHUYỂN KHO TỔNG -> KHO BẾP
   const handleTransferToWIP = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !selectedProduct || !quantity) {
-      toast.error('Vui lòng chọn nguyên liệu và nhập số lượng!');
+    if (!WIP_TRANSFER_AVAILABLE) {
+      toast.error('Chuyển WIP cũ bị khóa: chưa có giao dịch theo ca và lô an toàn.');
+      return;
+    }
+    const parsedQuantity = Number(quantity);
+    if (!user || !selectedProduct || !quantity || !Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
+      toast.error('Vui lòng đăng nhập, chọn nguyên liệu và nhập số lượng lớn hơn 0!');
       return;
     }
 
@@ -49,7 +57,7 @@ export default function KitchenWIPManager() {
     try {
       const { data, error } = await supabase.rpc('fn_transfer_to_wip', {
         p_product_id: selectedProduct,
-        p_quantity: parseFloat(quantity),
+        p_quantity: parsedQuantity,
         p_user_id: user.id
       });
 
@@ -62,45 +70,10 @@ export default function KitchenWIPManager() {
       } else {
         toast.error(result.message);
       }
-    } catch (err: any) {
-      toast.error('Lỗi chuyển kho: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Lỗi chuyển kho: ' + errorMessage(err));
     } finally {
       setIsTransferring(false);
-    }
-  };
-
-  // 🟢 HÀM 2: CHỐT CA (BACKFLUSHING)
-  const handleBackflushShift = async () => {
-    if (!user) return;
-    
-    const confirm = window.confirm(
-      "Hệ thống sẽ đối soát (Số suất đã bán × Định mức BOM) để trừ tồn kho Bếp và tính hao hụt. Bạn có chắc chắn chốt ca?"
-    );
-    if (!confirm) return;
-
-    setIsBackflushing(true);
-    try {
-      // Trong thực tế, bạn sẽ lấy ID của ca đang mở (OPEN) từ bảng kitchen_shifts
-      // Ở đây tạm dùng một UUID giả lập cho mục đích test
-      const mockShiftId = '00000000-0000-0000-0000-000000000000'; 
-
-      const { data, error } = await supabase.rpc('fn_backflush_kitchen_shift', {
-        p_shift_id: mockShiftId,
-        p_user_id: user.id
-      });
-
-      if (error) throw error;
-      
-      const result = data as { success: boolean; message: string };
-      if (result.success) {
-        toast.success(result.message);
-      } else {
-        toast.error(result.message);
-      }
-    } catch (err: any) {
-      toast.error('Lỗi chốt ca: ' + err.message);
-    } finally {
-      setIsBackflushing(false);
     }
   };
 
@@ -111,7 +84,7 @@ export default function KitchenWIPManager() {
           <PackageOpen className="text-orange-500" /> Quản lý Kho Bếp (WIP)
         </h1>
         <p className="text-sm text-slate-500 mt-1">
-          Quy trình: Xuất nguyên liệu đầu ca → Bán hàng POS → Chốt ca tự động trừ kho.
+          Chuyển và quyết toán WIP đang khóa đến khi có dữ liệu ca, lô và BOM đáng tin cậy.
         </p>
       </div>
 
@@ -156,10 +129,10 @@ export default function KitchenWIPManager() {
                 />
                 <button 
                   type="submit" 
-                  disabled={isTransferring}
+                  disabled={!WIP_TRANSFER_AVAILABLE || isTransferring}
                   className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2 whitespace-nowrap"
                 >
-                  {isTransferring ? <Loader2 className="animate-spin" size={18} /> : 'Xuất Kho'}
+                  {isTransferring ? <Loader2 className="animate-spin" size={18} /> : 'Xuất Kho (chưa khả dụng)'}
                 </button>
               </div>
             </div>
@@ -172,23 +145,21 @@ export default function KitchenWIPManager() {
             <CheckCircle2 /> Quyết toán cuối ca (Backflushing)
           </h2>
           <p className="text-sm text-slate-500 mb-6">
-            Hệ thống sẽ tính: <b>(Số suất đã bán × Định mức BOM)</b> để tự động trừ tồn kho Bếp. 
-            Nếu số lượng thực tế ít hơn định mức, phần chênh lệch sẽ được ghi nhận là <b>Hao hụt</b>.
+            Chức năng quyết toán theo số suất bán và định mức BOM chưa được kết nối với ca thực tế.
           </p>
 
           <div className="bg-white p-4 rounded-xl border border-orange-100 mb-6">
             <div className="flex items-start gap-2 text-sm text-orange-700">
               <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-              <p>Hành động này không thể hoàn tác. Vui lòng đảm bảo quầy POS đã ngừng bán hàng trong ca.</p>
+              <p>Chưa thể chốt ca: cần kết nối ca đang mở, dữ liệu POS và BOM. Không sử dụng mã ca giả để ghi kho.</p>
             </div>
           </div>
 
           <button 
-            onClick={handleBackflushShift}
-            disabled={isBackflushing}
+            disabled
             className="w-full bg-orange-600 text-white py-3 rounded-xl font-bold hover:bg-orange-700 transition flex justify-center items-center gap-2 shadow-lg shadow-orange-200"
           >
-            {isBackflushing ? <><Loader2 className="animate-spin" size={20}/> Đang quyết toán...</> : 'Chốt ca & Quyết toán kho Bếp'}
+            Chốt ca & Quyết toán kho Bếp (chưa khả dụng)
           </button>
         </div>
 

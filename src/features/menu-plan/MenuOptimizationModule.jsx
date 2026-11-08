@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
-  Calculator, TrendingDown, AlertTriangle, CheckCircle,
+  Calculator, AlertTriangle, CheckCircle,
   Sparkles, Info, X, ChefHat, Scale, Printer, Clock,
   PackageOpen, Truck, Users, Dices, RefreshCw
 } from 'lucide-react';

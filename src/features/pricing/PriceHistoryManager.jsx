@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Tag, Plus, Search, LineChart as LineChartIcon, RefreshCw, X, Save
+  Tag, Plus, LineChart as LineChartIcon, RefreshCw, X, Save
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { supabase } from '../../lib/supabase';
-import { useERP } from '../../contexts/ERPContext';
+import { useERP } from '../../contexts/erpContextValue';
+import { assertSupplierPriceWriteAvailable, supplierPriceWriteBlockedMessage } from './supplierPriceGuard.mjs';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 const formatDate = (dateStr) => {
@@ -76,6 +77,7 @@ export default function PriceHistoryManager() {
   }, [prices, selectedIngredient, suppliers]);
 
   const handleSave = async () => {
+    try { await assertSupplierPriceWriteAvailable(supabase); } catch (error) { alert(error.message); return; }
     if (!form.supplier_id || !form.ingredient_key || !form.price) {
       return alert('Vui lòng nhập đầy đủ thông tin!');
     }
@@ -113,11 +115,13 @@ export default function PriceHistoryManager() {
           <button onClick={fetchData} disabled={loading} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
-          <button onClick={() => setShowModal(true)} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm">
+          <button onClick={async () => { try { await assertSupplierPriceWriteAvailable(supabase); setShowModal(true); } catch (error) { alert(error.message); } }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm">
             <Plus className="w-4 h-4" /> Thêm Báo giá
           </button>
         </div>
       </div>
+
+      <p role="status" className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{supplierPriceWriteBlockedMessage}</p>
 
       {/* BIỂU ĐỒ BIẾN ĐỘNG GIÁ */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm mb-6">

@@ -1,6 +1,6 @@
 // src/global.d.ts
-
-// Khai báo cho TypeScript biết rằng: Hãy bỏ qua việc kiểm tra kiểu dữ liệu
-// khi import các file .jsx và .js. Hãy coi chúng như kiểu 'any'.
+// Khai báo cho các module JS/JSX/MJS chưa có type. Type safety cho logic
+// các file .mjs được đảm bảo bằng node --test, không bật checkJs toàn cục.
 declare module '*.jsx';
 declare module '*.js';
+declare module '*.mjs';

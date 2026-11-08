@@ -6,9 +6,10 @@ export default function RoleProtectedAction({ children, fallback = null, disable
   const { role } = useAuth();
   
   // Kiểm tra quyền Admin (chấp nhận cả chữ hoa/thường)
-  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  const normalizedRole = String(role || '').toUpperCase();
+  const canWrite = ['ADMIN', 'CHEF', 'CASHIER', 'WAREHOUSE', 'QA', 'QUẢN TRỊ VIÊN'].includes(normalizedRole);
 
-  if (!isAdmin) {
+  if (!canWrite) {
     if (disabledOnly) {
       // Trả về component con nhưng được bọc lớp chặn sự kiện và làm mờ
       return (

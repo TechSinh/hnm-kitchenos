@@ -1,17 +1,22 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   FileText, AlertCircle, Building2, RefreshCw, 
   Search, CreditCard, History, Download, X, CheckCircle2, Filter
 } from 'lucide-react';
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell 
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell 
 } from 'recharts';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
+import { debtExportRows } from './debtExport.mjs';
 
 export default function DebtReconciliation() {
+  const { role } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const isAdmin = String(role || '').toUpperCase() === 'ADMIN';
+  const legacyPayablesWarningShown = useRef(false);
   
   const [debts, setDebts] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -22,7 +27,7 @@ export default function DebtReconciliation() {
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Chuyển khoản');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting] = useState(false);
 
   // State cho Modal Lịch sử
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -33,14 +38,8 @@ export default function DebtReconciliation() {
   // ==========================================
   const fetchDebtData = async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      // 1. Kiểm tra quyền Admin
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
-        setIsAdmin(roleData?.role === 'ADMIN');
-      }
-
       // 2. Lấy dữ liệu từ 3 bảng
       const { data: suppliers, error: supError } = await supabase.from('suppliers').select('*');
       if (supError) throw supError;
@@ -50,6 +49,23 @@ export default function DebtReconciliation() {
 
       const { data: payments, error: payError } = await supabase.from('supplier_payments').select('*');
       if (payError) throw payError;
+
+      const { data: payables, error: payableError } = await supabase
+        .from('supplier_payables')
+        .select('po_id, supplier_id, amount, status');
+      const payableTableMissing = payableError && (
+        payableError.code === 'PGRST205'
+        || payableError.code === '42P01'
+        || (
+          payableError.message?.includes('supplier_payables')
+          && /schema cache|does not exist|not found/i.test(payableError.message)
+        )
+      );
+      if (payableError && !payableTableMissing) throw payableError;
+      if (payableTableMissing && !legacyPayablesWarningShown.current) {
+        toast.warning('Chưa áp dụng migration công nợ PO; đang hiển thị số liệu theo PO hiện có.');
+        legacyPayablesWarningShown.current = true;
+      }
 
       if (!suppliers || suppliers.length === 0) {
         setDebts([]);
@@ -61,14 +77,25 @@ export default function DebtReconciliation() {
       const calculatedDebts = suppliers.map(supplier => {
         const sId = supplier.id || supplier.supplier_id || supplier.code;
 
-        // Tính tổng mua
+        // Chỉ PO đã nhận hàng mới được tính là khoản phải trả.
         const supplierPOs = pos.filter(po => 
-          po.supplier_id === sId || po.supplier_code === sId || po.supplier_uuid === sId
+          (po.supplier_id === sId || po.supplier_code === sId || po.supplier_uuid === sId)
+          && ['RECEIVED', 'COMPLETED_IMPORT', 'COMPLETED'].includes(po.status)
         );
-        const totalPurchase = supplierPOs.reduce((sum, po) => {
-          const amt = po.total_amount || po.final_amount || po.total || po.amount || 0;
-          return sum + Number(amt);
-        }, 0);
+        const supplierPayables = (payables || []).filter(payable =>
+          String(payable.supplier_id) === String(sId) && payable.status !== 'VOID'
+        );
+        const payablePOIds = new Set(supplierPayables.map(payable => String(payable.po_id)));
+        const legacyPurchase = supplierPOs
+          .filter(po => !payablePOIds.has(String(po.po_id)))
+          .reduce((sum, po) => {
+            const amt = po.total_amount || po.final_amount || po.total || po.amount || 0;
+            return sum + Number(amt);
+          }, 0);
+        const totalPurchase = legacyPurchase + supplierPayables.reduce(
+          (sum, payable) => sum + Number(payable.amount || 0),
+          0
+        );
 
         // Tính tổng đã trả
         const supplierPayments = payments.filter(pay => 
@@ -78,7 +105,7 @@ export default function DebtReconciliation() {
 
         const currentDebt = totalPurchase - totalPaid;
 
-        // Tính tuổi nợ (Giả sử hạn thanh toán là 30 ngày kể từ ngày tạo PO)
+        // Tính tuổi nợ (Giả sử hạn thanh toán là 30 ngày kể từ ngày tạo PO đã nhận)
         let overdueDays = 0;
         if (currentDebt > 0 && supplierPOs.length > 0) {
           const oldestPO = supplierPOs.reduce((oldest, current) => {
@@ -108,6 +135,8 @@ export default function DebtReconciliation() {
       setDebts(calculatedDebts);
     } catch (err) {
       console.error("Lỗi tải dữ liệu công nợ:", err.message);
+      setDebts([]);
+      setLoadError(err.message);
       toast.error("Không thể tải dữ liệu: " + err.message);
     } finally {
       setLoading(false);
@@ -123,30 +152,7 @@ export default function DebtReconciliation() {
   // ==========================================
   const handlePayment = async (e) => {
     e.preventDefault();
-    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền thanh toán!");
-    if (!paymentAmount || Number(paymentAmount) <= 0) return toast.error("Vui lòng nhập số tiền hợp lệ!");
-
-    setIsSubmitting(true);
-    try {
-      const { error } = await supabase.from('supplier_payments').insert([{
-        supplier_id: selectedSupplier.id,
-        amount: Number(paymentAmount),
-        payment_method: paymentMethod,
-        payment_date: new Date().toISOString(),
-        notes: `Thanh toán công nợ cho ${selectedSupplier.name}`
-      }]);
-
-      if (error) throw error;
-
-      toast.success(`Đã thanh toán ${formatVND(Number(paymentAmount))} cho ${selectedSupplier.name}`);
-      setIsPayModalOpen(false);
-      setPaymentAmount('');
-      fetchDebtData(); 
-    } catch (err) {
-      toast.error("Lỗi khi thanh toán: " + err.message);
-    } finally {
-      setIsSubmitting(false);
-    }
+    toast.error('Chưa thể ghi thanh toán: cần RPC đối chiếu số dư và chống trùng trên máy chủ.');
   };
 
   const openHistory = (supplier) => {
@@ -190,8 +196,23 @@ export default function DebtReconciliation() {
     });
   }, [debts, searchTerm, filterStatus]);
 
+  const exportDebts = async () => {
+    if (loading) return;
+    try {
+      const XLSX = await import('xlsx');
+      const rows = debtExportRows(filteredDebts);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Công nợ tạm tính');
+      XLSX.writeFile(workbook, 'Cong_no_tam_tinh.xlsx');
+    } catch (error) {
+      toast.error(`Không thể xuất Excel: ${error.message}`);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      <p role="alert" className="mb-4 rounded border border-amber-400 bg-amber-50 p-3 text-amber-900">Số công nợ bên dưới là số liệu tạm tính, chưa đối chiếu sổ thanh toán. Thanh toán đang khóa; không dùng số liệu này để quyết toán.</p>
+      {loadError && <p role="alert" className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-red-800">Không tải được công nợ: {loadError}</p>}
       {/* HEADER */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -201,7 +222,7 @@ export default function DebtReconciliation() {
           <p className="text-slate-500 mt-1 text-sm">Quản lý thanh toán và công nợ Nhà cung cấp</p>
         </div>
         <div className="flex gap-2">
-          <button className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
+          <button onClick={exportDebts} disabled={loading || Boolean(loadError)} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50">
             <Download className="w-4 h-4" /> Xuất Excel
           </button>
           <button onClick={fetchDebtData} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors">
@@ -344,9 +365,10 @@ export default function DebtReconciliation() {
                           
                           {/* CHỈ ADMIN MỚI THẤY NÚT TRẢ TIỀN */}
                           {isAdmin && (
-                            <button 
-                              onClick={() => { setSelectedSupplier(debt); setIsPayModalOpen(true); }}
-                              className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded flex items-center gap-1 transition-colors shadow-sm"
+                            <button
+                              disabled
+                              title="Chưa có RPC thanh toán an toàn"
+                              className="px-3 py-1.5 text-xs font-bold text-white bg-slate-400 rounded flex items-center gap-1"
                             >
                               <CreditCard className="w-3 h-3" /> Trả tiền
                             </button>

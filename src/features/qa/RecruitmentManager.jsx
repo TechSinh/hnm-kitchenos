@@ -1,11 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { 
-  Briefcase, UserPlus, Search, Loader2, X, 
-  Printer, FileText, CheckCircle2, XCircle, 
-  Clock, UploadCloud, Users, Send
+  Briefcase, UserPlus, X, 
+  Printer, FileText, Users
 } from 'lucide-react';
 
 const INITIAL_CAMPAIGN = {
@@ -128,6 +127,7 @@ export default function RecruitmentManager() {
       toast.success('Đã cập nhật trạng thái');
       fetchData();
     } catch (err) {
+      console.error('Lỗi cập nhật trạng thái ứng viên:', err);
       toast.error('Lỗi cập nhật');
     }
   };

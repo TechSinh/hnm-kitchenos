@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { 
   Calculator, Plus, Search, Loader2, X, 
-  AlertTriangle, TrendingDown, CheckCircle2, 
+  AlertTriangle, CheckCircle2, 
   Trash2, Edit2, Scale
 } from 'lucide-react';
 
@@ -19,7 +19,7 @@ const INITIAL_FORM_DATA = {
 };
 
 export default function YieldRateManager() {
-  const { user, role } = useAuth();
+  const { role } = useAuth();
   const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
 
   const [boms, setBoms] = useState([]);

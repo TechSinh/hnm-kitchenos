@@ -2,9 +2,21 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { Plus, ChefHat, X, Save, Loader2 } from 'lucide-react';
+import DishBomManager from './DishBomManager';
+import { useAuth } from '../../contexts/AuthContext';
+import { errorMessage } from '../../utils/errorMessage';
+
+type Dish = {
+  id: string;
+  name: string;
+  category: string | null;
+  selling_price: number;
+};
 
 export default function DishBOManager() {
-  const [dishes, setDishes] = useState<any[]>([]);
+  const { role } = useAuth();
+  const isAdmin = ['ADMIN', 'QUẢN TRỊ VIÊN'].includes(role.toUpperCase());
+  const [dishes, setDishes] = useState<Dish[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -15,10 +27,6 @@ export default function DishBOManager() {
     selling_price: ''
   });
 
-  useEffect(() => {
-    fetchDishes();
-  }, []);
-
   // 🟢 GỌI RPC ĐỂ LẤY DANH SÁCH (Tránh lỗi cache 400)
   const fetchDishes = async () => {
     setLoading(true);
@@ -27,13 +35,17 @@ export default function DishBOManager() {
       
       if (error) throw error;
       setDishes(data || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Lỗi tải danh sách:", err);
-      toast.error('Không thể tải danh sách món: ' + err.message);
+      toast.error('Không thể tải danh sách món: ' + errorMessage(err));
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchDishes();
+  }, []);
 
   // 🟢 GỌI RPC ĐỂ THÊM MÓN MỚI (Tránh lỗi cache 400)
   const handleSave = async (e: React.FormEvent) => {
@@ -64,9 +76,9 @@ export default function DishBOManager() {
         throw new Error(result.message || 'Lỗi từ Database');
       }
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Lỗi lưu món:", err);
-      toast.error('KHÔNG LƯU ĐƯỢC: ' + err.message);
+      toast.error('KHÔNG LƯU ĐƯỢC: ' + errorMessage(err));
     } finally {
       setIsSaving(false);
     }
@@ -82,12 +94,12 @@ export default function DishBOManager() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Thiết lập công thức & Tính giá vốn (Food Cost)</p>
         </div>
-        <button 
+        {isAdmin && <button
           onClick={() => setIsModalOpen(true)}
           className="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 transition shadow-sm flex items-center gap-2"
         >
           <Plus size={18} /> Thêm Món ăn
-        </button>
+        </button>}
       </div>
 
       {/* DANH SÁCH MÓN ĂN */}
@@ -131,6 +143,8 @@ export default function DishBOManager() {
           </tbody>
         </table>
       </div>
+
+      <DishBomManager />
 
       {/* MODAL THÊM MÓN */}
       {isModalOpen && (

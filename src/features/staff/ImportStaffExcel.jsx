@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import * as XLSX from 'xlsx';
-import { supabase } from '../../lib/supabase'; 
+import { isMockDataEnabled, supabase } from '../../lib/supabase'; 
 import { syncStaffToProfiles } from '../../lib/staffDirectory';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -62,6 +61,7 @@ export default function ImportStaffExcel() {
         rawData = parseCSV(cleanText);
       } else {
         const buf = await f.arrayBuffer();
+        const XLSX = await import('xlsx');
         const wb = XLSX.read(buf, { type: 'array', cellDates: true });
         const ws = wb.Sheets[wb.SheetNames[0]];
         rawData = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
@@ -138,6 +138,10 @@ export default function ImportStaffExcel() {
 
   const handleImport = async () => {
     if (rows.length === 0 || !isAdmin) return;
+    if (isMockDataEnabled) {
+      alert('Phiên Mock không được ghi dữ liệu thật. Tắt VITE_ENABLE_MOCK_DATA và đăng nhập tài khoản Supabase ADMIN để import.');
+      return;
+    }
 
     setImporting(true);
     setProgress(0);
@@ -151,6 +155,7 @@ export default function ImportStaffExcel() {
       'allowances', 'net_income'
     ];
     
+    try {
     for (let i = 0; i < rows.length; i += CHUNK) {
       const chunk = rows.slice(i, i + CHUNK).map((r) => {
         const cleanRow = {};
@@ -162,19 +167,19 @@ export default function ImportStaffExcel() {
       
       const { error } = await supabase.from('staff').upsert(chunk, { onConflict: 'staff_code' });
       
-      if (error) {
-        alert('Lỗi Import: ' + error.message);
-        setImporting(false);
-        return;
-      }
+      if (error) throw error;
       ok += chunk.length;
       setProgress(Math.round((ok / rows.length) * 100));
     }
 
     await syncStaffToProfiles(rows);
-    setImporting(false);
     alert(`Đã import thành công ${ok} nhân sự!`);
     navigate('/staff');
+    } catch (error) {
+      alert(`Import chưa hoàn tất: ${error.message}. Đã ghi ${ok}/${rows.length} dòng vào staff; cần đối chiếu staff và hồ sơ trước khi thử lại.`);
+    } finally {
+      setImporting(false);
+    }
   };
 
   if (authLoading) return <div className="p-6 text-center text-slate-500">Đang kiểm tra quyền...</div>;
@@ -185,6 +190,7 @@ export default function ImportStaffExcel() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Import Bảng Lương</h1>
         </div>
+        {isMockDataEnabled && <p role="alert" className="rounded bg-amber-50 p-3 text-amber-900">Phiên Mock chỉ xem trước, không import vào Supabase. Tắt Mock và đăng nhập ADMIN thật để ghi dữ liệu.</p>}
         <button onClick={() => navigate('/staff')} className="px-4 py-2 border rounded-lg hover:bg-slate-50 text-sm font-medium">← Quay lại</button>
       </div>
 
@@ -239,7 +245,7 @@ export default function ImportStaffExcel() {
           <div className="flex justify-end pt-4 border-t">
             <button 
               onClick={handleImport} 
-              disabled={importing || !isAdmin}
+              disabled={importing || !isAdmin || isMockDataEnabled}
               className="px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg hover:bg-amber-400 disabled:opacity-50"
             >
               {importing ? `Đang lưu... ${progress}%` : `Xác nhận Import ${rows.length} dòng`}

@@ -3,13 +3,14 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext'; // Lấy user_id
 import { Save, AlertOctagon } from 'lucide-react';
+import { errorMessage } from '../../utils/errorMessage';
 
 export default function StocktakeManager() {
   const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Giả sử bạn đã có state chứa ID của phiếu kiểm kê hiện tại
-  const [currentStocktakeId, setCurrentStocktakeId] = useState<string | null>('uuid-cua-phieu-kiem-ke');
+  const [currentStocktakeId] = useState<string | null>('uuid-cua-phieu-kiem-ke');
 
   const handleFinalizeStocktake = async () => {
     if (!currentStocktakeId || !user) return;
@@ -24,7 +25,7 @@ export default function StocktakeManager() {
     
     try {
       // Gọi RPC xử lý Transaction
-      const { data, error } = await supabase.rpc('fn_process_stocktake_adjustment', {
+      const { error } = await supabase.rpc('fn_process_stocktake_adjustment', {
         p_stocktake_id: currentStocktakeId,
         p_user_id: user.id
       });
@@ -36,8 +37,8 @@ export default function StocktakeManager() {
       // Chuyển hướng hoặc load lại danh sách
       // navigate('/inventory/adjustments');
 
-    } catch (error: any) {
-      toast.error('Lỗi chốt kiểm kê: ' + error.message);
+    } catch (error: unknown) {
+      toast.error('Lỗi chốt kiểm kê: ' + errorMessage(error));
     } finally {
       setIsSubmitting(false);
     }

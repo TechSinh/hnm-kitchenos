@@ -1,9 +1,20 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
+type ProfitLossReport = {
+  net_profit: number;
+  gross_revenue: number;
+  net_revenue: number;
+  food_cost: number;
+  food_cost_rate: number;
+  labor_cost: number;
+  utility_cost: number;
+  depreciation: number;
+};
+
 export default function PLReport() {
   const [reportDate, setReportDate] = useState(new Date().toISOString().split('T')[0]);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<ProfitLossReport | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleCalculate() {

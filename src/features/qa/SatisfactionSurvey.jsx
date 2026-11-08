@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { 
   Star, MessageSquare, Plus, Loader2, X, 
   Trash2, Utensils, Smile, Sparkles, TrendingUp, 
-  BarChart3, AlertTriangle, QrCode, Printer, Image as ImageIcon, Video
+  BarChart3, AlertTriangle, QrCode, Printer, Video
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 
@@ -17,6 +17,32 @@ const INITIAL_FORM_DATA = {
   cleanliness: 5,
   comments: ''
 };
+
+const StarRating = ({ rating }) => (
+  <div className="flex gap-0.5">
+    {[1, 2, 3, 4, 5].map(star => (<Star key={star} size={14} className={star <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />))}
+  </div>
+);
+
+const StarInput = ({ value, onChange }) => (
+  <div className="flex gap-1">
+    {[1, 2, 3, 4, 5].map(star => (
+      <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none hover:scale-110 transition">
+        <Star size={24} className={star <= value ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />
+      </button>
+    ))}
+  </div>
+);
+
+const RatingBar = ({ star, percent }) => (
+  <div className="flex items-center gap-2 text-xs mb-1">
+    <span className="w-8 font-semibold text-slate-500">{star} sao</span>
+    <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+      <div className={`h-full rounded-full ${star >= 4 ? 'bg-emerald-500' : star === 3 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${percent}%` }}></div>
+    </div>
+    <span className="w-8 text-right font-semibold text-slate-600">{percent}%</span>
+  </div>
+);
 
 export default function SatisfactionSurvey() {
   const { user, role } = useAuth(); 
@@ -82,34 +108,8 @@ export default function SatisfactionSurvey() {
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error('Bạn không có quyền xóa!');
     if (!window.confirm('Xóa phiếu khảo sát này?')) return;
-    try { await supabase.from('hnm_surveys').delete().eq('id', id); toast.success('Đã xóa'); fetchSurveys(); } catch (err) { toast.error('Lỗi khi xóa'); }
+    try { await supabase.from('hnm_surveys').delete().eq('id', id); toast.success('Đã xóa'); fetchSurveys(); } catch (err) { console.error('Lỗi khi xóa khảo sát:', err); toast.error('Lỗi khi xóa'); }
   };
-
-  const StarRating = ({ rating }) => (
-    <div className="flex gap-0.5">
-      {[1, 2, 3, 4, 5].map(star => (<Star key={star} size={14} className={star <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />))}
-    </div>
-  );
-
-  const StarInput = ({ value, onChange }) => (
-    <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map(star => (
-        <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none hover:scale-110 transition">
-          <Star size={24} className={star <= value ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />
-        </button>
-      ))}
-    </div>
-  );
-
-  const RatingBar = ({ star, percent }) => (
-    <div className="flex items-center gap-2 text-xs mb-1">
-      <span className="w-8 font-semibold text-slate-500">{star} sao</span>
-      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-        <div className={`h-full rounded-full ${star >= 4 ? 'bg-emerald-500' : star === 3 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${percent}%` }}></div>
-      </div>
-      <span className="w-8 text-right font-semibold text-slate-600">{percent}%</span>
-    </div>
-  );
 
   const getSatisfactionColor = (rate) => {
     if (rate >= 80) return 'text-emerald-600 bg-emerald-50 border-emerald-200';
@@ -119,6 +119,62 @@ export default function SatisfactionSurvey() {
 
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
+      <style>
+        {`
+          @media print {
+            @page { size: A4 portrait; margin: 20mm; }
+
+            body * {
+              visibility: hidden !important;
+            }
+
+            #survey-qr-print-modal,
+            #survey-qr-print-modal * {
+              visibility: visible !important;
+            }
+
+            #survey-qr-print-modal {
+              position: absolute !important;
+              inset: 0 auto auto 0 !important;
+              display: block !important;
+              width: 100% !important;
+              height: auto !important;
+              overflow: visible !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              background: white !important;
+              backdrop-filter: none !important;
+            }
+
+            #survey-qr-print-modal .no-print {
+              display: none !important;
+            }
+
+            #survey-qr-print-area {
+              display: flex !important;
+              width: 100% !important;
+              max-width: none !important;
+              min-height: 0 !important;
+              flex-direction: column !important;
+              align-items: center !important;
+              justify-content: center !important;
+              overflow: visible !important;
+              padding: 30mm 0 !important;
+              margin: 0 !important;
+              border: 0 !important;
+              border-radius: 0 !important;
+              box-shadow: none !important;
+              background: white !important;
+              color: black !important;
+            }
+
+            #survey-qr-print-area * {
+              color: black !important;
+              box-shadow: none !important;
+            }
+          }
+        `}
+      </style>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -329,9 +385,9 @@ export default function SatisfactionSurvey() {
 
       {/* MODAL IN MÃ QR CODE (Giữ nguyên) */}
       {isQrModalOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="bg-emerald-600 p-5 text-white flex justify-between items-center">
+        <div id="survey-qr-print-modal" className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+          <div id="survey-qr-print-area" className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="no-print bg-emerald-600 p-5 text-white flex justify-between items-center">
               <h2 className="text-lg font-bold flex items-center gap-2"><QrCode size={20}/> Mã QR Khảo sát</h2>
               <button onClick={() => setIsQrModalOpen(false)} className="text-emerald-200 hover:text-white transition"><X size={20}/></button>
             </div>
@@ -344,7 +400,7 @@ export default function SatisfactionSurvey() {
               <div className="bg-slate-50 p-3 rounded-lg w-full mb-4 border border-slate-200">
                 <p className="text-[10px] text-slate-500 text-center break-all font-mono">{surveyUrl}</p>
               </div>
-              <button onClick={() => window.print()} className="w-full py-3 bg-slate-800 text-white font-bold rounded-xl hover:bg-slate-900 transition flex items-center justify-center gap-2">
+              <button onClick={() => window.print()} className="no-print w-full py-3 bg-slate-800 text-white font-bold rounded-xl hover:bg-slate-900 transition flex items-center justify-center gap-2">
                 <Printer size={18} /> In Mã QR Này
               </button>
             </div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Fingerprint, CheckCircle2, Clock, LogIn, LogOut, 
-  CalendarDays, Banknote, RefreshCw, AlertCircle, FileSpreadsheet
+  CalendarDays, Banknote, RefreshCw, AlertCircle
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';

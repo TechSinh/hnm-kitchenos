@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
+import { normalizePatientImport } from './patientImport.mjs';
 import { 
   Users, Search, Plus, Filter, Loader2, X, 
   CheckCircle2, Clock, Truck, XCircle, FileText, 
@@ -17,8 +17,8 @@ const INITIAL_FORM_DATA = {
   department: '',
   room_bed: '',
   diet_code: '',
-  meal_session: 'Trưa',
-  order_date: new Date().toISOString().split('T')[0],
+  meal_session: '',
+  order_date: '',
   status: 'Pending'
 };
 
@@ -78,10 +78,10 @@ export default function PatientManager() {
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
       const matchSearch = 
-        order.patient_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.patient_pid.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.department.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.room_bed.toLowerCase().includes(searchTerm.toLowerCase());
+        String(order.patient_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(order.patient_pid || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(order.department || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(order.room_bed || '').toLowerCase().includes(searchTerm.toLowerCase());
       
       const matchStatus = filterStatus === 'ALL' || order.status === filterStatus;
       
@@ -94,7 +94,7 @@ export default function PatientManager() {
     return {
       total: orders.length,
       pending: orders.filter(o => o.status === 'Pending').length,
-      processing: orders.filter(o => o.status === 'Processing').length,
+      processing: orders.filter(o => ['Processing', 'PACKAGED'].includes(o.status)).length,
       delivered: orders.filter(o => o.status === 'Delivered').length,
     };
   }, [orders]);
@@ -121,24 +121,30 @@ export default function PatientManager() {
   };
 
   const handleSaveOrder = async () => {
-    if (!formData.patient_pid || !formData.patient_name || !formData.department || !formData.room_bed) {
-      toast.error('Vui lòng nhập đầy đủ thông tin bắt buộc (*)');
+    let validated;
+    try {
+      validated = normalizePatientImport([{ 'Mã bệnh nhân': formData.patient_pid, 'Tên bệnh nhân': formData.patient_name, 'Khoa lâm sàng': formData.department, 'Phòng / Giường': formData.room_bed, 'Chế độ ăn': formData.diet_code, 'Buổi ăn': formData.meal_session, 'Ngày đặt': formData.order_date }])[0];
+      validated.patient_pid = formData.patient_pid.trim();
+    } catch (error) {
+      toast.error(error.message);
       return;
     }
 
     setSubmitting(true);
     try {
       if (editingId) {
+        const editableFields = { ...validated };
+        delete editableFields.status;
         const { error } = await supabase
           .from('hnm_therapeutic_orders')
-          .update(formData)
+          .update(editableFields)
           .eq('id', editingId);
         if (error) throw error;
         toast.success('Đã cập nhật suất ăn!');
       } else {
         const { error } = await supabase
           .from('hnm_therapeutic_orders')
-          .insert([formData]);
+          .insert([validated]);
         if (error) throw error;
         toast.success('Đã thêm suất ăn mới!');
       }
@@ -148,23 +154,6 @@ export default function PatientManager() {
       toast.error('Lỗi lưu dữ liệu: ' + err.message);
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleUpdateStatus = async (id, newStatus) => {
-    try {
-      const { error } = await supabase
-        .from('hnm_therapeutic_orders')
-        .update({ status: newStatus })
-        .eq('id', id);
-      
-      if (error) throw error;
-      
-      // Cập nhật state local để không cần load lại bảng
-      setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
-      toast.success('Đã cập nhật trạng thái');
-    } catch (err) {
-      toast.error('Lỗi cập nhật trạng thái: ' + err.message);
     }
   };
 
@@ -242,65 +231,12 @@ export default function PatientManager() {
           rows = parseCsvText(text);
           if (rows.length === 0) throw new Error('Không đọc được header CSV hợp lệ: Mã bệnh nhân, Tên bệnh nhân...');
         } else {
+          const XLSX = await import('xlsx');
           workbook = XLSX.read(inputBytes, { type: 'array' });
-          rows = workbook.SheetNames.flatMap(sheetName =>
-            XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' })
-          );
+          rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
         }
-
-        const normalizeDate = (value) => {
-          const text = String(value ?? '').trim();
-          if (/^\d+$/.test(text)) {
-            const utc = new Date(Math.round((Number(text) - 25569) * 86400 * 1000));
-            return utc.toISOString().slice(0, 10);
-          }
-          const slashDate = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-          if (slashDate) {
-            const [, day, month, year] = slashDate;
-            return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-          }
-          return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : INITIAL_FORM_DATA.order_date;
-        };
-
-        const normalizeSession = (value) => {
-          const text = String(value ?? '').trim().toLowerCase();
-          if (text === 'sáng' || text === '9h') return 'Sáng';
-          if (text === 'trưa') return 'Trưa';
-          if (text === 'chiều' || text === 'tối') return 'Chiều';
-          return 'Trưa';
-        };
-
-        const normalizedRows = rows.map((row) => {
-          const getValue = (...keys) => keys.map(key => row[key]).find(value => String(value ?? '').trim() !== '') ?? '';
-          const patientPid = String(getValue('Mã bệnh nhân', 'PID', 'Mã BN', 'Ma benh nhan')).trim().padStart(12, '0');
-          const patientName = String(getValue('Tên bệnh nhân', 'Họ tên', 'Tên BN', 'Ho ten')).trim();
-          const department = String(getValue('Khoa lâm sàng', 'Khoa', 'Khoa phong')).trim();
-          const roomBed = String(getValue('Phòng / Giường', 'Giường', 'Phòng', 'Phong/Giuong')).trim();
-          const dietCode = String(getValue('Chế độ ăn', 'Diet Code', 'Chế độ')).trim();
-          const mealSession = normalizeSession(getValue('Buổi ăn', 'Buổi'));
-          const orderDate = String(getValue('Ngày đặt', 'Ngày', 'Ngay dat')).trim();
-
-          if (!patientPid || !patientName || !department || !roomBed) {
-            return null;
-          }
-
-          return {
-            patient_pid: patientPid,
-            patient_name: patientName,
-            department,
-            room_bed: roomBed,
-            diet_code: dietCode || 'Bình thường',
-            meal_session: mealSession,
-            order_date: normalizeDate(orderDate),
-            status: 'Pending'
-          };
-        }).filter(Boolean);
-
-        if (normalizedRows.length === 0) {
-          throw new Error('Không tìm thấy dòng bệnh nhân hợp lệ. Kiểm tra các cột bắt buộc.');
-        }
-
-        const uniqueRows = Array.from(new Map(normalizedRows.map(row => [`${row.patient_pid}|${row.order_date}|${row.meal_session}|${row.diet_code}`, row])).values());
+        const uniqueRows = normalizePatientImport(rows);
+        if (!window.confirm(`Đã kiểm tra ${uniqueRows.length} y lệnh. Việc ghi có thể cập nhật y lệnh hiện có và không thực hiện trong một giao dịch. Tiếp tục?`)) return;
         const { data: existingRows, error: fetchError } = await supabase
           .from('hnm_therapeutic_orders')
           .select('id,patient_pid,order_date,meal_session,diet_code');
@@ -315,7 +251,9 @@ export default function PatientManager() {
           const key = `${row.patient_pid}|${row.order_date}|${row.meal_session}|${row.diet_code}`;
           const existingId = existingByKey.get(key);
           if (existingId) {
-            const { error } = await supabase.from('hnm_therapeutic_orders').update(row).eq('id', existingId);
+            const orderFields = { ...row };
+            delete orderFields.status;
+            const { error } = await supabase.from('hnm_therapeutic_orders').update(orderFields).eq('id', existingId);
             if (error) throw error;
           } else {
             rowsToInsert.push(row);
@@ -335,7 +273,7 @@ export default function PatientManager() {
         setLastSyncAt(syncTime);
         await fetchOrders();
       } catch (error) {
-        setImportResult(`Lỗi: ${error.message}`);
+        setImportResult(`Lỗi: ${error.message}. Nếu lỗi khi ghi, cần đối chiếu các dòng đã lưu trước khi thử lại.`);
         toast.error('Lỗi import: ' + error.message);
       } finally {
         setImporting(false);
@@ -343,6 +281,12 @@ export default function PatientManager() {
       }
     };
 
+    reader.onerror = () => {
+      setImportResult('Không thể đọc tệp y lệnh; chưa gửi dữ liệu.');
+      toast.error('Không thể đọc tệp y lệnh; chưa gửi dữ liệu.');
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
     reader.readAsArrayBuffer(file);
   };
 
@@ -353,35 +297,11 @@ export default function PatientManager() {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Không tải được Google Sheets (${response.status})`);
 
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(new Uint8Array(await response.arrayBuffer()), { type: 'array' });
-      const rows = workbook.SheetNames.flatMap(sheetName =>
-        XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' })
-      );
-
-      const serialToDate = (serial) => {
-        const utc = new Date(Math.round((Number(serial) - 25569) * 86400 * 1000));
-        return utc.toISOString().slice(0, 10);
-      };
-
-      const normalizedRows = rows.map(row => {
-        const getValue = (...keys) => keys.map(key => row[key]).find(value => String(value ?? '').trim() !== '') ?? '';
-        const patientPid = String(getValue('Mã bệnh nhân', 'PID', 'Mã BN', 'Ma benh nhan')).trim();
-        const rawDate = String(getValue('Ngày đặt', 'Ngày', 'Ngay dat')).trim();
-        const rawSession = String(getValue('Buổi ăn', 'Buổi')).trim().toLowerCase();
-
-        return {
-          patient_pid: patientPid ? patientPid.padStart(12, '0') : '',
-          patient_name: String(getValue('Tên bệnh nhân', 'Họ tên', 'Tên BN', 'Ho ten')).trim(),
-          department: String(getValue('Khoa lâm sàng', 'Khoa', 'Khoa phong')).trim(),
-          room_bed: String(getValue('Phòng / Giường', 'Giường', 'Phòng', 'Phong/Giuong')).trim(),
-          diet_code: String(getValue('Chế độ ăn', 'Diet Code', 'Chế độ')).trim() || 'Bình thường',
-          meal_session: rawSession === 'sáng' || rawSession === '9h' ? 'Sáng' : rawSession === 'chiều' ? 'Chiều' : rawSession === 'trưa' ? 'Trưa' : 'Trưa',
-          order_date: /^\d+$/.test(rawDate) ? serialToDate(rawDate) : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(rawDate)
-            ? rawDate.split('/').reverse().map((part, index) => index === 0 ? part : part.padStart(2, '0')).join('-')
-            : rawDate,
-          status: 'Pending'
-        };
-      }).filter(row => row.patient_pid && row.patient_name && row.department && row.room_bed);
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
+      const normalizedRows = normalizePatientImport(rows);
+      if (!window.confirm(`Đã kiểm tra ${normalizedRows.length} y lệnh. Việc ghi không thực hiện trong một giao dịch. Tiếp tục?`)) return;
 
       const { data: existingRows, error: fetchError } = await supabase
         .from('hnm_therapeutic_orders')
@@ -398,7 +318,9 @@ export default function PatientManager() {
         const key = `${row.patient_pid}|${row.order_date}|${row.meal_session}|${row.diet_code}`;
         const existingId = existingByKey.get(key);
         if (existingId) {
-          const { error } = await supabase.from('hnm_therapeutic_orders').update(row).eq('id', existingId);
+          const orderFields = { ...row };
+          delete orderFields.status;
+          const { error } = await supabase.from('hnm_therapeutic_orders').update(orderFields).eq('id', existingId);
           if (error) throw error;
           updated++;
         } else {
@@ -417,13 +339,13 @@ export default function PatientManager() {
       setLastSyncAt(syncTime);
       await fetchOrders();
     } catch (error) {
-      toast.error('Lỗi đồng bộ Google Sheets: ' + error.message);
+      toast.error('Lỗi đồng bộ Google Sheets: ' + error.message + '. Nếu lỗi khi ghi, cần đối chiếu các dòng đã lưu trước khi thử lại.');
     } finally {
       setImporting(false);
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const rows = filteredOrders.map(order => ({
       'Mã bệnh nhân': order.patient_pid,
       'Tên bệnh nhân': order.patient_name,
@@ -434,10 +356,15 @@ export default function PatientManager() {
       'Ngày đặt': order.order_date,
       'Trạng thái': order.status
     }));
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Suất ăn bệnh lý');
-    XLSX.writeFile(workbook, `Suat_an_benh_ly_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    try {
+      const XLSX = await import('xlsx');
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Suất ăn bệnh lý');
+      XLSX.writeFile(workbook, `Suat_an_benh_ly_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (error) {
+      toast.error(`Không thể xuất Excel: ${error.message}`);
+    }
   };
 
   const handleBulkDelete = async () => {
@@ -495,6 +422,8 @@ export default function PatientManager() {
         return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700"><Clock size={12}/> Chờ xử lý</span>;
       case 'Processing':
         return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700"><Truck size={12}/> Đang giao</span>;
+      case 'PACKAGED':
+        return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-700"><CheckCircle2 size={12}/> Đã đóng khay</span>;
       case 'Delivered':
         return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700"><CheckCircle2 size={12}/> Đã giao</span>;
       case 'Cancelled':
@@ -624,7 +553,7 @@ export default function PatientManager() {
           <p className="text-2xl font-black text-amber-700">{stats.pending}</p>
         </div>
         <div className="bg-blue-50 p-5 rounded-2xl shadow-sm border border-blue-200">
-          <p className="text-xs font-semibold text-blue-600 mb-1 uppercase tracking-wide">Đang giao</p>
+          <p className="text-xs font-semibold text-blue-600 mb-1 uppercase tracking-wide">Đang sản xuất</p>
           <p className="text-2xl font-black text-blue-700">{stats.processing}</p>
         </div>
         <div className="bg-emerald-50 p-5 rounded-2xl shadow-sm border border-emerald-200">
@@ -657,7 +586,8 @@ export default function PatientManager() {
             >
               <option value="ALL">Tất cả trạng thái</option>
               <option value="Pending">Chờ xử lý</option>
-              <option value="Processing">Đang giao</option>
+              <option value="Processing">Đang chế biến</option>
+              <option value="PACKAGED">Đã đóng khay</option>
               <option value="Delivered">Đã giao</option>
               <option value="Cancelled">Đã hủy</option>
             </select>
@@ -757,17 +687,6 @@ export default function PatientManager() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-center gap-2">
-                        {order.status === 'Pending' && (
-                          <button onClick={() => handleUpdateStatus(order.id, 'Processing')} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition" title="Bắt đầu giao">
-                            <Truck size={18} />
-                          </button>
-                        )}
-                        {order.status === 'Processing' && (
-                          <button onClick={() => handleUpdateStatus(order.id, 'Delivered')} className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded transition" title="Xác nhận đã giao">
-                            <CheckCircle2 size={18} />
-                          </button>
-                        )}
-                        
                         <button onClick={() => handleOpenModal(order)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded transition" title="Sửa">
                           <FileText size={18} />
                         </button>
@@ -862,6 +781,7 @@ export default function PatientManager() {
                     onChange={(e) => setFormData({...formData, meal_session: e.target.value})}
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                   >
+                    <option value="">Chọn buổi ăn</option>
                     <option value="Sáng">Sáng</option>
                     <option value="Trưa">Trưa</option>
                     <option value="Chiều">Chiều</option>
@@ -875,19 +795,6 @@ export default function PatientManager() {
                     onChange={(e) => setFormData({...formData, order_date: e.target.value})}
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Trạng thái</label>
-                  <select 
-                    value={formData.status}
-                    onChange={(e) => setFormData({...formData, status: e.target.value})}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none"
-                  >
-                    <option value="Pending">Chờ xử lý</option>
-                    <option value="Processing">Đang giao</option>
-                    <option value="Delivered">Đã giao</option>
-                    <option value="Cancelled">Đã hủy</option>
-                  </select>
                 </div>
               </div>
             </div>

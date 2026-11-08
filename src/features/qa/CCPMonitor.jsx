@@ -7,6 +7,7 @@ import {
   CheckCircle2, AlertTriangle, FileSignature, 
   Filter, ShieldAlert, Snowflake, Flame
 } from 'lucide-react';
+import SopQuickReference from '../../components/SopQuickReference';
 
 // Danh mục các điểm kiểm soát (Checkpoint) và ngưỡng tiêu chuẩn
 const CHECKPOINTS = [
@@ -16,6 +17,7 @@ const CHECKPOINTS = [
   { name: 'Nhiệt độ tâm thức ăn (Nấu chín)', min: 70, max: 100 },
   { name: 'Khu vực bảo quản khô', min: 18, max: 28 }
 ];
+const BATCH_CCP_CHECKPOINT = 'Nhiệt độ tâm thức ăn (Nấu chín)';
 
 const INITIAL_FORM_DATA = {
   checkpoint_name: CHECKPOINTS[0].name,
@@ -23,7 +25,8 @@ const INITIAL_FORM_DATA = {
   target_max: CHECKPOINTS[0].max,
   recorded_value: '',
   corrective_action: '',
-  recorded_by_name: ''
+  recorded_by_name: '',
+  production_batch_id: ''
 };
 
 export default function CCPMonitor() {
@@ -37,6 +40,10 @@ export default function CCPMonitor() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
   const [submitting, setSubmitting] = useState(false);
+  const [productionBatches, setProductionBatches] = useState([]);
+  const [loadingBatches, setLoadingBatches] = useState(false);
+  const [batchLoadError, setBatchLoadError] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState('');
 
   // --- FETCH DATA ---
   const fetchLogs = async () => {
@@ -101,17 +108,43 @@ export default function CCPMonitor() {
     });
   };
 
-  const handleOpenModal = () => {
+  const handleOpenModal = async () => {
     setFormData({
       ...INITIAL_FORM_DATA,
       recorded_by_name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || ''
     });
+    setBatchLoadError(false);
+    setIdempotencyKey(crypto.randomUUID());
+    setLoadingBatches(true);
     setIsModalOpen(true);
+    try {
+      const { data, error } = await supabase
+        .from('production_batches')
+        .select('batch_id, dish_name, batch_date, status')
+        .in('status', ['PENDING', 'PREPARING', 'PACKAGED'])
+        .order('batch_date', { ascending: false });
+      if (error) throw error;
+      setProductionBatches(data || []);
+    } catch (err) {
+      setBatchLoadError(true);
+      setProductionBatches([]);
+      toast.error(`Không tải được mẻ sản xuất để liên kết CCP: ${err.message}`);
+    } finally {
+      setLoadingBatches(false);
+    }
   };
 
   const handleSave = async () => {
     if (!formData.recorded_value) {
       toast.error('Vui lòng nhập nhiệt độ thực tế');
+      return;
+    }
+    if (formData.checkpoint_name === BATCH_CCP_CHECKPOINT && batchLoadError) {
+      toast.error('Không thể ghi CCP món chín khi chưa tải được danh sách mẻ Bếp B1.');
+      return;
+    }
+    if (formData.checkpoint_name === BATCH_CCP_CHECKPOINT && !formData.production_batch_id) {
+      toast.error('Vui lòng liên kết phép đo nhiệt độ món chín với mẻ Bếp B1.');
       return;
     }
     if (isViolation && !formData.corrective_action.trim()) {
@@ -122,18 +155,17 @@ export default function CCPMonitor() {
     setSubmitting(true);
     try {
       const payload = {
-        checkpoint_name: formData.checkpoint_name,
-        target_min: Number(formData.target_min),
-        target_max: Number(formData.target_max),
-        recorded_value: Number(formData.recorded_value),
-        is_compliant: !isViolation,
-        corrective_action: isViolation ? formData.corrective_action : null,
-        recorded_by: user?.id
+        p_idempotency_key: idempotencyKey,
+        p_checkpoint_name: formData.checkpoint_name,
+        p_target_min: Number(formData.target_min),
+        p_target_max: Number(formData.target_max),
+        p_recorded_value: Number(formData.recorded_value),
+        p_is_compliant: !isViolation,
+        p_corrective_action: isViolation ? formData.corrective_action.trim() : null,
+        p_production_batch_id: formData.production_batch_id || null
       };
 
-      const { error } = await supabase
-        .from('hnm_ccp_logs')
-        .insert([payload]);
+      const { error } = await supabase.rpc('fn_record_ccp_log', payload);
 
       if (error) throw error;
 
@@ -171,6 +203,8 @@ export default function CCPMonitor() {
           <Plus size={18} /> Ghi nhận Nhiệt độ
         </button>
       </div>
+
+      <SopQuickReference context="Giám sát CCP" />
 
       {/* KPI CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -325,6 +359,32 @@ export default function CCPMonitor() {
                   Ngưỡng nhiệt độ tiêu chuẩn: <strong>{formData.target_min}°C</strong> đến <strong>{formData.target_max}°C</strong>
                 </p>
               </div>
+
+              {(formData.checkpoint_name === BATCH_CCP_CHECKPOINT || formData.production_batch_id) && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1">
+                    Mẻ Bếp B1{formData.checkpoint_name === BATCH_CCP_CHECKPOINT && <span className="text-red-500"> *</span>}
+                  </label>
+                  <select
+                    value={formData.production_batch_id}
+                    onChange={(e) => setFormData({ ...formData, production_batch_id: e.target.value })}
+                    disabled={loadingBatches || batchLoadError}
+                    className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm disabled:bg-slate-100"
+                    required={formData.checkpoint_name === BATCH_CCP_CHECKPOINT}
+                  >
+                    <option value="">{loadingBatches ? 'Đang tải mẻ sản xuất...' : 'Chọn mẻ sản xuất'}</option>
+                    {productionBatches.map((batch) => (
+                      <option key={batch.batch_id} value={batch.batch_id}>
+                        {batch.dish_name} · {batch.batch_date} · {batch.status}
+                      </option>
+                    ))}
+                  </select>
+                  {formData.checkpoint_name === BATCH_CCP_CHECKPOINT && (
+                    <p className="mt-1 text-xs text-slate-500">CCP nhiệt độ món chín phải gắn với đúng mẻ để chốt chặn bàn giao kiểm tra được.</p>
+                  )}
+                  {batchLoadError && <p className="mt-1 text-xs text-red-600">Không lưu được phép đo gắn mẻ cho đến khi tải danh sách thành công.</p>}
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Nhiệt độ thực tế đo được (°C) <span className="text-red-500">*</span></label>

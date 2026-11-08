@@ -1,6 +1,16 @@
 import { useState, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Star, CheckCircle2, Loader2, Smile, Image as ImageIcon, Video, X, UploadCloud } from 'lucide-react';
+import { Star, CheckCircle2, Loader2, Smile, Video, X, UploadCloud } from 'lucide-react';
+
+const StarInput = ({ value, onChange }) => (
+  <div className="flex gap-2 justify-center">
+    {[1, 2, 3, 4, 5].map(star => (
+      <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none transition-transform hover:scale-110 active:scale-95">
+        <Star size={36} className={star <= value ? 'fill-amber-400 text-amber-400 drop-shadow-md' : 'text-slate-300'} />
+      </button>
+    ))}
+  </div>
+);
 
 export default function PublicSurvey() {
   const [submitting, setSubmitting] = useState(false);
@@ -107,16 +117,6 @@ export default function PublicSurvey() {
       setSubmitting(false);
     }
   };
-
-  const StarInput = ({ value, onChange }) => (
-    <div className="flex gap-2 justify-center">
-      {[1, 2, 3, 4, 5].map(star => (
-        <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none transition-transform hover:scale-110 active:scale-95">
-          <Star size={36} className={star <= value ? 'fill-amber-400 text-amber-400 drop-shadow-md' : 'text-slate-300'} />
-        </button>
-      ))}
-    </div>
-  );
 
   if (isSuccess) {
     return (

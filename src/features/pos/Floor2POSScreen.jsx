@@ -1,12 +1,17 @@
-import { useState, useEffect } from 'react';
-import { supabase } from '../../lib/supabase';
+import { useState, useEffect, useRef } from 'react';
+import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { newIdempotencyKey } from '../../lib/idempotency';
+import { requirePosDevice } from './posDevice.mjs';
+import { enqueuePosTransaction } from '../../services/posOutbox';
+import { usePosOutbox } from '../../hooks/usePosOutbox';
+import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { toast } from 'sonner';
 import { 
   ShoppingCart, Search, Trash2, CreditCard, Banknote, 
-  QrCode, X, CheckCircle2, User, Loader2 
+  QrCode, X, CheckCircle2, Loader2 
 } from 'lucide-react';
 
-export default function Floor2POSScreen() {
+export default function Floor2POSScreen({ floor = 2 }) {
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,23 +20,29 @@ export default function Floor2POSScreen() {
   
   // State thanh toán
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [customerType, setCustomerType] = useState('RETAIL');
+  const [customerType] = useState('RETAIL');
   const [amountReceived, setAmountReceived] = useState('');
-
-  useEffect(() => {
-    fetchProducts();
-  }, []);
+  const [searchTerm, setSearchTerm] = useState('');
+  const checkoutRequest = useRef(null);
+  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
 
   const fetchProducts = async () => {
+    if (isMockDataEnabled) { setProducts([]); setLoading(false); return; }
     setLoading(true);
     try {
       const { data, error } = await supabase
-        .from('products')
+        .from('dishes')
         .select('*')
-        .limit(20);
+        .eq('status', 'ACTIVE')
+        .order('dish_name');
         
       if (error) throw error;
-      setProducts(data || []);
+      setProducts((data || []).map(dish => ({
+        product_id: dish.dish_id || dish.id,
+        product_name: dish.dish_name || dish.name || 'Món ăn',
+        selling_price: Number(dish.standard_price ?? dish.selling_price ?? 0),
+        category: dish.category || ''
+      })));
     } catch (err) {
       console.error("Lỗi tải sản phẩm:", err);
       toast.error('Không thể tải danh sách món');
@@ -39,6 +50,10 @@ export default function Floor2POSScreen() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
 
   // --- XỬ LÝ GIỎ HÀNG ---
   const addToCart = (product) => {
@@ -75,52 +90,105 @@ export default function Floor2POSScreen() {
 
   const totalAmount = calculateTotal();
   const changeAmount = Math.max(0, Number(amountReceived) - totalAmount);
+  const filteredProducts = products.filter(product =>
+    product.product_name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
 
   // --- XỬ LÝ THANH TOÁN ---
   const handleCheckout = async () => {
+    if (isMockDataEnabled) {
+      toast.error('POS T2/T4 chưa hỗ trợ thanh toán trong Mock Data.');
+      return;
+    }
     if (cart.length === 0) {
       toast.error('Giỏ hàng đang trống!');
       return;
     }
 
     setIsProcessing(true);
+    let request = null;
+    let idempotencyKey = '';
+    let originUserId = '';
 
     try {
-      // 1. CHUẨN BỊ PAYLOAD (Ép kiểu dữ liệu chuẩn xác 100%)
-      const payload = {
-        items_json: cart, // Lưu nguyên mảng giỏ hàng
-        method: paymentMethod, // 'CASH', 'QR_TRANSFER'
-        total_gross_amount: Number(totalAmount),
-        amount_collected: Number(amountReceived) || Number(totalAmount),
-        customer_type: customerType, // 'RETAIL', 'STAFF'
-        status: 'COMPLETED'
+      const device = requirePosDevice(localStorage, floor);
+      request = {
+        p_catalog_source: 'DISH',
+        p_items: cart.map(item => ({ item_id: item.product_id, quantity: item.quantity })),
+        p_method: paymentMethod,
+        p_amount_collected: Number(amountReceived) || Number(totalAmount),
+        p_customer_type: customerType,
+        p_floor: floor,
+        p_location: `Tầng ${floor} - Căng tin`,
+        p_device_id: device.id,
+        p_device_secret: device.secret,
       };
+      const signature = JSON.stringify(request);
+      if (!checkoutRequest.current || checkoutRequest.current.signature !== signature) {
+        checkoutRequest.current = { signature, key: newIdempotencyKey() };
+      }
+      idempotencyKey = checkoutRequest.current.key;
 
-      console.log("🚀 Đang gửi dữ liệu lên Supabase:", payload);
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.user.id) throw new Error('Phiên đăng nhập không hợp lệ để ghi nhận giao dịch.');
+      originUserId = session.user.id;
 
-      // 2. GỌI API INSERT
-      const { data, error } = await supabase
-        .from('sales_transactions')
-        .insert([payload])
-        .select();
+      if (!navigator.onLine) {
+        if (request.p_method !== 'CASH') {
+          throw new Error('Chuyển khoản cần kết nối để xác nhận; chỉ giao dịch tiền mặt được lưu chờ ngoại tuyến.');
+        }
+        await enqueuePosTransaction(request, idempotencyKey, originUserId);
+        toast.warning('Đã lưu cục bộ giao dịch tiền mặt; giao dịch chưa được xác nhận trên máy chủ.');
+        checkoutRequest.current = null;
+        setCart([]);
+        setIsCheckoutOpen(false);
+        setAmountReceived('');
+        return;
+      }
+
+      const { error } = await supabase.rpc('fn_create_pos_transaction_device', {
+        ...request,
+        p_origin_user_id: originUserId,
+        p_idempotency_key: idempotencyKey
+      });
 
       // 3. BẮT LỖI CHI TIẾT
       if (error) {
         // 🟢 DÒNG QUAN TRỌNG ĐỂ DEBUG: In ra toàn bộ lỗi chi tiết dạng JSON
-        console.error("🔴 Lỗi chi tiết từ Supabase:", JSON.stringify(error, null, 2));
         throw new Error(error.message);
       }
 
       // 4. THÀNH CÔNG
       toast.success('Thanh toán thành công!');
+      checkoutRequest.current = null;
       setCart([]);
       setIsCheckoutOpen(false);
       setAmountReceived('');
       
     } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const transportFailure = !navigator.onLine
+        || err instanceof TypeError
+        || /failed to fetch|network error|fetch failed|load failed/i.test(message);
+      if (request?.p_method === 'CASH' && idempotencyKey && originUserId && transportFailure) {
+        try {
+          await enqueuePosTransaction(request, idempotencyKey, originUserId);
+          toast.warning('Mất kết nối khi gửi giao dịch. Đã lưu cùng mã chống trùng; giao dịch chờ đồng bộ và chưa được xác nhận.');
+          checkoutRequest.current = null;
+          setCart([]);
+          setIsCheckoutOpen(false);
+          setAmountReceived('');
+          return;
+        } catch (queueError) {
+          console.error('Không lưu được giao dịch vào hàng đợi ngoại tuyến:', queueError);
+          toast.error(`Không thể lưu giao dịch ngoại tuyến: ${queueError instanceof Error ? queueError.message : String(queueError)}`);
+          return;
+        }
+      }
       console.error("Lỗi thanh toán:", err);
       // Hiển thị lỗi lên màn hình (nếu có)
-      toast.error(err.message || 'Lỗi kết nối Database');
+      toast.error(message || 'Lỗi kết nối Database');
     } finally {
       setIsProcessing(false);
     }
@@ -130,16 +198,27 @@ export default function Floor2POSScreen() {
     <div className="flex h-screen bg-slate-100 font-sans">
       {/* CỘT TRÁI: DANH SÁCH MÓN */}
       <div className="flex-1 p-6 overflow-y-auto">
+        {pendingCount > 0 || syncError ? (
+          <PosOutboxStatus
+            pendingCount={pendingCount}
+            syncError={syncError}
+            syncing={syncing}
+            onSync={() => void flush()}
+          />
+        ) : null}
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-bold text-slate-800">POS Căng Tin</h1>
+          <h1 className="text-2xl font-bold text-slate-800">POS Căng Tin T{floor}</h1>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input 
               type="text" 
               placeholder="Tìm món..." 
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
               className="pl-10 pr-4 py-2 border rounded-xl w-64 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
+          {isMockDataEnabled && <p className="mb-4 rounded bg-amber-50 p-3 text-amber-900">Mock Data: POS T2/T4 chưa có thực đơn hoặc thanh toán giả lập, không kết nối Supabase.</p>}
         </div>
 
         {loading ? (
@@ -148,7 +227,7 @@ export default function Floor2POSScreen() {
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {products.map(product => (
+            {filteredProducts.map(product => (
               <div 
                 key={product.product_id}
                 onClick={() => addToCart(product)}
@@ -163,6 +242,11 @@ export default function Floor2POSScreen() {
                 </p>
               </div>
             ))}
+            {filteredProducts.length === 0 && (
+              <div className="col-span-full rounded-xl border border-dashed border-slate-300 py-12 text-center text-slate-500">
+                Không tìm thấy món phù hợp.
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -293,7 +377,7 @@ export default function Floor2POSScreen() {
 
               <button 
                 onClick={handleCheckout}
-                disabled={isProcessing || Number(amountReceived) < totalAmount}
+                disabled={isProcessing || (paymentMethod === 'CASH' && Number(amountReceived) < totalAmount)}
                 className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50 transition flex justify-center items-center gap-2"
               >
                 {isProcessing ? <><Loader2 className="animate-spin" size={20}/> Đang xử lý...</> : <><CheckCircle2 size={20}/> HOÀN TẤT (F9)</>}

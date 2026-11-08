@@ -1,29 +1,65 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  FileText, Plus, Search, Edit, Trash2, X, Save, RefreshCw, 
-  UploadCloud, Download, Eye, ShieldCheck, File, AlertCircle, 
+  FileText, Plus, Search, Edit, Trash2, X, RefreshCw, 
+  UploadCloud, Download, Eye, ShieldCheck, File, 
   Folder, FolderPlus, Image as ImageIcon, ChevronRight, ChevronDown, 
-  FolderOpen, Brain
+  FolderOpen, Brain, Printer
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { useAuth } from '../../contexts/AuthContext';
 
 const DEPARTMENTS = ['Ban Giám Đốc', 'Bộ phận Bếp', 'Bộ phận Kho', 'Phòng Kế Toán', 'Quầy Thu Ngân', 'Toàn Công Ty'];
 const DOC_TYPES = ['QT (Quy trình)', 'HD (Hướng dẫn)', 'QC (Quy chuẩn)', 'BM (Biểu mẫu)', 'Khác'];
+const DOCUMENT_TEMPLATES = {
+  QT: `I. MỤC ĐÍCH
+
+II. PHẠM VI ÁP DỤNG
+
+III. TRÁCH NHIỆM
+
+IV. THUẬT NGỮ VÀ ĐỊNH NGHĨA
+
+V. NỘI DUNG QUY TRÌNH
+
+VI. HỒ SƠ VÀ TÀI LIỆU LIÊN QUAN
+
+VII. PHỤ LỤC BIỂU MẪU (BM.xx.HNM.xx)`,
+  HD: `LUỒNG THAO TÁC 5 BƯỚC
+1. Bước 1: ____________________ | Nhiệt độ: ____ °C | Thời gian: ____
+2. Bước 2: ____________________ | Nhiệt độ: ____ °C | Thời gian: ____
+3. Bước 3: ____________________ | Nhiệt độ: ____ °C | Thời gian: ____
+4. Bước 4: ____________________ | Nhiệt độ: ____ °C | Thời gian: ____
+5. Bước 5: ____________________ | Nhiệt độ: ____ °C | Thời gian: ____
+
+DỪNG - BÁO NGAY - GHI LẠI
+Tình huống và cách xử lý: __________________________________________
+
+CẤM...
+Các thao tác không được thực hiện: __________________________________`
+};
+
+const getDocumentTemplate = (docType) => (
+  docType.startsWith('HD') ? DOCUMENT_TEMPLATES.HD : DOCUMENT_TEMPLATES.QT
+);
+const isDocumentApproved = (status) => ['Approved', 'Đã duyệt'].includes(status);
 
 export default function DocumentManager() {
   const [activeTab, setActiveTab] = useState('documents');
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { role } = useAuth();
+  const isAdmin = String(role || '').toUpperCase() === 'ADMIN';
 
   // STATE VĂN BẢN
   const [documents, setDocuments] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showDocModal, setShowDocModal] = useState(false);
   const [editingDocId, setEditingDocId] = useState(null);
+  const [printDocument, setPrintDocument] = useState(null);
+  const [guidePaperSize, setGuidePaperSize] = useState('A3');
   const [docForm, setDocForm] = useState({
     doc_code: '', title: '', doc_type: 'QT (Quy trình)', version: 'V1.0', 
     approval_status: 'Draft', effective_date: '', department: 'Toàn Công Ty', 
-    content_text: '', file_url: ''
+    content_text: DOCUMENT_TEMPLATES.QT, file_url: ''
   });
   const [selectedDocFile, setSelectedDocFile] = useState(null);
   const [savingDoc, setSavingDoc] = useState(false);
@@ -45,16 +81,9 @@ export default function DocumentManager() {
   const [isAIAnalyzing, setIsAIAnalyzing] = useState(false);
   const [aiAnalysisResult, setAiAnalysisResult] = useState('');
 
-  const checkAdmin = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
-      setIsAdmin(data?.role === 'ADMIN');
-    }
-  };
-
   const fetchDocuments = async () => {
-    const { data } = await supabase.from('hnm_documents_repository').select('*').order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('hnm_documents_repository').select('*').order('created_at', { ascending: false });
+    if (error) { toast.error(`Không tải được văn bản: ${error.message}`); return; }
     setDocuments(data || []);
   };
 
@@ -71,7 +100,6 @@ export default function DocumentManager() {
   };
 
   useEffect(() => { 
-    checkAdmin();
     fetchDocuments();
     fetchFolders();
   }, []);
@@ -81,7 +109,7 @@ export default function DocumentManager() {
   const handleSaveDocument = async (e) => {
     e.preventDefault();
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền lưu văn bản!");
-    if (!docForm.doc_code || !docForm.title) return toast.error("Vui lòng nhập Mã và Tên văn bản!");
+    if (!docForm.doc_code.trim() || !docForm.title.trim()) return toast.error("Vui lòng nhập Mã và Tên văn bản!");
 
     setSavingDoc(true);
     let finalFileUrl = docForm.file_url;
@@ -97,17 +125,20 @@ export default function DocumentManager() {
       }
 
       const payload = {
-        doc_code: docForm.doc_code, title: docForm.title, doc_type: docForm.doc_type,
+        doc_code: docForm.doc_code.trim(), title: docForm.title.trim(), doc_type: docForm.doc_type,
         version: docForm.version, approval_status: docForm.approval_status,
         effective_date: docForm.effective_date || null, department: docForm.department,
         file_url: finalFileUrl, content_json: docForm.content_text ? { text: docForm.content_text } : {}
       };
 
       if (editingDocId) {
-        await supabase.from('hnm_documents_repository').update(payload).eq('id', editingDocId);
+        const { data, error } = await supabase.from('hnm_documents_repository').update(payload).eq('id', editingDocId).select('id');
+        if (error) throw error;
+        if (!data?.length) throw new Error('Không cập nhật được văn bản; kiểm tra quyền hoặc dữ liệu đã thay đổi.');
         toast.success('Cập nhật thành công!');
       } else {
-        await supabase.from('hnm_documents_repository').insert([payload]);
+        const { error } = await supabase.from('hnm_documents_repository').insert([payload]);
+        if (error) throw error;
         toast.success('Thêm văn bản thành công!');
       }
       setShowDocModal(false);
@@ -200,16 +231,11 @@ export default function DocumentManager() {
 
       setAiAnalysisResult(data.result);
     } catch (err) {
-      // Nếu chưa cài Edge Function, hiển thị thông báo giả lập để test UI
-      toast.error("Chưa kết nối được AI Backend. Đang hiển thị kết quả mẫu.");
-      setTimeout(() => {
-        setAiAnalysisResult(`[KẾT QUẢ PHÂN TÍCH TỪ GEMINI AI - MẪU]\n\nDựa trên hình ảnh/tài liệu "${file.name}", đây là một chứng từ quan trọng liên quan đến quy trình kiểm soát chất lượng của bếp ăn bệnh viện.\n\n1. Thông tin chính: Có chứa các chỉ số đo lường hoặc thông tin nhân sự cần được lưu trữ.\n2. Lưu ý: Cần kiểm tra lại tính hợp lệ của ngày tháng và chữ ký xác nhận.\n3. Hành động: Đề xuất chuyển tài liệu này vào hồ sơ lưu trữ ISO/HACCP.`);
-        setIsAIAnalyzing(false);
-      }, 2000);
+      console.error('Không thể phân tích tài liệu:', err);
+      toast.error("Không thể phân tích tài liệu: " + (err.message || 'Lỗi kết nối AI Backend.'));
+      setAiAnalysisResult('Không có kết quả phân tích. Vui lòng kiểm tra kết nối và thử lại.');
     } finally {
-      // Nếu gọi API thật thành công thì setIsAIAnalyzing(false) sẽ chạy tự động. 
-      // Nếu lỗi và chạy vào catch, ta đã xử lý giả lập ở trên.
-      if (aiAnalysisResult) setIsAIAnalyzing(false);
+      setIsAIAnalyzing(false);
     }
   };
 
@@ -294,7 +320,7 @@ export default function DocumentManager() {
               <input type="text" placeholder="Tìm mã văn bản..." className="w-full pl-9 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
             </div>
             {isAdmin && (
-              <button onClick={() => { setDocForm({doc_code: '', title: '', doc_type: 'QT (Quy trình)', version: 'V1.0', approval_status: 'Draft', effective_date: '', department: 'Toàn Công Ty', content_text: '', file_url: ''}); setEditingDocId(null); setSelectedDocFile(null); setShowDocModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm">
+              <button onClick={() => { setDocForm({doc_code: '', title: '', doc_type: 'QT (Quy trình)', version: 'V1.0', approval_status: 'Draft', effective_date: '', department: 'Toàn Công Ty', content_text: DOCUMENT_TEMPLATES.QT, file_url: ''}); setEditingDocId(null); setSelectedDocFile(null); setShowDocModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm">
                 <Plus className="w-4 h-4" /> Thêm Văn bản
               </button>
             )}
@@ -333,6 +359,11 @@ export default function DocumentManager() {
                       <button onClick={() => handleAIAnalyze({ file_url: doc.file_url, name: doc.title })} className="p-1.5 text-purple-600 hover:bg-purple-50 rounded inline-block mr-1" title="AI Tóm tắt">
                         <Brain className="w-4 h-4"/>
                       </button>
+                      {typeof doc.content_json?.text === 'string' && doc.content_json.text.trim() && (
+                        <button onClick={() => { setPrintDocument(doc); setGuidePaperSize('A3'); }} className="p-1.5 text-slate-700 hover:bg-slate-100 rounded inline-block mr-1" title="In nội dung văn bản">
+                          <Printer className="w-4 h-4"/>
+                        </button>
+                      )}
                       
                       {doc.file_url && (
                         <>
@@ -515,7 +546,11 @@ export default function DocumentManager() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div><label className="block text-xs font-bold mb-1">Mã văn bản *</label><input type="text" required value={docForm.doc_code} onChange={e => setDocForm({...docForm, doc_code: e.target.value})} className="w-full px-3 py-2 border rounded-lg" /></div>
                 <div><label className="block text-xs font-bold mb-1">Loại văn bản *</label>
-                  <select value={docForm.doc_type} onChange={e => setDocForm({...docForm, doc_type: e.target.value})} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <select value={docForm.doc_type} onChange={e => setDocForm(current => {
+                    const previousTemplate = getDocumentTemplate(current.doc_type);
+                    const hasDefaultContent = !current.content_text.trim() || current.content_text === previousTemplate;
+                    return { ...current, doc_type: e.target.value, content_text: hasDefaultContent ? getDocumentTemplate(e.target.value) : current.content_text };
+                  })} className="w-full px-3 py-2 border rounded-lg bg-white">
                     {DOC_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
@@ -536,7 +571,15 @@ export default function DocumentManager() {
                   <input type="file" ref={docFileRef} onChange={(e) => setSelectedDocFile(e.target.files[0])} className="hidden" />
                   {selectedDocFile ? <p className="text-blue-600 font-bold">{selectedDocFile.name}</p> : docForm.file_url ? <p className="text-emerald-600 font-bold">Đã có file đính kèm</p> : <p className="text-slate-500 font-bold">Click để tải lên File</p>}
                 </div>
-                <div className="md:col-span-2"><label className="block text-xs font-bold mb-1">Ghi chú</label><textarea rows="2" value={docForm.content_text} onChange={e => setDocForm({...docForm, content_text: e.target.value})} className="w-full px-3 py-2 border rounded-lg resize-none"></textarea></div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold mb-1">Nội dung văn bản</label>
+                  <p className="mb-2 text-xs text-slate-500">
+                    {docForm.doc_type.startsWith('HD')
+                      ? 'HD được in khổ A2/A3 ngang, font Arial. Điền đủ 5 bước có nhiệt độ/thời gian và hướng dẫn xử lý sự cố.'
+                      : 'QT được in khổ A4 đứng, font Times New Roman 12 pt. Hoàn thiện đủ 7 mục trước khi trình duyệt.'}
+                  </p>
+                  <textarea rows="14" value={docForm.content_text} onChange={e => setDocForm({...docForm, content_text: e.target.value})} className="w-full px-3 py-2 border rounded-lg resize-y font-mono text-sm"></textarea>
+                </div>
               </div>
               <div className="pt-4 border-t flex justify-end gap-2">
                 <button type="button" onClick={() => setShowDocModal(false)} className="px-4 py-2 border rounded-lg font-semibold">Hủy</button>
@@ -545,6 +588,96 @@ export default function DocumentManager() {
             </form>
           </div>
         </div>
+      )}
+      {printDocument && (
+        <>
+          <style>{`
+            @page {
+              size: ${printDocument.doc_type?.startsWith('HD') ? `${guidePaperSize} landscape` : 'A4 portrait'};
+              margin: ${printDocument.doc_type?.startsWith('HD') ? '12mm' : '20mm 20mm 20mm 30mm'};
+            }
+            @media print {
+              html, body { margin: 0 !important; min-height: 0 !important; background: #fff !important; }
+              body * { visibility: hidden !important; }
+              #document-print-root, #document-print-root * { visibility: visible !important; }
+              #document-print-root {
+                display: block !important;
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 9999 !important;
+                overflow: visible !important;
+                padding: 0 !important;
+                background: #fff !important;
+              }
+              #document-print-root .document-print-toolbar { display: none !important; }
+              #document-print-sheet {
+                width: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: 0 !important;
+                box-shadow: none !important;
+                font-family: ${printDocument.doc_type?.startsWith('HD') ? 'Arial, sans-serif' : "'Times New Roman', serif"} !important;
+                font-size: ${printDocument.doc_type?.startsWith('HD') ? '16pt' : '12pt'} !important;
+                line-height: 1.15 !important;
+              }
+              #document-print-sheet * { font-family: inherit !important; }
+              #document-print-sheet .document-print-title { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+            }
+          `}</style>
+          <div id="document-print-root" className="fixed inset-0 z-[90] overflow-y-auto bg-slate-900/70 p-4 md:p-8">
+            <div className="document-print-toolbar mx-auto mb-4 flex max-w-5xl items-center justify-between rounded-lg bg-white p-3 shadow">
+              <div className="text-sm font-semibold text-slate-700">Xem trước bản in</div>
+              <div className="flex items-center gap-2">
+                {printDocument.doc_type?.startsWith('HD') && (
+                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                    Khổ giấy
+                    <select value={guidePaperSize} onChange={event => setGuidePaperSize(event.target.value)} className="rounded border border-slate-300 px-2 py-1">
+                      <option value="A3">A3 ngang</option>
+                      <option value="A2">A2 ngang</option>
+                    </select>
+                  </label>
+                )}
+                <button onClick={() => window.print()} className="flex items-center gap-2 rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white">
+                  <Printer className="h-4 w-4" /> In văn bản
+                </button>
+                <button onClick={() => setPrintDocument(null)} className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Đóng</button>
+              </div>
+            </div>
+            <article id="document-print-sheet" className={`mx-auto min-h-[297mm] w-full max-w-[210mm] bg-white p-[20mm] text-slate-900 shadow-xl ${printDocument.doc_type?.startsWith('HD') ? 'font-sans' : 'font-serif'}`}>
+              {printDocument.doc_type?.startsWith('HD') ? (
+                <header className="document-print-title mb-6 bg-[#0284C7] px-6 py-5 text-white">
+                  <div className="text-sm font-bold">{printDocument.doc_code} · {printDocument.version || 'V1.0'}</div>
+                  <h1 className="mt-2 text-3xl font-bold">{printDocument.title}</h1>
+                  <div className="mt-2 text-sm">{printDocument.department || 'Toàn Công Ty'}</div>
+                </header>
+              ) : (
+                <div className="mb-8 text-center">
+                  <h1 className="text-base font-bold uppercase">{printDocument.title}</h1>
+                  <p className="mt-2 text-sm">{printDocument.doc_code} · {printDocument.version || 'V1.0'}</p>
+                </div>
+              )}
+              <p className={`mb-4 text-sm font-bold ${isDocumentApproved(printDocument.approval_status) ? 'text-emerald-700' : 'text-red-700'}`}>
+                {isDocumentApproved(printDocument.approval_status) ? 'ĐÃ DUYỆT' : 'BẢN NHÁP - CHƯA ĐƯỢC PHÊ DUYỆT'}
+              </p>
+              {printDocument.effective_date && (
+                <p className="mb-4 text-sm">
+                  Ngày hiệu lực: {printDocument.effective_date.split('-').reverse().join('/')}
+                </p>
+              )}
+              <pre className={`whitespace-pre-wrap break-words ${printDocument.doc_type?.startsWith('HD') ? 'font-sans text-base leading-relaxed' : 'font-serif text-[12pt] leading-[1.15]'}`}>
+                {printDocument.content_json?.text || ''}
+              </pre>
+              {!printDocument.doc_type?.startsWith('HD') && (
+                <div className="mt-12 grid grid-cols-3 gap-4 text-center text-sm">
+                  <div><strong>NGƯỜI SOẠN THẢO</strong><div className="h-20" /><span>(Ký, ghi rõ họ tên)</span></div>
+                  <div><strong>NGƯỜI KIỂM TRA</strong><div className="h-20" /><span>(Ký, ghi rõ họ tên)</span></div>
+                  <div><strong>NGƯỜI PHÊ DUYỆT</strong><div className="h-20" /><span>(Ký, ghi rõ họ tên)</span></div>
+                </div>
+              )}
+            </article>
+          </div>
+        </>
       )}
     </div>
   );

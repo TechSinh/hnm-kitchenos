@@ -1,6 +1,5 @@
 // src/components/ReconciliationReport.tsx
 import { useEffect, useState, useCallback } from 'react';
-import * as XLSX from 'xlsx';
 import { supabase } from '../lib/supabase'; // 🛑 ĐÃ SỬA THÀNH ../
 
 interface ReportRow {
@@ -35,18 +34,24 @@ export default function ReconciliationReport({ branchId }: { branchId: string })
 
   useEffect(() => { fetchReport(); }, [fetchReport]);
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (data.length === 0) return alert('Không có dữ liệu để xuất!');
     
-    const ws = XLSX.utils.json_to_sheet(data.map(row => ({
-      'Tài khoản': row.account_code,
-      'Tổng Nợ': row.total_debit,
-      'Tổng Có': row.total_credit,
-      'Số dư': row.balance
-    })));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'DoiSoat');
-    XLSX.writeFile(wb, `Bao_Cao_Doi_Soat_${startDate}_den_${endDate}.xlsx`);
+    try {
+      const XLSX = await import('xlsx');
+      const ws = XLSX.utils.json_to_sheet(data.map(row => ({
+        'Tài khoản': row.account_code,
+        'Tổng Nợ': row.total_debit,
+        'Tổng Có': row.total_credit,
+        'Số dư': row.balance
+      })));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'DoiSoat');
+      XLSX.writeFile(wb, `Bao_Cao_Doi_Soat_${startDate}_den_${endDate}.xlsx`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      alert(`Không thể xuất Excel: ${message}`);
+    }
   };
 
   return (

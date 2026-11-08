@@ -1,77 +1,94 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
 import { ERPProvider } from './contexts/ERPContext';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthProvider';
+import { Toaster, toast } from 'sonner';
 
 import ErrorBoundary from './components/ErrorBoundary';
 import MainLayout from './layouts/MainLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute'; // Bắt buộc phải có để bảo vệ trang Import/Sync
-import LoginPage from './features/auth/LoginPage';
 
 // ===== I. BÁN HÀNG & ĐIỂM BÁN =====
-import ExecutiveDashboard from './features/dashboard/ExecutiveDashboard';
-import PosTerminal from './features/pos/PosTerminal';
-import Floor2POSScreen from './features/pos/Floor2POSScreen';
-import PosAndKitchenHub from './features/pos-sync/PosAndKitchenHub';
-import MealDistributionHub from './features/pos/MealDistributionHub'; 
+const LoginPage = lazy(() => import('./features/auth/LoginPage'));
+const ExecutiveDashboard = lazy(() => import('./features/dashboard/ExecutiveDashboard'));
+const MartCatalog = lazy(() => import('./features/pos/MartCatalog'));
+const Floor2POSScreen = lazy(() => import('./features/pos/Floor2POSScreen'));
+const CanteenShift = lazy(() => import('./features/pos/CanteenShift'));
+const PosAndKitchenHub = lazy(() => import('./features/pos-sync/PosAndKitchenHub'));
+const MealDistributionHub = lazy(() => import('./features/pos/MealDistributionHub'));
 
 // ===== II. DANH MỤC & ĐỊNH MỨC =====
-import ProductManager from './features/products/ProductManager';
-import DishBOManager from './features/dishes/DishBOManager';
-import DrinkRecipeManager from './features/drinks/DrinkRecipeManager';
-import MenuOptimizationModule from './features/menu-plan/MenuOptimizationModule';
+const ProductManager = lazy(() => import('./features/products/ProductManager'));
+const DishBOManager = lazy(() => import('./features/dishes/DishBOManager'));
+const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
+const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
 
 // ===== III. BẾP B1 & DINH DƯỠNG =====
-import ProductionCommandCenter from './features/b1-routing/ProductionCommandCenter';
-import PatientManager from './features/patients/PatientManager';
-import ClinicalMealsManager from './features/clinical-meals/ClinicalMealsManager';
-import WasteManager from './features/waste/WasteManager'; 
+const ProductionCommandCenter = lazy(() => import('./features/b1-routing/ProductionCommandCenter'));
+const PatientManager = lazy(() => import('./features/patients/PatientManager'));
+const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/ClinicalMealsManager'));
+const WasteManager = lazy(() => import('./features/waste/WasteManager'));
 
 // ===== IV. QUẢN TRỊ KHO =====
-import InventoryProcurementSuite from './features/inventory/InventoryProcurementSuite';
-import WarehouseManager from './features/warehouse/WarehouseManager';
-import SupermarketWarehouse from './features/warehouse/SupermarketWarehouse'; 
-import ExportManager from './features/inventory/ExportManager';
-import StocktakeManager from './features/inventory/StocktakeManager';
-import ExpiryWarningManager from './features/inventory/ExpiryWarningManager';
-import KitchenWIPManager from './features/warehouse/KitchenWIPManager';
-import YieldRateManager from './features/inventory/YieldRateManager';
+const InventoryProcurementSuite = lazy(() => import('./features/inventory/InventoryProcurementSuite'));
+const IngredientReceiptManager = lazy(() => import('./features/inventory/IngredientReceiptManager'));
+const SupermarketWarehouse = lazy(() => import('./features/warehouse/SupermarketWarehouse'));
+const ExportManager = lazy(() => import('./features/inventory/ExportManager'));
+const StocktakeManager = lazy(() => import('./features/inventory/StocktakeManager'));
+const ExpiryWarningManager = lazy(() => import('./features/inventory/ExpiryWarningManager'));
+const KitchenWIPManager = lazy(() => import('./features/warehouse/KitchenWIPManager'));
+const YieldRateManager = lazy(() => import('./features/inventory/YieldRateManager'));
+const StorageMonitor = lazy(() => import('./features/inventory/StorageMonitor'));
 
 // ===== V. THU MUA & NCC =====
-import SupplierManager from './features/supplier-management/SupplierManager';
-import PriceHistoryManager from './features/pricing/PriceHistoryManager';
-import PurchaseOrderManager from './features/po/PurchaseOrderManager';
-import PricingAndPOAutomation from './features/pricing/PricingAndPOAutomation'; 
-import ContractManager from './features/contracts/ContractManager';
+const SupplierManager = lazy(() => import('./features/supplier-management/SupplierManager'));
+const SupplierRating = lazy(() => import('./features/supplier-management/SupplierRating'));
+const PurchaseOrderManager = lazy(() => import('./features/po/PurchaseOrderManager'));
+const PricingAndPOAutomation = lazy(() => import('./features/pricing/PricingAndPOAutomation'));
+const ContractManager = lazy(() => import('./features/contracts/ContractManager'));
 
 // ===== VI. TÀI CHÍNH & NHÂN SỰ =====
-import FinanceControlSuite from './features/finance/FinanceControlSuite';
-import DebtReconciliation from './features/debt/DebtReconciliation';
-import ApprovalManager from './features/approvals/ApprovalManager'; 
-import ScheduleManager from './features/schedule/ScheduleManager';
-import AttendanceManager from './features/attendance/AttendanceManager';
-import PayrollManager from './features/payroll/PayrollManager';
-import StaffPage from './features/staff/StaffPage'; 
-import ImportStaffExcel from './features/staff/ImportStaffExcel'; 
-import SyncExternalData from './features/staff/SyncExternalData'; // 🟢 IMPORT TRANG ĐỒNG BỘ MỚI
-import RecruitmentManager from './features/hr/RecruitmentManager'; 
+const FinanceControlSuite = lazy(() => import('./features/finance/FinanceControlSuite'));
+const FoodCostMonitor = lazy(() => import('./features/finance/FoodCostMonitor'));
+const DebtReconciliation = lazy(() => import('./features/debt/DebtReconciliation'));
+const ApprovalManager = lazy(() => import('./features/approvals/ApprovalManager'));
+const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager'));
+const AttendanceManager = lazy(() => import('./features/attendance/AttendanceManager'));
+const PayrollManager = lazy(() => import('./features/payroll/PayrollManager'));
+const StaffPage = lazy(() => import('./features/staff/StaffPage'));
+const ImportStaffExcel = lazy(() => import('./features/staff/ImportStaffExcel'));
+const SyncExternalData = lazy(() => import('./features/staff/SyncExternalData'));
+const RecruitmentManager = lazy(() => import('./features/hr/RecruitmentManager'));
+
+if (typeof window !== 'undefined') {
+  window.alert = (message) => toast(String(message));
+}
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
-import InspectionAndPenalty from './features/qa/InspectionAndPenalty';
-import ThreeStepInspector from './features/qa/ThreeStepInspector';
-import CCPMonitor from './features/qa/CCPMonitor'; 
-import SatisfactionSurvey from './features/qa/SatisfactionSurvey'; 
-import PublicSurvey from './features/qa/PublicSurvey'; 
-import DocumentManager from './features/documents/DocumentManager';
-import CorrespondenceManager from './features/documents/CorrespondenceManager'; 
-import SystemSettings from './features/settings/SystemSettings';
+const InspectionAndPenalty = lazy(() => import('./features/qa/InspectionAndPenalty'));
+const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
+const FoodPreparationLog = lazy(() => import('./features/qa/FoodPreparationLog'));
+const SopAssessmentPreview = lazy(() => import('./features/qa/SopAssessmentPreview'));
+const FoodSafetyIncidents = lazy(() => import('./features/qa/FoodSafetyIncidents'));
+const CCPMonitor = lazy(() => import('./features/qa/CCPMonitor'));
+const SatisfactionSurvey = lazy(() => import('./features/qa/SatisfactionSurvey'));
+const CsatMonitor = lazy(() => import('./features/qa/CsatMonitor'));
+const AidetVisualTraining = lazy(() => import('./features/qa/AidetVisualTraining'));
+const ManagementReports = lazy(() => import('./features/reports/ManagementReports'));
+const PublicSurvey = lazy(() => import('./features/qa/PublicSurvey'));
+const DocumentManager = lazy(() => import('./features/documents/DocumentManager'));
+const CorrespondenceManager = lazy(() => import('./features/documents/CorrespondenceManager'));
+const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
 
 export default function App() {
   return (
     <ErrorBoundary>
+      <Toaster position="top-right" richColors closeButton duration={4000} />
       <AuthProvider>
         <ERPProvider>
-          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <BrowserRouter>
+            <Suspense fallback={<div className="p-6 text-center text-slate-500">Đang tải phân hệ...</div>}>
             <Routes>
               {/* Trang Đăng nhập */}
               <Route path="/login" element={<LoginPage />} />
@@ -86,10 +103,12 @@ export default function App() {
                   {/* ===== I. BÁN HÀNG & ĐIỂM BÁN ===== */}
                   <Route index element={<ExecutiveDashboard />} />
                   <Route path="/meal-distribution" element={<MealDistributionHub />} /> 
-                  <Route path="/pos-canteen" element={<Floor2POSScreen />} />
+                  <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
+                  <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
+                  <Route path="/canteen-shift" element={<CanteenShift />} />
                   <Route path="/pos-remote" element={<PosAndKitchenHub />} />
                   <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
-                  <Route path="/pos-mart" element={<PosTerminal />} />
+                  <Route path="/pos-mart" element={<MartCatalog />} />
 
                   {/* ===== II. DANH MỤC & ĐỊNH MỨC ===== */}
                   <Route path="/products" element={<ProductManager />} />
@@ -101,21 +120,25 @@ export default function App() {
                   <Route path="/b1-routing" element={<ProductionCommandCenter />} />
                   <Route path="/patients" element={<PatientManager />} />
                   <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
+                  <Route path="/food-preparation" element={<FoodPreparationLog />} />
                   <Route path="/waste" element={<WasteManager />} />
 
                   {/* ===== IV. QUẢN TRỊ KHO ===== */}
                   <Route path="/inventory" element={<InventoryProcurementSuite />} />
                   <Route path="/warehouse" element={<SupermarketWarehouse />} />
-                  <Route path="/import" element={<WarehouseManager />} />
+                  <Route path="/import" element={<IngredientReceiptManager />} />
                   <Route path="/export" element={<ExportManager />} />
                   <Route path="/stocktake" element={<StocktakeManager />} />
                   <Route path="/expiry" element={<ExpiryWarningManager />} />
+                  <Route path="/storage-monitor" element={<StorageMonitor />} />
                   <Route path="/kitchen-wip" element={<KitchenWIPManager />} />
                   <Route path="/yield-rate" element={<YieldRateManager />} />
 
                   {/* ===== V. THU MUA & NCC ===== */}
                   <Route path="/suppliers" element={<SupplierManager />} />
+                  <Route path="/supplier-rating" element={<SupplierRating />} />
                   <Route path="/po" element={<PurchaseOrderManager />} />
+                  <Route path="/food-cost" element={<FoodCostMonitor />} />
                   <Route path="/pricing" element={<PricingAndPOAutomation />} />
                   <Route path="/contracts" element={<ContractManager />} />
 
@@ -153,9 +176,14 @@ export default function App() {
 
                   {/* ===== VII. KIỂM TRA & TÀI LIỆU ===== */}
                   <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
+                  <Route path="/qa-sop-preview" element={<SopAssessmentPreview />} />
+                  <Route path="/qa-incidents" element={<FoodSafetyIncidents />} />
                   <Route path="/qa-three-step" element={<ThreeStepInspector />} />
                   <Route path="/qa-ccp" element={<CCPMonitor />} />
                   <Route path="/qa-survey" element={<SatisfactionSurvey />} /> 
+                  <Route path="/qa-csat" element={<CsatMonitor />} />
+                  <Route path="/qa-aidet-visual" element={<AidetVisualTraining />} />
+                  <Route path="/management-reports" element={<ManagementReports />} />
                   <Route path="/correspondences" element={<CorrespondenceManager />} /> 
                   <Route path="/documents" element={<DocumentManager />} />
                   <Route path="/settings" element={<SystemSettings />} />
@@ -165,6 +193,7 @@ export default function App() {
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </ERPProvider>
       </AuthProvider>
