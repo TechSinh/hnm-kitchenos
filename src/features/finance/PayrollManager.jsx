@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   Calculator, FileSpreadsheet, RefreshCw, Users, Clock, 
   AlertTriangle, Banknote, X, 
@@ -93,7 +93,7 @@ export default function PayrollManager() {
   // ==========================================
   // FETCH DATA
   // ==========================================
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       // 1. Lấy bảng lương tháng
@@ -127,9 +127,9 @@ export default function PayrollManager() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedMonth]);
 
-  useEffect(() => { fetchData(); }, [selectedMonth]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   // ==========================================
   // XỬ LÝ BẬC LƯƠNG (CRUD)

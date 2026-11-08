@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle, Loader2, Truck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { isMockDataEnabled, supabase } from '../../lib/supabase';
@@ -44,7 +44,7 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
     collectionVehicleCode: ''
   });
 
-  const loadRecord = async () => {
+  const loadRecord = useCallback(async () => {
     setLoading(true);
     if (isMockDataEnabled) {
       setRecord(getMockSablDelivery(order.id));
@@ -62,11 +62,11 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
       setRecord(data);
     }
     setLoading(false);
-  };
+  }, [order.id]);
 
   useEffect(() => {
     loadRecord();
-  }, [order.id]);
+  }, [loadRecord]);
 
   const status = record?.status || 'READY';
   const action = status === 'READY' ? 'DISPATCH'

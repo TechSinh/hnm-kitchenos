@@ -6,18 +6,44 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { errorMessage } from '../../utils/errorMessage';
+
+// DTO khớp bảng products / hnm_inventory_transactions
+interface ProductRow {
+  id: string;
+  name: string;
+  sku?: string | null;
+  stock_quantity?: number | null;
+  unit?: string | null;
+}
+
+interface InventoryTransactionRow {
+  id: string;
+  product_id: string;
+  transaction_type: 'IN' | 'OUT' | string;
+  quantity: number;
+  note?: string | null;
+  created_at?: string;
+  products?: Pick<ProductRow, 'name' | 'unit' | 'sku'> | null;
+}
+
+interface TransactionForm {
+  product_id: string;
+  transaction_type: 'IN' | 'OUT';
+  quantity: number;
+  note: string;
+}
 
 export default function WarehouseManager() {
-  const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'history'
+  const [activeTab, setActiveTab] = useState('transactions');
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   
-  const [products, setProducts] = useState([]);
-  const [transactions, setTransactions] = useState([]);
+  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [transactions, setTransactions] = useState<InventoryTransactionRow[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // State Form Nhập/Xuất
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<TransactionForm>({
     product_id: '',
     transaction_type: 'IN',
     quantity: 1,
@@ -25,9 +51,6 @@ export default function WarehouseManager() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ==========================================
-  // 1. KIỂM TRA QUYỀN & LẤY DỮ LIỆU
-  // ==========================================
   const checkAdmin = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
@@ -39,7 +62,6 @@ export default function WarehouseManager() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      // Lấy danh sách sản phẩm (để chọn khi nhập/xuất)
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('id, name, sku, stock_quantity, unit')
@@ -47,7 +69,6 @@ export default function WarehouseManager() {
       if (prodErr) throw prodErr;
       setProducts(prodData || []);
 
-      // Lấy lịch sử giao dịch kho
       const { data: transData, error: transErr } = await supabase
         .from('hnm_inventory_transactions')
         .select(`
@@ -60,8 +81,8 @@ export default function WarehouseManager() {
       if (transErr) throw transErr;
       setTransactions(transData || []);
       
-    } catch (err) {
-      toast.error("Lỗi tải dữ liệu: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Lỗi tải dữ liệu: " + errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -72,10 +93,7 @@ export default function WarehouseManager() {
     fetchData();
   }, []);
 
-  // ==========================================
-  // 2. XỬ LÝ NHẬP/XUẤT KHO
-  // ==========================================
-  const handleSubmitTransaction = async (e) => {
+  const handleSubmitTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền lập phiếu Kho!");
     if (!form.product_id) return toast.error("Vui lòng chọn sản phẩm!");
@@ -94,20 +112,16 @@ export default function WarehouseManager() {
 
       toast.success(`Đã lập phiếu ${form.transaction_type === 'IN' ? 'NHẬP' : 'XUẤT'} kho thành công!`);
       
-      // Reset form và load lại data
       setForm({ ...form, product_id: '', quantity: 1, note: '' });
       fetchData();
       
-    } catch (err) {
-      toast.error("Lỗi lập phiếu: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Lỗi lập phiếu: " + errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // ==========================================
-  // 3. LỌC LỊCH SỬ
-  // ==========================================
   const filteredTransactions = useMemo(() => {
     return transactions.filter(t => 
       t.products?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -118,8 +132,6 @@ export default function WarehouseManager() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      
-      {/* HEADER */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -134,7 +146,6 @@ export default function WarehouseManager() {
         )}
       </div>
 
-      {/* TABS */}
       <div className="flex border-b border-slate-200 mb-6">
         <button
           onClick={() => setActiveTab('transactions')}
@@ -154,7 +165,6 @@ export default function WarehouseManager() {
         </button>
       </div>
 
-      {/* TAB 1: LẬP PHIẾU NHẬP/XUẤT */}
       {activeTab === 'transactions' && (
         <div className="max-w-3xl mx-auto bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden animate-fadeIn">
           <div className="bg-slate-800 px-6 py-4 text-white font-bold flex items-center gap-2">
@@ -162,8 +172,6 @@ export default function WarehouseManager() {
           </div>
           
           <form onSubmit={handleSubmitTransaction} className="p-6 space-y-6">
-            
-            {/* Chọn Loại Giao Dịch */}
             <div className="grid grid-cols-2 gap-4">
               <button
                 type="button"
@@ -185,13 +193,12 @@ export default function WarehouseManager() {
               </button>
             </div>
 
-            {/* Chọn Sản Phẩm */}
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Chọn Sản phẩm <span className="text-red-500">*</span></label>
               <select 
                 required
                 value={form.product_id}
-                onChange={(e) => setForm({ ...form, product_id: e.target.value })}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm({ ...form, product_id: e.target.value })}
                 className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
               >
                 <option value="">-- Tìm và chọn sản phẩm --</option>
@@ -203,7 +210,6 @@ export default function WarehouseManager() {
               </select>
             </div>
 
-            {/* Số lượng & Ghi chú */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-2">Số lượng <span className="text-red-500">*</span></label>
@@ -212,7 +218,7 @@ export default function WarehouseManager() {
                   min="1"
                   required
                   value={form.quantity}
-                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, quantity: Number(e.target.value) })}
                   className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-lg text-center" 
                 />
               </div>
@@ -221,14 +227,13 @@ export default function WarehouseManager() {
                 <input 
                   type="text" 
                   value={form.note}
-                  onChange={(e) => setForm({ ...form, note: e.target.value })}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, note: e.target.value })}
                   placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng từ NCC Pepsi...' : 'VD: Hàng hỏng, chuyển qua POS...'}
                   className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
                 />
               </div>
             </div>
 
-            {/* Nút Submit */}
             <div className="pt-4 border-t">
               <button 
                 type="submit" 
@@ -245,7 +250,6 @@ export default function WarehouseManager() {
         </div>
       )}
 
-      {/* TAB 2: LỊCH SỬ THẺ KHO */}
       {activeTab === 'history' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden animate-fadeIn">
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
@@ -275,14 +279,14 @@ export default function WarehouseManager() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan="5" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
                 ) : filteredTransactions.length === 0 ? (
-                  <tr><td colSpan="5" className="p-8 text-center text-slate-500">Chưa có giao dịch kho nào.</td></tr>
+                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">Chưa có giao dịch kho nào.</td></tr>
                 ) : (
                   filteredTransactions.map(t => (
                     <tr key={t.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 text-slate-600 font-mono text-xs">
-                        {new Date(t.created_at).toLocaleString('vi-VN')}
+                        {t.created_at ? new Date(t.created_at).toLocaleString('vi-VN') : '---'}
                       </td>
                       <td className="px-4 py-3">
                         {t.transaction_type === 'IN' ? (
@@ -298,7 +302,7 @@ export default function WarehouseManager() {
                       <td className={`px-4 py-3 text-center font-bold text-lg ${t.transaction_type === 'IN' ? 'text-emerald-600' : 'text-rose-600'}`}>
                         {t.transaction_type === 'IN' ? '+' : '-'}{t.quantity} <span className="text-sm text-slate-500 font-normal">{t.products?.unit}</span>
                       </td>
-                      <td className="px-4 py-3 text-slate-600 italic text-xs max-w-xs truncate" title={t.note}>{t.note || '---'}</td>
+                      <td className="px-4 py-3 text-slate-600 italic text-xs max-w-xs truncate" title={t.note || ''}>{t.note || '---'}</td>
                     </tr>
                   ))
                 )}
@@ -307,7 +311,6 @@ export default function WarehouseManager() {
           </div>
         </div>
       )}
-
     </div>
   );
 }
