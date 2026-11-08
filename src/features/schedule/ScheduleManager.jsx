@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, 
   Plus, X, RefreshCw, Sun, Moon, Sunset, Users, UserCheck, Trash2
@@ -64,7 +64,7 @@ export default function ScheduleManager() {
     setCurrentDate(newDate);
   };
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const { data: staffData, error: staffError } = await supabase
@@ -91,11 +91,11 @@ export default function ScheduleManager() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [weekDays]);
 
   useEffect(() => {
     fetchData();
-  }, [currentDate]);
+  }, [fetchData]);
 
   const handleAddShiftClick = (dateStr, shiftId) => {
     setSelectedDate(dateStr);

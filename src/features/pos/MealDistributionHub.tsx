@@ -6,33 +6,67 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { errorMessage } from '../../utils/errorMessage';
+
+// DTO khớp hnm_staff_profiles / hnm_menu_items / hnm_meal_distributions
+interface EmployeeInfo {
+  id: string;
+  full_name: string;
+  employee_code?: string | null;
+  job_title?: string | null;
+  status?: string | null;
+}
+
+interface AttendanceStatus {
+  isLate: boolean;
+  isVeryEarly: boolean;
+  checkInTime: string | null;
+  lateMinutes: number;
+}
+
+interface MenuItemRow {
+  id: string;
+  item_name: string;
+  category?: string | null;
+  price?: number | null;
+  is_active?: boolean;
+}
+
+type SelectedMenuItem = MenuItemRow & { selectedMealType: string };
+
+interface DistributionLog {
+  id: string;
+  staff_id: string;
+  staff_name: string;
+  meal_type?: string | null;
+  items_json?: SelectedMenuItem[] | null;
+  total_deduction: number;
+  distributed_at: string;
+}
 
 export default function MealDistributionHub() {
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   
   const [employeeCode, setEmployeeCode] = useState('');
-  const [employee, setEmployee] = useState(null);
+  const [employee, setEmployee] = useState<EmployeeInfo | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
-  const [attendanceStatus, setAttendanceStatus] = useState({
+  const [attendanceStatus, setAttendanceStatus] = useState<AttendanceStatus>({
     isLate: false,
     isVeryEarly: false,
     checkInTime: null,
     lateMinutes: 0
   });
 
-  const [menuItems, setMenuItems] = useState([]);
-  const [selectedItems, setSelectedItems] = useState([]);
+  const [menuItems, setMenuItems] = useState<MenuItemRow[]>([]);
+  const [selectedItems, setSelectedItems] = useState<SelectedMenuItem[]>([]);
   const [activeCategory, setActiveCategory] = useState('Món Chính');
 
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState<DistributionLog[]>([]);
   const [isDistributing, setIsDistributing] = useState(false);
-  const [selectedLogIds, setSelectedLogIds] = useState([]);
+  const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
 
-  // ==========================================
-  // 1. LẤY DỮ LIỆU
-  // ==========================================
   const checkAdmin = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
@@ -50,7 +84,7 @@ export default function MealDistributionHub() {
         .limit(20);
       setHistory(data || []);
       setSelectedLogIds([]);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Lỗi tải lịch sử:", err);
     }
   };
@@ -62,7 +96,7 @@ export default function MealDistributionHub() {
         .select('*')
         .eq('is_active', true);
       setMenuItems(data || []);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Lỗi tải thực đơn:", err);
     }
   };
@@ -74,10 +108,7 @@ export default function MealDistributionHub() {
     if (inputRef.current) inputRef.current.focus();
   }, []);
 
-  // ==========================================
-  // 2. TÌM KIẾM NHÂN VIÊN
-  // ==========================================
-  const handleSearchEmployee = async (e) => {
+  const handleSearchEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!employeeCode.trim()) return toast.error("Vui lòng nhập mã nhân viên!");
 
@@ -140,7 +171,7 @@ export default function MealDistributionHub() {
 
         if (checkInDate > standardStart) {
           isLate = true;
-          lateMinutes = Math.floor((checkInDate - standardStart) / 60000);
+          lateMinutes = Math.floor((checkInDate.getTime() - standardStart.getTime()) / 60000);
         }
 
         if (checkInDate <= veryEarlyTime) {
@@ -154,8 +185,8 @@ export default function MealDistributionHub() {
       setActiveCategory(isVeryEarly ? 'Điểm tâm sáng' : 'Món Chính');
 
       toast.success(`Xin chào, ${empData.full_name}!`);
-    } catch (err) {
-      toast.error(err.message);
+    } catch (err: unknown) {
+      toast.error(errorMessage(err));
     } finally {
       setIsSearching(false);
     }
@@ -169,19 +200,15 @@ export default function MealDistributionHub() {
     if (inputRef.current) inputRef.current.focus();
   };
 
-  // ==========================================
-  // 3. LOGIC TÍNH TIỀN (PHÂN BỔ THEO TAB)
-  // ==========================================
-  const getOriginalPrice = (item) => Number(item.price) || 0;
+  const getOriginalPrice = (item: MenuItemRow) => Number(item.price) || 0;
 
-  const toggleItem = (item) => {
+  const toggleItem = (item: MenuItemRow) => {
     if (!employee) return toast.warning("Vui lòng xác thực nhân viên trước!");
     
     const isSelected = selectedItems.find(i => i.id === item.id);
     if (isSelected) {
       setSelectedItems(prev => prev.filter(i => i.id !== item.id));
     } else {
-      // 🟢 GẮN THÊM THUỘC TÍNH: Món này được chọn ở Tab nào (Sáng hay Trưa)
       setSelectedItems(prev => [...prev, { ...item, selectedMealType: activeCategory }]);
     }
   };
@@ -192,8 +219,7 @@ export default function MealDistributionHub() {
     let breakfastTotal = 0;
     let lunchTotal = 0;
     
-    // 1. Phân loại tổng tiền theo Tab
-    selectedItems.forEach(item => {
+    selectedItems.forEach((item: SelectedMenuItem) => {
       const price = getOriginalPrice(item);
       if (item.selectedMealType === 'Điểm tâm sáng') {
         breakfastTotal += price;
@@ -204,16 +230,12 @@ export default function MealDistributionHub() {
 
     let finalDeduction = 0;
 
-    // 2. Tính tiền cho Bữa Sáng
     if (breakfastTotal > 0) {
-      // Nếu đi làm sớm, được miễn phí 15.000đ cho bữa sáng
       const allowance = attendanceStatus.isVeryEarly ? 15000 : 0;
       finalDeduction += Math.max(0, breakfastTotal - allowance);
     }
 
-    // 3. Tính tiền cho Bữa Trưa
     if (lunchTotal > 0) {
-      // Nếu không đi muộn, được miễn phí 40.000đ cho bữa trưa
       const allowance = !attendanceStatus.isLate ? 40000 : 0;
       finalDeduction += Math.max(0, lunchTotal - allowance);
     }
@@ -221,9 +243,6 @@ export default function MealDistributionHub() {
     return finalDeduction;
   }, [selectedItems, attendanceStatus]);
 
-  // ==========================================
-  // 4. XÁC NHẬN CẤP PHÁT
-  // ==========================================
   const handleConfirmDistribution = async () => {
     if (!employee) return toast.error("Chưa xác thực nhân viên!");
     if (selectedItems.length === 0) return toast.error("Vui lòng chọn ít nhất 1 món ăn!");
@@ -244,17 +263,14 @@ export default function MealDistributionHub() {
       toast.success(`Đã cấp phát thành công cho ${employee.full_name}!`);
       handleReset();
       fetchHistory();
-    } catch (err) {
-      toast.error("Lỗi cấp phát: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Lỗi cấp phát: " + errorMessage(err));
     } finally {
       setIsDistributing(false);
     }
   };
 
-  // ==========================================
-  // 5. XÓA LỊCH SỬ
-  // ==========================================
-  const toggleLogSelection = (id) => {
+  const toggleLogSelection = (id: string) => {
     setSelectedLogIds(prev => 
       prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
     );
@@ -268,31 +284,25 @@ export default function MealDistributionHub() {
       await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds);
       toast.success(`Đã xóa lịch sử!`);
       fetchHistory();
-    } catch (err) {
-      toast.error("Lỗi xóa: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Lỗi xóa: " + errorMessage(err));
     }
   };
 
-  // ==========================================
-  // 6. LỌC MÓN ĂN HIỂN THỊ
-  // ==========================================
   const getDisplayMenu = () => {
     if (activeCategory === 'Điểm tâm sáng') {
-      // Lấy các món được đánh dấu là Điểm tâm hoặc Đồ uống
       return menuItems.filter(item => 
-        ['Điểm tâm', 'Đồ uống'].includes(item.category) || item.item_name.includes('Phở') || item.item_name.includes('Bún')
+        ['Điểm tâm', 'Đồ uống'].includes(item.category ?? '') || item.item_name.includes('Phở') || item.item_name.includes('Bún')
       );
     }
-    // Món chính hiển thị toàn bộ (trừ Đồ uống)
     return menuItems.filter(item => item.category !== 'Đồ uống');
   };
 
   const currentMenuList = getDisplayMenu();
-  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+  const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans flex flex-col h-screen overflow-hidden">
-      {/* HEADER */}
       <div className="mb-4 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -346,7 +356,6 @@ export default function MealDistributionHub() {
                 <p className="text-sm text-slate-500 mb-1">{employee.job_title}</p>
                 <p className="text-xs font-mono bg-slate-100 px-2 py-1 rounded text-slate-600 mb-4">{employee.employee_code}</p>
                 
-                {/* TRẠNG THÁI CHẤM CÔNG */}
                 <div className={`w-full p-3 rounded-lg text-sm font-semibold text-center border mb-4 ${attendanceStatus.isLate ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
                   {attendanceStatus.isLate ? (
                     <div className="flex flex-col items-center gap-1">
@@ -369,7 +378,6 @@ export default function MealDistributionHub() {
                   )}
                 </div>
 
-                {/* TỔNG TIỀN TRỪ LƯƠNG */}
                 <div className={`w-full p-4 rounded-xl text-center mb-4 border ${totalDeduction > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'}`}>
                   <div className="text-xs uppercase font-bold text-slate-500 mb-1">Tổng tiền trừ lương</div>
                   <div className={`text-2xl font-black ${totalDeduction > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
@@ -505,7 +513,7 @@ export default function MealDistributionHub() {
                       {new Date(log.distributed_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} - {new Date(log.distributed_at).toLocaleDateString('vi-VN')}
                     </div>
                     <div className="text-xs text-slate-600 mt-1 bg-slate-50 p-1.5 rounded border border-slate-100 line-clamp-2">
-                      {log.items_json?.map(i => i.item_name).join(', ')}
+                      {log.items_json?.map((i: SelectedMenuItem) => i.item_name).join(', ')}
                     </div>
                     {log.total_deduction > 0 && (
                       <div className="text-xs font-bold text-rose-600 mt-1">

@@ -25,6 +25,9 @@ export default defineConfig([
       'react/jsx-uses-vars': 'error',
       'react/jsx-uses-react': 'error',
       'unused-imports/no-unused-imports': 'error',
+      // Pattern fetch-on-mount (gọi load() trong useEffect) là chuẩn hiện hành của dự án;
+      // rule mới của react-hooks v7 yêu cầu refactor lớn — tắt có kiểm soát, sẽ bật lại khi chuyển sang react-query.
+      'react-hooks/set-state-in-effect': 'off',
     },
   },
   {
@@ -39,6 +42,10 @@ export default defineConfig([
       globals: globals.browser,
     },
     plugins: { 'unused-imports': unusedImports },
-    rules: { 'unused-imports/no-unused-imports': 'error' },
+    rules: {
+      'unused-imports/no-unused-imports': 'error',
+      // Đồng bộ với khối JSX: pattern fetch-on-mount hiện hành, tắt có kiểm soát.
+      'react-hooks/set-state-in-effect': 'off',
+    },
   },
 ])

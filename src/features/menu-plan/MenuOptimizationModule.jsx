@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Calculator, AlertTriangle, CheckCircle,
   Sparkles, Info, X, ChefHat, Scale, Printer, Clock,
@@ -211,7 +211,7 @@ export default function MenuOptimizationModule() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const calculateSupplyPlan = () => {
+  const calculateSupplyPlan = useCallback(() => {
     const dayMenu = menuData.filter(m => m.day === 'Thứ 2'); 
     const lunchMenu = dayMenu.find(m => m.shift === 'Trưa');
     const dinnerMenu = dayMenu.find(m => m.shift === 'Chiều');
@@ -240,9 +240,9 @@ export default function MenuOptimizationModule() {
       const packagesNeeded = Math.ceil(weightInKg / ing.packaging);
       return { name: ing.name, totalWeight: weightInKg, unit: ing.unit, packaging: ing.packaging, packagesNeeded, estimatedCost: weightInKg * ing.price };
     }).sort((a, b) => b.totalWeight - a.totalWeight);
-  };
+  }, [menuData, supplyParams]);
 
-  const supplyPlanData = useMemo(() => showSupplyModal ? calculateSupplyPlan() : [], [showSupplyModal, supplyParams, menuData]);
+  const supplyPlanData = useMemo(() => showSupplyModal ? calculateSupplyPlan() : [], [showSupplyModal, calculateSupplyPlan]);
   const totalSupplyCost = supplyPlanData.reduce((sum, item) => sum + item.estimatedCost, 0);
 
   const timelineSteps = [

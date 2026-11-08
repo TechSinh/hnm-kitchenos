@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   FileText, Plus, Search, Edit, Trash2, X, RefreshCw, 
   UploadCloud, Download, Eye, ShieldCheck, File, 
@@ -81,17 +81,17 @@ export default function DocumentManager() {
   const [isAIAnalyzing, setIsAIAnalyzing] = useState(false);
   const [aiAnalysisResult, setAiAnalysisResult] = useState('');
 
-  const fetchDocuments = async () => {
+  const fetchDocuments = useCallback(async () => {
     const { data, error } = await supabase.from('hnm_documents_repository').select('*').order('created_at', { ascending: false });
     if (error) { toast.error(`Không tải được văn bản: ${error.message}`); return; }
     setDocuments(data || []);
-  };
+  }, []);
 
-  const fetchFolders = async () => {
+  const fetchFolders = useCallback(async () => {
     const { data } = await supabase.from('document_folders').select('*').order('name', { ascending: true });
     setFolders(data || []);
-    if (data && data.length > 0 && !selectedFolder) setSelectedFolder(data[0]);
-  };
+    if (data && data.length > 0) setSelectedFolder(prev => prev || data[0]);
+  }, []);
 
   const fetchFilesInFolder = async (folderId) => {
     if (!folderId) return;
@@ -102,7 +102,7 @@ export default function DocumentManager() {
   useEffect(() => { 
     fetchDocuments();
     fetchFolders();
-  }, []);
+  }, [fetchDocuments, fetchFolders]);
 
   useEffect(() => { if (selectedFolder) fetchFilesInFolder(selectedFolder.id); }, [selectedFolder]);
 

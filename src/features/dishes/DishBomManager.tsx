@@ -92,7 +92,6 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
   }, []);
 
   // The initial request synchronizes this panel with the remote BOM catalog.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   const execute = async (request: Pending) => {
