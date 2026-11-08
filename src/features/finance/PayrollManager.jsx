@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Calculator, FileSpreadsheet, RefreshCw, Users, Clock, 
-  AlertTriangle, Banknote, CheckCircle2, X, Download, 
-  ChevronRight, Lock, Search, UploadCloud, FileImage, 
+  AlertTriangle, Banknote, X, 
+  ChevronRight, Search, UploadCloud, FileImage, 
   Settings, Plus, Trash2, Edit, Sparkles
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
@@ -32,7 +31,7 @@ const parseImportAmount = (value) => {
   return Number.isFinite(amount) ? amount : 0;
 };
 
-const extractDetailedSalaryRows = (worksheet) => {
+const extractDetailedSalaryRows = (worksheet, XLSX) => {
   const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true });
   const headerRowIndex = rows.findIndex(row => {
     const normalized = row.map(normalizeImportHeader);
@@ -275,11 +274,12 @@ export default function PayrollManager() {
       const reader = new FileReader();
       reader.onload = async (event) => {
         try {
+          const XLSX = await import('xlsx');
           const data = new Uint8Array(event.target.result);
           const workbook = XLSX.read(data, { type: 'array' });
           const sheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[sheetName];
-          const detailedRows = extractDetailedSalaryRows(worksheet);
+          const detailedRows = extractDetailedSalaryRows(worksheet, XLSX);
           const json = detailedRows.length ? [] : XLSX.utils.sheet_to_json(worksheet);
           const standardRows = json.map(row => {
             const jobTitle = String(findImportValue(row, ['Vị trí / Chức danh', 'Chức danh', 'Vị trí', 'Chức vụ']) || '').trim();

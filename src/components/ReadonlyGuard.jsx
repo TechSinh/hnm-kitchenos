@@ -2,13 +2,14 @@ import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 
-export default function ReadonlyGuard({ children, fallback = null }) {
+export default function ReadonlyGuard({ children }) {
   const { role } = useAuth();
   
   // Kiểm tra quyền Admin
-  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  const normalizedRole = String(role || '').toUpperCase();
+  const canWrite = ['ADMIN', 'CHEF', 'CASHIER', 'WAREHOUSE', 'QA', 'QUẢN TRỊ VIÊN'].includes(normalizedRole);
 
-  if (!isAdmin) {
+  if (!canWrite) {
     // Nếu là Viewer, hiển thị giao diện mờ và chặn sự kiện click, báo lỗi nhẹ nhàng
     return (
       <div 

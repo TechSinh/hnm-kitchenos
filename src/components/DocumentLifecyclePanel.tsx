@@ -25,7 +25,9 @@ export function DocumentLifecyclePanel({ documentId, userId, branchId }: { docum
       if (actionType === 'REVERSE') await reverse(reason.trim(), userId, branchId);
       if (actionType === 'REJECT')  await reject(reason.trim(), userId, branchId);
       setReason(''); setActionType(null);
-    } catch (e) {}
+    } catch (error) {
+      console.error('Không thể xử lý chứng từ:', error);
+    }
   };
 
   return (

@@ -1,6 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
+import { newIdempotencyKey } from '../../lib/idempotency';
+import { requirePosDevice } from './posDevice.mjs';
+import { enqueuePosTransaction, type PosTransactionRequest } from '../../services/posOutbox';
+import { usePosOutbox } from '../../hooks/usePosOutbox';
+import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { toast } from 'sonner';
+import { errorMessage } from '../../utils/errorMessage';
 import { 
   ShoppingCart, Plus, Minus, Trash2, Search, 
   CreditCard, Banknote, X, Loader2, Coffee, Utensils, Soup, CheckCircle2
@@ -34,6 +40,8 @@ export default function PosTerminal() {
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
   const [customerCash, setCustomerCash] = useState<string>('');
+  const checkoutRequest = useRef<{ signature: string; key: string } | null>(null);
+  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
 
   // --- FETCH DATA ---
   const fetchMenu = async () => {
@@ -48,9 +56,9 @@ export default function PosTerminal() {
 
       if (error) throw error;
       setMenuItems(data || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Lỗi tải thực đơn:', err);
-      toast.error('Lỗi tải thực đơn: ' + err.message);
+      toast.error('Lỗi tải thực đơn: ' + errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -120,24 +128,57 @@ export default function PosTerminal() {
     }
 
     setSubmitting(true);
+    let request: PosTransactionRequest | null = null;
+    let idempotencyKey = '';
+    let originUserId = '';
     try {
-      // Chuẩn bị payload ghi vào bảng sales_transactions
-      const payload = {
-        items_json: cart,
-        method: paymentMethod,
-        total_gross_amount: totalAmount,
-        amount_collected: paymentMethod === 'CASH' ? Number(customerCash) || totalAmount : totalAmount,
-        customer_type: 'Khách lẻ',
-        status: 'COMPLETED'
+      const device = requirePosDevice(localStorage);
+      request = {
+        p_catalog_source: 'MENU',
+        p_items: cart.map(item => ({ item_id: item.id, quantity: item.quantity })),
+        p_method: paymentMethod === 'TRANSFER' ? 'QR_TRANSFER' : paymentMethod,
+        p_amount_collected: paymentMethod === 'CASH' ? Number(customerCash) || totalAmount : totalAmount,
+        p_customer_type: 'Khách lẻ',
+        p_floor: device.floor,
+        p_location: `Tầng ${device.floor}`,
+        p_device_id: device.id,
+        p_device_secret: device.secret,
       };
+      const signature = JSON.stringify(request);
+      if (!checkoutRequest.current || checkoutRequest.current.signature !== signature) {
+        checkoutRequest.current = { signature, key: newIdempotencyKey() };
+      }
+      idempotencyKey = checkoutRequest.current.key;
 
-      const { error } = await supabase
-        .from('sales_transactions')
-        .insert([payload]);
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.user.id) throw new Error('Phiên đăng nhập không hợp lệ để ghi nhận giao dịch.');
+      originUserId = session.user.id;
+
+      if (!navigator.onLine) {
+        if (request.p_method !== 'CASH') {
+          throw new Error('Chuyển khoản cần kết nối để xác nhận; chỉ giao dịch tiền mặt được lưu chờ ngoại tuyến.');
+        }
+        await enqueuePosTransaction(request, idempotencyKey, originUserId);
+        toast.warning('Đã lưu cục bộ giao dịch tiền mặt; giao dịch chưa được xác nhận trên máy chủ.');
+        checkoutRequest.current = null;
+        setCart([]);
+        setIsCheckoutModalOpen(false);
+        setCustomerCash('');
+        setPaymentMethod('CASH');
+        return;
+      }
+
+      const { error } = await supabase.rpc('fn_create_pos_transaction_device', {
+        ...request,
+        p_origin_user_id: originUserId,
+        p_idempotency_key: idempotencyKey
+      });
 
       if (error) throw error;
 
       toast.success('Thanh toán thành công!');
+      checkoutRequest.current = null;
       
       // Reset giỏ hàng
       setCart([]);
@@ -145,9 +186,29 @@ export default function PosTerminal() {
       setCustomerCash('');
       setPaymentMethod('CASH');
       
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      const transportFailure = !navigator.onLine
+        || err instanceof TypeError
+        || /failed to fetch|network error|fetch failed|load failed/i.test(message);
+      if (request?.p_method === 'CASH' && idempotencyKey && originUserId && transportFailure) {
+        try {
+          await enqueuePosTransaction(request, idempotencyKey, originUserId);
+          toast.warning('Mất kết nối khi gửi giao dịch. Đã lưu cùng mã chống trùng; giao dịch chờ đồng bộ và chưa được xác nhận.');
+          checkoutRequest.current = null;
+          setCart([]);
+          setIsCheckoutModalOpen(false);
+          setCustomerCash('');
+          setPaymentMethod('CASH');
+          return;
+        } catch (queueError) {
+          console.error('Không lưu được giao dịch vào hàng đợi ngoại tuyến:', queueError);
+          toast.error(`Không thể lưu giao dịch ngoại tuyến: ${queueError instanceof Error ? queueError.message : String(queueError)}`);
+          return;
+        }
+      }
       console.error('Lỗi thanh toán:', err);
-      toast.error('Lỗi thanh toán: ' + err.message);
+      toast.error('Lỗi thanh toán: ' + message);
     } finally {
       setSubmitting(false);
     }
@@ -220,6 +281,16 @@ export default function PosTerminal() {
       
       {/* CỘT TRÁI: MENU THỰC ĐƠN (Chiếm 65%) */}
       <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0">
+        {pendingCount > 0 || syncError ? (
+          <div className="px-4 pt-3">
+          <PosOutboxStatus
+            pendingCount={pendingCount}
+            syncError={syncError}
+            syncing={syncing}
+            onSync={() => void flush()}
+          />
+          </div>
+        ) : null}
         
         {/* Header: Tìm kiếm & Lọc theo Quầy */}
         <div className="p-4 border-b border-slate-200 bg-white space-y-4">

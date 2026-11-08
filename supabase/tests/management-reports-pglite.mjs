@@ -1,0 +1,62 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+
+const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(resolve(process.env.PGLITE_MODULE)).href : '@electric-sql/pglite');
+const db = new PGlite();
+const run = sql => db.exec(sql);
+const scalar = async sql => (await db.query(sql)).rows[0];
+const rejects = async (sql, pattern) => {
+  try { await run(sql); } catch (error) { assert.match(error.message, pattern); return; }
+  assert.fail('Lệnh phải bị từ chối');
+};
+try {
+  await run(`create role anon; create role authenticated; create schema auth;
+    create table auth.users(id uuid primary key); insert into auth.users values ('00000000-0000-0000-0000-000000000001');
+    create function auth.uid() returns uuid language sql as $$ select '00000000-0000-0000-0000-000000000001'::uuid $$;
+    create function public.get_user_role(uuid) returns text language sql as $$ select current_setting('test.role', true) $$;
+    create table public.hnm_supplier_ncr(id uuid primary key, supplier_id text, report_code text, incident_date date);
+    create table public.hnm_food_safety_incidents(id uuid primary key, incident_type text, detected_at timestamptz, status text);
+    insert into hnm_supplier_ncr values(gen_random_uuid(),'S1','N1','2026-01-01');
+    insert into hnm_food_safety_incidents values(gen_random_uuid(),'OTHER','2026-01-01 00:00:00+07','CLOSED'),(gen_random_uuid(),'OTHER','2026-01-08 00:00:00+07','CLOSED');
+    select set_config('test.role','ADMIN',false);`);
+  await run(await readFile(resolve('supabase','migrations','20261109029000_management_reports.sql'),'utf8'));
+  await run(await readFile(resolve('supabase','migrations','20261109039000_management_report_revisions.sql'),'utf8'));
+  const key = '90000000-0000-0000-0000-000000000001';
+  const weekly = { start:'2026-01-01', end:'2026-01-07', otCurrent:10, otPrevious:0, leftoverKg:2.5, planned:100, actual:95, rootCause:'Bổ sung ca', proposal:'' };
+  const create = (id,kind,payload) => `select fn_record_management_report('${id}','${kind}','${JSON.stringify(payload)}'::jsonb)`;
+  await run(create(key,'WEEKLY',weekly)); await run(create(key,'WEEKLY',weekly));
+  assert.equal((await scalar('select count(*)::int as n from hnm_management_reports')).n,1);
+  await rejects(create(key,'WEEKLY',{ ...weekly, actual:96 }),/chống trùng/);
+  await rejects(create('90000000-0000-0000-0000-000000000002','WEEKLY',{ ...weekly, rootCause:'' }),/nguyên nhân/);
+  await rejects(create('90000000-0000-0000-0000-000000000002','WEEKLY',{ ...weekly, planned:1.5 }),/không hợp lệ/);
+  const ai = { start:'2026-01-01',end:'2026-01-30',subject:'Bộ phận',scores:[15,15,20,15,15,10,10] };
+  await run(create('90000000-0000-0000-0000-000000000002','AI',ai));
+  await rejects(create('90000000-0000-0000-0000-000000000003','AI',{ ...ai,scores:[16,15,20,15,15,10,10] }),/trọng số/);
+  await rejects(create('90000000-0000-0000-0000-000000000003','AI',{ ...ai,scores:[1,2] }),/7 điểm/);
+  const reportId = (await scalar(`select id from hnm_management_reports where idempotency_key='${key}'`)).id;
+  const revisionKey = '90000000-0000-0000-0000-000000000005';
+  const revised = { ...weekly, actual: 96 };
+  const revise = `select fn_change_management_report('${revisionKey}','${reportId}','REVISE','${JSON.stringify(revised)}'::jsonb,'Sửa số liệu')`;
+  await run(revise); await run(revise);
+  assert.equal((await scalar(`select count(*)::int as n from hnm_management_report_changes`)).n, 1);
+  assert.equal((await scalar(`select count(*)::int as n from hnm_management_reports where id='${reportId}' and archived_at is not null`)).n, 1);
+  await rejects(`select fn_change_management_report('${revisionKey}','${reportId}','REVISE','${JSON.stringify(weekly)}'::jsonb,'Sửa số liệu')`,/chống trùng/);
+  await rejects(`select fn_change_management_report(gen_random_uuid(),'${reportId}','ARCHIVE',null,'Lưu')`,/lưu trữ/);
+  const revisedId = (await scalar(`select id from hnm_management_reports where idempotency_key='${revisionKey}'`)).id;
+  await rejects(`select fn_change_management_report(gen_random_uuid(),'${revisedId}','REVISE','${JSON.stringify({ ...weekly, rootCause: '' })}'::jsonb,'Sửa')`,/nguyên nhân/);
+  assert.equal((await scalar(`select count(*)::int as n from hnm_management_reports where id='${revisedId}' and archived_at is null`)).n, 1);
+  const archive = `select fn_change_management_report('90000000-0000-0000-0000-000000000006','${revisedId}','ARCHIVE',null,'Lưu')`;
+  await run(archive); await run(archive);
+  assert.equal((await scalar(`select count(*)::int as n from hnm_management_report_changes`)).n, 2);
+  const sources = (await scalar(`select fn_management_sources('2026-01-01','2026-01-07') as value`)).value;
+  assert.equal(sources.ncr.length,1); assert.equal(sources.incidents.length,1);
+  await run(`select set_config('test.role','VIEWER',false); set role authenticated`);
+  assert.equal((await scalar('select count(*)::int as n from hnm_management_reports')).n,0);
+  await rejects(create('90000000-0000-0000-0000-000000000004','WEEKLY',weekly),/ADMIN/);
+  await rejects(`select fn_change_management_report(gen_random_uuid(),'${revisedId}','ARCHIVE',null,'Lưu')`,/ADMIN/);
+  await rejects(`select fn_management_sources('2026-01-01','2026-01-07')`,/ADMIN/);
+  await rejects(`insert into hnm_management_reports(idempotency_key,kind,payload,created_by) values (gen_random_uuid(),'AI','{}',auth.uid())`,/permission denied/);
+  console.log('Module 9: dữ liệu, kỳ, trọng số, thời gian Việt Nam, phân quyền và chống trùng đạt.');
+} finally { await db.close(); }

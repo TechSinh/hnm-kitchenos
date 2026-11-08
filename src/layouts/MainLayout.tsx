@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
 import ErrorBoundary from '../components/ErrorBoundary';
@@ -8,15 +8,36 @@ import { toast } from 'sonner';
 import { Menu } from 'lucide-react'; // 🟢 Import icon Menu
 
 export default function MainLayout() {
-  const { role } = useAuth();
+  const { role, roleError, refreshRole } = useAuth();
+  const location = useLocation();
   
   // 🟢 State quản lý việc đóng/mở Sidebar trên mobile
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
-  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  const normalizedRole = String(role || '').toUpperCase();
+  const canWrite = ['ADMIN', 'CHEF', 'CASHIER', 'WAREHOUSE', 'QA', 'FINANCE', 'QUẢN TRỊ VIÊN'].includes(normalizedRole);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Kết nối mạng đã được khôi phục');
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.error('Mất kết nối mạng. Không thể đồng bộ dữ liệu với máy chủ');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const handleGlobalClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isAdmin) return;
+    if (canWrite) return;
     const target = e.target as HTMLElement;
     const interactiveElement = target.closest('button, input, select, textarea, [role="button"]');
     if (interactiveElement) {
@@ -33,21 +54,21 @@ export default function MainLayout() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
+    <div className="flex h-screen overflow-hidden bg-[#f4f7fb] font-sans text-slate-900">
       {/* Truyền State vào Sidebar */}
       <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
       <div className="flex-1 flex flex-col min-w-0">
         
         {/* Header Mobile (Chứa nút Hamburger) */}
-        <div className="md:hidden flex items-center justify-between bg-[#0f172a] text-white p-3 shrink-0">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-slate-950 px-4 py-3 text-white shadow-lg md:hidden">
           <div className="flex items-center gap-2 font-bold">
-            <div className="w-6 h-6 bg-green-500 rounded flex items-center justify-center text-xs">🍳</div>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 text-xs font-black">H</div>
             HNM KITCHENOS
           </div>
           <button 
             onClick={() => setIsSidebarOpen(true)} 
-            className="p-1.5 bg-slate-800 rounded-lg text-slate-300 hover:text-white"
+            className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
           >
             <Menu size={24} />
           </button>
@@ -59,14 +80,22 @@ export default function MainLayout() {
         </div>
         
         <div className="flex-1 flex flex-col min-h-0 relative" onClickCapture={handleGlobalClick}>
-          {!isAdmin && (
+          {roleError && <div role="alert" className="bg-red-100 p-3 text-sm text-red-800">{roleError}{' '}
+            <button type="button" onClick={() => { void refreshRole(); }} className="font-bold underline">Thử tải lại quyền</button>
+          </div>}
+          {!canWrite && (
             <div className="bg-amber-100 border-b border-amber-300 text-amber-800 px-4 py-2 text-xs font-medium flex items-center justify-between shrink-0">
-              <span>⚠️ Bạn đang đăng nhập bằng tài khoản <strong>VIEWER (Chế độ chỉ xem)</strong>.</span>
+              <span>Vai trò hiện tại: <strong>VIEWER (Chế độ chỉ xem)</strong>.</span>
             </div>
           )}
 
-          <main className="flex-1 p-3 md:p-6 overflow-y-auto">
-            <ErrorBoundary>
+          <main className="flex-1 overflow-y-auto px-3 py-4 md:px-7 md:py-6">
+            <ErrorBoundary key={location.pathname}>
+              {!isOnline && (
+                <div role="alert" className="mb-4 rounded-lg border border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-sm font-bold text-[#DC2626]">
+                  Mất kết nối mạng. Dữ liệu chưa được đồng bộ với máy chủ.
+                </div>
+              )}
               <Outlet />
             </ErrorBoundary>
           </main>

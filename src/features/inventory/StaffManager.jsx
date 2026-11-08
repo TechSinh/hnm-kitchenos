@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, UserPlus, Search, Edit2, Trash2, X, Save, ShieldCheck, Phone, CheckCircle, AlertCircle } from 'lucide-react';
+import { Users, UserPlus, Search, Edit2, Trash2, X, Save, ShieldCheck, Phone } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
 const ROLES = {

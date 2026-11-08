@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
@@ -32,6 +32,14 @@ export default function ContractManager() {
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
   const [submitting, setSubmitting] = useState(false);
+  const [expandedContractId, setExpandedContractId] = useState(null);
+  const [addendaByContract, setAddendaByContract] = useState({});
+  const [addendaError, setAddendaError] = useState('');
+  const [addendaBusy, setAddendaBusy] = useState(false);
+  const [addendumForm, setAddendumForm] = useState(() => ({
+    code: '', title: '', effectiveFrom: new Date().toISOString().slice(0, 10),
+    effectiveTo: '', valueDelta: '0', description: '', key: crypto.randomUUID(),
+  }));
 
   // --- FETCH DATA ---
   const fetchContracts = async () => {
@@ -53,7 +61,8 @@ export default function ContractManager() {
   };
 
   useEffect(() => {
-    fetchContracts();
+    const timer = setTimeout(() => { void fetchContracts(); }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   // --- COMPUTED DATA & STATS ---
@@ -87,10 +96,56 @@ export default function ContractManager() {
 
   const filteredContracts = useMemo(() => {
     return processedContracts.filter(c => 
-      c.contract_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.partner_name.toLowerCase().includes(searchTerm.toLowerCase())
+      (c.contract_code || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (c.partner_name || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [processedContracts, searchTerm]);
+
+  const fetchAddenda = async (contractId) => {
+    const { data, error } = await supabase.from('hnm_contract_addenda')
+      .select('id,addendum_code,title,effective_from,effective_to,value_delta,description,status,created_at')
+      .eq('contract_id', contractId).order('effective_from', { ascending: false });
+    if (error) setAddendaError(`Không tải được phụ lục: ${error.message}`);
+    else setAddendaByContract(current => ({ ...current, [contractId]: data || [] }));
+  };
+
+  const toggleAddenda = async (contractId) => {
+    if (expandedContractId === contractId) { setExpandedContractId(null); return; }
+    setExpandedContractId(contractId);
+    setAddendaError('');
+    await fetchAddenda(contractId);
+  };
+
+  const saveAddendum = async (event, contractId) => {
+    event.preventDefault();
+    const valueDelta = Number(addendumForm.valueDelta);
+    if (!isAdmin || !addendumForm.code.trim() || !addendumForm.title.trim()
+      || !addendumForm.effectiveFrom || !addendumForm.description.trim()
+      || !Number.isFinite(valueDelta) || Math.abs(valueDelta) >= 1e12
+      || (addendumForm.effectiveTo && addendumForm.effectiveTo < addendumForm.effectiveFrom)) {
+      setAddendaError('Nhập mã, tiêu đề, ngày hiệu lực, nội dung và giá trị điều chỉnh hợp lệ.');
+      return;
+    }
+    setAddendaBusy(true);
+    setAddendaError('');
+    try {
+      const { error } = await supabase.rpc('fn_record_contract_addendum', {
+        p_contract_id: contractId, p_key: addendumForm.key,
+        p_code: addendumForm.code.trim(), p_title: addendumForm.title.trim(),
+        p_effective_from: addendumForm.effectiveFrom,
+        p_effective_to: addendumForm.effectiveTo || null,
+        p_value_delta: valueDelta, p_description: addendumForm.description.trim(),
+      });
+      if (error) throw error;
+      toast.success('Đã lưu phụ lục ở trạng thái nháp; chưa thay đổi giá trị hoặc thời hạn hợp đồng gốc.');
+      setAddendumForm({ code: '', title: '', effectiveFrom: new Date().toISOString().slice(0, 10), effectiveTo: '', valueDelta: '0', description: '', key: crypto.randomUUID() });
+      await fetchAddenda(contractId);
+    } catch (error) {
+      setAddendaError(`Không lưu được phụ lục: ${error.message}`);
+    } finally {
+      setAddendaBusy(false);
+    }
+  };
 
   // --- HANDLERS ---
   const handleOpenModal = (contract = null) => {
@@ -260,6 +315,7 @@ export default function ContractManager() {
                 </tr>
               ) : (
                 filteredContracts.map((contract) => (
+                  <Fragment key={contract.id}>
                   <tr key={contract.id} className="border-b border-slate-100 hover:bg-slate-50 transition">
                     <td className="p-4">
                       <div className="font-mono text-sm font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded w-fit border border-blue-100 mb-1">
@@ -288,6 +344,7 @@ export default function ContractManager() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-center gap-2">
+                        <button type="button" onClick={() => toggleAddenda(contract.id)} className="rounded border px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" title="Xem phụ lục">Phụ lục</button>
                         <button onClick={() => handleOpenModal(contract)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Sửa">
                           <Edit2 size={18} />
                         </button>
@@ -299,6 +356,23 @@ export default function ContractManager() {
                       </div>
                     </td>
                   </tr>
+                  {expandedContractId === contract.id && <tr className="border-b bg-slate-50"><td colSpan={6} className="p-4">
+                    <div className="space-y-3">
+                      <div><h3 className="font-bold">Phụ lục · {contract.contract_code}</h3><p className="text-xs text-amber-800">Các dòng bên dưới là bản nháp tham chiếu; chưa cập nhật hợp đồng gốc, tổng giá trị, ngày hết hạn hoặc trạng thái pháp lý.</p></div>
+                      {addendaError && <p role="alert" className="text-sm text-red-700">{addendaError}</p>}
+                      {(addendaByContract[contract.id] || []).length === 0 ? <p className="text-sm text-slate-600">Chưa có phụ lục đã lưu.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Mã phụ lục</th><th>Nội dung</th><th>Hiệu lực</th><th>Điều chỉnh giá trị</th><th>Trạng thái</th></tr></thead><tbody>{addendaByContract[contract.id].map(addendum => <tr key={addendum.id} className="border-t"><td>{addendum.addendum_code}</td><td>{addendum.title}<p className="text-xs text-slate-500">{addendum.description}</p></td><td>{addendum.effective_from} – {addendum.effective_to || 'Không xác định'}</td><td>{formatVND(addendum.value_delta)}</td><td>{addendum.status}</td></tr>)}</tbody></table></div>}
+                      {isAdmin && <form onSubmit={event => saveAddendum(event, contract.id)} className="grid gap-3 rounded border bg-white p-3 md:grid-cols-3">
+                        <label className="text-sm">Mã phụ lục<input required maxLength={80} value={addendumForm.code} onChange={event => setAddendumForm(current => ({ ...current, code: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
+                        <label className="text-sm">Tiêu đề<input required maxLength={200} value={addendumForm.title} onChange={event => setAddendumForm(current => ({ ...current, title: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
+                        <label className="text-sm">Giá trị tăng/giảm (đ)<input required type="number" step="0.01" value={addendumForm.valueDelta} onChange={event => setAddendumForm(current => ({ ...current, valueDelta: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
+                        <label className="text-sm">Hiệu lực từ<input required type="date" value={addendumForm.effectiveFrom} onChange={event => setAddendumForm(current => ({ ...current, effectiveFrom: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
+                        <label className="text-sm">Đến ngày (nếu có)<input type="date" min={addendumForm.effectiveFrom} value={addendumForm.effectiveTo} onChange={event => setAddendumForm(current => ({ ...current, effectiveTo: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
+                        <label className="text-sm md:col-span-3">Nội dung<input required maxLength={4000} value={addendumForm.description} onChange={event => setAddendumForm(current => ({ ...current, description: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
+                        <button disabled={addendaBusy} className="rounded bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{addendaBusy ? 'Đang lưu…' : 'Lưu phụ lục nháp'}</button>
+                      </form>}
+                    </div>
+                  </td></tr>}
+                  </Fragment>
                 ))
               )}
             </tbody>

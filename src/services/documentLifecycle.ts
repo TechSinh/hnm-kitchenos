@@ -1,6 +1,8 @@
 // src/services/documentLifecycle.ts
 
 import { supabase } from '@/lib/supabase';
+import { newIdempotencyKey } from '@/lib/idempotency';
+export { newIdempotencyKey } from '@/lib/idempotency';
 import type {
   CreateDraftInput,
   DocumentRecord,
@@ -8,17 +10,6 @@ import type {
   AuditLogRecord,
   LedgerReconciliationRecord,
 } from '@/types/document';
-
-/** 
- * Sinh idempotency key client-side (UUID v4).
- * Dùng để chống double-click hoặc gửi request trùng lặp.
- */
-export function newIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
 
 // ==========================================
 // PHASE 2: DOCUMENT LIFECYCLE (CORE)

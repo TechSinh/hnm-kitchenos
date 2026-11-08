@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  PackagePlus, PackageMinus, History, Search, 
-  RefreshCw, AlertCircle, ArrowDownToLine, ArrowUpFromLine, 
+  PackagePlus, History, Search, 
+  RefreshCw, ArrowDownToLine, ArrowUpFromLine, 
   FileText, ShieldAlert
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';

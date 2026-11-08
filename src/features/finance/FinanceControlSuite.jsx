@@ -4,7 +4,8 @@ import {
   RefreshCw, FileText
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { toast } from 'sonner';
+
+const FINANCIAL_REPORT_VERIFIED = false;
 
 export default function FinanceControlSuite() {
   const [loading, setLoading] = useState(true);
@@ -104,8 +105,12 @@ export default function FinanceControlSuite() {
   };
 
   useEffect(() => {
-    fetchRealData();
+    if (FINANCIAL_REPORT_VERIFIED) fetchRealData();
   }, []);
+
+  if (!FINANCIAL_REPORT_VERIFIED) {
+    return <div role="alert" className="m-4 rounded border border-amber-400 bg-amber-50 p-4 text-amber-900">Báo cáo P&amp;L đang tạm khóa: chưa xác minh đầy đủ nguồn doanh thu, giá vốn, chi phí và lương. Không dùng số liệu cũ để quyết toán.</div>;
+  }
 
   if (loading) {
     return (

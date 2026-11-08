@@ -2,6 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  html {
+    @apply bg-[#f4f7fb] antialiased;
+  }
+
+  body {
+    @apply min-h-screen bg-[#f4f7fb] text-slate-900;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2;
+  }
+
+  button:not(:disabled) {
+    @apply transition-colors duration-150;
+  }
+}
+
 /* Custom Scrollbar cho Sidebar */
 .custom-scrollbar::-webkit-scrollbar {
   width: 4px;

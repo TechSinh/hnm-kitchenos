@@ -7,12 +7,14 @@ import {
   PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, 
   CartesianGrid, Tooltip, ResponsiveContainer, Legend 
 } from 'recharts';
-import { supabase } from '../../lib/supabase';
+import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import OperationsAlerts from './OperationsAlerts';
 import { toast } from 'sonner';
 
 // Biểu đồ chi phí được xây dựng lại khi có dữ liệu danh mục thực tế.
 const FOOD_COST_COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#a855f7', '#f59e0b'];
 const FOOD_COST_DATA: never[] = [];
+const DASHBOARD_FINANCIAL_SOURCES_VERIFIED = false;
 
 export default function ExecutiveDashboard() {
   const [loading, setLoading] = useState(true);
@@ -29,6 +31,7 @@ export default function ExecutiveDashboard() {
 
   const fetchDashboardData = async () => {
     setLoading(true);
+    if (isMockDataEnabled) { setLoading(false); return; }
     try {
       const now = new Date();
       const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -70,13 +73,13 @@ export default function ExecutiveDashboard() {
 
       const { data: exports } = await supabase
         .from('stock_exports')
-        .select('export_date, total_value, total_amount, created_at');
+        .select('export_date, total_value, created_at');
       const cogs = (exports || [])
         .filter(item => {
           const dateKey = String(item.export_date || item.created_at || '').slice(0, 10);
           return dateKey >= startDateKey && dateKey <= endDateKey;
         })
-        .reduce((sum, item) => sum + Number(item.total_value || item.total_amount || 0), 0);
+        .reduce((sum, item) => sum + Number(item.total_value || 0), 0);
 
       const { data: operatingCosts } = await supabase.from('daily_operating_costs').select('*');
       const opex = (operatingCosts || [])
@@ -135,7 +138,7 @@ export default function ExecutiveDashboard() {
       (exports || []).forEach(item => {
         const key = String(item.export_date || item.created_at || '').slice(0, 10);
         const day = trendDays.find(entry => entry.key === key);
-        if (day) day.cost += Number(item.total_value || item.total_amount || 0);
+        if (day) day.cost += Number(item.total_value || 0);
       });
 
       setTrendData(trendDays);
@@ -149,7 +152,7 @@ export default function ExecutiveDashboard() {
   };
 
   useEffect(() => {
-    fetchDashboardData();
+    if (DASHBOARD_FINANCIAL_SOURCES_VERIFIED) fetchDashboardData();
   }, [period]);
 
   const formatVND = (amount) => {
@@ -158,12 +161,28 @@ export default function ExecutiveDashboard() {
 
   const periodLabel = period === 'day' ? 'Hôm nay' : period === 'week' ? 'Tuần này' : 'Tháng này';
 
+  if (!DASHBOARD_FINANCIAL_SOURCES_VERIFIED) {
+    return <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      <h1 className="mb-6 text-2xl font-bold text-slate-800">Tổng quan vận hành</h1>
+      <OperationsAlerts />
+      <p role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-amber-900">Chỉ số tài chính tạm ẩn vì nguồn doanh thu, giá vốn, chi phí và lương chưa được đối chiếu đầy đủ.</p>
+    </div>;
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <RefreshCw className="w-8 h-8 text-blue-600 animate-spin" />
       </div>
     );
+  }
+
+  if (isMockDataEnabled) {
+    return <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      <h1 className="mb-6 text-2xl font-bold text-slate-800">Tổng quan vận hành</h1>
+      <OperationsAlerts />
+      <p className="rounded bg-amber-50 p-3 text-amber-900">Mock Data: chưa kết nối số liệu tài chính nên không hiển thị chỉ số tài chính.</p>
+    </div>;
   }
 
   return (
@@ -193,6 +212,7 @@ export default function ExecutiveDashboard() {
       </div>
 
       {/* CARDS THỐNG KÊ */}
+      <OperationsAlerts />
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {/* Doanh thu */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex justify-between items-start">
@@ -210,7 +230,7 @@ export default function ExecutiveDashboard() {
           <div>
             <div className="text-sm font-semibold text-red-600 mb-1">Food Cost</div>
             <div className="text-2xl font-bold text-red-600">{stats.foodCostPercent.toFixed(1)}%</div>
-            <div className="text-xs text-red-500 mt-1">Trần an toàn: 35%</div>
+            <div className="text-xs text-red-500 mt-1">Cảnh báo từ 68%; vi phạm từ 73%</div>
           </div>
           <div className="p-2 bg-red-100 rounded-lg text-red-500">
             <TrendingUp className="w-5 h-5" />

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   CheckCircle, XCircle, FileText, Search, Plus, 
-  Clock, AlertCircle, RefreshCw, Eye, ShieldCheck, X, Send, Filter
+  Clock, RefreshCw, Eye, ShieldCheck, X, Send, Filter
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';

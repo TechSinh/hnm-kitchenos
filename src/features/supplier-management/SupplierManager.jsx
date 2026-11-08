@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Building2, Plus, Search, Edit2, Trash2, X, Save, Phone, Mail, MapPin, CheckCircle, AlertCircle } from 'lucide-react';
+import { Building2, Plus, Search, Edit2, Trash2, X, Save, Phone, Mail, MapPin } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
@@ -35,16 +35,25 @@ export default function SupplierManager() {
   }, [suppliers, searchTerm]);
 
   const handleSave = async () => {
-    if (!form.supplier_name) return toast.warning('Vui lòng nhập tên Nhà cung cấp!');
+    if (!form.supplier_name.trim()) return toast.warning('Vui lòng nhập tên Nhà cung cấp!');
     setSaving(true);
     try {
+      const payload = {
+        supplier_name: form.supplier_name.trim(),
+        phone: form.phone || '',
+        email: form.email || '',
+        address: form.address || '',
+        status: form.status,
+      };
+      let response;
       if (editingId) {
-        await supabase.from('suppliers').update(form).eq('supplier_id', editingId);
-        toast.success('Đã cập nhật thông tin NCC!');
+        response = await supabase.from('suppliers').update(payload).eq('supplier_id', editingId).select('supplier_id').maybeSingle();
       } else {
-        await supabase.from('suppliers').insert([form]);
-        toast.success('Đã thêm Nhà cung cấp mới!');
+        response = await supabase.from('suppliers').insert([payload]).select('supplier_id').single();
       }
+      if (response.error) throw response.error;
+      if (!response.data) throw new Error('Không có nhà cung cấp nào được cập nhật; kiểm tra quyền hoặc dữ liệu.');
+      toast.success(editingId ? 'Đã cập nhật thông tin NCC!' : 'Đã thêm Nhà cung cấp mới!');
       setShowModal(false);
       fetchSuppliers();
     } catch (err) {
@@ -57,7 +66,9 @@ export default function SupplierManager() {
   const handleDelete = async (id) => {
     if (!window.confirm('Bạn có chắc muốn xóa Nhà cung cấp này? (Sẽ ảnh hưởng đến các Đơn hàng PO liên quan)')) return;
     try {
-      await supabase.from('suppliers').delete().eq('supplier_id', id);
+      const { data, error } = await supabase.from('suppliers').delete().eq('supplier_id', id).select('supplier_id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('Không có nhà cung cấp nào được xóa; kiểm tra quyền hoặc dữ liệu.');
       toast.success('Đã xóa NCC!');
       fetchSuppliers();
     } catch (err) {

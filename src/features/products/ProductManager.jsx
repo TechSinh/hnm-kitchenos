@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Package, Plus, Search, Edit, Trash2, X, Save, RefreshCw, 
-  UploadCloud, AlertCircle 
+  UploadCloud 
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
@@ -92,6 +91,7 @@ export default function ProductManager() {
 
     reader.onload = async (event) => {
       try {
+        const XLSX = await import('xlsx');
         const data = new Uint8Array(event.target.result);
         const workbook = XLSX.read(data, { type: 'array' });
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];

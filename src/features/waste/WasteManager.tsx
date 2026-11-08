@@ -2,29 +2,49 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
+import { errorMessage } from '../../utils/errorMessage';
 import { 
   Search, Plus, RefreshCw, AlertTriangle, 
   TrendingDown, X, Save, Loader2, FileSpreadsheet
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 
 const STATIONS = [
   'Bếp cơm', 'Bếp cháo', 'Bếp bún - phở', 'Bếp bún chả',
   'Bếp bánh bao', 'Kho nguyên liệu', 'Bếp suất ăn bệnh lý'
 ];
 
+type WasteRecord = {
+  id: string;
+  record_date: string;
+  created_at: string;
+  item_type: string;
+  quantity: number;
+  unit: string;
+  reason_category: string;
+  estimated_loss_value: number | null;
+  notes: string | null;
+  archived_at: string | null;
+  revision: number;
+  products: { product_name: string; unit: string } | null;
+};
+type Product = { product_id: string; product_name: string; unit_cost?: number | null; standard_cost?: number | null; unit: string };
+type ProductionBatch = { batch_id: string; id?: string; dish_name: string | null; target_qty: number | null; quantity: number | null };
+
 export default function WasteManager() {
-  const { user } = useAuth();
-  const [wastes, setWastes] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
+  const { user, role } = useAuth();
+  const canWrite = ['ADMIN', 'CHEF', 'QA'].includes(role);
+  const [wastes, setWastes] = useState<WasteRecord[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [productionBatches, setProductionBatches] = useState<any[]>([]);
+  const [productionBatches, setProductionBatches] = useState<ProductionBatch[]>([]);
   const [recordDate, setRecordDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().slice(0, 10));
   const [streamFilter, setStreamFilter] = useState('ALL');
+  const [archive, setArchive] = useState<{ id: string; reason: string; locked: boolean } | null>(null);
+  const [revision, setRevision] = useState<{ id: string; version: number; key: string; quantity: string; reason: string; unit: string; locked: boolean } | null>(null);
 
   // Form states
   const [formData, setFormData] = useState({
@@ -45,19 +65,13 @@ export default function WasteManager() {
     worstItem: '-'
   });
 
-  useEffect(() => {
-    fetchWastes();
-    fetchProducts();
-    fetchProductionBatches();
-  }, []);
-
   const fetchProducts = async () => {
-    const { data } = await supabase.from('products').select('product_id, product_name, import_price, unit');
+    const { data, error } = await supabase.from('products').select('*').order('product_name');
+    if (error) { toast.error('Lỗi tải sản phẩm: ' + error.message); return; }
     setProducts(data || []);
   };
 
   const fetchWastes = async () => {
-    setLoading(true);
     try {
       // Lấy dữ liệu từ bảng waste_records kết hợp với tên sản phẩm
       const { data, error } = await supabase
@@ -70,12 +84,13 @@ export default function WasteManager() {
 
       if (error) throw error;
 
-      setWastes(data || []);
+      const activeWastes: WasteRecord[] = (data || []).filter(w => !w.archived_at);
+      setWastes(activeWastes);
       
       // Tính toán thống kê
-      if (data && data.length > 0) {
+      if (activeWastes.length > 0) {
         const today = new Date().toISOString().split('T')[0];
-        const todayRecords = data.filter(w => w.record_date === today);
+        const todayRecords = activeWastes.filter(w => w.record_date === today);
         
         const totalLoss = todayRecords.reduce((sum, w) => sum + (w.estimated_loss_value || 0), 0);
         
@@ -91,44 +106,63 @@ export default function WasteManager() {
           totalRecords: todayRecords.length,
           worstItem: worst
         });
+      } else {
+        setStats({ totalLoss: 0, totalRecords: 0, worstItem: '-' });
       }
-    } catch (err: any) {
-      toast.error('Lỗi tải dữ liệu: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Lỗi tải dữ liệu: ' + errorMessage(err));
       console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchProductionBatches = async () => {
-    const { data } = await supabase
-      .from('production_batches')
-      .select('*')
-      .eq('batch_date', recordDate)
-      .order('created_at', { ascending: false });
-    setProductionBatches(data || []);
-  };
+  useEffect(() => {
+    fetchWastes();
+    fetchProducts();
+  }, []);
 
   useEffect(() => {
+    let active = true;
+    const fetchProductionBatches = async () => {
+      const { data, error } = await supabase
+        .from('production_batches')
+        .select('*')
+        .eq('batch_date', recordDate)
+        .order('created_at', { ascending: false });
+      if (!active) return;
+      if (error) { toast.error('Lỗi tải lệnh nấu: ' + error.message); return; }
+      setProductionBatches(data || []);
+    };
     fetchProductionBatches();
+    return () => { active = false; };
   }, [recordDate]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.product_id || !formData.quantity) {
-      toast.error('Vui lòng chọn mặt hàng và nhập số lượng!');
+    if (!user || !canWrite) {
+      toast.error('Không có quyền ghi nhận hao hụt.');
+      return;
+    }
+    const quantity = Number(formData.quantity);
+    if (!formData.product_id || !formData.quantity || !Number.isFinite(quantity) || quantity <= 0) {
+      toast.error('Vui lòng chọn mặt hàng và nhập số lượng lớn hơn 0!');
       return;
     }
 
     setIsSaving(true);
     try {
       const selectedProd = products.find(p => p.product_id === formData.product_id);
-      const estimatedLoss = (selectedProd?.import_price || 0) * parseFloat(formData.quantity);
+      if (!selectedProd) throw new Error('Không tìm thấy sản phẩm trong danh mục.');
+      const rawCost = selectedProd.unit_cost ?? selectedProd.standard_cost;
+      const unitCost = rawCost == null ? null : Number(rawCost);
+      if (unitCost !== null && (!Number.isFinite(unitCost) || unitCost < 0)) throw new Error('Giá vốn sản phẩm không hợp lệ.');
+      const estimatedLoss = unitCost === null ? null : unitCost * quantity;
 
       const { error } = await supabase.from('waste_records').insert([{
         item_type: formData.item_type,
         product_id: formData.product_id,
-        quantity: parseFloat(formData.quantity),
+        quantity,
         unit: selectedProd?.unit || 'kg',
         reason_category: formData.reason_category,
         estimated_loss_value: estimatedLoss,
@@ -144,7 +178,8 @@ export default function WasteManager() {
 
       if (error) throw error;
 
-      toast.success('Đã ghi nhận hao hụt!');
+      if (estimatedLoss === null) toast.warning('Đã ghi nhận hao hụt; chưa có giá vốn để ước tính thiệt hại.');
+      else toast.success('Đã ghi nhận hao hụt!');
       setIsModalOpen(false);
       setFormData({
         product_id: '',
@@ -156,12 +191,53 @@ export default function WasteManager() {
         station: 'Kho nguyên liệu',
         production_batch_id: '',
       });
+      setLoading(true);
       fetchWastes();
-    } catch (err: any) {
-      toast.error('Lỗi khi lưu: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Lỗi khi lưu: ' + errorMessage(err));
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const archiveWaste = async () => {
+    if (!archive || isSaving) return;
+    if (!canWrite) { toast.error('Không có quyền lưu trữ hao hụt.'); return; }
+    if (!archive.reason.trim()) { toast.error('Nhập lý do lưu trữ hao hụt.'); return; }
+    setIsSaving(true);
+    setArchive(current => current ? { ...current, locked: true } : null);
+    try {
+      const { error } = await supabase.rpc('fn_archive_waste', { p_id: archive.id, p_reason: archive.reason });
+      if (error) throw error;
+      setArchive(null);
+      toast.success('Đã lưu trữ hao hụt.');
+      await fetchWastes();
+    } catch (error: unknown) {
+      toast.error(`Không xác nhận được lưu trữ: ${errorMessage(error)}. Gửi lại cùng yêu cầu hoặc tải lại để đối soát.`);
+    } finally { setIsSaving(false); }
+  };
+
+  const reviseWaste = async () => {
+    if (!revision || isSaving) return;
+    if (!user || !canWrite) { toast.error('Không có quyền sửa hao hụt.'); return; }
+    if (!revision.reason.trim() || !revision.quantity || !Number.isFinite(Number(revision.quantity)) || Number(revision.quantity) <= 0) {
+      toast.error('Nhập số lượng dương và lý do điều chỉnh.');
+      return;
+    }
+    setIsSaving(true);
+    setRevision(current => current ? { ...current, locked: true } : null);
+    try {
+      const { error } = await supabase.rpc('fn_revise_waste_quantity', {
+        p_key: revision.key, p_id: revision.id, p_revision: revision.version,
+        p_quantity: revision.quantity, p_reason: revision.reason,
+      });
+      if (error) throw error;
+      setRevision(null);
+      toast.success('Đã điều chỉnh số lượng hao hụt.');
+      await fetchWastes();
+    } catch (error: unknown) {
+      toast.error(`Không xác nhận được điều chỉnh: ${errorMessage(error)}. Gửi lại cùng yêu cầu hoặc tải lại để đối soát.`);
+    } finally { setIsSaving(false); }
   };
 
   const getReasonLabel = (val: string) => {
@@ -183,7 +259,7 @@ export default function WasteManager() {
     )
   );
 
-  const exportWasteReport = () => {
+  const exportWasteReport = async () => {
     const rows = filteredWastes.map((waste) => ({
       Ngày: waste.record_date || '',
       'Loại thất thoát': waste.item_type === 'COOKED_MEAL' ? 'Suất ăn đã nấu' : 'Nguyên liệu thô',
@@ -191,12 +267,18 @@ export default function WasteManager() {
       'Số lượng': waste.quantity || 0,
       'Đơn vị': waste.unit || '',
       'Lý do': getReasonLabel(waste.reason_category),
-      'Thiệt hại (đ)': waste.estimated_loss_value || 0,
+      'Thiệt hại (đ)': waste.estimated_loss_value ?? 'Chưa có giá vốn',
       'Ghi chú': waste.notes || '',
     }));
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), 'Hao hụt');
-    XLSX.writeFile(workbook, `Bao_cao_hao_hut_${dateFilter}.xlsx`);
+    try {
+      const XLSX = await import('xlsx');
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), 'Hao hụt');
+      XLSX.writeFile(workbook, `Bao_cao_hao_hut_${dateFilter}.xlsx`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error(`Không thể xuất Excel: ${message}`);
+    }
   };
 
   return (
@@ -214,10 +296,10 @@ export default function WasteManager() {
           <button onClick={exportWasteReport} className="flex items-center gap-2 bg-white border border-sky-200 px-4 py-2 rounded-lg text-sky-700 hover:bg-sky-50 transition">
             <FileSpreadsheet size={18} /> Xuất Excel
           </button>
-          <button onClick={fetchWastes} className="flex items-center gap-2 bg-white border px-4 py-2 rounded-lg text-slate-700 hover:bg-slate-50 transition">
+          <button onClick={() => { setLoading(true); fetchWastes(); }} className="flex items-center gap-2 bg-white border px-4 py-2 rounded-lg text-slate-700 hover:bg-slate-50 transition">
             <RefreshCw size={18} /> Làm mới
           </button>
-          <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition shadow-sm">
+          <button disabled={!canWrite} onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition shadow-sm disabled:opacity-50">
             <Plus size={18} /> Ghi nhận Hao hụt
           </button>
         </div>
@@ -226,8 +308,9 @@ export default function WasteManager() {
       {/* THỐNG KÊ (CARDS) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-red-50 border border-red-100 p-4 rounded-xl">
-          <p className="text-sm font-semibold text-red-600 mb-1">TỔNG THIỆT HẠI HÔM NAY</p>
+          <p className="text-sm font-semibold text-red-600 mb-1">THIỆT HẠI ĐÃ CÓ GIÁ VỐN HÔM NAY</p>
           <p className="text-2xl font-bold text-red-700">{new Intl.NumberFormat('vi-VN').format(stats.totalLoss)} đ</p>
+          {wastes.some(w => w.record_date === new Date().toISOString().slice(0, 10) && w.estimated_loss_value == null) && <p className="mt-1 text-xs text-red-700">Chưa bao gồm các khoản chưa có giá vốn.</p>}
         </div>
         <div className="bg-white border p-4 rounded-xl">
           <p className="text-sm font-semibold text-slate-500 mb-1">SỐ LƯỢT GHI NHẬN</p>
@@ -274,13 +357,14 @@ export default function WasteManager() {
               <th className="p-4 font-semibold">Lý do</th>
               <th className="p-4 font-semibold text-right">Thiệt hại (VND)</th>
               <th className="p-4 font-semibold">Ghi chú</th>
+              <th className="p-4 font-semibold">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y text-sm">
             {loading ? (
-              <tr><td colSpan={6} className="p-10 text-center text-slate-400"><Loader2 className="animate-spin mx-auto mb-2"/> Đang tải dữ liệu...</td></tr>
+              <tr><td colSpan={7} className="p-10 text-center text-slate-400"><Loader2 className="animate-spin mx-auto mb-2"/> Đang tải dữ liệu...</td></tr>
             ) : filteredWastes.length === 0 ? (
-              <tr><td colSpan={6} className="p-10 text-center text-slate-400">Chưa có dữ liệu hao hụt.</td></tr>
+              <tr><td colSpan={7} className="p-10 text-center text-slate-400">Chưa có dữ liệu hao hụt.</td></tr>
             ) : (
               filteredWastes.map((w) => (
                 <tr key={w.id} className="hover:bg-slate-50">
@@ -296,15 +380,36 @@ export default function WasteManager() {
                     </span>
                   </td>
                   <td className="p-4 text-right font-bold text-slate-800">
-                    {new Intl.NumberFormat('vi-VN').format(w.estimated_loss_value)} đ
+                    {w.estimated_loss_value == null ? 'Chưa có giá vốn' : `${new Intl.NumberFormat('vi-VN').format(w.estimated_loss_value)} đ`}
                   </td>
-                  <td className="p-4 text-slate-500 italic max-w-[200px] truncate" title={w.notes}>{w.notes || '-'}</td>
+                  <td className="p-4 text-slate-500 italic max-w-[200px] truncate" title={w.notes ?? undefined}>{w.notes || '-'}</td>
+                  <td className="p-4">
+                    <button type="button" disabled={!canWrite || isSaving || Boolean(archive) || Boolean(revision)} className="rounded border px-2 py-1 disabled:opacity-50" onClick={() => setRevision({ id: w.id, version: w.revision, key: crypto.randomUUID(), quantity: String(w.quantity), reason: '', unit: w.unit, locked: false })}>Sửa số lượng</button>
+                    <button type="button" disabled={!canWrite || isSaving || Boolean(archive) || Boolean(revision)} className="ml-2 rounded border px-2 py-1 disabled:opacity-50" onClick={() => setArchive({ id: w.id, reason: '', locked: false })}>Lưu trữ</button>
+                  </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+
+      {archive && <section className="mt-4 rounded border border-amber-300 bg-amber-50 p-4">
+        <h2 className="font-bold">Lưu trữ mềm hao hụt</h2>
+        <p className="text-sm">Bản ghi được giữ lại; số liệu lưu trữ không còn trong tổng hợp hiện tại.</p>
+        <label className="block">Lý do<textarea maxLength={2000} disabled={archive.locked || isSaving} className="block w-full rounded border p-2" value={archive.reason} onChange={event => setArchive(current => current ? { ...current, reason: event.target.value } : null)} /></label>
+        <button type="button" disabled={isSaving} onClick={archiveWaste} className="mt-2 rounded border px-3 py-1">{archive.locked ? 'Gửi lại cùng yêu cầu' : 'Xác nhận lưu trữ'}</button>
+        <button type="button" disabled={isSaving} onClick={() => { setArchive(null); void fetchWastes(); }} className="ml-2 rounded border px-3 py-1">Đóng và tải lại</button>
+      </section>}
+
+      {revision && <section className="mt-4 rounded border border-amber-300 bg-amber-50 p-4">
+        <h2 className="font-bold">Sửa số lượng hao hụt</h2>
+        <p className="text-sm">Giữ lịch sử bản gốc; giá trị thiệt hại ước tính được điều chỉnh theo tỷ lệ số lượng, không lấy lại đơn giá hiện tại.</p>
+        <label className="block">Số lượng ({revision.unit})<input type="number" min="0.001" step="0.001" disabled={revision.locked || isSaving} className="block w-full rounded border p-2" value={revision.quantity} onChange={event => setRevision(current => current ? { ...current, quantity: event.target.value } : null)} /></label>
+        <label className="block">Lý do<textarea maxLength={2000} disabled={revision.locked || isSaving} className="block w-full rounded border p-2" value={revision.reason} onChange={event => setRevision(current => current ? { ...current, reason: event.target.value } : null)} /></label>
+        <button type="button" disabled={isSaving} onClick={reviseWaste} className="mt-2 rounded border px-3 py-1">{revision.locked ? 'Gửi lại cùng yêu cầu' : 'Lưu điều chỉnh'}</button>
+        <button type="button" disabled={isSaving} onClick={() => { setRevision(null); void fetchWastes(); }} className="ml-2 rounded border px-3 py-1">Đóng và tải lại</button>
+      </section>}
 
       {/* MODAL NHẬP LIỆU */}
       {isModalOpen && (

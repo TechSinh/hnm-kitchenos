@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { 
-  HeartPulse, Syringe, AlertTriangle, CheckCircle2, 
-  Printer, Plus, X, Search, Filter, Stethoscope 
+  HeartPulse, Syringe, AlertTriangle, 
+  Printer, Plus, X 
 } from 'lucide-react';
 
 const mockPatients = [

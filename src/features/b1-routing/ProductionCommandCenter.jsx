@@ -1,26 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, CheckCircle, ChefHat, Clock, Loader2, PackageOpen,
   RefreshCw, Truck, Users, X, BarChart3, Calculator, Save,
-  Paperclip, FileSpreadsheet, Printer, Trash2
+  Paperclip, FileSpreadsheet, Printer, Trash2, AlertTriangle, ShieldAlert
 } from 'lucide-react';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
+import SopQuickReference from '../../components/SopQuickReference';
+import { groupTherapeuticOrders, normalizeStatus } from './therapeuticGroups.mjs';
+import { executeStatusRequest, recoverStatusRequest } from './therapeuticStatusRecovery.mjs';
+import { isDefiniteDatabaseRejection } from '../dishes/bomRequestDisposition.mjs';
 
 const STATUS_FLOW = {
   PENDING: { label: 'Chờ sơ chế', text: 'text-slate-700', border: 'border-t-slate-400', next: 'PREPARING' },
   PREPARING: { label: 'Đang nấu', text: 'text-amber-700', border: 'border-t-amber-400', next: 'PACKAGED' },
   PACKAGED: { label: 'Đã đóng khay', text: 'text-blue-700', border: 'border-t-blue-400', next: 'DELIVERED' },
   DELIVERED: { label: 'Đã bàn giao', text: 'text-emerald-700', border: 'border-t-emerald-400', next: null },
-};
-
-const normalizeStatus = (status) => {
-  const value = String(status || '').toUpperCase();
-  if (value === 'DELIVERED' || value === 'HOAN_THANH') return 'DELIVERED';
-  if (value === 'PACKAGED' || value === 'PACKAGING') return 'PACKAGED';
-  if (value === 'PREPARING' || value === 'PROCESSING') return 'PREPARING';
-  return 'PENDING';
 };
 
 const sessionLabel = (session) => session || 'Chưa phân buổi';
@@ -78,6 +74,11 @@ const PLAN_BOM = {
 };
 
 export default function ProductionCommandCenter() {
+  const { user } = useAuth();
+  return <ProductionCommandCenterPanel key={user?.id || 'anonymous'} userId={user?.id} />;
+}
+
+function ProductionCommandCenterPanel({ userId }) {
   const [orders, setOrders] = useState([]);
   const [productionBatches, setProductionBatches] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -86,6 +87,25 @@ export default function ProductionCommandCenter() {
   const [updatingKey, setUpdatingKey] = useState('');
   const [deliveryGroup, setDeliveryGroup] = useState(null);
   const [deliveredQty, setDeliveredQty] = useState('');
+  const [selectedTherapeuticOrderIds, setSelectedTherapeuticOrderIds] = useState([]);
+  const [deliveryGateError, setDeliveryGateError] = useState('');
+  const [deliveryIdempotencyKey, setDeliveryIdempotencyKey] = useState('');
+  const statusStorageKey = userId ? `hnm.therapeutic-status.pending.${userId}` : '';
+  const [statusRecovery] = useState(() => {
+    try {
+      return { request: recoverStatusRequest(sessionStorage, statusStorageKey), error: '' };
+    } catch (error) {
+      return { request: null, error: `Không khôi phục được yêu cầu lâm sàng: ${error.message}` };
+    }
+  });
+  const [pendingStatus, setPendingStatus] = useState(statusRecovery.request);
+  const [statusStorageError, setStatusStorageError] = useState(statusRecovery.error);
+  const statusInFlight = useRef(false);
+  const overrideInFlight = useRef(false);
+  const [currentRole, setCurrentRole] = useState('');
+  const [overrideGateType, setOverrideGateType] = useState('CCP_TEMPERATURE');
+  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideIdempotencyKey, setOverrideIdempotencyKey] = useState('');
   const [previousSales, setPreviousSales] = useState({});
   const [productionPlan, setProductionPlan] = useState({});
   const [productionCosts, setProductionCosts] = useState({});
@@ -164,14 +184,14 @@ export default function ProductionCommandCenter() {
     }));
   };
 
-  const getDefaultCost = (itemId) =>
-    PLAN_ITEMS.find((item) => item.id === itemId)?.defaultCost || PLAN_BOM[itemId].reduce((sum, ingredient) => sum + ingredient.quantityPerUnit * ingredient.price, 0);
+  const getDefaultCost = useCallback((itemId) =>
+    PLAN_ITEMS.find((item) => item.id === itemId)?.defaultCost || PLAN_BOM[itemId].reduce((sum, ingredient) => sum + ingredient.quantityPerUnit * ingredient.price, 0), []);
 
-  const getProductionCost = (itemId) =>
-    Number(productionCosts[itemId] ?? getDefaultCost(itemId));
+  const getProductionCost = useCallback((itemId) =>
+    Number(productionCosts[itemId] ?? getDefaultCost(itemId)), [productionCosts, getDefaultCost]);
 
-  const getTherapeuticCost = (itemId) =>
-    Number(therapeuticCosts[itemId] ?? THERAPEUTIC_ITEMS.find((item) => item.id === itemId)?.defaultCost ?? 0);
+  const getTherapeuticCost = useCallback((itemId) =>
+    Number(therapeuticCosts[itemId] ?? THERAPEUTIC_ITEMS.find((item) => item.id === itemId)?.defaultCost ?? 0), [therapeuticCosts]);
 
   const planTotals = useMemo(() => {
     const ingredients = {};
@@ -187,7 +207,7 @@ export default function ProductionCommandCenter() {
       });
     });
     return { ingredients, totalCost, totalRevenue, grossProfit: totalRevenue - totalCost };
-  }, [productionPlan, productionCosts]);
+  }, [productionPlan, getProductionCost]);
 
   const therapeuticTotals = useMemo(() => {
     const ingredients = {};
@@ -204,16 +224,16 @@ export default function ProductionCommandCenter() {
       });
     });
     return { ingredients, totalCost, totalRevenue, grossProfit: totalRevenue - totalCost };
-  }, [therapeuticPlan, therapeuticCosts]);
+  }, [therapeuticPlan, getTherapeuticCost]);
 
-  const extractMealCostFromWorkbook = (file, workbook, item) => {
+  const extractMealCostFromWorkbook = (file, workbook, item, XLSX) => {
     if (!/\.xlsx?$/i.test(file.name)) return null;
     const aliases = item.sourceItem ? [item.name, ...item.name.split('-').map((value) => value.trim())] : [item.name.replace(/ cả ngày/i, '')];
     aliases.push(item.name.split('-').pop()?.trim());
 
     for (const sheetName of workbook.SheetNames) {
       const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '' });
-      rows.forEach((row, rowIndex) => {
+      rows.forEach((row) => {
         const rowText = row.join(' ').toLowerCase();
         if (!aliases.some((alias) => alias && rowText.includes(alias.toLowerCase()))) return;
         const numericValues = row
@@ -266,9 +286,10 @@ export default function ProductionCommandCenter() {
       });
       let parsedCost = null;
       if (/\.xlsx?$/i.test(file.name)) {
+        const XLSX = await import('xlsx');
         const arrayBuffer = await file.arrayBuffer();
         const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-        parsedCost = extractMealCostFromWorkbook(file, workbook, selectedItem);
+        parsedCost = extractMealCostFromWorkbook(file, workbook, selectedItem, XLSX);
       }
       if (parsedCost) {
         if (costImportStream === 'GENERAL') {
@@ -302,7 +323,7 @@ export default function ProductionCommandCenter() {
     setCostAttachments((current) => current.filter((_, attachmentIndex) => attachmentIndex !== index));
   };
 
-  const exportKitchenPlan = (mode = 'excel') => {
+  const exportKitchenPlan = async (mode = 'excel') => {
     const generalRows = PLAN_ITEMS.map((item) => {
       const quantity = Number(productionPlan[item.id] || 0);
       const cost = getProductionCost(item.id);
@@ -375,6 +396,7 @@ export default function ProductionCommandCenter() {
       return;
     }
 
+    const XLSX = await import('xlsx');
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(planRows), 'Kế hoạch tổng');
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([
@@ -435,7 +457,7 @@ export default function ProductionCommandCenter() {
       toast.error(`Không tải được lệnh nấu Bếp B1: ${batchError.message}`);
       setProductionBatches([]);
     } else {
-      setProductionBatches(batchData || []);
+      setProductionBatches((batchData || []).filter((batch) => !batch.therapeutic_recipe_id));
     }
 
     const previousDate = getPreviousDate(selectedDate);
@@ -472,34 +494,19 @@ export default function ProductionCommandCenter() {
     const batchChannel = supabase.channel('general-production-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, fetchOrders)
       .subscribe();
+    const qaChannel = supabase.channel('production-qa-gate-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_ccp_logs' }, fetchOrders)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_three_step_inspections' }, fetchOrders)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ccp_soft_gate_overrides' }, fetchOrders)
+      .subscribe();
     return () => {
       supabase.removeChannel(channel);
       supabase.removeChannel(batchChannel);
+      supabase.removeChannel(qaChannel);
     };
   }, [selectedDate]);
 
-  const groups = useMemo(() => {
-    const grouped = {};
-    orders.forEach((order) => {
-      const session = sessionLabel(order.meal_session);
-      const diet = order.diet_code || 'Bình thường';
-      const key = `${session}__${diet}`;
-      if (!grouped[key]) {
-        grouped[key] = {
-          key,
-          session,
-          diet,
-          status: normalizeStatus(order.status),
-          orders: [],
-        };
-      }
-      grouped[key].orders.push(order);
-      if (normalizeStatus(order.status) === 'DELIVERED') grouped[key].status = 'DELIVERED';
-    });
-    return Object.values(grouped).sort((a, b) =>
-      `${a.session}${a.diet}`.localeCompare(`${b.session}${b.diet}`, 'vi')
-    );
-  }, [orders]);
+  const groups = useMemo(() => groupTherapeuticOrders(orders), [orders]);
 
   const generalGroups = useMemo(() => productionBatches.map((batch) => {
     const batchText = `${batch.target_floor || batch.delivery_floor || batch.destination || batch.notes || ''}`.toLowerCase();
@@ -562,12 +569,66 @@ export default function ProductionCommandCenter() {
   }, [combinedGroups, generalGroups, groups, productionScope]);
 
   const summary = useMemo(() => ({
-    total: orders.length,
+    total: groups.reduce((count, group) => count + group.orders.length, 0),
     pending: groups.filter((group) => group.status === 'PENDING').length,
     cooking: groups.filter((group) => group.status === 'PREPARING').length,
     packaged: groups.filter((group) => group.status === 'PACKAGED').length,
     delivered: orders.filter((order) => normalizeStatus(order.status) === 'DELIVERED').length,
   }), [groups, orders]);
+
+  const sendTherapeuticStatus = async (request, isRetry) => {
+    if (statusInFlight.current || !statusStorageKey || statusStorageError) return;
+    statusInFlight.current = true;
+    setPendingStatus(request);
+    setUpdatingKey(`THERAPEUTIC__${request.batchId}`);
+    try {
+      await executeStatusRequest({
+        storage: sessionStorage,
+        storageKey: statusStorageKey,
+        request,
+        isRetry,
+        send: async (saved) => {
+          const { data, error } = await supabase.auth.getSession();
+          if (error) throw error;
+          if (data.session?.user?.id !== userId) throw new Error('Tài khoản đã thay đổi; cần đăng nhập lại đúng tài khoản.');
+          const params = {
+            p_batch_id: saved.batchId,
+            p_order_ids: saved.orderIds,
+            p_idempotency_key: saved.key,
+          };
+          if (saved.status === 'PREPARING') return supabase.rpc('fn_prepare_therapeutic_orders_bom_fefo', params);
+          if (saved.status === 'DELIVERED') return supabase.rpc('fn_deliver_therapeutic_orders', params);
+          return supabase.rpc('fn_update_therapeutic_order_status', { ...params, p_target_status: saved.status });
+        },
+      });
+      setPendingStatus(null);
+      if (request.status === 'DELIVERED') {
+        setDeliveryGroup((current) => current && !current.key.startsWith('GENERAL__')
+          && current.productionBatchId === request.batchId ? null : current);
+        setDeliveryGateError('');
+      }
+      toast.success(request.status === 'PREPARING'
+        ? 'Đã bắt đầu mẻ lâm sàng và xuất nguyên liệu theo BOM, FEFO.'
+        : request.status === 'DELIVERED'
+          ? `Đã bàn giao ${request.orderIds.length} suất lâm sàng.`
+          : 'Đã cập nhật trạng thái đóng khay.');
+      await fetchOrders();
+    } catch (error) {
+      try {
+        const remaining = recoverStatusRequest(sessionStorage, statusStorageKey);
+        setPendingStatus(remaining);
+        if (request.status === 'DELIVERED' && !remaining && !isRetry && isDefiniteDatabaseRejection(error)) {
+          setDeliveryGateError(error.message);
+        }
+      } catch (storageError) {
+        setStatusStorageError(`Không thể đọc yêu cầu lâm sàng đang chờ: ${storageError.message}`);
+      }
+      toast.error(`Không xác nhận được thao tác lâm sàng: ${error.message || 'Lỗi không xác định'}. Kiểm tra yêu cầu đang chờ trước khi tiếp tục.`);
+    } finally {
+      statusInFlight.current = false;
+      setUpdatingKey('');
+    }
+  };
 
   const updateGroupStatus = async (group, status) => {
     setUpdatingKey(group.key);
@@ -575,10 +636,15 @@ export default function ProductionCommandCenter() {
       const batch = productionBatches.find((item) =>
         group.key === `GENERAL__${item.batch_id || item.id}`
       );
+      if (!batch) {
+        setUpdatingKey('');
+        toast.error('Không xác định được mẻ sản xuất');
+        return;
+      }
       const { error } = await supabase
         .from('production_batches')
         .update({ status })
-        .eq(batch?.batch_id ? 'batch_id' : 'id', batch?.batch_id || batch?.id);
+        .eq('batch_id', batch.batch_id || batch.id);
       setUpdatingKey('');
       if (error) {
         toast.error(`Không cập nhật được lệnh nấu: ${error.message}`);
@@ -588,35 +654,74 @@ export default function ProductionCommandCenter() {
       }
       return;
     }
-    const ids = group.orders.map((order) => order.id);
-    const { error } = await supabase
-      .from('hnm_therapeutic_orders')
-      .update({ status })
-      .in('id', ids);
-
-    if (error) {
-      toast.error(`Không cập nhật được quy trình nấu: ${error.message}`);
-    } else {
-      toast.success(`Đã chuyển ${group.diet} sang ${STATUS_FLOW[status].label.toLowerCase()}`);
-      await fetchOrders();
+    if (!group.productionBatchId || group.batchLinkMismatch) {
+      setUpdatingKey('');
+      toast.error('Chưa có mẻ B1 khớp tuyệt đối với chế độ ăn; không thể đưa vào sản xuất.');
+      return;
     }
-    setUpdatingKey('');
+    if (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current) {
+      setUpdatingKey('');
+      toast.error('Cần xử lý yêu cầu lâm sàng đang chờ hoặc lỗi lưu trữ trước khi tiếp tục.');
+      return;
+    }
+    const expectedCurrentStatus = status === 'PREPARING' ? 'PENDING' : 'PREPARING';
+    const ordersToUpdate = group.orders.filter((order) => normalizeStatus(order.status) === expectedCurrentStatus);
+    const ids = ordersToUpdate.map((order) => order.id);
+    if (ids.length === 0) {
+      setUpdatingKey('');
+      return;
+    }
+    await sendTherapeuticStatus({
+      batchId: group.productionBatchId, orderIds: ids, status, key: crypto.randomUUID()
+    }, false);
   };
 
   const handleNextStatus = async (group) => {
+    if (!group.key.startsWith('GENERAL__') && (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)) {
+      toast.error('Cần xử lý yêu cầu lâm sàng đang chờ hoặc lỗi lưu trữ trước khi tiếp tục.');
+      return;
+    }
     const nextStatus = STATUS_FLOW[group.status]?.next;
     if (!nextStatus) return;
     if (nextStatus === 'DELIVERED') {
+      setDeliveryGateError('');
+      setDeliveryIdempotencyKey(crypto.randomUUID());
+      setOverrideReason('');
+      setOverrideIdempotencyKey(crypto.randomUUID());
+      try {
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        if (user) {
+          const { data, error } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
+          if (error) throw error;
+          setCurrentRole(data?.role || '');
+        } else {
+          setCurrentRole('');
+        }
+      } catch (error) {
+        setCurrentRole('');
+        toast.error(`Không xác định được vai trò để mở khóa QA: ${error.message}`);
+      }
       setDeliveryGroup(group);
       setDeliveredQty(String(group.quantity || group.orders.length));
+      setSelectedTherapeuticOrderIds(
+        group.key.startsWith('GENERAL__')
+          ? []
+          : group.orders.filter((order) => normalizeStatus(order.status) === 'PACKAGED').map((order) => order.id)
+      );
       return;
     }
     await updateGroupStatus(group, nextStatus);
   };
 
-  const confirmDelivery = async () => {
+  const confirmDelivery = async (fromOverride = false) => {
+    if (overrideInFlight.current && !fromOverride) return;
+    if (!deliveryGroup.key.startsWith('GENERAL__') && (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)) {
+      toast.error('Cần xử lý yêu cầu lâm sàng đang chờ trước khi bàn giao.');
+      return;
+    }
     const quantity = Number(deliveredQty);
-    if (!quantity || quantity <= 0) {
+    if (deliveryGroup.key.startsWith('GENERAL__') && (!quantity || quantity <= 0)) {
       toast.error('Nhập số lượng thực tế đã bàn giao');
       return;
     }
@@ -625,10 +730,16 @@ export default function ProductionCommandCenter() {
       const batch = productionBatches.find((item) =>
         deliveryGroup.key === `GENERAL__${item.batch_id || item.id}`
       );
-      const { error } = await supabase
-        .from('production_batches')
-        .update({ status: 'DELIVERED', delivered_qty: quantity })
-        .eq(batch?.batch_id ? 'batch_id' : 'id', batch?.batch_id || batch?.id);
+      if (!batch) {
+        setUpdatingKey('');
+        toast.error('Không xác định được mẻ sản xuất');
+        return;
+      }
+      const { error } = await supabase.rpc('fn_deliver_production_batch', {
+        p_batch_id: batch.batch_id || batch.id,
+        p_delivered_qty: quantity,
+        p_idempotency_key: deliveryIdempotencyKey
+      });
       setUpdatingKey('');
       if (!error) {
         toast.success(`Đã bàn giao ${quantity} ${deliveryGroup.orders[0]?.department || 'suất'}`);
@@ -636,22 +747,75 @@ export default function ProductionCommandCenter() {
         await fetchOrders();
         return;
       }
+      setDeliveryGateError(error.message);
       toast.error(`Không bàn giao được lệnh nấu: ${error.message}`);
       return;
     }
-    const ids = deliveryGroup.orders.map((order) => order.id);
-    const { error } = await supabase
-      .from('hnm_therapeutic_orders')
-      .update({ status: 'DELIVERED' })
-      .in('id', ids);
-    setUpdatingKey('');
-    if (error) {
-      toast.error(`Không bàn giao được suất ăn: ${error.message}`);
+    if (!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch) {
+      setUpdatingKey('');
+      setDeliveryGateError('Chế độ ăn chưa khớp tuyệt đối với một món trong danh mục; chưa thể tạo mẻ và giao suất.');
+      toast.error('Không thể giao suất lâm sàng khi chưa có mẻ Bếp B1 hợp lệ.');
       return;
     }
-    toast.success(`Đã bàn giao ${quantity}/${deliveryGroup.orders.length} suất`);
-    setDeliveryGroup(null);
-    await fetchOrders();
+    const ids = selectedTherapeuticOrderIds;
+    if (ids.length === 0) {
+      setUpdatingKey('');
+      toast.error('Chọn ít nhất một y lệnh đã đóng gói để bàn giao.');
+      return;
+    }
+    await sendTherapeuticStatus({
+      batchId: deliveryGroup.productionBatchId, orderIds: ids,
+      status: 'DELIVERED', key: crypto.randomUUID()
+    }, false);
+  };
+
+  const handleOverrideAndDeliver = async () => {
+    if (!deliveryGroup) return;
+    if (overrideInFlight.current || statusInFlight.current) return;
+    if (!deliveryGroup.key.startsWith('GENERAL__') && (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)) {
+      toast.error('Cần xử lý yêu cầu lâm sàng đang chờ trước khi mở khóa QA.');
+      return;
+    }
+    if (!deliveryGroup.key.startsWith('GENERAL__')
+      && (!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch || selectedTherapeuticOrderIds.length === 0)) {
+      toast.error('Chọn ít nhất một y lệnh đã đóng gói thuộc mẻ hợp lệ trước khi mở khóa QA.');
+      return;
+    }
+    if (!['ADMIN', 'CHEF'].includes(currentRole)) {
+      toast.error('Chỉ ADMIN hoặc CHEF được mở khóa tạm thời.');
+      return;
+    }
+    if (overrideReason.trim().length < 10) {
+      toast.error('Nhập lý do mở khóa ít nhất 10 ký tự.');
+      return;
+    }
+    const batchId = deliveryGroup.key.startsWith('GENERAL__')
+      ? productionBatches.find((item) => deliveryGroup.key === `GENERAL__${item.batch_id || item.id}`)?.batch_id
+        || productionBatches.find((item) => deliveryGroup.key === `GENERAL__${item.batch_id || item.id}`)?.id
+      : deliveryGroup.productionBatchId;
+    if (!batchId) {
+      toast.error('Không xác định được mẻ sản xuất.');
+      return;
+    }
+    overrideInFlight.current = true;
+    setUpdatingKey(deliveryGroup.key);
+    try {
+      const { error } = await supabase.rpc('fn_override_batch_qa_gate', {
+        p_batch_id: batchId,
+        p_gate_type: overrideGateType,
+        p_override_reason: overrideReason.trim(),
+        p_idempotency_key: overrideIdempotencyKey
+      });
+      if (error) throw error;
+      toast.success('Đã ghi nhận mở khóa tạm thời có thời hạn 30 phút.');
+      setDeliveryGateError('');
+      await confirmDelivery(true);
+    } catch (error) {
+      toast.error(`Không thể mở khóa tạm thời: ${error.message}`);
+    } finally {
+      overrideInFlight.current = false;
+      setUpdatingKey('');
+    }
   };
 
   return (
@@ -743,6 +907,31 @@ export default function ProductionCommandCenter() {
           </div>
         ))}
       </div>
+
+      {(pendingStatus || statusStorageError || !statusStorageKey) && (
+        <section role="alert" className="mb-5 rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-bold">Cần đối soát yêu cầu lâm sàng</p>
+          {statusStorageError || !statusStorageKey ? (
+            <p className="mt-1">{statusStorageError || 'Không xác định được tài khoản.'} Không gửi yêu cầu lâm sàng mới; liên hệ quản trị viên.</p>
+          ) : (
+            <>
+              <p className="mt-1">
+                Yêu cầu {pendingStatus.status === 'PREPARING' ? 'bắt đầu mẻ và xuất kho' : pendingStatus.status === 'DELIVERED' ? 'bàn giao' : 'đóng khay'} cho {pendingStatus.orderIds.length} y lệnh chưa được xác nhận.
+                Hãy gửi lại đúng yêu cầu; không tạo yêu cầu mới. Dữ liệu chờ chỉ lưu trong tab và có thể mất khi đóng tab.
+              </p>
+              <button
+                type="button"
+                onClick={() => sendTherapeuticStatus(pendingStatus, true)}
+                disabled={Boolean(updatingKey)}
+                className="mt-3 rounded-lg border border-amber-700 bg-white px-3 py-2 font-bold disabled:opacity-50"
+              >
+                Gửi lại yêu cầu đang chờ
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      <SopQuickReference context="Điều hành nấu Bếp B1" />
 
       <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -1041,11 +1230,21 @@ export default function ProductionCommandCenter() {
                       ))}
                       {group.orders.length > 5 && <div>+{group.orders.length - 5} bệnh nhân khác</div>}
                     </div>
+                    {!group.key.startsWith('GENERAL__') && (
+                      <p className={`mt-2 text-xs font-semibold ${group.productionBatchId && !group.batchLinkMismatch ? 'text-emerald-700' : 'text-amber-800'}`}>
+                        {group.productionBatchId && !group.batchLinkMismatch
+                          ? `Mã mẻ QA: ${group.productionBatchId}`
+                          : 'Chưa có mẻ QA: cần khớp chính xác tên món trong danh mục.'}
+                      </p>
+                    )}
 
                     {status.next && (
                       <button
                         onClick={() => handleNextStatus(group)}
-                        disabled={updatingKey === group.key}
+                        disabled={updatingKey === group.key || (!group.key.startsWith('GENERAL__') && (!group.productionBatchId || group.batchLinkMismatch || pendingStatus || statusStorageError || !statusStorageKey))}
+                        title={!group.key.startsWith('GENERAL__') && (!group.productionBatchId || group.batchLinkMismatch)
+                          ? 'Cần khớp chính xác chế độ ăn với một món trong danh mục trước khi sản xuất'
+                          : undefined}
                         className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-white hover:bg-slate-900 disabled:opacity-60"
                       >
                         {updatingKey === group.key ? <Loader2 className="h-4 w-4 animate-spin" /> : status.next === 'DELIVERED' ? <Truck className="h-4 w-4" /> : status.next === 'PACKAGED' ? <PackageOpen className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
@@ -1077,7 +1276,7 @@ export default function ProductionCommandCenter() {
           <div className="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
               <h3 className="flex items-center gap-2 font-bold"><Truck className="h-5 w-5 text-emerald-400" /> Xác nhận bàn giao</h3>
-              <button onClick={() => setDeliveryGroup(null)} aria-label="Đóng"><X className="h-5 w-5" /></button>
+              <button onClick={() => setDeliveryGroup(null)} disabled={Boolean(updatingKey)} aria-label="Đóng"><X className="h-5 w-5" /></button>
             </div>
             <div className="space-y-4 p-5">
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-center">
@@ -1088,14 +1287,92 @@ export default function ProductionCommandCenter() {
                   <p className="mt-1 text-sm font-bold text-slate-700">Khối lượng: {deliveryGroup.quantity}</p>
                 )}
               </div>
-              <label className="block text-center text-xs font-bold uppercase text-slate-600">
-                Số lượng thực tế đã giao
-                <input type="number" min="1" max={deliveryGroup.orders.length} value={deliveredQty} onChange={(event) => setDeliveredQty(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-center text-2xl font-black text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              </label>
+              {deliveryGroup.key.startsWith('GENERAL__') ? (
+                <label className="block text-center text-xs font-bold uppercase text-slate-600">
+                  Số lượng thực tế đã giao
+                  <input type="number" min="1" max={Number(deliveryGroup.quantity) || undefined} value={deliveredQty} onChange={(event) => {
+                    setDeliveredQty(event.target.value);
+                    setDeliveryIdempotencyKey(crypto.randomUUID());
+                  }} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-center text-2xl font-black text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </label>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase text-slate-600">Chọn các y lệnh đã đóng gói ({selectedTherapeuticOrderIds.length})</p>
+                  <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-3">
+                    {deliveryGroup.orders.map((order) => {
+                      const packaged = normalizeStatus(order.status) === 'PACKAGED';
+                      return (
+                        <label key={order.id} className={`flex items-start gap-2 text-sm ${packaged ? 'text-slate-700' : 'text-slate-400'}`}>
+                          <input
+                            type="checkbox"
+                            checked={selectedTherapeuticOrderIds.includes(order.id)}
+                            disabled={!packaged || Boolean(updatingKey) || Boolean(pendingStatus) || Boolean(statusStorageError)}
+                            onChange={(event) => {
+                              setSelectedTherapeuticOrderIds((current) => event.target.checked
+                                ? [...current, order.id]
+                                : current.filter((id) => id !== order.id));
+                            }}
+                            className="mt-1"
+                          />
+                          <span>{order.patient_name} · {order.room_bed} · {order.department}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {(!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch) && (
+                    <p className="text-xs font-semibold text-amber-800">Không có món khớp chính xác trong danh mục; chưa thể bàn giao.</p>
+                  )}
+                </div>
+              )}
+              {pendingStatus && !deliveryGroup.key.startsWith('GENERAL__') && (
+                <div role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p>Yêu cầu lâm sàng chưa được xác nhận. Gửi lại đúng yêu cầu trước khi bàn giao hoặc mở khóa QA.</p>
+                  <button type="button" onClick={() => sendTherapeuticStatus(pendingStatus, true)}
+                    disabled={Boolean(updatingKey) || Boolean(statusStorageError)}
+                    className="mt-2 rounded-lg border border-amber-700 bg-white px-3 py-2 font-bold disabled:opacity-50">
+                    Gửi lại yêu cầu đang chờ
+                  </button>
+                </div>
+              )}
+              {deliveryGateError && (
+                <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                  <p className="flex items-start gap-2 text-sm font-semibold text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    {deliveryGateError}
+                  </p>
+                  {['ADMIN', 'CHEF'].includes(currentRole) ? (
+                    <>
+                      <p className="text-xs text-amber-800">Mở khóa chỉ áp dụng cho chốt được chọn, có hiệu lực 30 phút và được lưu vết người duyệt/lý do.</p>
+                      <label className="block text-xs font-bold text-slate-700">
+                        Chốt cần mở khóa
+                        <select disabled={Boolean(updatingKey) || Boolean(pendingStatus)} value={overrideGateType} onChange={(event) => {
+                          setOverrideGateType(event.target.value);
+                          setOverrideIdempotencyKey(crypto.randomUUID());
+                        }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                          <option value="CCP_TEMPERATURE">CCP nhiệt độ món chín</option>
+                          <option value="THREE_STEP_CHECK">Kiểm thực 3 bước</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs font-bold text-slate-700">
+                        Lý do mở khóa (tối thiểu 10 ký tự)
+                        <textarea disabled={Boolean(updatingKey) || Boolean(pendingStatus)} value={overrideReason} onChange={(event) => {
+                          setOverrideReason(event.target.value);
+                          setOverrideIdempotencyKey(crypto.randomUUID());
+                        }} rows={3} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
+                      </label>
+                      <button onClick={handleOverrideAndDeliver} disabled={updatingKey === deliveryGroup.key || overrideReason.trim().length < 10 || (!deliveryGroup.key.startsWith('GENERAL__') && (!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch || selectedTherapeuticOrderIds.length === 0 || pendingStatus || statusStorageError || !statusStorageKey))} className="flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500 bg-white px-3 py-2 text-sm font-bold text-amber-900 disabled:opacity-50">
+                        <ShieldAlert className="h-4 w-4" /> Ghi override và thử bàn giao
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-xs font-medium text-red-700">Chỉ ADMIN hoặc CHEF được yêu cầu mở khóa tạm thời.</p>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2 border-t bg-slate-50 p-4">
-              <button onClick={() => setDeliveryGroup(null)} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200">Hủy</button>
-              <button onClick={confirmDelivery} disabled={updatingKey === deliveryGroup.key} className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              <button onClick={() => setDeliveryGroup(null)} disabled={Boolean(updatingKey)} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 disabled:opacity-50">Hủy</button>
+              <button onClick={() => confirmDelivery()} disabled={updatingKey === deliveryGroup.key || (!deliveryGroup.key.startsWith('GENERAL__') && (!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch || selectedTherapeuticOrderIds.length === 0 || pendingStatus || statusStorageError || !statusStorageKey))} className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
                 <CheckCircle className="h-4 w-4" /> Xác nhận
               </button>
             </div>

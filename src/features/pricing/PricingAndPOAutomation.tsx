@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
+import { errorMessage } from '../../utils/errorMessage';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer 
 } from 'recharts';
@@ -9,70 +10,65 @@ import {
   TrendingUp, Sparkles, CheckCircle2, Loader2, PackagePlus, DollarSign
 } from 'lucide-react';
 
+type PriceChartRow = {
+  effective_date: string;
+  originalDate: number;
+  [supplier: string]: string | number;
+};
+type PriceRecord = { supplier_id: string; ingredient_key: string; price: number; effective_date: string };
+type Supplier = { supplier_id: string; supplier_name: string };
+
 export default function PricingAndPOAutomation() {
   const { user } = useAuth();
-  const [chartData, setChartData] = useState<any[]>([]);
-  const [suppliers, setSuppliers] = useState<string[]>([]);
+  const [prices, setPrices] = useState<PriceRecord[]>([]);
+  const [supplierRecords, setSupplierRecords] = useState<Supplier[]>([]);
+  const [selectedIngredient, setSelectedIngredient] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [isGeneratingPO, setIsGeneratingPO] = useState(false);
-
-  useEffect(() => {
-    fetchChartData();
-  }, []);
 
   const fetchChartData = async () => {
     setLoading(true);
     try {
-      console.log("🔍 Bắt đầu lấy dữ liệu biểu đồ...");
-      
-      const { data, error } = await supabase
-        .from('v_price_comparison')
-        .select('*');
-
-      if (error) {
-        console.error("🔍 Lỗi Supabase:", error);
-        throw error;
+      const [priceResult, supplierResult] = await Promise.all([
+        supabase.from('supplier_prices').select('supplier_id,ingredient_key,price,effective_date').order('effective_date', { ascending: true }),
+        supabase.from('suppliers').select('supplier_id,supplier_name'),
+      ]);
+      if (priceResult.error) throw priceResult.error;
+      if (supplierResult.error) throw supplierResult.error;
+      const records: PriceRecord[] = priceResult.data || [];
+      if (records.some(row => !row.ingredient_key || !row.supplier_id || row.price == null || !Number.isFinite(Number(row.price)) || !row.effective_date || !Number.isFinite(Date.parse(row.effective_date)))) {
+        throw new Error('Dữ liệu báo giá thiếu mã, ngày hoặc giá hợp lệ; cần đối chiếu bảng supplier_prices.');
       }
-
-      console.log("🔍 Dữ liệu thô từ DB:", data);
-
-      if (data && data.length > 0) {
-        // 1. Lấy danh sách các nhà cung cấp
-        const uniqueSuppliers = [...new Set(data.map(d => d.supplier_name))];
-        setSuppliers(uniqueSuppliers);
-        console.log("🔍 Danh sách NCC:", uniqueSuppliers);
-
-        // 2. Chuyển đổi dữ liệu sang dạng Pivot cho Recharts
-        const pivotData = data.reduce((acc: any, curr) => {
-          // Định dạng ngày hiển thị
-          const dateObj = new Date(curr.effective_date);
-          const dateStr = dateObj.toLocaleDateString('vi-VN');
-          
-          if (!acc[dateStr]) {
-            acc[dateStr] = { 
-              effective_date: dateStr,
-              originalDate: dateObj.getTime() // Lưu trữ timestamp để sắp xếp
-            };
-          }
-          acc[dateStr][curr.supplier_name] = curr.price;
-          return acc;
-        }, {});
-
-        // 3. SẮP XẾP DỮ LIỆU THEO THỜI GIAN TĂNG DẦN (Rất quan trọng để vẽ Line)
-        const sortedData = Object.values(pivotData).sort((a: any, b: any) => a.originalDate - b.originalDate);
-        
-        console.log("🔍 Dữ liệu sau khi xử lý:", sortedData);
-        setChartData(sortedData);
-      } else {
-        console.log("🔍 Không có dữ liệu trả về (Mảng rỗng)");
-      }
-    } catch (err: any) {
-      toast.error('Lỗi tải dữ liệu biểu đồ: ' + err.message);
+      const uniquePrices = new Set(records.map(row => JSON.stringify([row.ingredient_key, row.supplier_id, row.effective_date])));
+      if (uniquePrices.size !== records.length) throw new Error('Có nhiều báo giá cùng nguyên liệu, nhà cung cấp và ngày; cần đối chiếu trước khi hiển thị biểu đồ.');
+      setPrices(records);
+      setSupplierRecords(supplierResult.data || []);
+      setSelectedIngredient(current => records.some(row => row.ingredient_key === current) ? current : records[0]?.ingredient_key || '');
+      setLoadError('');
+    } catch (err: unknown) {
+      setPrices([]); setSupplierRecords([]); setLoadError(errorMessage(err));
+      toast.error('Lỗi tải dữ liệu biểu đồ: ' + errorMessage(err));
       console.error(err);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchChartData();
+  }, []);
+  const ingredientKeys = useMemo(() => [...new Set(prices.map(row => row.ingredient_key))], [prices]);
+  const suppliers = useMemo(() => [...new Set(prices.filter(row => row.ingredient_key === selectedIngredient).map(row => row.supplier_id))], [prices, selectedIngredient]);
+  const chartData = useMemo(() => {
+    const grouped: Record<string, PriceChartRow> = {};
+    for (const row of prices.filter(item => item.ingredient_key === selectedIngredient)) {
+      const key = row.effective_date;
+      if (!grouped[key]) grouped[key] = { effective_date: key, originalDate: Date.parse(key) };
+      grouped[key][row.supplier_id] = Number(row.price);
+    }
+    return Object.values(grouped).sort((a, b) => a.originalDate - b.originalDate);
+  }, [prices, selectedIngredient]);
 
   const handleGeneratePO = async () => {
     if (!user) return;
@@ -92,8 +88,8 @@ export default function PricingAndPOAutomation() {
       } else {
         toast.info(result.message);
       }
-    } catch (err: any) {
-      toast.error('Lỗi tạo PO: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Lỗi tạo PO: ' + errorMessage(err));
     } finally {
       setIsGeneratingPO(false);
     }
@@ -124,15 +120,23 @@ export default function PricingAndPOAutomation() {
           <h2 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
             <TrendingUp className="text-blue-600" /> Biến động giá Nguyên liệu (Theo NCC)
           </h2>
+          <label className="mb-4 block text-sm font-medium">Mã nguyên liệu
+            <select className="ml-2 rounded border p-2" value={selectedIngredient} onChange={event => setSelectedIngredient(event.target.value)} disabled={!ingredientKeys.length}>
+              {!ingredientKeys.length && <option value="">Chưa có báo giá</option>}
+              {ingredientKeys.map(key => <option key={key} value={key}>{key}</option>)}
+            </select>
+          </label>
           
           <div className="h-[400px] w-full">
             {loading ? (
               <div className="h-full flex items-center justify-center text-slate-400">
                 <Loader2 className="animate-spin mr-2" /> Đang tải dữ liệu...
               </div>
+            ) : loadError ? (
+              <div role="alert" className="p-4 text-red-700">Không tải được báo giá: {loadError}</div>
             ) : chartData.length === 0 ? (
               <div className="h-full flex items-center justify-center text-slate-400 italic">
-                Chưa có dữ liệu lịch sử giá. (Hãy kiểm tra lại bảng supplier_price_history)
+                Chưa có báo giá cho nguyên liệu này trong supplier_prices.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -150,6 +154,7 @@ export default function PricingAndPOAutomation() {
                       key={supplier} 
                       type="monotone" 
                       dataKey={supplier} 
+                      name={supplierRecords.find(item => String(item.supplier_id) === String(supplier))?.supplier_name || `NCC ${supplier}`}
                       stroke={['#3b82f6', '#10b981', '#f59e0b', '#ef4444'][index % 4]}
                       strokeWidth={3}
                       dot={{ r: 4, strokeWidth: 2 }}

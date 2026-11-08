@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { 
   Send, Inbox, Plus, Search, Loader2, X, 
-  CheckCircle2, Clock, Trash2, FileText, UploadCloud
+  CheckCircle2, Clock, Trash2, FileText
 } from 'lucide-react';
 
 const INITIAL_FORM_DATA = {
@@ -52,9 +52,9 @@ export default function CorrespondenceManager() {
   const filteredDocs = useMemo(() => {
     return docs.filter(d => 
       d.doc_type === activeTab &&
-      (d.doc_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-       d.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-       d.sender_receiver.toLowerCase().includes(searchTerm.toLowerCase()))
+      ((d.doc_number || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+       (d.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+       (d.sender_receiver || '').toLowerCase().includes(searchTerm.toLowerCase()))
     );
   }, [docs, activeTab, searchTerm]);
 
@@ -137,11 +137,14 @@ export default function CorrespondenceManager() {
     if (!isAdmin) return toast.error('Bạn không có quyền xóa!');
     if (!window.confirm('Xóa công văn này?')) return;
     try {
-      await supabase.from('hnm_correspondences').delete().eq('id', id);
+      const { data, error } = await supabase.from('hnm_correspondences').delete().eq('id', id).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('Không xóa được công văn; kiểm tra quyền hoặc dữ liệu đã thay đổi.');
       toast.success('Đã xóa');
       fetchDocs();
     } catch (err) {
-      toast.error('Lỗi khi xóa');
+      console.error('Lỗi khi xóa công văn:', err);
+      toast.error('Lỗi khi xóa: ' + err.message);
     }
   };
 

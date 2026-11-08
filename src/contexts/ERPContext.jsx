@@ -1,8 +1,6 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
-import { supabase } from '../lib/supabase';
-
-const ERPContext = createContext();
-export const useERP = () => useContext(ERPContext);
+import React, { useState, useEffect } from 'react';
+import { isMockDataEnabled, supabase } from '../lib/supabase';
+import { ERPContext } from './erpContextValue';
 
 const DEFAULT_INGREDIENT_PRICES = {
   thit_nac: { name: 'Thịt nạc vai', price: 105000, unit: 'kg' },
@@ -32,6 +30,7 @@ export const ERPProvider = ({ children }) => {
   const [batches, setBatches] = useState([]);
 
   const fetchAllData = async () => {
+    if (isMockDataEnabled) return;
     try {
       // 🟢 Sử dụng Promise.allSettled để nếu 1 bảng lỗi, các bảng khác vẫn tải được
       const results = await Promise.allSettled([
@@ -69,6 +68,7 @@ export const ERPProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    if (isMockDataEnabled) return undefined;
     fetchAllData();
 
     // THIẾT LẬP SUPABASE REALTIME
@@ -90,7 +90,9 @@ export const ERPProvider = ({ children }) => {
       [id]: { ...prev[id], price: Number(newPrice) }
     }));
     // Ghi xuống Supabase
-    await supabase.from('ingredients').update({ standard_price: Number(newPrice) }).eq('ingredient_code', id);
+    if (!isMockDataEnabled) {
+      await supabase.from('ingredients').update({ standard_price: Number(newPrice) }).eq('ingredient_code', id);
+    }
   };
 
   // Tính toán POS Menu dựa trên số lượng B1 đã giao và số lượng đã bán

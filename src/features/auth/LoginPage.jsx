@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChefHat, Lock, Mail, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { isSupabaseConfigured } from '../../lib/supabase';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -17,20 +18,19 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     
-    const { error } = await login(email, password);
-    
-    if (error) {
-      // Bắt lỗi từ Supabase và hiển thị thân thiện
-      if (error.message.includes('Invalid login credentials')) {
+    try {
+      await login(email.trim(), password);
+      navigate('/');
+    } catch (loginError) {
+      if (loginError.message?.includes('Invalid login credentials')) {
         setError('Sai email hoặc mật khẩu. Vui lòng thử lại!');
-      } else if (error.message.includes('Email not confirmed')) {
+      } else if (loginError.message?.includes('Email not confirmed')) {
         setError('Tài khoản chưa được xác nhận. Vui lòng kiểm tra email.');
       } else {
-        setError(error.message);
+        setError(loginError.message || 'Không thể đăng nhập.');
       }
+    } finally {
       setLoading(false);
-    } else {
-      navigate('/'); // Đăng nhập thành công chuyển về Dashboard
     }
   };
 
@@ -46,6 +46,7 @@ export default function LoginPage() {
         </div>
         
         <form onSubmit={handleLogin} className="p-6 space-y-4">
+          {!isSupabaseConfigured && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Thiếu cấu hình Supabase. Liên hệ quản trị viên để cấu hình URL và khóa công khai.</div>}
           {error && (
             <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm flex items-center gap-2 border border-red-200">
               <AlertCircle className="w-4 h-4 shrink-0" /> {error}
@@ -84,7 +85,7 @@ export default function LoginPage() {
           
           <button 
             type="submit" 
-            disabled={loading}
+            disabled={loading || !isSupabaseConfigured}
             className="w-full py-2.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md transition disabled:opacity-50"
           >
             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}

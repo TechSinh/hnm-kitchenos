@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { 
-  RefreshCw, Wifi, WifiOff, Monitor, Play, FileText, 
-  RotateCcw, AlertTriangle, Coffee, Utensils, ShoppingCart, 
-  Stethoscope, Truck, CheckCircle2, ChevronRight
+  RefreshCw, Wifi, WifiOff, Monitor, FileText, 
+  RotateCcw, AlertTriangle, Utensils, ShoppingCart, 
+  Stethoscope, Truck, CheckCircle2
 } from 'lucide-react';
 
 const formatVND = (amount) => `${Math.round(amount).toLocaleString('vi-VN')} đ`;

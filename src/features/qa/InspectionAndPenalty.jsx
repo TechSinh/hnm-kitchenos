@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   ShieldAlert, AlertTriangle, Plus, Search, Trash2, X, Save, RefreshCw, 
-  Printer, FileText, CheckCircle2
+  Printer
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -120,26 +120,71 @@ export default function InspectionAndPenalty() {
       <style>
         {`
           @media print {
+            @page { size: A4 portrait; margin: 20mm 20mm 20mm 30mm; }
+
+            html, body {
+              min-height: 0 !important;
+              background: white !important;
+            }
+
             body * {
-              visibility: hidden;
+              visibility: hidden !important;
             }
-            #printable-area, #printable-area * {
-              visibility: visible;
+
+            #print-modal, #print-modal * {
+              visibility: visible !important;
             }
-            #printable-area {
-              position: absolute;
-              left: 0;
-              top: 0;
-              width: 100%;
-              padding: 0;
-              margin: 0;
-              background: white;
-              color: black;
+
+            #print-modal {
+              position: absolute !important;
+              inset: 0 auto auto 0 !important;
+              display: block !important;
+              width: 100% !important;
+              height: auto !important;
+              overflow: visible !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              background: white !important;
+              backdrop-filter: none !important;
             }
-            .no-print {
+
+            #print-modal .no-print {
               display: none !important;
             }
-            @page { size: A4; margin: 20mm; }
+
+            #printable-area {
+              position: static !important;
+              width: auto !important;
+              max-width: none !important;
+              min-height: 0 !important;
+              height: auto !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              background: white !important;
+              color: black !important;
+              box-shadow: none !important;
+              font-family: "Times New Roman", Times, serif !important;
+              font-size: 12pt !important;
+              line-height: 1.15 !important;
+            }
+
+            #printable-area * {
+              color: black !important;
+              background: transparent !important;
+              box-shadow: none !important;
+              font-family: "Times New Roman", Times, serif !important;
+              line-height: 1.15 !important;
+            }
+
+            #printable-area h1,
+            #printable-area h2 {
+              font-size: 13pt !important;
+            }
+
+            #printable-area p,
+            #printable-area li {
+              font-size: 12pt !important;
+            }
           }
         `}
       </style>
@@ -365,10 +410,10 @@ export default function InspectionAndPenalty() {
 
       {/* MODAL IN BIÊN BẢN RĂN ĐE (A4 PRINT VIEW) */}
       {printTarget && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto no-print">
+        <div id="print-modal" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto">
           
           {/* Nút điều khiển (Sẽ bị ẩn khi in) */}
-          <div className="fixed top-4 right-4 flex gap-2 z-50">
+          <div className="no-print fixed top-4 right-4 flex gap-2 z-50">
             <button 
               onClick={() => setPrintTarget(null)} 
               className="px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"

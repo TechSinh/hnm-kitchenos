@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, User, Lock, Save, ShieldCheck, Building2, Bell, RefreshCw, Loader2 } from 'lucide-react';
+import { Settings, User, Lock, Save, Building2, Bell, RefreshCw, Loader2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -25,11 +25,6 @@ export default function SystemSettings() {
     enable_expiry_warning: true,
     auto_close_shift: false
   });
-
-  // 1. Tải cấu hình từ Database khi mở trang
-  useEffect(() => {
-    fetchSystemConfig();
-  }, []);
 
   const fetchSystemConfig = async () => {
     try {
@@ -58,6 +53,10 @@ export default function SystemSettings() {
       setLoadingConfig(false);
     }
   };
+
+  useEffect(() => {
+    fetchSystemConfig();
+  }, []);
 
   // 2. Hàm Đổi mật khẩu
   const handleChangePassword = async (e) => {

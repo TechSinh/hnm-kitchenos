@@ -6,10 +6,11 @@ export default function PermissionButton({ children, onClick, className = "", di
   const { role } = useAuth();
   
   // Kiểm tra quyền Admin (chấp nhận cả chữ hoa/thường)
-  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  const normalizedRole = String(role || '').toUpperCase();
+  const canWrite = ['ADMIN', 'CHEF', 'CASHIER', 'WAREHOUSE', 'QA', 'QUẢN TRỊ VIÊN'].includes(normalizedRole);
 
   const handleClick = (e) => {
-    if (!isAdmin) {
+    if (!canWrite) {
       e.preventDefault();
       toast.error('Tài khoản VIEWER chỉ có quyền xem, không được phép thao tác!');
       return;
@@ -22,8 +23,8 @@ export default function PermissionButton({ children, onClick, className = "", di
       {...props}
       onClick={handleClick}
       disabled={disabled}
-      className={`${className} ${!isAdmin ? 'opacity-60 cursor-not-allowed bg-slate-700 hover:bg-slate-700' : ''}`}
-      title={!isAdmin ? "Tài khoản Viewer không có quyền thực hiện thao tác này" : ""}
+      className={`${className} ${!canWrite ? 'opacity-60 cursor-not-allowed bg-slate-700 hover:bg-slate-700' : ''}`}
+      title={!canWrite ? "Tài khoản Viewer không có quyền thực hiện thao tác này" : ""}
     >
       {children}
     </button>

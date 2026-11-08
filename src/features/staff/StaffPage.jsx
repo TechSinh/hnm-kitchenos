@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase'; 
 import { syncStaffToProfiles } from '../../lib/staffDirectory';
 import { useAuth } from '../../contexts/AuthContext';
@@ -26,24 +25,27 @@ export default function StaffPage() {
 
   const fetchStaff = async () => {
     setLoading(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const { data, error } = await supabase
         .from('staff')
         .select('*')
+        .abortSignal(controller.signal)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
 
       setStaffData(data || []);
-      try {
-        await syncStaffToProfiles(data || []);
-      } catch (syncError) {
+      syncStaffToProfiles(data || []).catch(syncError => {
         console.error('Không thể đồng bộ hồ sơ nhân sự:', syncError);
-      }
+        alert('Không thể đồng bộ hồ sơ nhân sự: ' + syncError.message);
+      });
     } catch (error) {
       console.error('Không thể tải danh sách nhân sự:', error);
       alert('Không thể tải danh sách nhân sự: ' + error.message);
     } finally {
+      clearTimeout(timeout);
       setSelectedIds([]);
       setLoading(false);
     }
@@ -139,7 +141,7 @@ export default function StaffPage() {
     }
   };
 
-  const handleExportBankFile = () => {
+  const handleExportBankFile = async () => {
     const validStaff = filteredData.filter(s => s.bank_account && s.net_income > 0);
     if (validStaff.length === 0) return alert('Không có nhân sự nào có STK và Thực lĩnh > 0!');
 
@@ -154,10 +156,15 @@ export default function StaffPage() {
       'Nội dung chuyển': `Thanh toan luong ${s.staff_code}`
     }));
 
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'ChuyenKhoan');
-    XLSX.writeFile(wb, `Danh_Sach_Chuyen_Khoan_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    try {
+      const XLSX = await import('xlsx');
+      const ws = XLSX.utils.json_to_sheet(exportData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'ChuyenKhoan');
+      XLSX.writeFile(wb, `Danh_Sach_Chuyen_Khoan_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (error) {
+      window.alert(`Không thể xuất Excel: ${error.message}`);
+    }
   };
 
   const filteredData = useMemo(() => {
