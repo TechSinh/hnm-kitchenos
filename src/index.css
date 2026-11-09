@@ -37,3 +37,20 @@
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
   background: #475569; /* Slate 600 */
 }
+/* 1. Tự động phóng to toàn bộ chữ và nút bấm lên 125% */
+html {
+  font-size: 20px !important; 
+}
+
+/* 2. Phá bỏ mọi giới hạn chiều rộng, ép nội dung dãn tràn màn hình */
+.max-w-7xl, .max-w-6xl, .max-w-5xl, .max-w-4xl, .max-w-3xl, .max-w-2xl, .container {
+  max-width: 100% !important;
+  width: 100% !important;
+}
+
+/* 3. Đảm bảo vùng nội dung chính (main) dãn full */
+main {
+  max-width: 100% !important;
+  width: 100% !important;
+  padding: 1.5rem !important; /* Tạo khoảng trắng cho đẹp */
+}
