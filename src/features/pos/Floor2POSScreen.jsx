@@ -6,9 +6,9 @@ import { enqueuePosTransaction } from '../../services/posOutbox';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { toast } from 'sonner';
-import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Loader2, Plus, Minus } from 'lucide-react';
+import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Loader2, Plus, Minus, Coffee, Utensils } from 'lucide-react';
 
-export default function Floor2POSScreen({ floor = 2 }) {
+export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,10 +61,33 @@ export default function Floor2POSScreen({ floor = 2 }) {
   const totalAmount = cart.reduce((sum, item) => sum + (Number(item.selling_price) * item.quantity), 0);
   const changeAmount = Math.max(0, Number(amountReceived) - totalAmount);
 
-  const filteredProducts = useMemo(() => products.filter(p => p.product_name.toLowerCase().includes(searchTerm.trim().toLowerCase())), [products, searchTerm]);
+  // 🟢 BỘ LỌC THÔNG MINH ĐÃ ĐƯỢC NÂNG CẤP
+  const filteredProducts = useMemo(() => {
+    let result = products.filter(p => p.product_name.toLowerCase().includes(searchTerm.trim().toLowerCase()));
+    
+    // Từ khóa nhận diện đồ uống (đã bổ sung cafe, coffee, cacao)
+    const drinkKeywords = ['nước', 'cà phê', 'cafe', 'coffee', 'trà', 'sinh tố', 'sữa', 'đá', 'chanh', 'coca', 'pepsi', 'sting', 'redbull', 'aquafina', 'trà sữa', 'cacao'];
+    
+    const isDrink = (name, category) => {
+        const n = (name || '').toLowerCase();
+        const c = (category || '').toLowerCase();
+        return drinkKeywords.some(keyword => n.includes(keyword)) 
+            || c.includes('beverage') 
+            || c.includes('nước') 
+            || c.includes('cafe') 
+            || c.includes('trà');
+    };
+
+    if (isBeverage) {
+      result = result.filter(p => isDrink(p.product_name, p.category));
+    } else {
+      result = result.filter(p => !isDrink(p.product_name, p.category));
+    }
+    return result;
+  }, [products, searchTerm, isBeverage]);
 
   const handleCheckout = async () => {
-    if (isMockDataEnabled) return toast.error('POS T2/T4 chưa hỗ trợ thanh toán trong Mock Data.');
+    if (isMockDataEnabled) return toast.error('POS chưa hỗ trợ thanh toán trong Mock Data.');
     if (cart.length === 0) return toast.error('Giỏ hàng đang trống!');
 
     setIsProcessing(true);
@@ -78,7 +101,8 @@ export default function Floor2POSScreen({ floor = 2 }) {
         p_catalog_source: 'DISH',
         p_items: cart.map(item => ({ item_id: item.product_id, quantity: item.quantity })),
         p_method: paymentMethod, p_amount_collected: Number(amountReceived) || Number(totalAmount),
-        p_customer_type: customerType, p_floor: floor, p_location: `Tầng ${floor} - Căng tin`,
+        p_customer_type: customerType, p_floor: floor, 
+        p_location: `Tầng ${floor} - ${isBeverage ? 'Quầy nước' : 'Căng tin'}`,
         p_device_id: device.id, p_device_secret: device.secret,
       };
       const signature = JSON.stringify(request);
@@ -118,16 +142,39 @@ export default function Floor2POSScreen({ floor = 2 }) {
     } finally { setIsProcessing(false); }
   };
 
+  // 🟢 ĐÃ SỬA LỖI TAILWIND: Dùng Class tĩnh thay vì biến động
+  const theme = isBeverage 
+    ? { 
+        primaryBg: 'bg-amber-600', primaryHoverBg: 'hover:bg-amber-700', 
+        textColor: 'text-amber-600', borderHoverColor: 'hover:border-amber-400', 
+        shadow: 'shadow-amber-200', bgLight: 'bg-amber-50', borderLight: 'border-amber-600',
+        headerBg: 'bg-amber-50', headerBorder: 'border-amber-500', headerText: 'text-amber-800'
+      }
+    : { 
+        primaryBg: 'bg-blue-600', primaryHoverBg: 'hover:bg-blue-700', 
+        textColor: 'text-blue-600', borderHoverColor: 'hover:border-blue-400', 
+        shadow: 'shadow-blue-200', bgLight: 'bg-blue-50', borderLight: 'border-blue-600',
+        headerBg: 'bg-blue-50', headerBorder: 'border-blue-500', headerText: 'text-blue-800'
+      };
+
   return (
     <div className="flex h-[calc(100vh-120px)] bg-slate-100 rounded-2xl overflow-hidden shadow-sm border border-slate-200 font-sans">
       {/* CỘT TRÁI: LƯỚI SẢN PHẨM */}
       <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0">
         {pendingCount > 0 || syncError ? <div className="px-4 pt-3"><PosOutboxStatus pendingCount={pendingCount} syncError={syncError} syncing={syncing} onSync={() => void flush()} /></div> : null}
 
+        {/* HEADER TÊN QUẦY */}
+        <div className={`px-4 py-3 border-b-2 ${theme.headerBorder} ${theme.headerBg}`}>
+           <h1 className={`text-xl font-black flex items-center gap-2 ${theme.headerText}`}>
+             {isBeverage ? <Coffee /> : <Utensils />}
+             {isBeverage ? `☕ QUẦY NƯỚC TẦNG ${floor}` : `🍚 CĂNG TIN TẦNG ${floor}`}
+           </h1>
+        </div>
+
         <div className="p-4 border-b bg-white">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={24} />
-            <input type="text" placeholder="Tìm tên món..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl focus:outline-none focus:border-blue-500" />
+            <input type="text" placeholder={isBeverage ? "Tìm tên đồ uống..." : "Tìm tên món..."} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`w-full pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl focus:outline-none focus:${theme.borderLight}`} />
           </div>
         </div>
 
@@ -135,11 +182,14 @@ export default function Floor2POSScreen({ floor = 2 }) {
           {loading ? <div className="flex justify-center items-center h-full text-slate-400"><Loader2 className="animate-spin mr-2" /> Đang tải thực đơn...</div> : (
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredProducts.map(product => (
-                <button key={product.product_id} onClick={() => addToCart(product)} className="flex flex-col text-left bg-white border-2 border-slate-200 rounded-2xl p-4 hover:border-blue-400 hover:shadow-md transition-all h-32 justify-between">
+                <button key={product.product_id} onClick={() => addToCart(product)} className={`flex flex-col text-left bg-white border-2 border-slate-200 rounded-2xl p-4 ${theme.borderHoverColor} hover:shadow-md transition-all h-32 justify-between`}>
                   <h3 className="font-bold text-slate-800 text-base line-clamp-2 leading-tight">{product.product_name}</h3>
-                  <p className="text-blue-600 font-black text-lg">{new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ</p>
+                  <p className={`font-black text-lg ${theme.textColor}`}>{new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ</p>
                 </button>
               ))}
+              {filteredProducts.length === 0 && !loading && (
+                <div className="col-span-full text-center text-slate-400 py-10">Không tìm thấy món nào phù hợp.</div>
+              )}
             </div>
           )}
         </div>
@@ -160,7 +210,7 @@ export default function Floor2POSScreen({ floor = 2 }) {
               <div key={item.product_id} className="flex justify-between items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
                 <div className="flex-1 min-w-0 pr-2">
                   <p className="font-bold text-slate-800 text-sm truncate">{item.product_name}</p>
-                  <p className="text-blue-600 font-bold text-sm mt-1">{new Intl.NumberFormat('vi-VN').format(item.selling_price)} đ</p>
+                  <p className={`font-bold text-sm mt-1 ${theme.textColor}`}>{new Intl.NumberFormat('vi-VN').format(item.selling_price)} đ</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="flex items-center bg-slate-100 rounded-lg border border-slate-200">
@@ -178,9 +228,9 @@ export default function Floor2POSScreen({ floor = 2 }) {
         <div className="p-5 border-t bg-white shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)]">
           <div className="flex justify-between items-center mb-5">
             <span className="text-slate-500 font-bold text-lg">Tổng cộng:</span>
-            <span className="text-3xl font-black text-blue-600">{new Intl.NumberFormat('vi-VN').format(totalAmount)} đ</span>
+            <span className={`text-3xl font-black ${theme.textColor}`}>{new Intl.NumberFormat('vi-VN').format(totalAmount)} đ</span>
           </div>
-          <button onClick={() => setIsCheckoutOpen(true)} disabled={cart.length === 0} className="w-full bg-blue-600 text-white py-4 rounded-xl font-black text-xl hover:bg-blue-700 disabled:opacity-50 shadow-lg shadow-blue-200 flex items-center justify-center gap-2"><CreditCard size={24}/> THANH TOÁN</button>
+          <button onClick={() => setIsCheckoutOpen(true)} disabled={cart.length === 0} className={`w-full text-white py-4 rounded-xl font-black text-xl disabled:opacity-50 shadow-lg flex items-center justify-center gap-2 ${theme.primaryBg} ${theme.primaryHoverBg} ${theme.shadow}`}><CreditCard size={24}/> THANH TOÁN</button>
         </div>
       </div>
 
@@ -196,21 +246,21 @@ export default function Floor2POSScreen({ floor = 2 }) {
             <div className="p-6">
               <div className="text-center mb-6">
                 <p className="text-slate-500 font-bold text-sm mb-1 uppercase tracking-wider">Cần thu</p>
-                <p className="text-5xl font-black text-blue-600">{new Intl.NumberFormat('vi-VN').format(totalAmount)} đ</p>
+                <p className={`text-5xl font-black ${theme.textColor}`}>{new Intl.NumberFormat('vi-VN').format(totalAmount)} đ</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 mb-6">
-                <button onClick={() => setPaymentMethod('CASH')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'CASH' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-500'}`}><Banknote size={32} /><span className="font-bold text-lg">Tiền mặt</span></button>
-                <button onClick={() => setPaymentMethod('QR_TRANSFER')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'QR_TRANSFER' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-500'}`}><CreditCard size={32} /><span className="font-bold text-lg">Chuyển khoản</span></button>
+                <button onClick={() => setPaymentMethod('CASH')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'CASH' ? `${theme.borderLight} ${theme.bgLight} ${theme.textColor}` : 'border-slate-200 text-slate-500'}`}><Banknote size={32} /><span className="font-bold text-lg">Tiền mặt</span></button>
+                <button onClick={() => setPaymentMethod('QR_TRANSFER')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'QR_TRANSFER' ? `${theme.borderLight} ${theme.bgLight} ${theme.textColor}` : 'border-slate-200 text-slate-500'}`}><CreditCard size={32} /><span className="font-bold text-lg">Chuyển khoản</span></button>
               </div>
 
               <div className="mb-4">
                 <label className="block text-sm font-bold text-slate-500 uppercase mb-2">Khách đưa</label>
-                <input type="number" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} className="w-full text-center text-4xl font-black px-4 py-4 border-2 border-slate-300 rounded-2xl focus:border-blue-500 outline-none text-slate-800" placeholder="0" />
+                <input type="number" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} className={`w-full text-center text-4xl font-black px-4 py-4 border-2 border-slate-300 rounded-2xl focus:${theme.borderLight} outline-none text-slate-800`} placeholder="0" />
               </div>
 
               <div className="grid grid-cols-4 gap-2 mb-6">
-                {[50000, 100000, 200000, 500000].map(amount => (
+                {[20000, 50000, 100000, 200000].map(amount => (
                   <button key={amount} onClick={() => setAmountReceived(amount.toString())} className="py-3 bg-slate-100 rounded-xl text-base font-bold text-slate-700 hover:bg-slate-200 transition">{amount / 1000}K</button>
                 ))}
               </div>

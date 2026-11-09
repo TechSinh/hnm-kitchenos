@@ -5,7 +5,7 @@ import {
   Package, Truck, Users, Banknote, FileText, ShieldAlert, 
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
-  ShoppingBag, PackagePlus, User
+  ShoppingBag, PackagePlus, User, Coffee // 🟢 Đã thêm icon Coffee
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -23,6 +23,8 @@ const MENU_GROUPS = [
     items: [
       { name: 'POS Siêu thị T1', path: '/pos-mart', icon: ShoppingCart, adminOnly: false },
       { name: 'POS Căng tin T2', path: '/pos-canteen', icon: ShoppingCart, adminOnly: false },
+      // 🟢 Đã thêm Quầy nước T2 đúng chuẩn cấu trúc mảng
+      { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: Coffee, adminOnly: false },
       { name: 'POS Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart, adminOnly: false },
       { name: 'Ca căng tin & đối soát', path: '/canteen-shift', icon: Clock, adminOnly: false },
       { name: 'Hàng hóa Siêu thị', path: '/products', icon: ShoppingBag, adminOnly: true },
@@ -80,7 +82,6 @@ const MENU_GROUPS = [
       { name: 'Lịch trực', path: '/schedule', icon: Calendar, adminOnly: false },
       { name: 'Chấm công', path: '/attendance', icon: Clock, adminOnly: false },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
-      // 🟢 Đã sửa adminOnly thành false để mọi người cùng thấy danh sách
       { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false }, 
       { name: 'Tuyển dụng', path: '/recruitment', icon: Briefcase, adminOnly: true },
     ]
@@ -190,7 +191,6 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
 
       <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
         {MENU_GROUPS.map((group, groupIndex) => {
-          // Lọc menu dựa trên quyền Admin
           const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin
             || (role === 'FINANCE' && ['/finance', '/debt', '/payroll'].includes(item.path))
             || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase())));
