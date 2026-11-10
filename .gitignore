@@ -11,3 +11,6 @@ node_modules/
 dist/
 .vite/node_modules/
 node_modules/
+node_modules/
+dist/
+change-reports/
