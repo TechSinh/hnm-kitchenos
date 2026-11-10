@@ -1,21 +1,30 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Utensils, Plus, Search, Edit, Trash2, X, Save, RefreshCw, 
-  UploadCloud, Coffee, Layers, Power, AlertCircle
+  UploadCloud, Coffee, Power
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
+// Định nghĩa kiểu dữ liệu cho Món ăn để thay thế any
+interface Dish {
+  id: string;
+  dish_name: string;
+  category: string;
+  standard_price: number;
+  status: string;
+}
+
 export default function MenuManager() {
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
-  const [dishes, setDishes] = useState<any[]>([]);
+  const [dishes, setDishes] = useState<Dish[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tất cả');
   
   // State Modal
   const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [form, setForm] = useState({
     dish_name: '', category: 'Món chính', standard_price: 0, status: 'ACTIVE'
@@ -33,8 +42,9 @@ export default function MenuManager() {
       
       if (error) throw error;
       setDishes(data || []);
-    } catch (err: any) {
-      toast.error("Lỗi tải thực đơn: " + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
+      toast.error("Lỗi tải thực đơn: " + msg);
     } finally {
       setLoading(false);
     }
@@ -43,29 +53,29 @@ export default function MenuManager() {
   useEffect(() => { fetchDishes(); }, []);
 
   // Xử lý Import Excel/CSV
-  const handleFileUpload = (e: any) => {
-    const file = e.target.files[0];
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     if (!file) return;
 
     setIsImporting(true);
     const reader = new FileReader();
 
-    reader.onload = async (event: any) => {
+    reader.onload = async (event: ProgressEvent<FileReader>) => {
       try {
         const XLSX = await import('xlsx');
-        const data = new Uint8Array(event.target.result);
+        const data = new Uint8Array(event.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: 'array' });
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-        const json = XLSX.utils.sheet_to_json(worksheet);
+        const json = XLSX.utils.sheet_to_json(worksheet) as Record<string, unknown>[];
 
         const rawData = json
-          .filter((row: any) => row['Tên món'] || row['dish_name']) 
-          .map((row: any) => {
+          .filter((row) => row['Tên món'] || row['dish_name']) 
+          .map((row) => {
             const priceStr = String(row['Giá bán'] || row['standard_price'] || '0');
             const cleanPrice = Number(priceStr.replace(/[^\d]/g, '')) || 0;
             return {
               dish_name: String(row['Tên món'] || row['dish_name']).trim(),
-              category: row['Phân loại'] || row['category'] || 'Khác',
+              category: String(row['Phân loại'] || row['category'] || 'Khác'),
               standard_price: cleanPrice,
               status: 'ACTIVE'
             };
@@ -81,8 +91,9 @@ export default function MenuManager() {
         if (error) throw error;
         toast.success(`Import thành công ${upsertData.length} món ăn!`);
         fetchDishes();
-      } catch (err: any) {
-        toast.error("Lỗi Import: " + err.message);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
+        toast.error("Lỗi Import: " + msg);
       } finally {
         setIsImporting(false);
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -92,7 +103,7 @@ export default function MenuManager() {
   };
 
   // Lưu món ăn (Thêm/Sửa)
-  const handleSave = async (e: any) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.dish_name) return toast.error("Vui lòng nhập tên món ăn!");
 
@@ -115,31 +126,32 @@ export default function MenuManager() {
       }
       setShowModal(false);
       fetchDishes();
-    } catch (err: any) {
-      toast.error("Lỗi lưu: " + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
+      toast.error("Lỗi lưu: " + msg);
     }
   };
 
-  // 🟢 HÀM XÓA MỀM: Chuyển trạng thái thay vì xóa vĩnh viễn
-  const handleToggleStatus = async (dish: any) => {
+  // HÀM XÓA MỀM: Chuyển trạng thái thay vì xóa vĩnh viễn
+  const handleToggleStatus = async (dish: Dish) => {
     const newStatus = dish.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     try {
       const { error } = await supabase.from('dishes').update({ status: newStatus }).eq('id', dish.id);
       if (error) throw error;
       toast.success(newStatus === 'ACTIVE' ? 'Đã mở bán lại món này!' : 'Đã ngừng bán món này!');
       fetchDishes();
-    } catch (err: any) {
-      toast.error("Lỗi cập nhật trạng thái: " + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
+      toast.error("Lỗi cập nhật trạng thái: " + msg);
     }
   };
 
-  // 🟢 HÀM XÓA VĨNH VIỄN: Chỉ dùng khi thực sự cần xóa data test
-  const handleHardDelete = async (id: any) => {
+  // HÀM XÓA VĨNH VIỄN: Chỉ dùng khi thực sự cần xóa data test
+  const handleHardDelete = async (id: string) => {
     if (!window.confirm("CẢNH BÁO: Xóa vĩnh viễn món này khỏi hệ thống? Nếu món đã có lịch sử nấu, bạn nên dùng nút 'Ngừng bán' thay vì xóa.")) return;
     try {
       const { error } = await supabase.from('dishes').delete().eq('id', id);
       if (error) {
-        // Bắt lỗi khóa ngoại và báo cho người dùng biết
         if (error.code === '23503') {
           return toast.error("Không thể xóa: Món này đã có lịch sử nấu. Hãy dùng chức năng 'Ngừng bán' thay vì xóa vĩnh viễn.");
         }
@@ -147,8 +159,9 @@ export default function MenuManager() {
       }
       toast.success("Đã xóa món ăn!");
       fetchDishes();
-    } catch (err: any) {
-      toast.error("Lỗi xóa: " + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
+      toast.error("Lỗi xóa: " + msg);
     }
   };
 
@@ -163,7 +176,7 @@ export default function MenuManager() {
 
   const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
-  const openEditModal = (dish: any) => {
+  const openEditModal = (dish: Dish) => {
     setForm({
       dish_name: dish.dish_name || '',
       category: dish.category || 'Món chính',
@@ -247,9 +260,9 @@ export default function MenuManager() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="6" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                <tr><td colSpan={6} className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
               ) : filteredDishes.length === 0 ? (
-                <tr><td colSpan="6" className="p-8 text-center text-slate-500">Không tìm thấy món ăn nào. Hãy thêm mới hoặc Import.</td></tr>
+                <tr><td colSpan={6} className="p-8 text-center text-slate-500">Không tìm thấy món ăn nào. Hãy thêm mới hoặc Import.</td></tr>
               ) : (
                 filteredDishes.map((dish, index) => (
                   <tr key={dish.id} className="hover:bg-slate-50 transition-colors">
@@ -273,12 +286,10 @@ export default function MenuManager() {
                       <div className="flex justify-center gap-1">
                         <button onClick={() => openEditModal(dish)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" title="Sửa"><Edit className="w-4 h-4"/></button>
                         
-                        {/* Nút chuyển trạng thái thay vì xóa */}
                         <button onClick={() => handleToggleStatus(dish)} className={`p-1.5 rounded ${dish.status === 'ACTIVE' ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}`} title={dish.status === 'ACTIVE' ? 'Ngừng bán' : 'Mở bán lại'}>
                           <Power className="w-4 h-4"/>
                         </button>
 
-                        {/* Nút Xóa vĩnh viễn (có cảnh báo) */}
                         <button onClick={() => handleHardDelete(dish.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded" title="Xóa vĩnh viễn"><Trash2 className="w-4 h-4"/></button>
                       </div>
                     </td>

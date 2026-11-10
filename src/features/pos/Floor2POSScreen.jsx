@@ -34,7 +34,8 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
         selling_price: Number(dish.standard_price ?? dish.selling_price ?? 0),
         category: dish.category || ''
       })));
-    } catch (err) {
+    } catch {
+      // 🟢 ĐÃ SỬA: Bỏ biến err thừa
       toast.error('Không thể tải danh sách món');
     } finally { setLoading(false); }
   };
