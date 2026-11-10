@@ -19,7 +19,7 @@ export default function ProductManager() {
   const [editingId, setEditingId] = useState(null);
   const [isImporting, setIsImporting] = useState(false);
   const [form, setForm] = useState({
-    name: '', sku: '', price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: ''
+    product_name: '', product_code: '', selling_price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: ''
   });
 
   // ==========================================
@@ -36,10 +36,11 @@ export default function ProductManager() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
+      // 🟢 ĐÃ SỬA: Gọi đúng bảng hnm_products
       const { data, error } = await supabase
-        .from('products')
+        .from('hnm_products')
         .select('*')
-        .order('name', { ascending: true });
+        .order('product_name', { ascending: true });
       
       if (error) throw error;
       setProducts(data || []);
@@ -79,7 +80,7 @@ export default function ProductManager() {
   };
 
   // ==========================================
-  // 3. XỬ LÝ IMPORT FILE CSV/EXCEL (ĐÃ FIX LỖI TRÙNG LẶP)
+  // 3. XỬ LÝ IMPORT FILE CSV/EXCEL
   // ==========================================
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
@@ -97,24 +98,23 @@ export default function ProductManager() {
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
         const json = XLSX.utils.sheet_to_json(worksheet);
 
-        // Tiền xử lý dữ liệu
+        // Tiền xử lý dữ liệu - Map đúng cột của Database
         const rawData = json
-          .filter(row => row['Tên sản phẩm']) // Bỏ dòng trống
+          .filter(row => row['Tên sản phẩm'] || row['product_name']) 
           .map(row => {
-            // Làm sạch giá: "10.000 ₫" -> 10000
-            const priceStr = String(row['Giá bán'] || '0');
+            const priceStr = String(row['Giá bán'] || row['selling_price'] || '0');
             const cleanPrice = Number(priceStr.replace(/[^\d]/g, '')) || 0;
-
-            const name = String(row['Tên sản phẩm']).trim();
+            const name = String(row['Tên sản phẩm'] || row['product_name']).trim();
             
             return {
-              name: name,
-              sku: row['Mã vạch'] ? String(row['Mã vạch']).trim() : `SP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`,
-              price: cleanPrice,
+              product_name: name,
+              product_code: (row['Mã vạch'] || row['product_code']) ? String(row['Mã vạch'] || row['product_code']).trim() : `SP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`,
+              selling_price: cleanPrice,
               category: guessCategory(name),
               unit: guessUnit(name),
-              stock_quantity: 0,
-              expiry_date: null
+              stock_quantity: Number(row['Tồn kho'] || row['stock_quantity']) || 0,
+              expiry_date: null,
+              status: 'ACTIVE'
             };
           });
 
@@ -122,16 +122,15 @@ export default function ProductManager() {
           throw new Error("Không tìm thấy dữ liệu hợp lệ trong file.");
         }
 
-        // 🟢 LỌC TRÙNG LẶP: Dùng Map để giữ lại 1 dòng duy nhất cho mỗi Tên sản phẩm
-        // (Nếu có 2 dòng cùng tên, dòng sau sẽ ghi đè dòng trước)
+        // Lọc trùng lặp theo Mã sản phẩm (product_code)
         const uniqueData = Array.from(
-          new Map(rawData.map(item => [item.name, item])).values()
+          new Map(rawData.map(item => [item.product_code, item])).values()
         );
 
-        // 🟢 GỌI UPSERT VÀ BẮT LỖI CHI TIẾT
+        // 🟢 GỌI UPSERT VÀO BẢNG hnm_products
         const { data: upsertData, error } = await supabase
-          .from('products')
-          .upsert(uniqueData, { onConflict: 'name' })
+          .from('hnm_products')
+          .upsert(uniqueData, { onConflict: 'product_code' })
           .select();
 
         if (error) {
@@ -139,7 +138,7 @@ export default function ProductManager() {
           throw new Error(error.message || error.details || "Lỗi không xác định từ Database");
         }
 
-        toast.success(`Import thành công ${upsertData.length} sản phẩm (Đã lọc bỏ trùng lặp)!`);
+        toast.success(`Import thành công ${upsertData.length} sản phẩm!`);
         fetchProducts();
       } catch (err) {
         toast.error("Lỗi Import: " + err.message);
@@ -159,25 +158,26 @@ export default function ProductManager() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền lưu!");
-    if (!form.name) return toast.error("Vui lòng nhập tên sản phẩm!");
+    if (!form.product_name) return toast.error("Vui lòng nhập tên sản phẩm!");
 
     try {
       const payload = {
-        name: form.name,
-        sku: form.sku || `SP-${Date.now()}`,
-        price: Number(form.price),
+        product_name: form.product_name,
+        product_code: form.product_code || `SP-${Date.now()}`,
+        selling_price: Number(form.selling_price),
         category: form.category,
         unit: form.unit,
         stock_quantity: Number(form.stock_quantity),
-        expiry_date: form.expiry_date || null
+        expiry_date: form.expiry_date || null,
+        status: 'ACTIVE'
       };
 
       if (editingId) {
-        const { error } = await supabase.from('products').update(payload).eq('id', editingId);
+        const { error } = await supabase.from('hnm_products').update(payload).eq('id', editingId);
         if (error) throw error;
         toast.success('Cập nhật sản phẩm thành công!');
       } else {
-        const { error } = await supabase.from('products').insert([payload]);
+        const { error } = await supabase.from('hnm_products').insert([payload]);
         if (error) throw error;
         toast.success('Thêm sản phẩm thành công!');
       }
@@ -193,7 +193,7 @@ export default function ProductManager() {
     if (!window.confirm("Bạn có chắc muốn xóa sản phẩm này?")) return;
 
     try {
-      const { error } = await supabase.from('products').delete().eq('id', id);
+      const { error } = await supabase.from('hnm_products').delete().eq('id', id);
       if (error) throw error;
       toast.success("Đã xóa sản phẩm!");
       fetchProducts();
@@ -212,8 +212,8 @@ export default function ProductManager() {
 
     return products.filter(p => {
       const matchSearch =
-        String(p.name || '').toLowerCase().includes(keyword) ||
-        String(p.sku || '').toLowerCase().includes(keyword);
+        String(p.product_name || '').toLowerCase().includes(keyword) ||
+        String(p.product_code || '').toLowerCase().includes(keyword);
       const matchCategory = activeCategory === 'Tất cả' || p.category === activeCategory;
       return matchSearch && matchCategory;
     });
@@ -222,7 +222,6 @@ export default function ProductManager() {
   const nearExpiryCount = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-
     const limit = new Date(today);
     limit.setDate(limit.getDate() + 30);
 
@@ -237,9 +236,9 @@ export default function ProductManager() {
 
   const openEditModal = (product) => {
     setForm({
-      name: product.name || '',
-      sku: product.sku || '',
-      price: Number(product.price || 0),
+      product_name: product.product_name || '',
+      product_code: product.product_code || '',
+      selling_price: Number(product.selling_price || 0),
       category: product.category || 'Nước ngọt',
       unit: product.unit || 'Cái',
       stock_quantity: Number(product.stock_quantity || 0),
@@ -280,7 +279,7 @@ export default function ProductManager() {
             </button>
             
             <button 
-              onClick={() => { setForm({ name: '', sku: '', price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: '' }); setEditingId(null); setShowModal(true); }} 
+              onClick={() => { setForm({ product_name: '', product_code: '', selling_price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: '' }); setEditingId(null); setShowModal(true); }} 
               className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" /> Thêm Hàng hóa
@@ -298,7 +297,7 @@ export default function ProductManager() {
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
           <div className="text-sm font-semibold text-slate-500 mb-1">GIÁ TRỊ TỒN KHO</div>
           <div className="text-2xl font-bold text-emerald-600">
-            {formatVND(products.reduce((sum, p) => sum + (p.price * p.stock_quantity), 0))}
+            {formatVND(products.reduce((sum, p) => sum + (p.selling_price * p.stock_quantity), 0))}
           </div>
         </div>
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-amber-500">
@@ -358,8 +357,8 @@ export default function ProductManager() {
               ) : (
                 filteredProducts.map(p => (
                   <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{p.sku || '---'}</td>
-                    <td className="px-4 py-3 font-bold text-slate-800">{p.name}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{p.product_code || '---'}</td>
+                    <td className="px-4 py-3 font-bold text-slate-800">{p.product_name}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block px-2 py-1 rounded text-xs font-bold ${
                         p.category === 'Nước ngọt' ? 'bg-blue-100 text-blue-700' :
@@ -370,7 +369,7 @@ export default function ProductManager() {
                         {p.category || 'Khác'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-bold text-blue-600">{formatVND(p.price)}</td>
+                    <td className="px-4 py-3 text-right font-bold text-blue-600">{formatVND(p.selling_price)}</td>
                     <td className="px-4 py-3 text-center">
                       <span className="font-semibold text-slate-700">{p.stock_quantity}</span> {p.unit}
                     </td>
@@ -421,17 +420,17 @@ export default function ProductManager() {
             <form onSubmit={handleSave} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tên sản phẩm <span className="text-red-500">*</span></label>
-                <input type="text" required value={form.name} onChange={e => setForm({...form, name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                <input type="text" required value={form.product_name} onChange={e => setForm({...form, product_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã vạch (SKU)</label>
-                  <input type="text" value={form.sku} onChange={e => setForm({...form, sku: e.target.value})} placeholder="Để trống tự sinh" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input type="text" value={form.product_code} onChange={e => setForm({...form, product_code: e.target.value})} placeholder="Để trống tự sinh" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Giá bán (VNĐ)</label>
-                  <input type="number" required value={form.price} onChange={e => setForm({...form, price: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input type="number" required value={form.selling_price} onChange={e => setForm({...form, selling_price: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
               </div>
 
