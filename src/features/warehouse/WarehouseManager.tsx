@@ -2,19 +2,23 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   PackagePlus, History, Search, 
   RefreshCw, ArrowDownToLine, ArrowUpFromLine, 
-  FileText, ShieldAlert
+  FileText, ShieldAlert, Truck
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/errorMessage';
 
-// DTO khớp bảng products / hnm_inventory_transactions
 interface ProductRow {
   id: string;
   name: string;
   sku?: string | null;
   stock_quantity?: number | null;
   unit?: string | null;
+}
+
+interface SupplierRow {
+  id: string;
+  name: string;
 }
 
 interface InventoryTransactionRow {
@@ -24,7 +28,9 @@ interface InventoryTransactionRow {
   quantity: number;
   note?: string | null;
   created_at?: string;
+  supplier_id?: string | null;
   products?: Pick<ProductRow, 'name' | 'unit' | 'sku'> | null;
+  suppliers?: Pick<SupplierRow, 'name'> | null;
 }
 
 interface TransactionForm {
@@ -32,6 +38,7 @@ interface TransactionForm {
   transaction_type: 'IN' | 'OUT';
   quantity: number;
   note: string;
+  supplier_id: string;
 }
 
 export default function WarehouseManager() {
@@ -40,6 +47,7 @@ export default function WarehouseManager() {
   const [isAdmin, setIsAdmin] = useState(false);
   
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierRow[]>([]);
   const [transactions, setTransactions] = useState<InventoryTransactionRow[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -47,7 +55,8 @@ export default function WarehouseManager() {
     product_id: '',
     transaction_type: 'IN',
     quantity: 1,
-    note: ''
+    note: '',
+    supplier_id: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -62,6 +71,7 @@ export default function WarehouseManager() {
   const fetchData = async () => {
     setLoading(true);
     try {
+      // 1. Lấy danh sách sản phẩm
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('id, name, sku, stock_quantity, unit')
@@ -69,11 +79,21 @@ export default function WarehouseManager() {
       if (prodErr) throw prodErr;
       setProducts(prodData || []);
 
+      // 2. Lấy danh sách nhà cung cấp
+      const { data: supData, error: supErr } = await supabase
+        .from('suppliers')
+        .select('id, name')
+        .order('name', { ascending: true });
+      if (supErr) console.warn("Lỗi tải NCC:", supErr); // Không throw để tránh hỏng app nếu bảng trống
+      setSuppliers(supData || []);
+
+      // 3. Lấy lịch sử giao dịch (kèm tên SP và tên NCC)
       const { data: transData, error: transErr } = await supabase
         .from('hnm_inventory_transactions')
         .select(`
           *,
-          products (name, unit, sku)
+          products (name, unit, sku),
+          suppliers (name)
         `)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -97,6 +117,7 @@ export default function WarehouseManager() {
     e.preventDefault();
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền lập phiếu Kho!");
     if (!form.product_id) return toast.error("Vui lòng chọn sản phẩm!");
+    if (form.transaction_type === 'IN' && !form.supplier_id) return toast.error("Vui lòng chọn Nhà cung cấp cho phiếu Nhập!");
     if (form.quantity <= 0) return toast.error("Số lượng phải lớn hơn 0!");
 
     setIsSubmitting(true);
@@ -105,14 +126,15 @@ export default function WarehouseManager() {
         product_id: form.product_id,
         transaction_type: form.transaction_type,
         quantity: Number(form.quantity),
-        note: form.note
+        note: form.note,
+        supplier_id: form.transaction_type === 'IN' ? form.supplier_id : null
       }]);
 
       if (error) throw error;
 
       toast.success(`Đã lập phiếu ${form.transaction_type === 'IN' ? 'NHẬP' : 'XUẤT'} kho thành công!`);
       
-      setForm({ ...form, product_id: '', quantity: 1, note: '' });
+      setForm({ ...form, product_id: '', quantity: 1, note: '', supplier_id: '' });
       fetchData();
       
     } catch (err: unknown) {
@@ -126,6 +148,7 @@ export default function WarehouseManager() {
     return transactions.filter(t => 
       t.products?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       t.products?.sku?.includes(searchTerm) ||
+      t.suppliers?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       t.note?.toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [transactions, searchTerm]);
@@ -137,7 +160,7 @@ export default function WarehouseManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <PackagePlus className="w-7 h-7 text-blue-600" /> Quản trị Kho Siêu thị
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Lập phiếu Nhập/Xuất kho và theo dõi Thẻ kho chuyên nghiệp</p>
+          <p className="text-slate-500 mt-1 text-sm">Quản lý hàng hóa mua bán (FMCG) - Nhập từ NCC, Xuất bán/Chuyển kho</p>
         </div>
         {isAdmin && (
           <div className="bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg text-sm font-bold border border-emerald-200 flex items-center gap-2">
@@ -193,6 +216,27 @@ export default function WarehouseManager() {
               </button>
             </div>
 
+            {/* 🟢 THÊM TRƯỜNG NHÀ CUNG CẤP (CHỈ HIỆN KHI NHẬP KHO) */}
+            {form.transaction_type === 'IN' && (
+              <div className="animate-fadeIn bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+                <label className="block text-sm font-bold text-emerald-800 mb-2 flex items-center gap-2">
+                  <Truck className="w-4 h-4" /> Nhà cung cấp <span className="text-red-500">*</span>
+                </label>
+                <select 
+                  required={form.transaction_type === 'IN'}
+                  value={form.supplier_id}
+                  onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
+                  className="w-full px-4 py-3 border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white font-medium"
+                >
+                  <option value="">-- Chọn nhà cung cấp --</option>
+                  {suppliers.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+                {suppliers.length === 0 && <p className="text-xs text-red-500 mt-1">Chưa có NCC nào. Vui lòng thêm ở menu Nhà cung cấp.</p>}
+              </div>
+            )}
+
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Chọn Sản phẩm <span className="text-red-500">*</span></label>
               <select 
@@ -228,7 +272,7 @@ export default function WarehouseManager() {
                   type="text" 
                   value={form.note}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, note: e.target.value })}
-                  placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng từ NCC Pepsi...' : 'VD: Hàng hỏng, chuyển qua POS...'}
+                  placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng đợt 1...' : 'VD: Hàng hỏng, chuyển qua POS...'}
                   className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
                 />
               </div>
@@ -258,7 +302,7 @@ export default function WarehouseManager() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input 
                 type="text" 
-                placeholder="Tìm theo Tên SP, Mã vạch, Lý do..." 
+                placeholder="Tìm SP, NCC, Lý do..." 
                 className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
                 value={searchTerm} 
                 onChange={(e) => setSearchTerm(e.target.value)} 
@@ -273,15 +317,16 @@ export default function WarehouseManager() {
                   <th className="px-4 py-3 font-semibold">Thời gian</th>
                   <th className="px-4 py-3 font-semibold">Loại</th>
                   <th className="px-4 py-3 font-semibold">Sản phẩm</th>
+                  <th className="px-4 py-3 font-semibold">Đối tác (NCC)</th>
                   <th className="px-4 py-3 font-semibold text-center">Số lượng</th>
                   <th className="px-4 py-3 font-semibold">Ghi chú</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
                 ) : filteredTransactions.length === 0 ? (
-                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">Chưa có giao dịch kho nào.</td></tr>
+                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">Chưa có giao dịch kho nào.</td></tr>
                 ) : (
                   filteredTransactions.map(t => (
                     <tr key={t.id} className="hover:bg-slate-50">
@@ -298,6 +343,9 @@ export default function WarehouseManager() {
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-800">{t.products?.name}</div>
                         <div className="text-xs text-slate-500 font-mono">{t.products?.sku}</div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 font-medium text-xs">
+                        {t.suppliers?.name || (t.transaction_type === 'IN' ? 'N/A (Phiếu cũ)' : '---')}
                       </td>
                       <td className={`px-4 py-3 text-center font-bold text-lg ${t.transaction_type === 'IN' ? 'text-emerald-600' : 'text-rose-600'}`}>
                         {t.transaction_type === 'IN' ? '+' : '-'}{t.quantity} <span className="text-sm text-slate-500 font-normal">{t.products?.unit}</span>

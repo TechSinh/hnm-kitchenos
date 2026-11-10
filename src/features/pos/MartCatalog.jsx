@@ -1,133 +1,186 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Search, ShoppingCart, Plus, Minus, Trash2, CreditCard, Loader2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { newIdempotencyKey } from '../../lib/idempotency';
 import { toast } from 'sonner';
-import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Loader2 } from 'lucide-react';
+
+const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
 export default function MartCatalog() {
-  const [products, setProducts] = useState([]);
-  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [products, setProducts] = useState([]);
+  const [searchTerm, setSearchTerm] = useState('');
   const [cart, setCart] = useState([]);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [amountReceived, setAmountReceived] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
 
+  // 1. Lấy danh sách sản phẩm từ Database
   const fetchProducts = async () => {
+    setLoading(true);
     try {
-      // Gọi đúng bảng hnm_products
-      const { data, error: failure } = await supabase
-        .from('hnm_products')
+      const { data, error } = await supabase
+        .from('products')
         .select('*')
-        .eq('status', 'ACTIVE')
-        .order('product_name');
-
-      if (failure) throw failure;
-
-      const formattedData = (data || []).map(item => ({
-        id: item.id,
-        name: item.product_name,
-        sku: item.product_code,
-        price: item.selling_price,
-        stock_quantity: item.stock_quantity,
-        category: item.category,
-        unit: item.unit
-      }));
-
-      setProducts(formattedData);
-    } catch (failure) {
-      toast.error(failure.message || 'Không thể tải danh mục sản phẩm.');
+        .order('name', { ascending: true });
+      
+      if (error) throw error;
+      setProducts(data || []);
+    } catch (err) {
+      toast.error("Lỗi tải sản phẩm: " + err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchProducts(); }, []);
+  useEffect(() => {
+    fetchProducts();
+  }, []);
 
+  // 2. Logic Giỏ hàng
   const addToCart = (product) => {
+    if (product.stock_quantity <= 0) {
+      return toast.warning("Sản phẩm này đã hết hàng!");
+    }
+    
     setCart(prev => {
-      const existing = prev.find(item => item.id === product.id);
-      if (existing) return prev.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
-      return [...prev, { ...product, quantity: 1 }];
+      const existing = prev.find(item => item.product.id === product.id);
+      if (existing) {
+        if (existing.quantity >= product.stock_quantity) {
+          toast.warning(`Chỉ còn ${product.stock_quantity} ${product.unit} trong kho!`);
+          return prev;
+        }
+        return prev.map(item => 
+          item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      }
+      return [...prev, { product, quantity: 1 }];
     });
   };
 
-  const updateQuantity = (id, delta) => {
-    setCart(prev => prev.map(item => {
-      if (item.id === id) return { ...item, quantity: Math.max(1, item.quantity + delta) };
-      return item;
-    }));
+  const removeFromCart = (productId) => {
+    setCart(prev => {
+      const existing = prev.find(item => item.product.id === productId);
+      if (existing.quantity === 1) {
+        return prev.filter(item => item.product.id !== productId);
+      }
+      return prev.map(item => 
+        item.product.id === productId ? { ...item, quantity: item.quantity - 1 } : item
+      );
+    });
   };
 
-  const removeFromCart = (id) => setCart(prev => prev.filter(item => item.id !== id));
+  const deleteFromCart = (productId) => {
+    setCart(prev => prev.filter(item => item.product.id !== productId));
+  };
 
-  const totalAmount = cart.reduce((sum, item) => sum + (Number(item.price) * item.quantity), 0);
-  // 🟢 ĐÃ SỬA: Xóa biến changeAmount thừa
+  // 3. Tính tổng tiền
+  const cartTotal = useMemo(() => {
+    return cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
+  }, [cart]);
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('vi-VN');
-    return products.filter(p => `${p.name} ${p.sku}`.toLocaleLowerCase('vi-VN').includes(query));
-  }, [products, search]);
+  const cartItemsCount = useMemo(() => {
+    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  }, [cart]);
 
+  // 4. Thanh toán (Lưu hóa đơn & Trừ kho)
   const handleCheckout = async () => {
-    if (cart.length === 0) return toast.error('Giỏ hàng trống!');
-    if (paymentMethod === 'CASH' && Number(amountReceived) < totalAmount) return toast.error('Khách đưa chưa đủ tiền!');
-
-    setIsProcessing(true);
+    if (cart.length === 0) return;
+    setIsCheckingOut(true);
+    
     try {
-      const { error } = await supabase.rpc('fn_create_mart_transaction', {
-        p_items: cart.map(item => ({ item_id: item.id, quantity: item.quantity })),
-        p_method: paymentMethod,
-        p_amount_collected: Number(amountReceived) || totalAmount,
-        p_idempotency_key: newIdempotencyKey()
-      });
+      for (const item of cart) {
+        // Lưu hóa đơn
+        const { error: salesError } = await supabase.from('sales_transactions').insert([{
+          item_name: item.product.name,
+          quantity: item.quantity,
+          unit_price: item.product.price,
+          total_price: item.product.price * item.quantity,
+          payment_method: 'CASH'
+        }]);
+        
+        if (salesError) throw salesError;
 
-      if (error) throw error;
+        // Trừ tồn kho
+        const newStock = item.product.stock_quantity - item.quantity;
+        const { error: stockError } = await supabase
+          .from('products')
+          .update({ stock_quantity: newStock })
+          .eq('id', item.product.id);
+          
+        if (stockError) throw stockError;
+      }
 
-      toast.success('Thanh toán thành công!');
+      toast.success(`Thanh toán thành công! Tổng thu: ${formatMoney(cartTotal)}`);
       setCart([]);
-      setIsCheckoutOpen(false);
-      setAmountReceived('');
-      await fetchProducts(); // Load lại tồn kho
+      fetchProducts();
+      
     } catch (err) {
-      toast.error('Lỗi thanh toán: ' + err.message);
+      toast.error("Lỗi thanh toán: " + err.message);
     } finally {
-      setIsProcessing(false);
+      setIsCheckingOut(false);
     }
   };
 
+  const filteredProducts = products.filter(p => 
+    p.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    p.sku?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="flex h-[calc(100vh-120px)] bg-slate-100 rounded-2xl overflow-hidden shadow-sm border border-slate-200 font-sans">
-      {/* CỘT TRÁI: DANH SÁCH HÀNG HÓA */}
-      <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0">
-        <div className="p-4 border-b border-slate-200 bg-white space-y-4">
-          <div className="flex gap-4 items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-              <input
-                type="text" placeholder="Tìm tên hàng hoặc mã vạch..." value={search} onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 text-base border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <Link to="/products" className="text-sm font-semibold text-blue-700 hover:underline whitespace-nowrap">Quản lý danh mục</Link>
+    <div className="flex h-[calc(100vh-64px)] bg-slate-50 overflow-hidden font-sans">
+      {/* CỘT TRÁI: DANH SÁCH SẢN PHẨM */}
+      <div className="flex-1 flex flex-col h-full bg-white">
+        <div className="p-4 border-b flex items-center gap-4 bg-white shrink-0">
+          <div className="relative flex-1 max-w-xl">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+            <input 
+              type="text" 
+              placeholder="Tìm tên hàng hoá mã vạch..." 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+            />
           </div>
+          <button className="text-blue-600 font-semibold hover:bg-blue-50 px-4 py-2 rounded-lg transition">
+            Quản lý danh mục
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {loading ? <div className="text-center mt-10">Đang tải...</div> : filtered.length === 0 ? <div className="text-center mt-10 text-slate-500">Không tìm thấy sản phẩm.</div> : (
-            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {filtered.map(item => (
-                <button key={item.id} onClick={() => addToCart(item)} className="flex flex-col text-left bg-white border border-slate-200 rounded-xl p-3 hover:border-blue-400 hover:shadow-md transition">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{item.category}</div>
-                  <h3 className="font-bold text-slate-800 text-sm leading-tight mb-2 flex-1">{item.name}</h3>
-                  <div className="flex items-center justify-between mt-auto">
-                    <span className="font-black text-blue-600">{Number(item.price).toLocaleString('vi-VN')} đ</span>
-                    <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded">Tồn: {item.stock_quantity}</span>
+        <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
+          {loading ? (
+            <div className="flex items-center justify-center h-full text-slate-400">
+              <Loader2 className="animate-spin mr-2" /> Đang tải sản phẩm...
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-slate-400">
+              <ShoppingCart size={48} className="mb-4 opacity-50" />
+              <p>Không tìm thấy sản phẩm.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              {filteredProducts.map(product => (
+                <div 
+                  key={product.id} 
+                  onClick={() => addToCart(product)}
+                  className={`bg-white p-3 rounded-xl border transition-all cursor-pointer flex flex-col h-full hover:shadow-md ${
+                    product.stock_quantity <= 0 ? 'opacity-50 grayscale cursor-not-allowed border-slate-200' : 'border-slate-200 hover:border-blue-400'
+                  }`}
+                >
+                  <div className="aspect-square bg-slate-100 rounded-lg mb-3 flex items-center justify-center text-slate-300">
+                    <ShoppingCart size={32} />
                   </div>
-                </button>
+                  
+                  <h3 className="font-bold text-slate-800 text-sm line-clamp-2 mb-1">{product.name}</h3>
+                  <p className="text-xs text-slate-500 mb-2">Mã: {product.sku || '---'}</p>
+                  
+                  <div className="mt-auto flex justify-between items-end">
+                    <div>
+                      <p className="text-blue-600 font-bold">{formatMoney(product.price)}</p>
+                      <p className="text-xs text-slate-500 mt-1">Tồn: {product.stock_quantity} {product.unit}</p>
+                    </div>
+                    <button className="bg-blue-50 text-blue-600 p-1.5 rounded-lg hover:bg-blue-100">
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           )}
@@ -135,140 +188,67 @@ export default function MartCatalog() {
       </div>
 
       {/* CỘT PHẢI: GIỎ HÀNG */}
-      <div className="w-[380px] flex flex-col bg-slate-50 shrink-0">
-        <div className="p-4 border-b border-slate-200 bg-white flex justify-between items-center">
-          <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+      <div className="w-[380px] bg-white border-l flex flex-col h-full shrink-0 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.1)]">
+        <div className="p-4 border-b bg-slate-50 flex justify-between items-center shrink-0">
+          <div className="flex items-center gap-2 font-bold text-slate-800 text-lg">
             <ShoppingCart size={20} className="text-blue-600" /> Giỏ hàng
-          </h2>
-          <span className="bg-blue-100 text-blue-700 py-1 px-2.5 rounded-full text-xs font-bold">
-            {cart.reduce((sum, item) => sum + item.quantity, 0)} món
+          </div>
+          <span className="bg-blue-100 text-blue-700 font-bold px-3 py-1 rounded-full text-sm">
+            {cartItemsCount} món
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
           {cart.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-slate-400">
-              <ShoppingCart size={48} className="mb-4 opacity-20" />
-              <p className="text-sm">Chưa có món nào trong giỏ</p>
+              <ShoppingCart size={64} className="mb-4 opacity-20" />
+              <p>Chưa có món nào trong giỏ</p>
             </div>
           ) : (
             cart.map(item => (
-              <div key={item.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-col gap-2">
+              <div key={item.product.id} className="bg-white p-3 rounded-xl border shadow-sm flex flex-col gap-2">
                 <div className="flex justify-between items-start">
-                  <h4 className="font-bold text-slate-800 text-sm">{item.name}</h4>
-                  <button onClick={() => removeFromCart(item.id)} className="text-slate-400 hover:text-red-500"><Trash2 size={16} /></button>
-                </div>
-                <div className="flex justify-between items-center mt-1">
-                  <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-lg p-1">
-                    <button onClick={() => updateQuantity(item.id, -1)} className="p-1 hover:bg-white rounded shadow-sm text-slate-600">-</button>
-                    <span className="font-bold text-slate-800 w-6 text-center text-sm">{item.quantity}</span>
-                    <button onClick={() => updateQuantity(item.id, 1)} className="p-1 hover:bg-white rounded shadow-sm text-slate-600">+</button>
+                  <div>
+                    <h4 className="font-bold text-slate-800 text-sm">{item.product.name}</h4>
+                    <p className="text-xs text-slate-500">{formatMoney(item.product.price)} / {item.product.unit}</p>
                   </div>
-                  <div className="font-black text-blue-600">{(item.price * item.quantity).toLocaleString('vi-VN')} đ</div>
+                  <button onClick={() => deleteFromCart(item.product.id)} className="text-red-400 hover:text-red-600 p-1">
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                
+                <div className="flex justify-between items-center mt-1">
+                  <div className="flex items-center gap-3 bg-slate-100 rounded-lg p-1 border">
+                    <button onClick={() => removeFromCart(item.product.id)} className="p-1 hover:bg-white rounded shadow-sm text-slate-600">
+                      <Minus size={14} />
+                    </button>
+                    <span className="font-bold text-sm w-6 text-center">{item.quantity}</span>
+                    <button onClick={() => addToCart(item.product)} className="p-1 hover:bg-white rounded shadow-sm text-slate-600">
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                  <p className="font-bold text-blue-600">{formatMoney(item.product.price * item.quantity)}</p>
                 </div>
               </div>
             ))
           )}
         </div>
 
-        <div className="p-4 bg-white border-t border-slate-200 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-          <div className="flex justify-between items-center mb-4">
-            <span className="text-slate-600 font-semibold">Tổng cộng:</span>
-            <span className="text-2xl font-black text-blue-600">{totalAmount.toLocaleString('vi-VN')} đ</span>
+        <div className="p-5 border-t bg-white shrink-0">
+          <div className="flex justify-between items-end mb-4">
+            <span className="text-slate-500 font-semibold">Tổng cộng:</span>
+            <span className="text-2xl font-bold text-blue-600">{formatMoney(cartTotal)}</span>
           </div>
-          <button onClick={() => { if (cart.length > 0) { setAmountReceived(totalAmount.toString()); setIsCheckoutOpen(true); } }} disabled={cart.length === 0} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-blue-200 flex items-center justify-center gap-2 text-lg">
-            <CreditCard size={20} /> THANH TOÁN
+          <button 
+            onClick={handleCheckout}
+            disabled={cart.length === 0 || isCheckingOut}
+            className="w-full bg-blue-600 text-white py-3.5 rounded-xl font-bold text-lg flex items-center justify-center gap-2 hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
+          >
+            {isCheckingOut ? <Loader2 className="animate-spin" /> : <CreditCard />}
+            {isCheckingOut ? 'Đang xử lý...' : 'THANH TOÁN'}
           </button>
         </div>
       </div>
-
-      {/* MODAL THANH TOÁN */}
-      {isCheckoutOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="bg-slate-800 p-5 text-white flex justify-between items-center">
-              <h2 className="text-lg font-bold flex items-center gap-2"><CheckCircle2 className="text-emerald-400" /> Xác nhận thanh toán</h2>
-              <button onClick={() => setIsCheckoutOpen(false)} className="text-slate-400 hover:text-white"><X size={20}/></button>
-            </div>
-
-            <div className="p-6">
-              <div className="text-center mb-6">
-                <p className="text-slate-500 text-sm mb-1">Tổng tiền cần thu</p>
-                <p className="text-4xl font-black text-blue-600">{totalAmount.toLocaleString('vi-VN')} đ</p>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-2">Phương thức thanh toán</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button onClick={() => setPaymentMethod('CASH')} className={`flex items-center justify-center gap-2 py-3 rounded-xl border-2 font-bold transition ${paymentMethod === 'CASH' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
-                      <Banknote size={20} /> Tiền mặt
-                    </button>
-                    <button onClick={() => setPaymentMethod('TRANSFER')} className={`flex items-center justify-center gap-2 py-3 rounded-xl border-2 font-bold transition ${paymentMethod === 'TRANSFER' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
-                      <CreditCard size={20} /> Chuyển khoản
-                    </button>
-                  </div>
-                </div>
-
-                {paymentMethod === 'CASH' && (
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-2">Tiền khách đưa</label>
-                    <input 
-                      type="number" 
-                      value={amountReceived} 
-                      onChange={(e) => setAmountReceived(e.target.value)} 
-                      className="w-full border-2 border-blue-400 rounded-xl px-4 py-3 text-3xl font-black text-center text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 mb-3" 
-                      placeholder="0"
-                    />
-                    
-                    <div className="grid grid-cols-3 gap-2 mb-3">
-                      {[10000, 20000, 50000, 100000, 200000, 500000].map(amount => (
-                        <button
-                          key={amount}
-                          onClick={() => setAmountReceived(amount.toString())}
-                          className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-sm transition-colors border border-slate-200"
-                        >
-                          {amount.toLocaleString('vi-VN')}
-                        </button>
-                      ))}
-                    </div>
-                    
-                    <div className="flex gap-2 mb-4">
-                      <button
-                        onClick={() => setAmountReceived(totalAmount.toString())}
-                        className="flex-1 py-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-bold text-sm transition-colors border border-blue-200"
-                      >
-                        Khách đưa đủ
-                      </button>
-                      <button
-                        onClick={() => setAmountReceived('')}
-                        className="px-4 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg font-bold text-sm transition-colors border border-rose-200"
-                      >
-                        Xóa
-                      </button>
-                    </div>
-
-                    {Number(amountReceived) >= totalAmount && (
-                      <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-lg flex justify-between items-center">
-                        <span className="text-emerald-700 font-semibold">Tiền thừa trả khách:</span>
-                        <span className="text-xl font-black text-emerald-600">{(Number(amountReceived) - totalAmount).toLocaleString('vi-VN')} đ</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
-              <button onClick={() => setIsCheckoutOpen(false)} className="px-5 py-2.5 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
-              <button onClick={handleCheckout} disabled={isProcessing || (paymentMethod === 'CASH' && Number(amountReceived) < totalAmount)} className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
-                {isProcessing ? <Loader2 className="animate-spin" size={18} /> : null}
-                {isProcessing ? 'Đang xử lý...' : 'Hoàn tất thu tiền'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

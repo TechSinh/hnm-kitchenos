@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   PackagePlus, History, Search, RefreshCw, 
-  ArrowDownToLine, ArrowUpFromLine, FileText, ShieldAlert
+  ArrowDownToLine, ArrowUpFromLine, FileText, ShieldAlert, Truck
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ export default function SupermarketWarehouse() {
   const [isAdmin, setIsAdmin] = useState(false);
   
   const [products, setProducts] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -20,13 +21,11 @@ export default function SupermarketWarehouse() {
     product_id: '',
     transaction_type: 'IN',
     quantity: 1,
-    note: ''
+    note: '',
+    supplier_id: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ==========================================
-  // 1. KIỂM TRA QUYỀN & LẤY DỮ LIỆU
-  // ==========================================
   const checkAdmin = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
@@ -38,7 +37,7 @@ export default function SupermarketWarehouse() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      // Lấy danh sách sản phẩm (để chọn khi nhập/xuất)
+      // 1. Lấy danh sách sản phẩm
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('id, name, sku, stock_quantity, unit')
@@ -46,12 +45,21 @@ export default function SupermarketWarehouse() {
       if (prodErr) throw prodErr;
       setProducts(prodData || []);
 
-      // Lấy lịch sử giao dịch kho
+      // 2. Lấy danh sách nhà cung cấp (Dùng đúng tên cột supplier_id, supplier_name)
+      const { data: supData, error: supErr } = await supabase
+        .from('suppliers')
+        .select('supplier_id, supplier_name')
+        .order('supplier_name', { ascending: true });
+      if (supErr) console.warn("Lỗi tải NCC:", supErr);
+      setSuppliers(supData || []);
+
+      // 3. Lấy lịch sử giao dịch (Join với bảng suppliers qua cột supplier_name)
       const { data: transData, error: transErr } = await supabase
         .from('hnm_inventory_transactions')
         .select(`
           *,
-          products (name, unit, sku)
+          products (name, unit, sku),
+          suppliers (supplier_name)
         `)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -71,13 +79,11 @@ export default function SupermarketWarehouse() {
     fetchData();
   }, []);
 
-  // ==========================================
-  // 2. XỬ LÝ NHẬP/XUẤT KHO
-  // ==========================================
   const handleSubmitTransaction = async (e) => {
     e.preventDefault();
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền lập phiếu Kho!");
     if (!form.product_id) return toast.error("Vui lòng chọn sản phẩm!");
+    if (form.transaction_type === 'IN' && !form.supplier_id) return toast.error("Vui lòng chọn Nhà cung cấp cho phiếu Nhập!");
     if (form.quantity <= 0) return toast.error("Số lượng phải lớn hơn 0!");
 
     setIsSubmitting(true);
@@ -86,15 +92,15 @@ export default function SupermarketWarehouse() {
         product_id: form.product_id,
         transaction_type: form.transaction_type,
         quantity: Number(form.quantity),
-        note: form.note
+        note: form.note,
+        supplier_id: form.transaction_type === 'IN' ? form.supplier_id : null
       }]);
 
       if (error) throw error;
 
       toast.success(`Đã lập phiếu ${form.transaction_type === 'IN' ? 'NHẬP' : 'XUẤT'} kho thành công!`);
       
-      // Reset form và load lại data
-      setForm({ ...form, product_id: '', quantity: 1, note: '' });
+      setForm({ ...form, product_id: '', quantity: 1, note: '', supplier_id: '' });
       fetchData();
       
     } catch (err) {
@@ -104,13 +110,11 @@ export default function SupermarketWarehouse() {
     }
   };
 
-  // ==========================================
-  // 3. LỌC LỊCH SỬ
-  // ==========================================
   const filteredTransactions = useMemo(() => {
     return transactions.filter(t => 
       t.products?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       t.products?.sku?.includes(searchTerm) ||
+      t.suppliers?.supplier_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       t.note?.toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [transactions, searchTerm]);
@@ -124,7 +128,7 @@ export default function SupermarketWarehouse() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <PackagePlus className="w-7 h-7 text-blue-600" /> Quản trị Kho Siêu thị
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Lập phiếu Nhập/Xuất kho và theo dõi Thẻ kho chuyên nghiệp</p>
+          <p className="text-slate-500 mt-1 text-sm">Quản lý hàng hóa mua bán (FMCG) - Nhập từ NCC, Xuất bán/Chuyển kho</p>
         </div>
         {isAdmin && (
           <div className="bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg text-sm font-bold border border-emerald-200 flex items-center gap-2">
@@ -184,6 +188,26 @@ export default function SupermarketWarehouse() {
               </button>
             </div>
 
+            {/* KHUNG CHỌN NHÀ CUNG CẤP (CHỈ HIỆN KHI NHẬP KHO) */}
+            {form.transaction_type === 'IN' && (
+              <div className="animate-fadeIn bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+                <label className="block text-sm font-bold text-emerald-800 mb-2 flex items-center gap-2">
+                  <Truck className="w-4 h-4" /> Nhà cung cấp <span className="text-red-500">*</span>
+                </label>
+                <select 
+                  required={form.transaction_type === 'IN'}
+                  value={form.supplier_id}
+                  onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
+                  className="w-full px-4 py-3 border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white font-medium"
+                >
+                  <option value="">-- Chọn nhà cung cấp --</option>
+                  {suppliers.map(s => (
+                    <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Chọn Sản Phẩm */}
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Chọn Sản phẩm <span className="text-red-500">*</span></label>
@@ -221,7 +245,7 @@ export default function SupermarketWarehouse() {
                   type="text" 
                   value={form.note}
                   onChange={(e) => setForm({ ...form, note: e.target.value })}
-                  placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng từ NCC Pepsi...' : 'VD: Hàng hỏng, chuyển qua POS...'}
+                  placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng đợt 1...' : 'VD: Hàng hỏng, chuyển qua POS...'}
                   className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
                 />
               </div>
@@ -253,7 +277,7 @@ export default function SupermarketWarehouse() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input 
                 type="text" 
-                placeholder="Tìm theo Tên SP, Mã vạch, Lý do..." 
+                placeholder="Tìm SP, NCC, Lý do..." 
                 className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" 
                 value={searchTerm} 
                 onChange={(e) => setSearchTerm(e.target.value)} 
@@ -268,15 +292,16 @@ export default function SupermarketWarehouse() {
                   <th className="px-4 py-3 font-semibold">Thời gian</th>
                   <th className="px-4 py-3 font-semibold">Loại</th>
                   <th className="px-4 py-3 font-semibold">Sản phẩm</th>
+                  <th className="px-4 py-3 font-semibold">Đối tác (NCC)</th>
                   <th className="px-4 py-3 font-semibold text-center">Số lượng</th>
                   <th className="px-4 py-3 font-semibold">Ghi chú</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan="5" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                  <tr><td colSpan="6" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
                 ) : filteredTransactions.length === 0 ? (
-                  <tr><td colSpan="5" className="p-8 text-center text-slate-500">Chưa có giao dịch kho nào.</td></tr>
+                  <tr><td colSpan="6" className="p-8 text-center text-slate-500">Chưa có giao dịch kho nào.</td></tr>
                 ) : (
                   filteredTransactions.map(t => (
                     <tr key={t.id} className="hover:bg-slate-50">
@@ -293,6 +318,10 @@ export default function SupermarketWarehouse() {
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-800">{t.products?.name}</div>
                         <div className="text-xs text-slate-500 font-mono">{t.products?.sku}</div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 font-medium text-xs">
+                        {/* 🟢 ĐỔI THÀNH supplier_name */}
+                        {t.suppliers?.supplier_name || (t.transaction_type === 'IN' ? 'N/A (Phiếu cũ)' : '---')}
                       </td>
                       <td className={`px-4 py-3 text-center font-bold text-lg ${t.transaction_type === 'IN' ? 'text-emerald-600' : 'text-rose-600'}`}>
                         {t.transaction_type === 'IN' ? '+' : '-'}{t.quantity} <span className="text-sm text-slate-500 font-normal">{t.products?.unit}</span>
