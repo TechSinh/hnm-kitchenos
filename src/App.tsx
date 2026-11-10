@@ -98,6 +98,8 @@ export default function App() {
                   <Route index element={<ExecutiveDashboard />} />
                   <Route path="/meal-distribution" element={<MealDistributionHub />} /> 
                   <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
+// Mới
+<Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
                   <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
                   <Route path="/canteen-shift" element={<CanteenShift />} />
                   <Route path="/pos-remote" element={<PosAndKitchenHub />} />

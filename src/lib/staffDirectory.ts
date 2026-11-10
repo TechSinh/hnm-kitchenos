@@ -10,15 +10,6 @@ type StaffRow = {
   status: string | null;
 };
 
-type ProfilePayload = {
-  full_name: string;
-  employee_code: string;
-  department: string | null;
-  job_title: string | null;
-  base_salary: number;
-  status: string;
-};
-
 const normalizeCode = (value: unknown) =>
   String(value || '').trim().toUpperCase();
 
@@ -34,61 +25,33 @@ export async function syncStaffToProfiles(staffRows?: StaffRow[]) {
     if (error) throw error;
     sourceRows = data || [];
   }
-  const payloadByCode = new Map<string, ProfilePayload>();
 
-  sourceRows.forEach((staff) => {
-    const employeeCode = normalizeCode(staff.staff_code);
-    if (!employeeCode) return;
+  // Chuẩn bị dữ liệu mảng JSON để gửi xuống RPC
+  const payloads = sourceRows.map((staff) => ({
+    employee_code: normalizeCode(staff.staff_code),
+    full_name: staff.full_name,
+    department: staff.position || null,
+    job_title: staff.position || null,
+    base_salary: Number(staff.base_salary ?? staff.net_income ?? 0),
+    status: isActive(staff.status) ? 'Active' : 'Inactive'
+  })).filter(item => item.employee_code); // Bỏ qua nếu không có mã
 
-    payloadByCode.set(employeeCode, {
-      full_name: staff.full_name,
-      employee_code: employeeCode,
-      department: staff.position || null,
-      job_title: staff.position || null,
-      base_salary: Number(staff.base_salary ?? staff.net_income ?? 0),
-      status: isActive(staff.status) ? 'Active' : 'Inactive'
-    });
+  if (payloads.length === 0) return;
+
+  // Gọi RPC đồng bộ 1 lần duy nhất (Thay vì vòng lặp Insert/Update)
+  const { error } = await supabase.rpc('sync_staff_profiles', {
+    staff_data: payloads
   });
 
-  const codes = Array.from(payloadByCode.keys());
-  if (codes.length === 0) return;
-
-  const { data: existingProfiles, error: profileLookupError } = await supabase
-    .from('hnm_staff_profiles')
-    .select('id, employee_code')
-    .in('employee_code', codes);
-  if (profileLookupError) throw profileLookupError;
-
-  const existingByCode = new Map(
-    (existingProfiles || []).map((profile) => [
-      normalizeCode(profile.employee_code),
-      profile.id
-    ])
-  );
-
-  for (const [code, payload] of payloadByCode) {
-    const existingId = existingByCode.get(code);
-    if (existingId) {
-      const { data, error } = await supabase.from('hnm_staff_profiles').update(payload).eq('id', existingId).select('id').maybeSingle();
-      if (error) throw error;
-      if (!data) throw new Error(`Không cập nhật được hồ sơ ${code}: không tìm thấy hoặc không có quyền.`);
-    } else {
-      const { error } = await supabase.from('hnm_staff_profiles').insert(payload);
-      if (error) throw error;
-    }
-  }
+  if (error) throw error;
 }
 
 export async function loadCanonicalStaff() {
-  const { data: staffRows, error } = await supabase
-    .from('staff')
-    .select('*');
-
+  // Giữ nguyên phần này
+  const { data: staffRows, error } = await supabase.from('staff').select('*');
   if (error) throw error;
 
-  const activeStaff = (staffRows || []).filter((staff) =>
-    isActive(staff.status)
-  );
+  const activeStaff = (staffRows || []).filter((staff) => isActive(staff.status));
 
   const { data: profiles, error: profileError } = await supabase
     .from('hnm_staff_profiles')
