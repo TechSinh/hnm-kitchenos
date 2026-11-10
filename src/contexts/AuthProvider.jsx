@@ -29,17 +29,22 @@ export const AuthProvider = ({ children }) => {
     let active = true;
     let timer;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const userChanged = sessionRef.current?.user?.id !== nextSession?.user?.id;
       const request = ++roleRequest.current;
       clearTimeout(timer);
       sessionRef.current = nextSession;
       setSession(nextSession);
-      setRole('VIEWER');
       setRoleError('');
       if (!nextSession?.user) {
+        setRole('VIEWER');
         setLoading(false);
         return;
       }
-      setLoading(true);
+      // Giữ màn hình đang nhập khi Auth xác nhận lại cùng tài khoản sau khi chọn file.
+      if (userChanged) {
+        setRole('VIEWER');
+        setLoading(true);
+      }
       // Tránh gọi Supabase trong callback khóa phiên của Auth.
       timer = setTimeout(async () => {
         try {
@@ -47,7 +52,10 @@ export const AuthProvider = ({ children }) => {
           if (active && request === roleRequest.current) setRole(nextRole);
         } catch (error) {
           console.error('Không lấy được quyền từ Supabase:', error);
-          if (active && request === roleRequest.current) setRoleError('Không tải được phân quyền từ Supabase. Quyền thao tác đang bị hạn chế.');
+          if (active && request === roleRequest.current) {
+            setRole('VIEWER');
+            setRoleError('Không tải được phân quyền từ Supabase. Quyền thao tác đang bị hạn chế.');
+          }
         } finally {
           if (active && request === roleRequest.current) setLoading(false);
         }
