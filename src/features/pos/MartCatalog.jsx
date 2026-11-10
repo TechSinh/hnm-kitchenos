@@ -65,7 +65,7 @@ export default function MartCatalog() {
   const removeFromCart = (id) => setCart(prev => prev.filter(item => item.id !== id));
 
   const totalAmount = cart.reduce((sum, item) => sum + (Number(item.price) * item.quantity), 0);
-  const changeAmount = Math.max(0, Number(amountReceived) - totalAmount);
+  // 🟢 ĐÃ SỬA: Xóa biến changeAmount thừa
 
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi-VN');
@@ -213,7 +213,6 @@ export default function MartCatalog() {
                 {paymentMethod === 'CASH' && (
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Tiền khách đưa</label>
-                    {/* Ô nhập tiền to, rõ ràng, ẩn mũi tên tăng giảm mặc định */}
                     <input 
                       type="number" 
                       value={amountReceived} 
@@ -222,7 +221,6 @@ export default function MartCatalog() {
                       placeholder="0"
                     />
                     
-                    {/* 🟢 CÁC NÚT MỆNH GIÁ TIỀN NHANH */}
                     <div className="grid grid-cols-3 gap-2 mb-3">
                       {[10000, 20000, 50000, 100000, 200000, 500000].map(amount => (
                         <button
