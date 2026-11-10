@@ -332,7 +332,7 @@ export default function MealDistributionHub() {
                       type="text" 
                       value={employeeCode}
                       onChange={(e) => setEmployeeCode(e.target.value.toUpperCase())}
-                      placeholder="VD: IT_HOANG1" 
+                      placeholder="Nhập mã nhân viên..." 
                       className="w-full pl-10 pr-4 py-3 border-2 border-blue-200 rounded-xl focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none text-lg font-bold text-slate-800 transition-all uppercase"
                       disabled={isSearching}
                     />

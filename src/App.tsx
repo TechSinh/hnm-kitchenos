@@ -21,6 +21,8 @@ const MealDistributionHub = lazy(() => import('./features/pos/MealDistributionHu
 // ===== II. DANH MỤC & ĐỊNH MỨC =====
 const ProductManager = lazy(() => import('./features/products/ProductManager'));
 const DishBOManager = lazy(() => import('./features/dishes/DishBOManager'));
+const DishBomManager = lazy(() => import('./features/dishes/DishBomManager'));
+const MenuManager = lazy(() => import('./features/dishes/MenuManager')); // 🟢 Đã thêm
 const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
 const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
 
@@ -98,8 +100,7 @@ export default function App() {
                   <Route index element={<ExecutiveDashboard />} />
                   <Route path="/meal-distribution" element={<MealDistributionHub />} /> 
                   <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
-// Mới
-<Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
+                  <Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
                   <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
                   <Route path="/canteen-shift" element={<CanteenShift />} />
                   <Route path="/pos-remote" element={<PosAndKitchenHub />} />
@@ -107,7 +108,9 @@ export default function App() {
                   <Route path="/pos-mart" element={<MartCatalog />} />
 
                   <Route path="/products" element={<ProductManager />} />
+                  <Route path="/menu-manager" element={<MenuManager />} /> {/* 🟢 Đã thêm Route mới */}
                   <Route path="/dishes" element={<DishBOManager />} />
+                  <Route path="/dishes-bom" element={<DishBomManager />} />
                   <Route path="/drinks" element={<DrinkRecipeManager />} />
                   <Route path="/menu-plan" element={<MenuOptimizationModule />} />
 
