@@ -3,15 +3,15 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
 import ErrorBoundary from '../components/ErrorBoundary';
+import ExpiryAlertBell from '../components/ExpiryAlertBell'; // 🟢 IMPORT QUẢ CHUÔNG
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
-import { Menu } from 'lucide-react'; // 🟢 Import icon Menu
+import { Menu } from 'lucide-react';
 
 export default function MainLayout() {
   const { role, roleError, refreshRole } = useAuth();
   const location = useLocation();
   
-  // 🟢 State quản lý việc đóng/mở Sidebar trên mobile
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
@@ -55,28 +55,33 @@ export default function MainLayout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#f4f7fb] font-sans text-slate-900">
-      {/* Truyền State vào Sidebar */}
       <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
       <div className="flex-1 flex flex-col min-w-0">
         
-        {/* Header Mobile (Chứa nút Hamburger) */}
+        {/* Header Mobile (Chứa nút Hamburger và Quả chuông) */}
         <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-slate-950 px-4 py-3 text-white shadow-lg md:hidden">
           <div className="flex items-center gap-2 font-bold">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 text-xs font-black">H</div>
             HNM KITCHENOS
           </div>
-          <button 
-            onClick={() => setIsSidebarOpen(true)} 
-            className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
-          >
-            <Menu size={24} />
-          </button>
+          <div className="flex items-center gap-3">
+            {/* 🟢 QUẢ CHUÔNG TRÊN MOBILE */}
+            <ExpiryAlertBell />
+            
+            <button 
+              onClick={() => setIsSidebarOpen(true)} 
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <Menu size={24} />
+            </button>
+          </div>
         </div>
 
         {/* Topbar dành cho Desktop */}
         <div className="hidden md:block">
           <Topbar />
+          {/* Lưu ý: Nếu muốn quả chuông hiện trên Desktop cạnh Avatar, hãy mở file Topbar.tsx và chèn <ExpiryAlertBell /> vào đó. */}
         </div>
         
         <div className="flex-1 flex flex-col min-h-0 relative" onClickCapture={handleGlobalClick}>

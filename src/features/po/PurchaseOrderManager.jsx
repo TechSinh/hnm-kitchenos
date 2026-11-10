@@ -42,7 +42,7 @@ export default function PurchaseOrderManager() {
   // Modals State
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(null); 
-  const [showDetailModal, setShowDetailModal] = useState(null); // State cho Modal xem chi tiết
+  const [showDetailModal, setShowDetailModal] = useState(null);
   const [showContractManager, setShowContractManager] = useState(false);
   const [saving, setSaving] = useState(false);
   const [contracts, setContracts] = useState([]);
@@ -66,7 +66,7 @@ export default function PurchaseOrderManager() {
 
   // Form Nhận Hàng State
   const [receiveItems, setReceiveItems] = useState([]);
-  const [detailItems, setDetailItems] = useState([]); // State cho Chi tiết xem
+  const [detailItems, setDetailItems] = useState([]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -96,8 +96,9 @@ export default function PurchaseOrderManager() {
 
   useEffect(() => { fetchData(); }, []);
 
+  // 🟢 SỬA LỖI TẠI ĐÂY: Thêm ?. để tránh lỗi null
   const filteredOrders = useMemo(() => {
-    return orders.filter(o => o.po_code.toLowerCase().includes(searchTerm.toLowerCase()));
+    return orders.filter(o => (o.po_code || '').toLowerCase().includes((searchTerm || '').toLowerCase()));
   }, [orders, searchTerm]);
 
   const fetchContracts = async () => {
@@ -259,7 +260,6 @@ export default function PurchaseOrderManager() {
       const { data: details, error } = isMockDataEnabled ? { data: mockDetails.get(po.po_id) || [], error: null } : await supabase.from('purchase_order_details').select('*').eq('po_id', po.po_id);
       if (error) throw error;
       
-      // Map dữ liệu để lấy tên nguyên liệu
       const mappedDetails = details.map(d => ({
         ...d,
         name: ingredients.find(i => i.ingredient_id === d.ingredient_id)?.item_name || 'Không xác định'
@@ -292,7 +292,7 @@ export default function PurchaseOrderManager() {
           qty: d.quantity,
           unit_price: d.unit_price,
           batch_code: `LOT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random()*100)}`,
-          expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // Mặc định 30 ngày
+          expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
         };
       });
       
@@ -397,7 +397,7 @@ export default function PurchaseOrderManager() {
               
               return (
                 <tr key={o.po_id} className="hover:bg-slate-50 transition group">
-                  <td className="px-4 py-3 font-bold text-slate-800">{o.po_code}</td>
+                  <td className="px-4 py-3 font-bold text-slate-800">{o.po_code || 'N/A'}</td>
                   <td className="px-4 py-3 text-slate-600">{sup?.supplier_name || 'N/A'}</td>
                   <td className="px-4 py-3 text-slate-600">{formatDate(o.order_date)}</td>
                   <td className="px-4 py-3 text-right font-bold text-blue-600">{formatMoney(o.total_amount)}</td>
@@ -533,7 +533,7 @@ export default function PurchaseOrderManager() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fadeIn flex flex-col max-h-[90vh]">
             <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white shrink-0">
               <div>
-                <h3 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-blue-400"/> Chi tiết: {showDetailModal.po_code}</h3>
+                <h3 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-blue-400"/> Chi tiết: {showDetailModal.po_code || 'N/A'}</h3>
                 <p className="text-xs text-slate-400 mt-1">Ngày đặt: {formatDate(showDetailModal.order_date)}</p>
               </div>
               <button onClick={() => setShowDetailModal(null)} className="hover:text-red-400"><X className="w-5 h-5"/></button>
@@ -571,7 +571,7 @@ export default function PurchaseOrderManager() {
         </div>
       )}
 
-      {/* MODAL TẠO PO (Giữ nguyên chức năng, thêm nút Hủy) */}
+      {/* MODAL TẠO PO */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-slate-900/80 z-[60] flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-fadeIn my-8 flex flex-col max-h-[90vh]">
@@ -647,7 +647,7 @@ export default function PurchaseOrderManager() {
         <div className="fixed inset-0 bg-slate-900/80 z-[60] flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-fadeIn my-8 flex flex-col max-h-[90vh]">
             <div className="bg-emerald-600 px-5 py-4 flex justify-between items-center text-white shrink-0">
-              <h3 className="font-bold text-lg flex items-center gap-2"><PackagePlus className="w-5 h-5"/> Nhận Hàng & Nhập Kho: {showReceiveModal.po_code}</h3>
+              <h3 className="font-bold text-lg flex items-center gap-2"><PackagePlus className="w-5 h-5"/> Nhận Hàng & Nhập Kho: {showReceiveModal.po_code || 'N/A'}</h3>
               <button onClick={() => setShowReceiveModal(null)} className="hover:text-red-400"><X className="w-5 h-5"/></button>
             </div>
             <div className="p-5 overflow-y-auto space-y-4">

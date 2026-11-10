@@ -3,6 +3,7 @@ import { Activity, Wifi, WifiOff } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { isMockDataEnabled } from '../lib/supabase';
+import ExpiryAlertBell from './ExpiryAlertBell'; // 🟢 IMPORT QUẢ CHUÔNG
 
 const pageTitles: Record<string, string> = {
   '/': 'Bảng điều khiển',
@@ -54,10 +55,15 @@ export default function Topbar() {
     </div>
     <div className="flex items-center gap-3 md:gap-5">
       {isMockDataEnabled && <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase text-amber-800">Mô phỏng</span>}
+      
       <div className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold sm:flex ${online ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-rose-100 bg-rose-50 text-rose-700'}`}>
         {online ? <Wifi size={14} /> : <WifiOff size={14} />}
         {online ? 'Có mạng' : 'Ngoại tuyến'}
       </div>
+
+      {/* 🟢 CHÈN QUẢ CHUÔNG VÀO ĐÂY */}
+      <ExpiryAlertBell />
+
       <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3 md:pl-5">
         <div className="hidden text-right sm:block">
           <p className="max-w-48 truncate text-xs font-bold text-slate-800">{displayName}</p>
