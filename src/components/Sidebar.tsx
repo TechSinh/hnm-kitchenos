@@ -5,7 +5,7 @@ import {
   Package, Truck, Users, Banknote, FileText, ShieldAlert, 
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
-  ShoppingBag, PackagePlus, User, Coffee // 🟢 Đã thêm icon Coffee
+  ShoppingBag, PackagePlus, User, Coffee, BookOpen // 🟢 Đã thêm BookOpen
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -23,7 +23,6 @@ const MENU_GROUPS = [
     items: [
       { name: 'POS Siêu thị T1', path: '/pos-mart', icon: ShoppingCart, adminOnly: false },
       { name: 'POS Căng tin T2', path: '/pos-canteen', icon: ShoppingCart, adminOnly: false },
-      // 🟢 Đã thêm Quầy nước T2 đúng chuẩn cấu trúc mảng
       { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: Coffee, adminOnly: false },
       { name: 'POS Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart, adminOnly: false },
       { name: 'Ca căng tin & đối soát', path: '/canteen-shift', icon: Clock, adminOnly: false },
@@ -35,6 +34,8 @@ const MENU_GROUPS = [
   {
     group: 'II. DANH MỤC BẾP & ĐỊNH MỨC',
     items: [
+      // 🟢 Đã thêm Quản lý Thực đơn
+      { name: 'Quản lý Thực đơn', path: '/menu-manager', icon: BookOpen, adminOnly: true },
       { name: 'Món ăn & Công thức', path: '/dishes', icon: Utensils, adminOnly: true },
       { name: 'Định mức Hao hụt', path: '/yield-rate', icon: FileSpreadsheet, adminOnly: true },
     ]

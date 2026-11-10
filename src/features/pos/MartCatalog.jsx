@@ -18,9 +18,26 @@ export default function MartCatalog() {
 
   const fetchProducts = async () => {
     try {
-      const { data, error: failure } = await supabase.from('products').select('*').order('name');
+      // Gọi đúng bảng hnm_products
+      const { data, error: failure } = await supabase
+        .from('hnm_products')
+        .select('*')
+        .eq('status', 'ACTIVE')
+        .order('product_name');
+
       if (failure) throw failure;
-      setProducts(data || []);
+
+      const formattedData = (data || []).map(item => ({
+        id: item.id,
+        name: item.product_name,
+        sku: item.product_code,
+        price: item.selling_price,
+        stock_quantity: item.stock_quantity,
+        category: item.category,
+        unit: item.unit
+      }));
+
+      setProducts(formattedData);
     } catch (failure) {
       toast.error(failure.message || 'Không thể tải danh mục sản phẩm.');
     } finally {
@@ -177,7 +194,7 @@ export default function MartCatalog() {
             <div className="p-6">
               <div className="text-center mb-6">
                 <p className="text-slate-500 text-sm mb-1">Tổng tiền cần thu</p>
-                <p className="text-3xl font-black text-blue-600">{totalAmount.toLocaleString('vi-VN')} đ</p>
+                <p className="text-4xl font-black text-blue-600">{totalAmount.toLocaleString('vi-VN')} đ</p>
               </div>
 
               <div className="space-y-4">
@@ -196,9 +213,48 @@ export default function MartCatalog() {
                 {paymentMethod === 'CASH' && (
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Tiền khách đưa</label>
-                    <input type="number" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} className="w-full border border-slate-300 rounded-xl px-4 py-3 text-lg font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    {/* Ô nhập tiền to, rõ ràng, ẩn mũi tên tăng giảm mặc định */}
+                    <input 
+                      type="number" 
+                      value={amountReceived} 
+                      onChange={(e) => setAmountReceived(e.target.value)} 
+                      className="w-full border-2 border-blue-400 rounded-xl px-4 py-3 text-3xl font-black text-center text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 mb-3" 
+                      placeholder="0"
+                    />
+                    
+                    {/* 🟢 CÁC NÚT MỆNH GIÁ TIỀN NHANH */}
+                    <div className="grid grid-cols-3 gap-2 mb-3">
+                      {[10000, 20000, 50000, 100000, 200000, 500000].map(amount => (
+                        <button
+                          key={amount}
+                          onClick={() => setAmountReceived(amount.toString())}
+                          className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-sm transition-colors border border-slate-200"
+                        >
+                          {amount.toLocaleString('vi-VN')}
+                        </button>
+                      ))}
+                    </div>
+                    
+                    <div className="flex gap-2 mb-4">
+                      <button
+                        onClick={() => setAmountReceived(totalAmount.toString())}
+                        className="flex-1 py-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-bold text-sm transition-colors border border-blue-200"
+                      >
+                        Khách đưa đủ
+                      </button>
+                      <button
+                        onClick={() => setAmountReceived('')}
+                        className="px-4 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg font-bold text-sm transition-colors border border-rose-200"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+
                     {Number(amountReceived) >= totalAmount && (
-                      <p className="text-sm font-semibold text-emerald-600 mt-2 flex justify-between"><span>Tiền thừa trả khách:</span><span>{(Number(amountReceived) - totalAmount).toLocaleString('vi-VN')} đ</span></p>
+                      <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-lg flex justify-between items-center">
+                        <span className="text-emerald-700 font-semibold">Tiền thừa trả khách:</span>
+                        <span className="text-xl font-black text-emerald-600">{(Number(amountReceived) - totalAmount).toLocaleString('vi-VN')} đ</span>
+                      </div>
                     )}
                   </div>
                 )}
@@ -206,8 +262,8 @@ export default function MartCatalog() {
             </div>
 
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
-              <button onClick={() => setIsCheckoutOpen(false)} className="px-5 py-2.5 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl">Hủy</button>
-              <button onClick={handleCheckout} disabled={isProcessing || (paymentMethod === 'CASH' && Number(amountReceived) < totalAmount)} className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
+              <button onClick={() => setIsCheckoutOpen(false)} className="px-5 py-2.5 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
+              <button onClick={handleCheckout} disabled={isProcessing || (paymentMethod === 'CASH' && Number(amountReceived) < totalAmount)} className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
                 {isProcessing ? <Loader2 className="animate-spin" size={18} /> : null}
                 {isProcessing ? 'Đang xử lý...' : 'Hoàn tất thu tiền'}
               </button>
