@@ -1,17 +1,19 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { isMockDataEnabled, supabase } from '../../lib/supabase';
 import { newIdempotencyKey } from '../../lib/idempotency';
 import { requirePosDevice } from './posDevice.mjs';
 import { enqueuePosTransaction } from '../../services/posOutbox';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
+import { usePOSShortcuts } from '../../hooks/usePOSShortcuts';
+import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { toast } from 'sonner';
-import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Loader2, Plus, Minus, Coffee, Utensils } from 'lucide-react';
+import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Loader2, Plus, Minus, Coffee, Utensils, Printer, PauseCircle } from 'lucide-react';
 
 export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
-  const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   
@@ -22,25 +24,24 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
   const checkoutRequest = useRef(null);
   const { pendingCount, syncError, syncing, flush } = usePosOutbox();
 
-  const fetchProducts = async () => {
-    if (isMockDataEnabled) { setProducts([]); setLoading(false); return; }
-    setLoading(true);
-    try {
+  // 🟢 1. REACT QUERY: LẤY DANH SÁCH MÓN ĂN
+  const { data: products = [], isLoading } = useQuery({
+    queryKey: ['pos-dishes', isBeverage],
+    queryFn: async () => {
+      if (isMockDataEnabled) return [];
       const { data, error } = await supabase.from('dishes').select('*').eq('status', 'ACTIVE').order('dish_name');
       if (error) throw error;
-      setProducts((data || []).map(dish => ({
+      return (data || []).map(dish => ({
         product_id: dish.dish_id || dish.id,
         product_name: dish.dish_name || dish.name || 'Món ăn',
         selling_price: Number(dish.standard_price ?? dish.selling_price ?? 0),
         category: dish.category || ''
-      })));
-    } catch (err) {
-      toast.error('Không thể tải danh sách món');
-    } finally { setLoading(false); }
-  };
+      }));
+    },
+    enabled: !isMockDataEnabled,
+  });
 
-  useEffect(() => { fetchProducts(); }, []);
-
+  // Logic giỏ hàng
   const addToCart = (product) => {
     setCart(prev => {
       const existing = prev.find(item => item.product_id === product.product_id);
@@ -57,35 +58,26 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
   };
 
   const removeFromCart = (productId) => setCart(prev => prev.filter(item => item.product_id !== productId));
+  const clearCart = () => { if (cart.length > 0 && window.confirm("Xóa toàn bộ giỏ hàng?")) setCart([]); };
 
   const totalAmount = cart.reduce((sum, item) => sum + (Number(item.selling_price) * item.quantity), 0);
   const changeAmount = Math.max(0, Number(amountReceived) - totalAmount);
 
-  // 🟢 BỘ LỌC THÔNG MINH ĐÃ ĐƯỢC NÂNG CẤP
+  // 🟢 Bộ lọc thông minh
   const filteredProducts = useMemo(() => {
     let result = products.filter(p => p.product_name.toLowerCase().includes(searchTerm.trim().toLowerCase()));
-    
-    // Từ khóa nhận diện đồ uống (đã bổ sung cafe, coffee, cacao)
     const drinkKeywords = ['nước', 'cà phê', 'cafe', 'coffee', 'trà', 'sinh tố', 'sữa', 'đá', 'chanh', 'coca', 'pepsi', 'sting', 'redbull', 'aquafina', 'trà sữa', 'cacao'];
-    
     const isDrink = (name, category) => {
         const n = (name || '').toLowerCase();
         const c = (category || '').toLowerCase();
-        return drinkKeywords.some(keyword => n.includes(keyword)) 
-            || c.includes('beverage') 
-            || c.includes('nước') 
-            || c.includes('cafe') 
-            || c.includes('trà');
+        return drinkKeywords.some(keyword => n.includes(keyword)) || c.includes('beverage') || c.includes('nước') || c.includes('cafe') || c.includes('trà');
     };
-
-    if (isBeverage) {
-      result = result.filter(p => isDrink(p.product_name, p.category));
-    } else {
-      result = result.filter(p => !isDrink(p.product_name, p.category));
-    }
+    if (isBeverage) result = result.filter(p => isDrink(p.product_name, p.category));
+    else result = result.filter(p => !isDrink(p.product_name, p.category));
     return result;
   }, [products, searchTerm, isBeverage]);
 
+  // Thanh toán (Giữ nguyên logic outbox/offline của bạn)
   const handleCheckout = async () => {
     if (isMockDataEnabled) return toast.error('POS chưa hỗ trợ thanh toán trong Mock Data.');
     if (cart.length === 0) return toast.error('Giỏ hàng đang trống!');
@@ -142,53 +134,65 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
     } finally { setIsProcessing(false); }
   };
 
-  // 🟢 ĐÃ SỬA LỖI TAILWIND: Dùng Class tĩnh thay vì biến động
+  // 🟢 Kích hoạt phím tắt
+  const { searchRef } = usePOSShortcuts({
+    onCheckout: () => { if (cart.length > 0) setIsCheckoutOpen(true); },
+    onClearCart: clearCart
+  });
+
+  // Cấu hình giao diện theo quầy
   const theme = isBeverage 
-    ? { 
-        primaryBg: 'bg-amber-600', primaryHoverBg: 'hover:bg-amber-700', 
-        textColor: 'text-amber-600', borderHoverColor: 'hover:border-amber-400', 
-        shadow: 'shadow-amber-200', bgLight: 'bg-amber-50', borderLight: 'border-amber-600',
-        headerBg: 'bg-amber-50', headerBorder: 'border-amber-500', headerText: 'text-amber-800'
-      }
-    : { 
-        primaryBg: 'bg-blue-600', primaryHoverBg: 'hover:bg-blue-700', 
-        textColor: 'text-blue-600', borderHoverColor: 'hover:border-blue-400', 
-        shadow: 'shadow-blue-200', bgLight: 'bg-blue-50', borderLight: 'border-blue-600',
-        headerBg: 'bg-blue-50', headerBorder: 'border-blue-500', headerText: 'text-blue-800'
-      };
+    ? { primaryBg: 'bg-amber-600', primaryHover: 'hover:bg-amber-700', textColor: 'text-amber-600', borderHover: 'hover:border-amber-400', shadow: 'shadow-amber-200', bgLight: 'bg-amber-50', borderLight: 'border-amber-600', headerBg: 'bg-amber-50', headerBorder: 'border-amber-500', headerText: 'text-amber-800' }
+    : { primaryBg: 'bg-blue-600', primaryHover: 'hover:bg-blue-700', textColor: 'text-blue-600', borderHover: 'hover:border-blue-400', shadow: 'shadow-blue-200', bgLight: 'bg-blue-50', borderLight: 'border-blue-600', headerBg: 'bg-blue-50', headerBorder: 'border-blue-500', headerText: 'text-blue-800' };
 
   return (
-    <div className="flex h-[calc(100vh-120px)] bg-slate-100 rounded-2xl overflow-hidden shadow-sm border border-slate-200 font-sans">
+    <div className="flex h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans">
       {/* CỘT TRÁI: LƯỚI SẢN PHẨM */}
-      <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0">
+      <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0 shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10">
         {pendingCount > 0 || syncError ? <div className="px-4 pt-3"><PosOutboxStatus pendingCount={pendingCount} syncError={syncError} syncing={syncing} onSync={() => void flush()} /></div> : null}
 
-        {/* HEADER TÊN QUẦY */}
-        <div className={`px-4 py-3 border-b-2 ${theme.headerBorder} ${theme.headerBg}`}>
+        <div className={`px-4 py-3 border-b-2 ${theme.headerBorder} ${theme.headerBg} flex justify-between items-center shrink-0`}>
            <h1 className={`text-xl font-black flex items-center gap-2 ${theme.headerText}`}>
              {isBeverage ? <Coffee /> : <Utensils />}
              {isBeverage ? `☕ QUẦY NƯỚC TẦNG ${floor}` : `🍚 CĂNG TIN TẦNG ${floor}`}
            </h1>
-        </div>
-
-        <div className="p-4 border-b bg-white">
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={24} />
-            <input type="text" placeholder={isBeverage ? "Tìm tên đồ uống..." : "Tìm tên món..."} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`w-full pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl focus:outline-none focus:${theme.borderLight}`} />
+           <div className="hidden md:flex text-xs font-bold text-slate-500 bg-white/50 px-3 py-1.5 rounded-lg border">
+            F2: Tìm | F9: Thanh toán | Esc: Xóa
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {loading ? <div className="flex justify-center items-center h-full text-slate-400"><Loader2 className="animate-spin mr-2" /> Đang tải thực đơn...</div> : (
+        <div className="p-4 border-b bg-white shrink-0">
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={24} />
+            <input 
+              ref={searchRef}
+              type="text" 
+              placeholder={isBeverage ? "Tìm tên đồ uống (F2)..." : "Tìm tên món (F2)..."} 
+              value={searchTerm} 
+              onChange={(e) => setSearchTerm(e.target.value)} 
+              className={`w-full pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl focus:outline-none focus:${theme.borderLight} transition-shadow`} 
+            />
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
+          {isLoading ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {[1,2,3,4,5,6,7,8].map(i => <Skeleton key={i} className="h-32 w-full rounded-2xl" />)}
+            </div>
+          ) : (
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredProducts.map(product => (
-                <button key={product.product_id} onClick={() => addToCart(product)} className={`flex flex-col text-left bg-white border-2 border-slate-200 rounded-2xl p-4 ${theme.borderHoverColor} hover:shadow-md transition-all h-32 justify-between`}>
+                <button key={product.product_id} onClick={() => addToCart(product)} className={`flex flex-col text-left bg-white border-2 border-slate-200 rounded-2xl p-4 ${theme.borderHover} hover:shadow-md transition-all h-32 justify-between`}>
                   <h3 className="font-bold text-slate-800 text-base line-clamp-2 leading-tight">{product.product_name}</h3>
                   <p className={`font-black text-lg ${theme.textColor}`}>{new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ</p>
                 </button>
               ))}
-              {filteredProducts.length === 0 && !loading && (
-                <div className="col-span-full text-center text-slate-400 py-10">Không tìm thấy món nào phù hợp.</div>
+              {filteredProducts.length === 0 && !isLoading && (
+                <div className="col-span-full flex flex-col items-center justify-center text-slate-400 py-10 h-full">
+                  <Utensils size={48} className="mb-4 opacity-20" />
+                  <p className="text-lg font-medium">Không tìm thấy món nào phù hợp.</p>
+                </div>
               )}
             </div>
           )}
@@ -196,15 +200,18 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
       </div>
 
       {/* CỘT PHẢI: GIỎ HÀNG */}
-      <div className="w-[420px] flex flex-col bg-slate-50 shrink-0">
-        <div className="p-4 border-b bg-slate-900 text-white flex justify-between items-center">
-          <h2 className="text-lg font-bold flex items-center gap-2"><ShoppingCart size={22} className="text-emerald-400" /> Giỏ hàng</h2>
-          <span className="bg-emerald-500 text-white px-3 py-1 rounded-full text-sm font-bold">{cart.reduce((sum, i) => sum + i.quantity, 0)} món</span>
+      <div className="w-[400px] flex flex-col bg-white shrink-0">
+        <div className="p-4 border-b bg-slate-800 text-white flex justify-between items-center shrink-0">
+          <h2 className="text-lg font-bold flex items-center gap-2"><ShoppingCart size={22} /> Giỏ hàng</h2>
+          <span className={`${theme.primaryBg} text-white px-3 py-1 rounded-full text-sm font-bold`}>{cart.reduce((sum, i) => sum + i.quantity, 0)} món</span>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
           {cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400"><ShoppingCart size={64} className="mb-4 opacity-20" /><p>Chưa có món nào</p></div>
+            <div className="h-full flex flex-col items-center justify-center text-slate-400">
+              <ShoppingCart size={64} className="mb-4 opacity-20" />
+              <p>Chưa có món nào</p>
+            </div>
           ) : (
             cart.map(item => (
               <div key={item.product_id} className="flex justify-between items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
@@ -214,33 +221,45 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="flex items-center bg-slate-100 rounded-lg border border-slate-200">
-                    <button onClick={() => updateQuantity(item.product_id, -1)} className="px-3 py-1.5 hover:bg-slate-200 rounded-l-lg text-slate-600"><Minus size={16}/></button>
-                    <span className="w-8 text-center font-bold">{item.quantity}</span>
-                    <button onClick={() => updateQuantity(item.product_id, 1)} className="px-3 py-1.5 hover:bg-slate-200 rounded-r-lg text-slate-600"><Plus size={16}/></button>
+                    <Button variant="ghost" size="sm" onClick={() => updateQuantity(item.product_id, -1)} className="px-2 h-8 rounded-l-lg"><Minus size={16}/></Button>
+                    <span className="w-8 text-center font-bold text-sm">{item.quantity}</span>
+                    <Button variant="ghost" size="sm" onClick={() => updateQuantity(item.product_id, 1)} className="px-2 h-8 rounded-r-lg"><Plus size={16}/></Button>
                   </div>
-                  <button onClick={() => removeFromCart(item.product_id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg"><Trash2 size={20} /></button>
+                  <Button variant="ghost" size="sm" onClick={() => removeFromCart(item.product_id)} className="text-red-500 hover:bg-red-50 px-2 h-8"><Trash2 size={18} /></Button>
                 </div>
               </div>
             ))
           )}
         </div>
 
-        <div className="p-5 border-t bg-white shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)]">
-          <div className="flex justify-between items-center mb-5">
+        <div className="p-4 border-t bg-white shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)] shrink-0 space-y-3">
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={() => toast.info('Đã tạm giữ hóa đơn!')}><PauseCircle size={16} className="mr-1"/> Tạm giữ</Button>
+            <Button variant="secondary" className="flex-1" onClick={() => toast.info('Đang gửi lệnh in...')}><Printer size={16} className="mr-1"/> In bill</Button>
+          </div>
+          
+          <div className="flex justify-between items-center">
             <span className="text-slate-500 font-bold text-lg">Tổng cộng:</span>
             <span className={`text-3xl font-black ${theme.textColor}`}>{new Intl.NumberFormat('vi-VN').format(totalAmount)} đ</span>
           </div>
-          <button onClick={() => setIsCheckoutOpen(true)} disabled={cart.length === 0} className={`w-full text-white py-4 rounded-xl font-black text-xl disabled:opacity-50 shadow-lg flex items-center justify-center gap-2 ${theme.primaryBg} ${theme.primaryHoverBg} ${theme.shadow}`}><CreditCard size={24}/> THANH TOÁN</button>
+          
+          <button 
+            onClick={() => setIsCheckoutOpen(true)} 
+            disabled={cart.length === 0} 
+            className={`w-full text-white py-4 rounded-xl font-black text-lg disabled:opacity-50 shadow-lg flex items-center justify-center gap-2 ${theme.primaryBg} ${theme.primaryHover} ${theme.shadow} transition-transform hover:-translate-y-0.5`}
+          >
+            <CreditCard size={24}/> THANH TOÁN (F9)
+          </button>
         </div>
       </div>
 
-      {/* MODAL THANH TOÁN */}
+      {/* MODAL THANH TOÁN (Giữ nguyên logic cũ) */}
       {isCheckoutOpen && (
         <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
-            <div className="bg-slate-900 p-5 flex justify-between items-center text-white">
+          <div className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl animate-fadeIn">
+            <div className="bg-slate-800 p-5 flex justify-between items-center text-white">
               <h2 className="font-bold text-xl flex items-center gap-2"><CreditCard size={24} /> Thanh toán</h2>
-              <button onClick={() => setIsCheckoutOpen(false)} className="hover:bg-slate-700 p-2 rounded-lg"><X size={24} /></button>
+              <Button variant="ghost" className="text-white hover:bg-slate-700 p-2 h-auto" onClick={() => setIsCheckoutOpen(false)}><X size={24} /></Button>
             </div>
             
             <div className="p-6">
@@ -250,13 +269,13 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
               </div>
 
               <div className="grid grid-cols-2 gap-3 mb-6">
-                <button onClick={() => setPaymentMethod('CASH')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'CASH' ? `${theme.borderLight} ${theme.bgLight} ${theme.textColor}` : 'border-slate-200 text-slate-500'}`}><Banknote size={32} /><span className="font-bold text-lg">Tiền mặt</span></button>
-                <button onClick={() => setPaymentMethod('QR_TRANSFER')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'QR_TRANSFER' ? `${theme.borderLight} ${theme.bgLight} ${theme.textColor}` : 'border-slate-200 text-slate-500'}`}><CreditCard size={32} /><span className="font-bold text-lg">Chuyển khoản</span></button>
+                <button onClick={() => setPaymentMethod('CASH')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'CASH' ? `${theme.borderLight} ${theme.bgLight} ${theme.textColor}` : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}><Banknote size={32} /><span className="font-bold text-lg">Tiền mặt</span></button>
+                <button onClick={() => setPaymentMethod('QR_TRANSFER')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'QR_TRANSFER' ? `${theme.borderLight} ${theme.bgLight} ${theme.textColor}` : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}><CreditCard size={32} /><span className="font-bold text-lg">Chuyển khoản</span></button>
               </div>
 
               <div className="mb-4">
                 <label className="block text-sm font-bold text-slate-500 uppercase mb-2">Khách đưa</label>
-                <input type="number" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} className={`w-full text-center text-4xl font-black px-4 py-4 border-2 border-slate-300 rounded-2xl focus:${theme.borderLight} outline-none text-slate-800`} placeholder="0" />
+                <input type="number" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} className={`w-full text-center text-4xl font-black px-4 py-4 border-2 border-slate-300 rounded-2xl focus:${theme.borderLight} outline-none text-slate-800 transition-shadow`} placeholder="0" />
               </div>
 
               <div className="grid grid-cols-4 gap-2 mb-6">
@@ -270,9 +289,9 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
                 <span className="font-black text-3xl text-emerald-600">{new Intl.NumberFormat('vi-VN').format(changeAmount)} đ</span>
               </div>
 
-              <button onClick={handleCheckout} disabled={isProcessing || (paymentMethod === 'CASH' && Number(amountReceived) < totalAmount)} className="w-full bg-emerald-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-emerald-700 disabled:opacity-50 transition flex justify-center items-center gap-2 shadow-lg shadow-emerald-200">
-                {isProcessing ? <><Loader2 className="animate-spin" size={24}/> Đang xử lý...</> : <><CheckCircle2 size={24}/> HOÀN TẤT</>}
-              </button>
+              <Button onClick={handleCheckout} isLoading={isProcessing} disabled={paymentMethod === 'CASH' && Number(amountReceived) < totalAmount} className="w-full py-5 text-xl rounded-2xl font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-200">
+                {!isProcessing && <CheckCircle2 size={24} className="mr-2"/>} HOÀN TẤT
+              </Button>
             </div>
           </div>
         </div>

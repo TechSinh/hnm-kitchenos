@@ -9,4 +9,8 @@ hnm-secrets.txt
 
 node_modules/
 dist/
-.vite/
+.vite/node_modules/
+node_modules/
+node_modules/
+dist/
+change-reports/

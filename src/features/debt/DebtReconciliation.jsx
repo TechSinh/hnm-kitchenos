@@ -1,300 +1,324 @@
-import React, { useState, useMemo } from 'react';
-import { format } from 'date-fns';
-import { Wallet, Search, CreditCard, Banknote, CheckCircle2, AlertCircle, Download } from 'lucide-react';
-import { useSupplierDebts, useRecordPayment } from './useDebtReconciliation';
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  FileText, Search, CreditCard, CheckCircle, AlertCircle, Loader2, Download, RefreshCw, X, Save
+} from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
+import { toast } from 'sonner';
 import { debtExportRows } from './debtExport.mjs';
-import * as XLSX from 'xlsx';
 
-const formatVND = (amount) => {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-};
+const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
 export default function DebtReconciliation() {
-  const [filter, setFilter] = useState('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
+  const { role } = useAuth();
+  const isAdmin = String(role || '').toUpperCase() === 'ADMIN';
   
-  const [selectedDebt, setSelectedDebt] = useState(null);
-  const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState('CASH');
-  const [payNote, setPayNote] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [pos, setPos] = useState([]); 
+  const [searchTerm, setSearchTerm] = useState('');
+  const [activeTab, setActiveTab] = useState('ALL'); 
 
-  const { data: debts, isLoading, isError } = useSupplierDebts(filter);
-  const recordPayment = useRecordPayment();
+  // 🟢 STATE CHO MODAL THANH TOÁN
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const [selectedPO, setSelectedPO] = useState(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Chuyển khoản');
+  const [paymentNotes, setPaymentNotes] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // ==========================================
+  // FETCH VÀ TÍNH TOÁN CÔNG NỢ
+  // ==========================================
+  const fetchDebtData = async () => {
+    setLoading(true);
+    try {
+      const { data: poData, error: poError } = await supabase
+        .from('purchase_orders')
+        .select(`*, suppliers (supplier_name, phone)`)
+        .order('created_at', { ascending: false });
+      if (poError) throw poError;
+
+      const { data: payData, error: payError } = await supabase
+        .from('supplier_payments')
+        .select('*');
+      if (payError) throw payError;
+
+      const { data: payables } = await supabase
+        .from('supplier_payables')
+        .select('po_id, supplier_id, amount, status');
+
+      const calculatedPOs = (poData || []).map(po => {
+        let total = Number(po.total_amount || po.final_amount || po.total || 0);
+        
+        if (payables) {
+          const poPayable = payables.find(p => String(p.po_id) === String(po.po_id) && p.status !== 'VOID');
+          if (poPayable) total = Number(poPayable.amount || total);
+        }
+
+        const paid = (payData || [])
+          .filter(pay => String(pay.po_id) === String(po.po_id) || String(pay.po_id) === String(po.id))
+          .reduce((sum, pay) => sum + Number(pay.amount || pay.paid_amount || 0), 0);
+
+        const debt = total - paid;
+        let status = 'PENDING';
+        if (total > 0 && paid >= total) status = 'PAID';
+        else if (paid > 0) status = 'PARTIAL';
+
+        return {
+          ...po,
+          total_amount: total,
+          paid_amount: paid,
+          debt_amount: debt > 0 ? debt : 0,
+          payment_status: status,
+          supplier_name: po.suppliers?.supplier_name || 'Không xác định',
+          supplier_phone: po.suppliers?.phone || 'Chưa có SĐT'
+        };
+      });
+
+      setPos(calculatedPOs);
+    } catch (err) {
+      console.error("Lỗi tải dữ liệu:", err.message);
+      toast.error("Không thể tải dữ liệu: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchDebtData(); }, []);
+
+  // ==========================================
+  // XỬ LÝ THANH TOÁN
+  // ==========================================
+  const openPayModal = (po) => {
+    setSelectedPO(po);
+    setPaymentAmount(po.debt_amount.toString()); // Gợi ý trả hết nợ
+    setPaymentMethod('Chuyển khoản');
+    setPaymentNotes('');
+    setIsPayModalOpen(true);
+  };
+
+  const handlePayment = async (e) => {
+    e.preventDefault();
+    if (!paymentAmount || Number(paymentAmount) <= 0) return toast.error("Số tiền thanh toán không hợp lệ!");
+    if (Number(paymentAmount) > selectedPO.debt_amount) return toast.error("Số tiền vượt quá số nợ hiện tại!");
+
+    setIsSubmitting(true);
+    try {
+      // Lưu vào bảng supplier_payments
+      const { error } = await supabase.from('supplier_payments').insert([{
+        po_id: selectedPO.po_id,
+        supplier_id: selectedPO.supplier_id,
+        amount: Number(paymentAmount),
+        payment_method: paymentMethod,
+        payment_date: new Date().toISOString(),
+        notes: paymentNotes
+      }]);
+
+      if (error) throw error;
+      
+      toast.success("Đã ghi nhận thanh toán thành công!");
+      setIsPayModalOpen(false);
+      fetchDebtData(); // Load lại bảng
+    } catch (err) {
+      toast.error("Lỗi khi lưu thanh toán: " + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const stats = useMemo(() => {
-    if (!debts) return { total: 0, paid: 0, debt: 0 };
-    return debts.reduce((acc, curr) => {
-      acc.total += curr.amount;
-      acc.paid += curr.paid_amount;
-      if (curr.status !== 'PAID') acc.debt += (curr.amount - curr.paid_amount);
-      return acc;
-    }, { total: 0, paid: 0, debt: 0 });
-  }, [debts]);
+    const totalPO = pos.reduce((sum, item) => sum + item.total_amount, 0);
+    const totalPaid = pos.reduce((sum, item) => sum + item.paid_amount, 0);
+    const totalDebt = pos.reduce((sum, item) => sum + item.debt_amount, 0);
+    return { totalPO, totalPaid, totalDebt };
+  }, [pos]);
 
-  const filteredDebts = useMemo(() => {
-    if (!debts) return [];
-    if (!searchTerm) return debts;
-    const lowerSearch = searchTerm.toLowerCase();
-    return debts.filter(d => 
-      d.suppliers?.supplier_name?.toLowerCase().includes(lowerSearch) || 
-      d.purchase_orders?.po_code?.toLowerCase().includes(lowerSearch)
-    );
-  }, [debts, searchTerm]);
-
-  // Hàm Xuất Excel
-  const handleExportExcel = () => {
-    if (!filteredDebts || filteredDebts.length === 0) {
-      return alert('Không có dữ liệu để xuất!');
-    }
-    
-    // Map dữ liệu sang định dạng mà file debtExport.mjs yêu cầu
-    const mappedData = filteredDebts.map(d => ({
-      name: d.suppliers?.supplier_name || 'N/A',
-      phone: d.suppliers?.phone || '',
-      totalPurchase: d.amount,
-      totalPaid: d.paid_amount,
-      currentDebt: d.amount - d.paid_amount,
-      overdueDays: 0 // Có thể tính toán nếu có ngày hạn
-    }));
-
-    const rows = debtExportRows(mappedData);
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    
-    // Format lại độ rộng cột
-    ws['!cols'] = [{ wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }];
-    
-    XLSX.utils.book_append_sheet(wb, ws, 'CongNoTamTinh');
-    XLSX.writeFile(wb, `DoiSoatCongNo_${format(new Date(), 'ddMMyyyy_HHmm')}.xlsx`);
-  };
-
-  const handleOpenModal = (debt) => {
-    setSelectedDebt(debt);
-    setPayAmount((debt.amount - debt.paid_amount).toString());
-    setPayMethod('CASH');
-    setPayNote('');
-  };
-
-  const handlePayment = () => {
-    const numAmount = Number(payAmount);
-    if (!payAmount || isNaN(numAmount) || numAmount <= 0) {
-      return alert('Vui lòng nhập số tiền hợp lệ lớn hơn 0');
-    }
-    if (numAmount > (selectedDebt.amount - selectedDebt.paid_amount)) {
-      return alert('Số tiền thanh toán vượt quá số nợ còn lại!');
-    }
-
-    recordPayment.mutate({
-      debtId: selectedDebt.id,
-      amount: numAmount,
-      method: payMethod,
-      note: payNote
-    }, {
-      onSuccess: () => setSelectedDebt(null)
+  const filteredPOs = useMemo(() => {
+    return pos.filter(item => {
+      const matchSearch = item.supplier_name.toLowerCase().includes(searchTerm.toLowerCase()) || item.po_id?.toLowerCase().includes(searchTerm.toLowerCase());
+      let matchTab = true;
+      if (activeTab === 'PENDING') matchTab = item.payment_status === 'PENDING';
+      if (activeTab === 'PARTIAL') matchTab = item.payment_status === 'PARTIAL';
+      if (activeTab === 'PAID') matchTab = item.payment_status === 'PAID';
+      return matchSearch && matchTab;
     });
+  }, [pos, searchTerm, activeTab]);
+
+  const exportDebts = async () => {
+    if (loading) return;
+    try {
+      const XLSX = await import('xlsx');
+      const exportData = filteredPOs.map(po => ({
+        name: po.supplier_name,
+        phone: po.supplier_phone,
+        totalPurchase: po.total_amount,
+        totalPaid: po.paid_amount,
+        currentDebt: po.debt_amount,
+        overdueDays: 0 
+      }));
+      const rows = debtExportRows(exportData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Công nợ');
+      XLSX.writeFile(workbook, 'Cong_no_tam_tinh.xlsx');
+    } catch (error) {
+      toast.error(`Lỗi xuất Excel: ${error.message}`);
+    }
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header & Nút Xuất Excel */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      {/* HEADER */}
+      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Wallet className="w-7 h-7 text-indigo-600" />
-            Đối soát Công nợ Nhà cung cấp
+            <FileText className="w-7 h-7 text-blue-600" /> Đối soát Công nợ Nhà cung cấp
           </h1>
-          <p className="text-slate-500 text-sm mt-1">Quản lý thanh toán và theo dõi công nợ phát sinh từ đơn mua hàng (PO)</p>
+          <p className="text-slate-500 mt-1 text-sm">Quản lý thanh toán và theo dõi công nợ phát sinh từ đơn mua hàng (PO)</p>
         </div>
         
-        <div className="flex items-center gap-3 w-full md:w-auto">
+        <div className="flex gap-3">
           <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input 
-              type="text"
-              placeholder="Tìm NCC hoặc Mã PO..."
-              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              type="text" placeholder="Tìm NCC hoặc Mã PO..." 
+              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm shadow-sm" 
+              value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} 
             />
           </div>
-          <button 
-            onClick={handleExportExcel}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium whitespace-nowrap shadow-sm"
-          >
+          <button onClick={exportDebts} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50">
             <Download className="w-4 h-4" /> Xuất Excel
           </button>
-        </div>
-      </div>
-
-      {/* Thống kê */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-indigo-100 text-indigo-600 rounded-lg"><Banknote className="w-6 h-6" /></div>
-          <div>
-            <div className="text-sm font-medium text-slate-500">Tổng giá trị PO</div>
-            <div className="text-xl font-bold text-slate-900">{formatVND(stats.total)}</div>
-          </div>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-emerald-100 text-emerald-600 rounded-lg"><CheckCircle2 className="w-6 h-6" /></div>
-          <div>
-            <div className="text-sm font-medium text-slate-500">Đã thanh toán</div>
-            <div className="text-xl font-bold text-emerald-600">{formatVND(stats.paid)}</div>
-          </div>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-rose-100 text-rose-600 rounded-lg"><AlertCircle className="w-6 h-6" /></div>
-          <div>
-            <div className="text-sm font-medium text-slate-500">Còn nợ lại</div>
-            <div className="text-xl font-bold text-rose-600">{formatVND(stats.debt)}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bộ lọc */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-1">
-        {[
-          { key: 'ALL', label: 'Tất cả' },
-          { key: 'UNPAID', label: 'Chưa thanh toán' },
-          { key: 'PARTIAL', label: 'Thanh toán một phần' },
-          { key: 'PAID', label: 'Đã tất toán' }
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setFilter(tab.key)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
-              ${filter === tab.key 
-                ? 'bg-indigo-50 text-indigo-700 border-b-2 border-indigo-600' 
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`}
-          >
-            {tab.label}
+          <button onClick={fetchDebtData} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors">
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
+        </div>
+      </div>
+
+      {/* 3 THẺ KPI */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><CreditCard className="w-6 h-6" /></div>
+          <div><div className="text-xs font-bold text-slate-500 uppercase">Tổng giá trị PO</div><div className="text-2xl font-bold text-slate-800 mt-1">{formatVND(stats.totalPO)}</div></div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle className="w-6 h-6" /></div>
+          <div><div className="text-xs font-bold text-slate-500 uppercase">Đã thanh toán</div><div className="text-2xl font-bold text-emerald-600 mt-1">{formatVND(stats.totalPaid)}</div></div>
+        </div>
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><AlertCircle className="w-6 h-6" /></div>
+          <div><div className="text-xs font-bold text-slate-500 uppercase">Còn nợ lại</div><div className="text-2xl font-bold text-rose-600 mt-1">{formatVND(stats.totalDebt)}</div></div>
+        </div>
+      </div>
+
+      {/* TABS LỌC */}
+      <div className="flex border-b border-slate-200 mb-6 gap-6">
+        {[{ id: 'ALL', label: 'Tất cả' }, { id: 'PENDING', label: 'Chưa thanh toán' }, { id: 'PARTIAL', label: 'Thanh toán một phần' }, { id: 'PAID', label: 'Đã tất toán' }].map(tab => (
+          <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`pb-3 px-2 font-bold text-sm transition-colors border-b-2 ${activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{tab.label}</button>
         ))}
       </div>
 
-      {/* Bảng */}
+      {/* BẢNG DỮ LIỆU */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-              <tr>
-                <th className="px-4 py-3">Nhà cung cấp</th>
-                <th className="px-4 py-3">Mã PO / Ngày</th>
-                <th className="px-4 py-3 text-right">Tổng tiền</th>
-                <th className="px-4 py-3 text-right">Đã trả</th>
-                <th className="px-4 py-3 text-right">Còn nợ</th>
-                <th className="px-4 py-3 text-center">Trạng thái</th>
-                <th className="px-4 py-3 text-center">Thao tác</th>
-              </tr>
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-slate-50 border-b text-slate-600">
+              <tr><th className="px-6 py-4 font-bold">Nhà cung cấp</th><th className="px-6 py-4 font-bold">Mã PO / Ngày</th><th className="px-6 py-4 font-bold text-right">Tổng tiền</th><th className="px-6 py-4 font-bold text-right">Đã trả</th><th className="px-6 py-4 font-bold text-right">Còn nợ</th><th className="px-6 py-4 font-bold text-center">Trạng thái</th><th className="px-6 py-4 font-bold text-right">Thao tác</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr><td colSpan={7} className="p-8 text-center text-slate-500 animate-pulse">Đang tải dữ liệu...</td></tr>
-              ) : isError ? (
-                <tr><td colSpan={7} className="p-8 text-center text-rose-500">Có lỗi xảy ra khi tải dữ liệu. Vui lòng kiểm tra lại SQL Migration.</td></tr>
-              ) : filteredDebts.length === 0 ? (
-                <tr><td colSpan={7} className="p-8 text-center text-slate-500">Không tìm thấy dữ liệu công nợ.</td></tr>
+              {loading ? (
+                <tr><td colSpan="7" className="text-center py-12"><Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-500 mb-2" /><span className="text-slate-500">Đang tải dữ liệu...</span></td></tr>
+              ) : filteredPOs.length === 0 ? (
+                <tr><td colSpan="7" className="text-center py-12 text-slate-500 font-medium">Không tìm thấy dữ liệu công nợ phù hợp.</td></tr>
               ) : (
-                filteredDebts.map((debt) => {
-                  const remaining = debt.amount - debt.paid_amount;
-                  return (
-                    <tr key={debt.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-800">{debt.suppliers?.supplier_name || 'N/A'}</div>
-                        <div className="text-xs text-slate-500">{debt.suppliers?.phone || 'Không có SĐT'}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-700">{debt.purchase_orders?.po_code || debt.po_id}</div>
-                        <div className="text-xs text-slate-500">
-                          {debt.purchase_orders?.order_date ? format(new Date(debt.purchase_orders.order_date), 'dd/MM/yyyy') : ''}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-medium">{formatVND(debt.amount)}</td>
-                      <td className="px-4 py-3 text-right text-emerald-600 font-medium">{formatVND(debt.paid_amount)}</td>
-                      <td className="px-4 py-3 text-right text-rose-600 font-bold">{formatVND(remaining)}</td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold
-                          ${debt.status === 'PAID' ? 'bg-emerald-100 text-emerald-700' : 
-                            debt.status === 'PARTIAL' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}`}>
-                          {debt.status === 'PAID' ? 'Đã tất toán' : debt.status === 'PARTIAL' ? 'Trả 1 phần' : 'Chưa thanh toán'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button 
-                          onClick={() => handleOpenModal(debt)}
-                          disabled={debt.status === 'PAID'}
-                          className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors
-                            ${debt.status === 'PAID' 
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
-                              : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
-                        >
-                          Thanh toán
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
+                filteredPOs.map((po) => (
+                  <tr key={po.po_id || po.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-4"><div className="font-bold text-slate-800">{po.supplier_name}</div><div className="text-xs text-slate-500 mt-0.5">{po.supplier_phone}</div></td>
+                    <td className="px-6 py-4"><div className="font-semibold text-slate-700">{po.po_id}</div><div className="text-xs text-slate-500 mt-0.5">{new Date(po.created_at || po.order_date).toLocaleDateString('vi-VN')}</div></td>
+                    <td className="px-6 py-4 text-right font-medium text-slate-700">{formatVND(po.total_amount)}</td>
+                    <td className="px-6 py-4 text-right font-medium text-emerald-600">{formatVND(po.paid_amount)}</td>
+                    <td className="px-6 py-4 text-right font-bold text-rose-600">{formatVND(po.debt_amount)}</td>
+                    <td className="px-6 py-4 text-center">
+                      {po.payment_status === 'PAID' && <span className="inline-block px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">Đã tất toán</span>}
+                      {po.payment_status === 'PENDING' && <span className="inline-block px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold">Chưa thanh toán</span>}
+                      {po.payment_status === 'PARTIAL' && <span className="inline-block px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">Thanh toán 1 phần</span>}
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <button 
+                        onClick={() => openPayModal(po)}
+                        disabled={po.payment_status === 'PAID'} 
+                        className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
+                          po.payment_status === 'PAID' 
+                            ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
+                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'
+                        }`}
+                      >
+                        Thanh toán
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Modal Thanh Toán */}
-      {selectedDebt && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="p-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
-              <h3 className="text-lg font-bold text-slate-800">Ghi nhận thanh toán</h3>
-              <button onClick={() => setSelectedDebt(null)} className="text-slate-400 hover:text-slate-600">✕</button>
+      {/* 🟢 MODAL THANH TOÁN */}
+      {isPayModalOpen && selectedPO && (
+        <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden">
+            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white shrink-0">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-blue-400"/> Thanh toán Công nợ
+              </h3>
+              <button onClick={() => setIsPayModalOpen(false)} className="hover:text-red-400 transition"><X className="w-5 h-5"/></button>
             </div>
             
-            <div className="p-5 space-y-4">
-              <div className="flex justify-between items-center bg-indigo-50 p-3 rounded-lg border border-indigo-100">
-                <div>
-                  <div className="text-xs text-indigo-600 font-semibold uppercase">Nhà cung cấp</div>
-                  <div className="font-bold text-indigo-900">{selectedDebt.suppliers?.supplier_name}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs text-indigo-600 font-semibold uppercase">Mã PO</div>
-                  <div className="font-bold text-indigo-900">{selectedDebt.purchase_orders?.po_code}</div>
-                </div>
+            <form onSubmit={handlePayment} className="p-5 space-y-4">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm space-y-1">
+                <p><strong>Nhà cung cấp:</strong> {selectedPO.supplier_name}</p>
+                <p><strong>Mã PO:</strong> {selectedPO.po_id}</p>
+                <p className="text-rose-600 font-bold mt-2 text-base">Đang nợ: {formatVND(selectedPO.debt_amount)}</p>
               </div>
 
               <div>
-                <label className="text-sm font-semibold text-slate-700">Số tiền thanh toán (VNĐ) <span className="text-rose-500">*</span></label>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số tiền thanh toán (VNĐ)</label>
                 <input 
-                  type="number" 
-                  value={payAmount} 
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="mt-1 w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-lg font-medium"
+                  type="number" required
+                  value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)}
+                  max={selectedPO.debt_amount}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg" 
                 />
-                <div className="flex justify-between mt-1 text-xs">
-                  <span className="text-slate-500">Còn nợ: <strong className="text-rose-600">{formatVND(selectedDebt.amount - selectedDebt.paid_amount)}</strong></span>
-                  <button onClick={() => setPayAmount((selectedDebt.amount - selectedDebt.paid_amount).toString())} className="text-indigo-600 hover:underline">Trả hết</button>
-                </div>
               </div>
 
               <div>
-                <label className="text-sm font-semibold text-slate-700">Phương thức thanh toán</label>
-                <div className="grid grid-cols-2 gap-2 mt-1">
-                  <button onClick={() => setPayMethod('CASH')} className={`flex items-center justify-center gap-2 p-2 border rounded-lg transition-colors ${payMethod === 'CASH' ? 'border-indigo-600 bg-indigo-50 text-indigo-700 font-medium' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}><Banknote className="w-4 h-4" /> Tiền mặt</button>
-                  <button onClick={() => setPayMethod('TRANSFER')} className={`flex items-center justify-center gap-2 p-2 border rounded-lg transition-colors ${payMethod === 'TRANSFER' ? 'border-indigo-600 bg-indigo-50 text-indigo-700 font-medium' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}><CreditCard className="w-4 h-4" /> Chuyển khoản</button>
-                </div>
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hình thức thanh toán</label>
+                <select 
+                  value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                >
+                  <option value="Chuyển khoản">Chuyển khoản Ngân hàng</option>
+                  <option value="Tiền mặt">Tiền mặt</option>
+                </select>
               </div>
 
               <div>
-                <label className="text-sm font-semibold text-slate-700">Ghi chú</label>
-                <textarea value={payNote} onChange={(e) => setPayNote(e.target.value)} className="mt-1 w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" rows={2} />
+                <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ghi chú (Tùy chọn)</label>
+                <input 
+                  type="text" placeholder="VD: Thanh toán đợt 1..."
+                  value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
+                />
               </div>
-            </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-              <button onClick={() => setSelectedDebt(null)} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium">Hủy bỏ</button>
-              <button onClick={handlePayment} disabled={recordPayment.isPending} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50">
-                {recordPayment.isPending ? 'Đang xử lý...' : 'Xác nhận'}
-              </button>
-            </div>
+              <div className="pt-4 border-t flex justify-end gap-2">
+                <button type="button" onClick={() => setIsPayModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
+                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 shadow-sm disabled:opacity-50">
+                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>}
+                  {isSubmitting ? 'Đang lưu...' : 'Xác nhận'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
