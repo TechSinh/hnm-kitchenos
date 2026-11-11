@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { isMockDataEnabled, supabase } from '../../lib/supabase';
 import OperationsAlerts from './OperationsAlerts';
+import TotalDebtWidget from './TotalDebtWidget'; // 🟢 Import Widget Công nợ
 import { toast } from 'sonner';
 
 // 1. ĐỊNH NGHĨA CÁC INTERFACE (SỬA LỖI TYPESCRIPT)
@@ -178,7 +179,6 @@ export default function ExecutiveDashboard() {
       setTrendData(trendDays);
 
     } catch (err: unknown) {
-      // Sửa lỗi Type 'unknown'
       const message = err instanceof Error ? err.message : String(err);
       console.error("Lỗi tải Dashboard:", message);
       toast.error("Không thể tải dữ liệu tổng quan");
@@ -191,7 +191,6 @@ export default function ExecutiveDashboard() {
     fetchDashboardData();
   }, [period]);
 
-  // Sửa lỗi kiểu dữ liệu của tham số 'amount'
   const formatVND = (amount: number) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
   };
@@ -279,8 +278,8 @@ export default function ExecutiveDashboard() {
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 space-y-6">
           <OperationsAlerts />
 
-          {/* KPI CARDS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* KPI CARDS (Cập nhật grid-cols-5 để chứa thêm thẻ Công nợ) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
               <div className="absolute top-0 right-0 p-3 opacity-10"><DollarSign size={64} /></div>
               <div>
@@ -288,7 +287,7 @@ export default function ExecutiveDashboard() {
                 <div className="text-3xl font-black text-slate-800">{formatVND(stats.revenueToday)}</div>
               </div>
               <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-emerald-600">
-                <ArrowUpRight size={16} /> Dữ liệu từ POS & SABL
+                <ArrowUpRight size={16} /> Dữ liệu POS & SABL
               </div>
             </div>
 
@@ -321,26 +320,30 @@ export default function ExecutiveDashboard() {
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
               <div className="absolute top-0 right-0 p-3 opacity-10"><Activity size={64} /></div>
               <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Lợi nhuận ròng (Ước tính)</div>
+                <div className="text-sm font-semibold text-slate-500 mb-1">Lợi nhuận ròng</div>
                 <div className={`text-3xl font-black ${stats.netProfitToday >= 0 ? 'text-blue-600' : 'text-rose-600'}`}>
                   {formatVND(stats.netProfitToday)}
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs text-slate-500">
-                <span>Đã trừ chi phí vận hành & lương</span>
+                <span>Đã trừ chi phí & lương</span>
               </div>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
               <div className="absolute top-0 right-0 p-3 opacity-10"><ClipboardList size={64} /></div>
               <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Suất ăn bệnh lý ({periodLabel})</div>
+                <div className="text-sm font-semibold text-slate-500 mb-1">Suất ăn bệnh lý</div>
                 <div className="text-3xl font-black text-slate-800">{stats.mealsToday} <span className="text-lg text-slate-400 font-medium">suất</span></div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs text-slate-500">
                 <span>Y lệnh đã hoàn thành</span>
               </div>
             </div>
+
+            {/* 🟢 THẺ CÔNG NỢ ĐƯỢC CHÈN VÀO ĐÂY */}
+            <TotalDebtWidget />
+
           </div>
         </div>
       )}
@@ -349,7 +352,6 @@ export default function ExecutiveDashboard() {
       {activeTab === 'transactions' && (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            {/* Toolbar */}
             <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row justify-between items-center gap-4">
               <div className="relative w-full md:w-96">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -366,7 +368,6 @@ export default function ExecutiveDashboard() {
               </div>
             </div>
 
-            {/* Table with Sticky Header */}
             <div className="overflow-x-auto max-h-[600px]">
               <table className="w-full text-left text-sm relative">
                 <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider sticky top-0 z-10 shadow-sm">

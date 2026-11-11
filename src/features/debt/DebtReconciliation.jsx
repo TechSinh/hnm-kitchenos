@@ -1,21 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+// src/features/debt/DebtReconciliation.jsx
+import React, { useState, useMemo } from 'react';
 import { 
   FileText, Search, CreditCard, CheckCircle, AlertCircle, Loader2, Download, RefreshCw, X, Save
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { useDebtData } from './useDebtData';
 import { debtExportRows } from './debtExport.mjs';
 
 const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
 export default function DebtReconciliation() {
-  // 🟢 ĐÃ XÓA useAuth và isAdmin vì không dùng đến
-  const [loading, setLoading] = useState(true);
-  const [pos, setPos] = useState([]); 
+  // Lấy data từ Custom Hook
+  const { pos, loading, fetchDebtData, savePayment } = useDebtData();
+
+  // State UI
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('ALL'); 
-
-  // State cho Modal Thanh toán
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
   const [selectedPO, setSelectedPO] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -23,70 +23,8 @@ export default function DebtReconciliation() {
   const [paymentNotes, setPaymentNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ==========================================
-  // FETCH VÀ TÍNH TOÁN CÔNG NỢ
-  // ==========================================
-  const fetchDebtData = async () => {
-    setLoading(true);
-    try {
-      const { data: poData, error: poError } = await supabase
-        .from('purchase_orders')
-        .select(`*, suppliers (supplier_name, phone)`)
-        .order('created_at', { ascending: false });
-      if (poError) throw poError;
-
-      const { data: payData, error: payError } = await supabase
-        .from('supplier_payments')
-        .select('*');
-      if (payError) throw payError;
-
-      const { data: payables } = await supabase
-        .from('supplier_payables')
-        .select('po_id, supplier_id, amount, status');
-
-      const calculatedPOs = (poData || []).map(po => {
-        let total = Number(po.total_amount || po.final_amount || po.total || 0);
-        
-        if (payables) {
-          const poPayable = payables.find(p => String(p.po_id) === String(po.po_id) && p.status !== 'VOID');
-          if (poPayable) total = Number(poPayable.amount || total);
-        }
-
-        const paid = (payData || [])
-          .filter(pay => String(pay.po_id) === String(po.po_id) || String(pay.po_id) === String(po.id))
-          .reduce((sum, pay) => sum + Number(pay.amount || pay.paid_amount || 0), 0);
-
-        const debt = total - paid;
-        let status = 'PENDING';
-        if (total > 0 && paid >= total) status = 'PAID';
-        else if (paid > 0) status = 'PARTIAL';
-
-        return {
-          ...po,
-          total_amount: total,
-          paid_amount: paid,
-          debt_amount: debt > 0 ? debt : 0,
-          payment_status: status,
-          supplier_name: po.suppliers?.supplier_name || 'Không xác định',
-          supplier_phone: po.suppliers?.phone || 'Chưa có SĐT'
-        };
-      });
-
-      setPos(calculatedPOs);
-    } catch (err) {
-      console.error("Lỗi tải dữ liệu:", err.message);
-      toast.error("Không thể tải dữ liệu: " + err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchDebtData(); }, []);
-
-  // ==========================================
-  // XỬ LÝ THANH TOÁN
-  // ==========================================
-  const openPayModal = (po) => {
+  // Xử lý Thanh toán
+  const handleOpenPayModal = (po) => {
     setSelectedPO(po);
     setPaymentAmount(po.debt_amount.toString());
     setPaymentMethod('Chuyển khoản');
@@ -94,39 +32,32 @@ export default function DebtReconciliation() {
     setIsPayModalOpen(true);
   };
 
-  const handlePayment = async (e) => {
+  const handleProcessPayment = async (e) => {
     e.preventDefault();
-    if (!paymentAmount || Number(paymentAmount) <= 0) return toast.error("Số tiền thanh toán không hợp lệ!");
-    if (Number(paymentAmount) > selectedPO.debt_amount) return toast.error("Số tiền vượt quá số nợ hiện tại!");
+    if (!paymentAmount || Number(paymentAmount) <= 0) return toast.error("Số tiền không hợp lệ!");
+    if (Number(paymentAmount) > selectedPO.debt_amount) return toast.error("Số tiền vượt quá số nợ!");
 
     setIsSubmitting(true);
-    try {
-      const { error } = await supabase.from('supplier_payments').insert([{
-        po_id: selectedPO.po_id,
-        supplier_id: selectedPO.supplier_id,
-        amount: Number(paymentAmount),
-        payment_method: paymentMethod,
-        payment_date: new Date().toISOString(),
-        notes: paymentNotes
-      }]);
-
-      if (error) throw error;
-      
-      toast.success("Đã ghi nhận thanh toán thành công!");
-      setIsPayModalOpen(false);
-      fetchDebtData();
-    } catch (err) {
-      toast.error("Lỗi khi lưu thanh toán: " + err.message);
-    } finally {
-      setIsSubmitting(false);
-    }
+    const res = await savePayment({
+      po_id: selectedPO.po_id,
+      supplier_id: selectedPO.supplier_id,
+      amount: Number(paymentAmount),
+      payment_method: paymentMethod,
+      payment_date: new Date().toISOString(),
+      notes: paymentNotes
+    });
+    
+    setIsSubmitting(false);
+    if (res.success) setIsPayModalOpen(false);
   };
 
+  // Tính KPI & Filter
   const stats = useMemo(() => {
-    const totalPO = pos.reduce((sum, item) => sum + item.total_amount, 0);
-    const totalPaid = pos.reduce((sum, item) => sum + item.paid_amount, 0);
-    const totalDebt = pos.reduce((sum, item) => sum + item.debt_amount, 0);
-    return { totalPO, totalPaid, totalDebt };
+    return {
+      totalPO: pos.reduce((sum, item) => sum + item.total_amount, 0),
+      totalPaid: pos.reduce((sum, item) => sum + item.paid_amount, 0),
+      totalDebt: pos.reduce((sum, item) => sum + item.debt_amount, 0)
+    };
   }, [pos]);
 
   const filteredPOs = useMemo(() => {
@@ -145,12 +76,9 @@ export default function DebtReconciliation() {
     try {
       const XLSX = await import('xlsx');
       const exportData = filteredPOs.map(po => ({
-        name: po.supplier_name,
-        phone: po.supplier_phone,
-        totalPurchase: po.total_amount,
-        totalPaid: po.paid_amount,
-        currentDebt: po.debt_amount,
-        overdueDays: 0 
+        name: po.supplier_name, phone: po.supplier_phone,
+        totalPurchase: po.total_amount, totalPaid: po.paid_amount,
+        currentDebt: po.debt_amount, overdueDays: 0 
       }));
       const rows = debtExportRows(exportData);
       const workbook = XLSX.utils.book_new();
@@ -174,11 +102,7 @@ export default function DebtReconciliation() {
         <div className="flex gap-3">
           <div className="relative w-full md:w-72">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input 
-              type="text" placeholder="Tìm NCC hoặc Mã PO..." 
-              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm shadow-sm" 
-              value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} 
-            />
+            <input type="text" placeholder="Tìm NCC hoặc Mã PO..." className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm shadow-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
           </div>
           <button onClick={exportDebts} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50">
             <Download className="w-4 h-4" /> Xuất Excel
@@ -235,17 +159,7 @@ export default function DebtReconciliation() {
                       {po.payment_status === 'PARTIAL' && <span className="inline-block px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">Thanh toán 1 phần</span>}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <button 
-                        onClick={() => openPayModal(po)}
-                        disabled={po.payment_status === 'PAID'} 
-                        className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
-                          po.payment_status === 'PAID' 
-                            ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
-                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'
-                        }`}
-                      >
-                        Thanh toán
-                      </button>
+                      <button onClick={() => handleOpenPayModal(po)} disabled={po.payment_status === 'PAID'} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${po.payment_status === 'PAID' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'}`}>Thanh toán</button>
                     </td>
                   </tr>
                 ))
@@ -255,17 +169,16 @@ export default function DebtReconciliation() {
         </div>
       </div>
 
+      {/* MODAL THANH TOÁN */}
       {isPayModalOpen && selectedPO && (
         <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden">
             <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white shrink-0">
-              <h3 className="font-bold text-lg flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-blue-400"/> Thanh toán Công nợ
-              </h3>
+              <h3 className="font-bold text-lg flex items-center gap-2"><CreditCard className="w-5 h-5 text-blue-400"/> Thanh toán Công nợ</h3>
               <button onClick={() => setIsPayModalOpen(false)} className="hover:text-red-400 transition"><X className="w-5 h-5"/></button>
             </div>
             
-            <form onSubmit={handlePayment} className="p-5 space-y-4">
+            <form onSubmit={handleProcessPayment} className="p-5 space-y-4">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm space-y-1">
                 <p><strong>Nhà cung cấp:</strong> {selectedPO.supplier_name}</p>
                 <p><strong>Mã PO:</strong> {selectedPO.po_id}</p>
@@ -274,20 +187,12 @@ export default function DebtReconciliation() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số tiền thanh toán (VNĐ)</label>
-                <input 
-                  type="number" required
-                  value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)}
-                  max={selectedPO.debt_amount}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg" 
-                />
+                <input type="number" required value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} max={selectedPO.debt_amount} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg" />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hình thức thanh toán</label>
-                <select 
-                  value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
-                >
+                <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                   <option value="Chuyển khoản">Chuyển khoản Ngân hàng</option>
                   <option value="Tiền mặt">Tiền mặt</option>
                 </select>
@@ -295,18 +200,13 @@ export default function DebtReconciliation() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ghi chú (Tùy chọn)</label>
-                <input 
-                  type="text" placeholder="VD: Thanh toán đợt 1..."
-                  value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" 
-                />
+                <input type="text" placeholder="VD: Thanh toán đợt 1..." value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
 
               <div className="pt-4 border-t flex justify-end gap-2">
                 <button type="button" onClick={() => setIsPayModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
                 <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 shadow-sm disabled:opacity-50">
-                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>}
-                  {isSubmitting ? 'Đang lưu...' : 'Xác nhận'}
+                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} {isSubmitting ? 'Đang lưu...' : 'Xác nhận'}
                 </button>
               </div>
             </form>
