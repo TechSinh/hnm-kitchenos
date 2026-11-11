@@ -11,17 +11,19 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error("ErrorBoundary caught an error:", error, errorInfo);
+    console.error("ErrorBoundary caught:", error, errorInfo);
   }
 
   render() {
     if (this.state.hasError) {
+      // Dùng JSON.stringify để không bao giờ bị crash khi in object
+      const errorStr = JSON.stringify(this.state.error, Object.getOwnPropertyNames(this.state.error), 2) || String(this.state.error);
+      
       return (
         <div className="p-8 bg-red-50 border border-red-200 rounded-2xl m-6">
           <h1 className="text-xl font-bold text-red-700 mb-2">Đã xảy ra lỗi giao diện!</h1>
-          <p className="text-red-600 mb-4">Trang này đang gặp sự cố. Vui lòng thử lại hoặc bấm sang trang khác trên Menu.</p>
-          <pre className="bg-white p-4 rounded border border-red-100 text-xs text-red-500 overflow-auto max-h-64">
-            {this.state.error?.toString()}
+          <pre className="bg-white p-4 rounded border border-red-100 text-xs text-red-500 overflow-auto max-h-64 whitespace-pre-wrap">
+            {errorStr}
           </pre>
           <button 
             onClick={() => this.setState({ hasError: false, error: null })}

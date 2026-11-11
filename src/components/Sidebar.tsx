@@ -5,7 +5,8 @@ import {
   Package, Truck, Users, Banknote, FileText, ShieldAlert, 
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
-  ShoppingBag, PackagePlus, User, Coffee, BookOpen, History // 🟢 IMPORT THÊM ICON HISTORY
+  ShoppingBag, PackagePlus, User, Coffee, BookOpen, History,
+  Building2, Apple // 🟢 THÊM ICON APPLE CHO DIETS
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -44,6 +45,10 @@ const MENU_GROUPS = [
     items: [
       { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
       { name: 'Bệnh nhân (Dinh dưỡng)', path: '/patients', icon: ClipboardList, adminOnly: false },
+      
+      // 🟢 THÊM MENU DIETS
+      { name: 'Chế độ ăn bệnh lý', path: '/diets', icon: Apple, adminOnly: false },
+
       { name: 'Suất ăn Bệnh lý', path: '/clinical-meals', icon: Utensils, adminOnly: false },
       { name: 'Nhật ký Rã đông & Sơ chế', path: '/food-preparation', icon: ClipboardList, adminOnly: false },
       { name: 'Hao hụt / Waste', path: '/waste', icon: ShieldAlert, adminOnly: false },
@@ -82,6 +87,9 @@ const MENU_GROUPS = [
       { name: 'Lịch trực', path: '/schedule', icon: Calendar, adminOnly: false },
       { name: 'Chấm công', path: '/attendance', icon: Clock, adminOnly: false },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
+      
+      { name: 'Khoa Phòng', path: '/departments', icon: Building2, adminOnly: false },
+
       { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false }, 
       { name: 'Tuyển dụng', path: '/recruitment', icon: Briefcase, adminOnly: true },
     ]
@@ -105,7 +113,6 @@ const MENU_GROUPS = [
     group: 'VIII. HỆ THỐNG & TỔ CHỨC',
     items: [
       { name: 'Cài đặt Hệ thống', path: '/settings', icon: Settings, adminOnly: true },
-      // 🟢 THÊM MENU NHẬT KÝ HOẠT ĐỘNG
       { name: 'Nhật ký hoạt động', path: '/audit-logs', icon: History, adminOnly: true },
     ]
   }

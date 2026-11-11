@@ -27,6 +27,10 @@ const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
 const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
 const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
 
+// 🟢 IMPORT CHUẨN (Không dùng .then)
+const DepartmentsPage = lazy(() => import('./features/departments/pages/DepartmentsPage'));
+const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
+
 // ===== III. BẾP B1 & DINH DƯỠNG =====
 const ProductionCommandCenter = lazy(() => import('./features/b1-routing/ProductionCommandCenter'));
 const PatientManager = lazy(() => import('./features/patients/PatientManager'));
@@ -80,7 +84,6 @@ const DocumentManager = lazy(() => import('./features/documents/DocumentManager'
 const CorrespondenceManager = lazy(() => import('./features/documents/CorrespondenceManager'));
 const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
 
-// 🟢 1. IMPORT TRANG NHẬT KÝ HOẠT ĐỘNG
 const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
 
 if (typeof window !== 'undefined') {
@@ -128,6 +131,9 @@ export default function App() {
                     <Route path="/dishes-bom" element={<DishBomManager />} />
                     <Route path="/drinks" element={<DrinkRecipeManager />} />
                     <Route path="/menu-plan" element={<MenuOptimizationModule />} />
+
+                    <Route path="/departments" element={<DepartmentsPage />} />
+                    <Route path="/diets" element={<DietsPage />} />
 
                     <Route path="/b1-routing" element={<ProductionCommandCenter />} />
                     <Route path="/patients" element={<PatientManager />} />
@@ -177,7 +183,6 @@ export default function App() {
                     <Route path="/documents" element={<DocumentManager />} />
                     <Route path="/settings" element={<SystemSettings />} />
                     
-                    {/* 🟢 2. THÊM ROUTE CHO TRANG NHẬT KÝ HOẠT ĐỘNG */}
                     <Route path="/audit-logs" element={<AdminRoute><AuditLogManager /></AdminRoute>} />
                   </Route>
                 </Route>
