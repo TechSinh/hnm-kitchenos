@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 
 export const usePermission = () => {
-  // Lấy role và user từ AuthContext
-  const { role, user } = useAuth(); 
+  // 🟢 ĐÃ XÓA biến 'user' vì không dùng đến
+  const { role } = useAuth(); 
 
   // Lấy danh sách quyền của Role hiện tại từ Database
   const { data: permissions = [], isLoading } = useQuery({

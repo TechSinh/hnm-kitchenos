@@ -3,22 +3,19 @@ import {
   FileText, Search, CreditCard, CheckCircle, AlertCircle, Loader2, Download, RefreshCw, X, Save
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { debtExportRows } from './debtExport.mjs';
 
 const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
 export default function DebtReconciliation() {
-  const { role } = useAuth();
-  const isAdmin = String(role || '').toUpperCase() === 'ADMIN';
-  
+  // 🟢 ĐÃ XÓA useAuth và isAdmin vì không dùng đến
   const [loading, setLoading] = useState(true);
   const [pos, setPos] = useState([]); 
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('ALL'); 
 
-  // 🟢 STATE CHO MODAL THANH TOÁN
+  // State cho Modal Thanh toán
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
   const [selectedPO, setSelectedPO] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -91,7 +88,7 @@ export default function DebtReconciliation() {
   // ==========================================
   const openPayModal = (po) => {
     setSelectedPO(po);
-    setPaymentAmount(po.debt_amount.toString()); // Gợi ý trả hết nợ
+    setPaymentAmount(po.debt_amount.toString());
     setPaymentMethod('Chuyển khoản');
     setPaymentNotes('');
     setIsPayModalOpen(true);
@@ -104,7 +101,6 @@ export default function DebtReconciliation() {
 
     setIsSubmitting(true);
     try {
-      // Lưu vào bảng supplier_payments
       const { error } = await supabase.from('supplier_payments').insert([{
         po_id: selectedPO.po_id,
         supplier_id: selectedPO.supplier_id,
@@ -118,7 +114,7 @@ export default function DebtReconciliation() {
       
       toast.success("Đã ghi nhận thanh toán thành công!");
       setIsPayModalOpen(false);
-      fetchDebtData(); // Load lại bảng
+      fetchDebtData();
     } catch (err) {
       toast.error("Lỗi khi lưu thanh toán: " + err.message);
     } finally {
@@ -167,7 +163,6 @@ export default function DebtReconciliation() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      {/* HEADER */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -194,7 +189,6 @@ export default function DebtReconciliation() {
         </div>
       </div>
 
-      {/* 3 THẺ KPI */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><CreditCard className="w-6 h-6" /></div>
@@ -210,14 +204,12 @@ export default function DebtReconciliation() {
         </div>
       </div>
 
-      {/* TABS LỌC */}
       <div className="flex border-b border-slate-200 mb-6 gap-6">
         {[{ id: 'ALL', label: 'Tất cả' }, { id: 'PENDING', label: 'Chưa thanh toán' }, { id: 'PARTIAL', label: 'Thanh toán một phần' }, { id: 'PAID', label: 'Đã tất toán' }].map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`pb-3 px-2 font-bold text-sm transition-colors border-b-2 ${activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{tab.label}</button>
         ))}
       </div>
 
-      {/* BẢNG DỮ LIỆU */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
@@ -263,7 +255,6 @@ export default function DebtReconciliation() {
         </div>
       </div>
 
-      {/* 🟢 MODAL THANH TOÁN */}
       {isPayModalOpen && selectedPO && (
         <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden">
