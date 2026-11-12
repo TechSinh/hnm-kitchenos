@@ -63,12 +63,15 @@ const ApprovalManager = lazy(() => import('./features/approvals/ApprovalManager'
 const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager'));
 const AttendanceManager = lazy(() => import('./features/attendance/AttendanceManager'));
 const PayrollManager = lazy(() => import('./features/payroll/PayrollManager'));
-const KPIPayrollManager = lazy(() => import('./features/payroll/KPIPayrollManager')); // 🟢 IMPORT MỚI
+const KPIPayrollManager = lazy(() => import('./features/payroll/KPIPayrollManager'));
 const StaffPage = lazy(() => import('./features/staff/StaffPage'));
 const ImportStaffExcel = lazy(() => import('./features/staff/ImportStaffExcel'));
 const SyncExternalData = lazy(() => import('./features/staff/SyncExternalData'));
 const RecruitmentManager = lazy(() => import('./features/hr/RecruitmentManager'));
 const HospitalInvoiceManager = lazy(() => import('./features/finance/HospitalInvoiceManager'));
+
+// 🟢 IMPORT TRANG BÁO CÁO SUẤT ĂN MỚI
+const DailyMealReport = lazy(() => import('./features/reports/DailyMealReport'));
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
 const InspectionAndPenalty = lazy(() => import('./features/qa/InspectionAndPenalty'));
@@ -77,6 +80,7 @@ const FoodPreparationLog = lazy(() => import('./features/qa/FoodPreparationLog')
 const SopAssessmentPreview = lazy(() => import('./features/qa/SopAssessmentPreview'));
 const FoodSafetyIncidents = lazy(() => import('./features/qa/FoodSafetyIncidents'));
 const CCPMonitor = lazy(() => import('./features/qa/CCPMonitor'));
+const HaccpSampleManager = lazy(() => import('./features/qa/HaccpSampleManager')); 
 const SatisfactionSurvey = lazy(() => import('./features/qa/SatisfactionSurvey'));
 const CsatMonitor = lazy(() => import('./features/qa/CsatMonitor'));
 const AidetVisualTraining = lazy(() => import('./features/qa/AidetVisualTraining'));
@@ -123,6 +127,8 @@ export default function App() {
                     {/* 🟢 DASHBOARD CHỦ TỊCH */}
                     <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE']} />}>
                       <Route path="/dashboard-chairman" element={<ChairmanDashboard />} />
+                      {/* 🟢 ROUTE BÁO CÁO SUẤT ĂN (Dành cho GĐ & Kế toán) */}
+                      <Route path="/daily-meal-report" element={<DailyMealReport />} />
                     </Route>
                     
                     {/* 1. NHÓM BÁN HÀNG */}
@@ -183,7 +189,7 @@ export default function App() {
                       <Route path="/schedule" element={<ScheduleManager />} />
                       <Route path="/attendance" element={<AttendanceManager />} />
                       <Route path="/payroll" element={<PayrollManager />} />
-                      <Route path="/payroll-kpi" element={<KPIPayrollManager />} /> {/* 🟢 ROUTE MỚI */}
+                      <Route path="/payroll-kpi" element={<KPIPayrollManager />} />
                       <Route path="/staff" element={<StaffPage />} />
                       <Route path="/recruitment" element={<RecruitmentManager />} />
                     </Route>
@@ -193,6 +199,7 @@ export default function App() {
                     <Route path="/qa-sop-preview" element={<SopAssessmentPreview />} />
                     <Route path="/qa-incidents" element={<FoodSafetyIncidents />} />
                     <Route path="/qa-three-step" element={<ThreeStepInspector />} />
+                    <Route path="/qa-haccp-samples" element={<HaccpSampleManager />} /> 
                     <Route path="/qa-ccp" element={<CCPMonitor />} />
                     <Route path="/qa-traceability" element={<TraceabilityManager />} />
                     <Route path="/qa-survey" element={<SatisfactionSurvey />} /> 

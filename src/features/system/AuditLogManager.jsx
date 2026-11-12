@@ -1,12 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { ShieldAlert, Search, History, Database, RefreshCw, Loader2, ArrowRight, Trash2 } from 'lucide-react';
+import { ShieldAlert, Search, History, Database, RefreshCw, Loader2, ArrowRight, Trash2, Filter, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
-import { TableSkeleton } from '../../components/ui/Skeleton';
+import LoadingState from '../../components/LoadingState';
+import EmptyState from '../../components/EmptyState';
+import ErrorState from '../../components/ErrorState';
 
-// 🟢 HÀM TRÍCH XUẤT CHI TIẾT THAY ĐỔI
+// HÀM TRÍCH XUẤT CHI TIẾT THAY ĐỔI
 const getChangeDetails = (log) => {
   const { action, old_data, new_data } = log;
   
@@ -17,7 +19,7 @@ const getChangeDetails = (log) => {
   }
 
   if (action === 'INSERT' && new_data) {
-    const name = new_data.full_name || new_data.name || new_data.item_name || new_data.supplier_name || new_data.id;
+    const name = new_data.full_name || new_data.name || new_data.item_name || new_data.supplier_name || new_data.po_code || new_data.id;
     return `Đã tạo mới: ${name}`;
   }
 
@@ -39,7 +41,8 @@ const getChangeDetails = (log) => {
           department: 'Khoa phòng', position: 'Chức vụ', bank_account: 'Số TK',
           stock_quantity: 'Tồn kho', price: 'Giá bán', standard_price: 'Giá nhập',
           qty: 'Số lượng', batch_code: 'Mã lô', expiry_date: 'Hạn sử dụng',
-          warehouse: 'Kho', unit: 'Đơn vị', cost: 'Giá vốn'
+          warehouse: 'Kho', unit: 'Đơn vị', cost: 'Giá vốn', status: 'Trạng thái',
+          total_amount: 'Tổng tiền', supplier_name: 'Tên NCC'
         };
         const label = fieldLabels[key] || key;
 
@@ -71,25 +74,25 @@ const getChangeDetails = (log) => {
 
 export default function AuditLogManager() {
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterAction, setFilterAction] = useState('ALL');
+  const [filterTable, setFilterTable] = useState('ALL');
   const [selectedIds, setSelectedIds] = useState([]);
   const queryClient = useQueryClient();
 
-  // 1. Lấy dữ liệu log
-  const { data: logs = [], isLoading, refetch, isFetching } = useQuery({
+  const { data: logs = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['audit-logs'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('audit_logs')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(200);
+        .limit(300);
       if (error) throw error;
       return data || [];
     },
     refetchOnMount: 'always',
   });
 
-  // 2. Hàm Xóa (Xóa từng dòng hoặc hàng loạt)
   const deleteMutation = useMutation({
     mutationFn: async (ids) => {
       const { error } = await supabase.from('audit_logs').delete().in('id', ids);
@@ -97,8 +100,8 @@ export default function AuditLogManager() {
     },
     onSuccess: () => {
       toast.success('Đã xóa nhật ký thành công!');
-      setSelectedIds([]); // Reset checkbox
-      queryClient.invalidateQueries({ queryKey: ['audit-logs'] }); // Load lại bảng
+      setSelectedIds([]);
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
     },
     onError: (err) => toast.error('Lỗi xóa nhật ký: ' + err.message),
   });
@@ -116,16 +119,28 @@ export default function AuditLogManager() {
     }
   };
 
-  // 3. Logic Chọn tất cả / Chọn từng dòng
+  // LẤY DANH SÁCH CÁC BẢNG ĐỂ LÀM BỘ LỌC
+  const uniqueTables = useMemo(() => {
+    const tables = new Set(logs.map(l => l.table_name));
+    return Array.from(tables).sort();
+  }, [logs]);
+
+  // ÁP DỤNG BỘ LỌC
   const filteredLogs = useMemo(() => {
-    if (!searchTerm) return logs;
-    const q = searchTerm.toLowerCase();
-    return logs.filter(l => 
-      l.user_email?.toLowerCase().includes(q) || 
-      l.table_name?.toLowerCase().includes(q) ||
-      l.action?.toLowerCase().includes(q)
-    );
-  }, [logs, searchTerm]);
+    return logs.filter(l => {
+      const safeEmail = l.user_email || 'Hệ thống';
+      
+      const matchSearch = !searchTerm || 
+        safeEmail.toLowerCase().includes(searchTerm.toLowerCase()) || 
+        (l.table_name && l.table_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (l.action && l.action.toLowerCase().includes(searchTerm.toLowerCase()));
+      
+      const matchAction = filterAction === 'ALL' || l.action === filterAction;
+      const matchTable = filterTable === 'ALL' || l.table_name === filterTable;
+
+      return matchSearch && matchAction && matchTable;
+    });
+  }, [logs, searchTerm, filterAction, filterTable]);
 
   const handleSelectAll = (e) => {
     if (e.target.checked) setSelectedIds(filteredLogs.map(l => l.id));
@@ -134,6 +149,12 @@ export default function AuditLogManager() {
 
   const handleSelectOne = (id) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+  };
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setFilterAction('ALL');
+    setFilterTable('ALL');
   };
 
   const getActionColor = (action) => {
@@ -147,7 +168,7 @@ export default function AuditLogManager() {
 
   return (
     <div className="space-y-6 p-6 max-w-[1700px] mx-auto animate-fadeIn">
-      {/* HEADER & BUTTONS */}
+      {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -156,7 +177,6 @@ export default function AuditLogManager() {
           <p className="mt-1 text-sm text-slate-500">Theo dõi mọi thay đổi dữ liệu trên hệ thống (Audit Trail)</p>
         </div>
         <div className="flex gap-2">
-          {/* 🟢 NÚT XÓA HÀNG LOẠT (Chỉ hiện khi có dòng được chọn) */}
           {selectedIds.length > 0 && (
             <Button variant="danger" onClick={handleDeleteSelected} isLoading={deleteMutation.isPending}>
               <Trash2 size={16} className="mr-2" /> Xóa đã chọn ({selectedIds.length})
@@ -168,96 +188,133 @@ export default function AuditLogManager() {
         </div>
       </div>
 
-      {/* SEARCH */}
-      <div className="bg-white p-4 rounded-xl border shadow-sm flex items-center">
-        <div className="relative w-full max-w-md">
+      {/* BỘ LỌC VÀ TÌM KIẾM */}
+      <div className="bg-white p-4 rounded-xl border shadow-sm flex flex-col xl:flex-row items-center gap-4">
+        <div className="relative w-full xl:w-96">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
           <input 
             type="text" 
-            placeholder="Tìm theo Email, Tên bảng, Hành động..." 
+            placeholder="Tìm theo Email, Hành động, Tên bảng..." 
             value={searchTerm} 
             onChange={e => setSearchTerm(e.target.value)} 
             className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-100 outline-none text-sm transition-shadow" 
           />
         </div>
+
+        <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
+          <Filter size={18} className="text-slate-400" />
+          
+          <select 
+            value={filterAction} 
+            onChange={e => setFilterAction(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100 font-semibold text-slate-700 min-w-[150px]"
+          >
+            <option value="ALL">Tất cả Hành động</option>
+            <option value="INSERT">Thêm mới (INSERT)</option>
+            <option value="UPDATE">Chỉnh sửa (UPDATE)</option>
+            <option value="DELETE">Xóa (DELETE)</option>
+          </select>
+
+          <select 
+            value={filterTable} 
+            onChange={e => setFilterTable(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100 font-semibold text-slate-700 min-w-[150px]"
+          >
+            <option value="ALL">Tất cả Dữ liệu</option>
+            {uniqueTables.map(t => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+
+          {(searchTerm || filterAction !== 'ALL' || filterTable !== 'ALL') && (
+            <button onClick={resetFilters} className="flex items-center gap-1 text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 px-3 py-2 rounded-lg transition">
+              <XCircle size={14} /> Xóa bộ lọc
+            </button>
+          )}
+        </div>
       </div>
 
       {/* TABLE */}
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#0f172a] text-white">
-              <tr>
-                {/* 🟢 CỘT CHECKBOX */}
-                <th className="px-4 py-3 w-10 text-center">
-                  <input 
-                    type="checkbox" 
-                    className="w-4 h-4 cursor-pointer accent-blue-500" 
-                    checked={filteredLogs.length > 0 && selectedIds.length === filteredLogs.length}
-                    onChange={handleSelectAll}
-                  />
-                </th>
-                <th className="px-4 py-3 whitespace-nowrap">Thời Gian</th>
-                <th className="px-4 py-3 whitespace-nowrap">Người Thực Hiện</th>
-                <th className="px-4 py-3 text-center whitespace-nowrap">Hành Động</th>
-                <th className="px-4 py-3 whitespace-nowrap">Bảng Dữ Liệu</th>
-                <th className="px-4 py-3 min-w-[400px]">Chi Tiết Thay Đổi</th>
-                <th className="px-4 py-3 text-center whitespace-nowrap">Xóa</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr><td colSpan="7"><TableSkeleton rows={5} /></td></tr>
-              ) : filteredLogs.length === 0 ? (
+        {isLoading ? (
+          <div className="p-6">
+            <LoadingState rows={6} variant="row" label="Đang tải nhật ký..." />
+          </div>
+        ) : error ? (
+          <div className="p-6">
+            <ErrorState title="Không thể tải nhật ký" message={error.message} onRetry={refetch} />
+          </div>
+        ) : filteredLogs.length === 0 ? (
+          <div className="p-12">
+             <EmptyState 
+              icon={History} 
+              title="Không tìm thấy nhật ký" 
+              description="Không có bản ghi nào phù hợp với bộ lọc hoặc từ khóa hiện tại." 
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#0f172a] text-white">
                 <tr>
-                  <td colSpan="7" className="p-10 text-center text-slate-500">
-                    <History size={48} className="mx-auto mb-4 opacity-20" />
-                    Chưa có nhật ký hoạt động nào.
-                  </td>
-                </tr>
-              ) : filteredLogs.map(log => (
-                <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                  {/* 🟢 CHECKBOX TỪNG DÒNG */}
-                  <td className="px-4 py-3 text-center align-top">
+                  <th className="px-4 py-3 w-10 text-center">
                     <input 
                       type="checkbox" 
                       className="w-4 h-4 cursor-pointer accent-blue-500" 
-                      checked={selectedIds.includes(log.id)}
-                      onChange={() => handleSelectOne(log.id)}
+                      checked={filteredLogs.length > 0 && selectedIds.length === filteredLogs.length}
+                      onChange={handleSelectAll}
                     />
-                  </td>
-                  <td className="px-4 py-3 text-slate-600 font-mono text-xs whitespace-nowrap align-top">
-                    {new Date(log.created_at).toLocaleString('vi-VN')}
-                  </td>
-                  <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap align-top">{log.user_email || 'Hệ thống'}</td>
-                  <td className="px-4 py-3 text-center align-top">
-                    <span className={`px-2 py-1 rounded text-xs font-bold whitespace-nowrap ${getActionColor(log.action)}`}>
-                      {log.action}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-blue-600 font-semibold align-top whitespace-nowrap">
-                    <div className="flex items-center gap-1"><Database size={14}/> {log.table_name}</div>
-                  </td>
-                  <td className="px-4 py-3 text-sm text-slate-600 align-top">
-                    {getChangeDetails(log)}
-                  </td>
-                  {/* 🟢 NÚT XÓA TỪNG DÒNG */}
-                  <td className="px-4 py-3 text-center align-top">
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={() => handleDeleteOne(log.id)}
-                      className="text-red-400 hover:text-red-600 hover:bg-red-50"
-                      title="Xóa nhật ký này"
-                    >
-                      <Trash2 size={16} />
-                    </Button>
-                  </td>
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">Thời Gian</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Người Thực Hiện</th>
+                  <th className="px-4 py-3 text-center whitespace-nowrap">Hành Động</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Bảng Dữ Liệu</th>
+                  <th className="px-4 py-3 min-w-[400px]">Chi Tiết Thay Đổi</th>
+                  <th className="px-4 py-3 text-center whitespace-nowrap">Xóa</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredLogs.map(log => (
+                  <tr key={log.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-3 text-center align-top">
+                      <input 
+                        type="checkbox" 
+                        className="w-4 h-4 cursor-pointer accent-blue-500" 
+                        checked={selectedIds.includes(log.id)}
+                        onChange={() => handleSelectOne(log.id)}
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 font-mono text-xs whitespace-nowrap align-top">
+                      {new Date(log.created_at).toLocaleString('vi-VN')}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap align-top">{log.user_email || 'Hệ thống'}</td>
+                    <td className="px-4 py-3 text-center align-top">
+                      <span className={`px-2 py-1 rounded text-xs font-bold whitespace-nowrap ${getActionColor(log.action)}`}>
+                        {log.action}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-blue-600 font-semibold align-top whitespace-nowrap">
+                      <div className="flex items-center gap-1"><Database size={14}/> {log.table_name}</div>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-600 align-top">
+                      {getChangeDetails(log)}
+                    </td>
+                    <td className="px-4 py-3 text-center align-top">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={() => handleDeleteOne(log.id)}
+                        className="text-red-400 hover:text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

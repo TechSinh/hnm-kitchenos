@@ -6,7 +6,8 @@ import {
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
   ShoppingBag, PackagePlus, User, Coffee, BookOpen, History,
-  Building2, Apple, Landmark, GitPullRequest, Award // 🟢 Thêm icon Award
+  Building2, Apple, Landmark, GitPullRequest, Award, Beaker,
+  PieChart // 🟢 THÊM ICON PIE CHART CHO BÁO CÁO
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -21,97 +22,74 @@ const MENU_GROUPS = [
     ]
   },
   {
-    group: 'I. BÁN HÀNG & CẤP PHÁT',
+    group: 'I. BÁN HÀNG & VẬN HÀNH',
     items: [
       { name: 'POS Siêu thị T1', path: '/pos-mart', icon: ShoppingCart, adminOnly: false },
       { name: 'POS Căng tin T2', path: '/pos-canteen', icon: ShoppingCart, adminOnly: false },
       { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: Coffee, adminOnly: false },
       { name: 'POS Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart, adminOnly: false },
-      { name: 'Ca căng tin & đối soát', path: '/canteen-shift', icon: Clock, adminOnly: false },
-      { name: 'Hàng hóa Siêu thị', path: '/products', icon: ShoppingBag, adminOnly: true },
-      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils, adminOnly: false },
       { name: 'POS Remote / Bếp', path: '/pos-remote', icon: ChefHat, adminOnly: false },
+      { name: 'Ca làm việc & Đối soát', path: '/canteen-shift', icon: Clock, adminOnly: false },
+      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils, adminOnly: false },
+      { name: 'Hàng hóa Siêu thị', path: '/products', icon: ShoppingBag, adminOnly: true },
     ]
   },
   {
-    group: 'II. DANH MỤC BẾP & ĐỊNH MỨC',
+    group: 'II. BẾP & DINH DƯỠNG',
     items: [
+      { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
+      { name: 'Y lệnh Suất ăn', path: '/clinical-meals', icon: Utensils, adminOnly: false },
+      { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: ClipboardList, adminOnly: false },
+      { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple, adminOnly: false },
+      
       { name: 'Quản lý Thực đơn', path: '/menu-manager', icon: BookOpen, adminOnly: true },
       { name: 'Món ăn & Công thức', path: '/dishes', icon: Utensils, adminOnly: true },
+      { name: 'Nhật ký Sơ chế & Waste', path: '/food-preparation', icon: ShieldAlert, adminOnly: false },
       { name: 'Định mức Hao hụt', path: '/yield-rate', icon: FileSpreadsheet, adminOnly: true },
     ]
   },
   {
-    group: 'III. QUẢN TRỊ BẾP & LỆNH NẤU',
+    group: 'III. KHO & THU MUA',
     items: [
-      { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
-      { name: 'Bệnh nhân (Dinh dưỡng)', path: '/patients', icon: ClipboardList, adminOnly: false },
-      { name: 'Chế độ ăn bệnh lý', path: '/diets', icon: Apple, adminOnly: false },
-      { name: 'Suất ăn Bệnh lý', path: '/clinical-meals', icon: Utensils, adminOnly: false },
-      { name: 'Nhật ký Rã đông & Sơ chế', path: '/food-preparation', icon: ClipboardList, adminOnly: false },
-      { name: 'Hao hụt / Waste', path: '/waste', icon: ShieldAlert, adminOnly: false },
-    ]
-  },
-  {
-    group: 'IV. QUẢN TRỊ KHO TOÀN DIỆN',
-    items: [
+      { name: 'Tổng quan Kho', path: '/inventory', icon: Package, adminOnly: false },
       { name: 'Nhập kho (Bếp)', path: '/import', icon: Truck, adminOnly: false },
-      { name: 'Tổng quan Kho (Bếp)', path: '/inventory', icon: Package, adminOnly: false },
       { name: 'Xuất kho (Bếp)', path: '/export', icon: Truck, adminOnly: false },
       { name: 'Kiểm kê (Stocktake)', path: '/stocktake', icon: ClipboardList, adminOnly: false },
-      { name: 'Nhập/Xuất Kho Siêu thị', path: '/warehouse', icon: PackagePlus, adminOnly: true },
+      { name: 'Kho Siêu thị', path: '/warehouse', icon: PackagePlus, adminOnly: true },
       { name: 'Cảnh báo Hết hạn', path: '/expiry', icon: AlertCircle, adminOnly: false },
-      { name: 'Nhật ký điều kiện kho', path: '/storage-monitor', icon: ClipboardList, adminOnly: false },
-    ]
-  },
-  {
-    group: 'V. THU MUA & NHÀ CUNG CẤP',
-    items: [
-      { name: 'Nhà cung cấp', path: '/suppliers', icon: Users, adminOnly: false },
-      { name: 'Chấm điểm NCC', path: '/supplier-rating', icon: ClipboardList, adminOnly: true },
       { name: 'Đơn mua hàng (PO)', path: '/po', icon: FileText, adminOnly: false },
       { name: 'Tự động tạo PO', path: '/po-auto', icon: Calculator, adminOnly: false },
+      { name: 'Nhà cung cấp', path: '/suppliers', icon: Users, adminOnly: false },
       { name: 'Lịch sử Giá', path: '/pricing', icon: TrendingUp, adminOnly: false },
       { name: 'Hợp đồng', path: '/contracts', icon: FileText, adminOnly: false },
     ]
   },
   {
-    group: 'VI. TÀI CHÍNH & NHÂN SỰ',
+    group: 'IV. TÀI CHÍNH & NHÂN SỰ',
     items: [
+      // 🟢 THÊM TRANG BÁO CÁO SUẤT ĂN VÀO ĐÂY
+      { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: PieChart, adminOnly: true },
+      
       { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, adminOnly: true },
       { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: Calculator, adminOnly: true },
-      { name: 'Báo cáo tổng hợp & AI', path: '/management-reports', icon: FileSpreadsheet, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
       { name: 'Hóa đơn Bệnh viện (B2B)', path: '/hospital-invoices', icon: Landmark, adminOnly: true },
-      { name: 'Đề xuất & Phê duyệt', path: '/approvals', icon: FileText, adminOnly: true },
-      { name: 'Lịch trực', path: '/schedule', icon: Calendar, adminOnly: false },
-      { name: 'Chấm công', path: '/attendance', icon: Clock, adminOnly: false },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
-      { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true }, // 🟢 MENU MỚI
+      { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true },
+      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false },
+      { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar, adminOnly: false },
       { name: 'Khoa Phòng', path: '/departments', icon: Building2, adminOnly: false },
-      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false }, 
-      { name: 'Tuyển dụng', path: '/recruitment', icon: Briefcase, adminOnly: true },
     ]
   },
   {
-    group: 'VII. QA & TÀI LIỆU',
+    group: 'V. AN TOÀN & HỆ THỐNG',
     items: [
-      { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, adminOnly: false },
-      { name: 'Sát hạch SOP', path: '/qa-sop-preview', icon: ClipboardList, adminOnly: false },
-      { name: 'Sự cố ATTP', path: '/qa-incidents', icon: ShieldAlert, adminOnly: false },
       { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardList, adminOnly: false },
+      { name: 'Lưu mẫu HACCP', path: '/qa-haccp-samples', icon: Beaker, adminOnly: false },
       { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert, adminOnly: false },
       { name: 'Truy xuất Nguồn gốc', path: '/qa-traceability', icon: GitPullRequest, adminOnly: false },
-      { name: 'Khảo sát Hài lòng', path: '/qa-survey', icon: FileText, adminOnly: false },
-      { name: 'CSAT 6 tiêu chí', path: '/qa-csat', icon: ClipboardList, adminOnly: false },
-      { name: 'AIDET & Visual A1', path: '/qa-aidet-visual', icon: ClipboardList, adminOnly: false },
-      { name: 'Công văn (Văn thư)', path: '/correspondences', icon: FileText, adminOnly: false },
+      { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, adminOnly: false },
       { name: 'Quản lý Tài liệu', path: '/documents', icon: FileText, adminOnly: false },
-    ]
-  },
-  {
-    group: 'VIII. HỆ THỐNG & TỔ CHỨC',
-    items: [
       { name: 'Cài đặt Hệ thống', path: '/settings', icon: Settings, adminOnly: true },
       { name: 'Nhật ký hoạt động', path: '/audit-logs', icon: History, adminOnly: true },
     ]
@@ -137,7 +115,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
     : userProfile;
 
   const [openGroups, setOpenGroups] = useState<{ [key: number]: boolean }>({
-    0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true
+    0: true, 1: true, 2: true, 3: true, 4: true, 5: true
   });
 
   useEffect(() => {
@@ -205,7 +183,9 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
             !item.adminOnly
             || isAdmin
             || (isChairmanViewer && item.path === '/dashboard-chairman')
-            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi'].includes(item.path)) // Thêm /payroll-kpi
+            // 🟢 CẬP NHẬT QUYỀN XEM BÁO CÁO SUẤT ĂN CHO KẾ TOÁN & BAN GIÁM ĐỐC
+            || (isChairmanViewer && item.path === '/daily-meal-report')
+            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi', '/daily-meal-report'].includes(item.path))
             || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase()))
           );
           if (visibleItems.length === 0) return null;
