@@ -6,7 +6,7 @@ import {
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
   ShoppingBag, PackagePlus, User, Coffee, BookOpen, History,
-  Building2, Apple // 🟢 THÊM ICON APPLE CHO DIETS
+  Building2, Apple, Landmark, GitPullRequest, Award // 🟢 Thêm icon Award
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -17,6 +17,7 @@ const MENU_GROUPS = [
     group: 'TỔNG QUAN',
     items: [
       { name: 'Bảng điều khiển', path: '/', icon: LayoutDashboard, adminOnly: false },
+      { name: 'Dashboard Chủ tịch', path: '/dashboard-chairman', icon: Landmark, adminOnly: true },
     ]
   },
   {
@@ -45,10 +46,7 @@ const MENU_GROUPS = [
     items: [
       { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
       { name: 'Bệnh nhân (Dinh dưỡng)', path: '/patients', icon: ClipboardList, adminOnly: false },
-      
-      // 🟢 THÊM MENU DIETS
       { name: 'Chế độ ăn bệnh lý', path: '/diets', icon: Apple, adminOnly: false },
-
       { name: 'Suất ăn Bệnh lý', path: '/clinical-meals', icon: Utensils, adminOnly: false },
       { name: 'Nhật ký Rã đông & Sơ chế', path: '/food-preparation', icon: ClipboardList, adminOnly: false },
       { name: 'Hao hụt / Waste', path: '/waste', icon: ShieldAlert, adminOnly: false },
@@ -72,6 +70,7 @@ const MENU_GROUPS = [
       { name: 'Nhà cung cấp', path: '/suppliers', icon: Users, adminOnly: false },
       { name: 'Chấm điểm NCC', path: '/supplier-rating', icon: ClipboardList, adminOnly: true },
       { name: 'Đơn mua hàng (PO)', path: '/po', icon: FileText, adminOnly: false },
+      { name: 'Tự động tạo PO', path: '/po-auto', icon: Calculator, adminOnly: false },
       { name: 'Lịch sử Giá', path: '/pricing', icon: TrendingUp, adminOnly: false },
       { name: 'Hợp đồng', path: '/contracts', icon: FileText, adminOnly: false },
     ]
@@ -83,13 +82,13 @@ const MENU_GROUPS = [
       { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: Calculator, adminOnly: true },
       { name: 'Báo cáo tổng hợp & AI', path: '/management-reports', icon: FileSpreadsheet, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
+      { name: 'Hóa đơn Bệnh viện (B2B)', path: '/hospital-invoices', icon: Landmark, adminOnly: true },
       { name: 'Đề xuất & Phê duyệt', path: '/approvals', icon: FileText, adminOnly: true },
       { name: 'Lịch trực', path: '/schedule', icon: Calendar, adminOnly: false },
       { name: 'Chấm công', path: '/attendance', icon: Clock, adminOnly: false },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
-      
+      { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true }, // 🟢 MENU MỚI
       { name: 'Khoa Phòng', path: '/departments', icon: Building2, adminOnly: false },
-
       { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false }, 
       { name: 'Tuyển dụng', path: '/recruitment', icon: Briefcase, adminOnly: true },
     ]
@@ -102,6 +101,7 @@ const MENU_GROUPS = [
       { name: 'Sự cố ATTP', path: '/qa-incidents', icon: ShieldAlert, adminOnly: false },
       { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardList, adminOnly: false },
       { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert, adminOnly: false },
+      { name: 'Truy xuất Nguồn gốc', path: '/qa-traceability', icon: GitPullRequest, adminOnly: false },
       { name: 'Khảo sát Hài lòng', path: '/qa-survey', icon: FileText, adminOnly: false },
       { name: 'CSAT 6 tiêu chí', path: '/qa-csat', icon: ClipboardList, adminOnly: false },
       { name: 'AIDET & Visual A1', path: '/qa-aidet-visual', icon: ClipboardList, adminOnly: false },
@@ -126,6 +126,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   const { role, user, signOut } = useAuth();
   
   const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  const isChairmanViewer = ['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE'].includes(role?.toUpperCase());
   
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
   const displayProfile = isMockDataEnabled
@@ -200,9 +201,13 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
 
       <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
         {MENU_GROUPS.map((group, groupIndex) => {
-          const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin
-            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll'].includes(item.path))
-            || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase())));
+          const visibleItems = group.items.filter(item =>
+            !item.adminOnly
+            || isAdmin
+            || (isChairmanViewer && item.path === '/dashboard-chairman')
+            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi'].includes(item.path)) // Thêm /payroll-kpi
+            || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase()))
+          );
           if (visibleItems.length === 0) return null;
 
           const isOpen = openGroups[groupIndex];

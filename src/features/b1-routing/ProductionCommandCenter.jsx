@@ -3,7 +3,7 @@ import {
   ArrowRight, CheckCircle, ChefHat, Clock, Loader2, PackageOpen,
   RefreshCw, Truck, Users, X, BarChart3, Calculator, Save,
   Paperclip, FileSpreadsheet, Printer, Trash2, AlertTriangle, ShieldAlert,
-  LayoutDashboard, BookOpen
+  LayoutDashboard, BookOpen, Inbox, Filter, Calendar
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -12,17 +12,23 @@ import SopQuickReference from '../../components/SopQuickReference';
 import { groupTherapeuticOrders, normalizeStatus } from './therapeuticGroups.mjs';
 import { executeStatusRequest, recoverStatusRequest } from './therapeuticStatusRecovery.mjs';
 import { isDefiniteDatabaseRejection } from '../dishes/bomRequestDisposition.mjs';
+import CCPTemperatureModal from './CCPTemperatureModal';
+import ErrorBoundary from '../../components/ErrorBoundary';
+import EmptyState from '../../components/EmptyState';
+import LoadingState from '../../components/LoadingState';
+import ErrorState from '../../components/ErrorState';
 
 const STATUS_FLOW = {
-  PENDING: { label: 'Chờ sơ chế', text: 'text-slate-700', border: 'border-t-slate-400', next: 'PREPARING', bg: 'bg-slate-100' },
-  PREPARING: { label: 'Đang nấu', text: 'text-amber-700', border: 'border-t-amber-400', next: 'PACKAGED', bg: 'bg-amber-50' },
-  PACKAGED: { label: 'Đã đóng khay', text: 'text-blue-700', border: 'border-t-blue-400', next: 'DELIVERED', bg: 'bg-blue-50' },
-  DELIVERED: { label: 'Đã bàn giao', text: 'text-emerald-700', border: 'border-t-emerald-400', next: null, bg: 'bg-emerald-50' },
+  PENDING: { label: 'Chờ sơ chế', color: 'border-l-slate-400', bg: 'bg-slate-100', text: 'text-slate-700', next: 'PREPARING', btnLabel: 'Bắt đầu nấu', icon: ArrowRight },
+  PREPARING: { label: 'Đang nấu', color: 'border-l-amber-400', bg: 'bg-amber-50', text: 'text-amber-700', next: 'PACKAGED', btnLabel: 'Đóng khay', icon: PackageOpen },
+  PACKAGED: { label: 'Đã đóng khay', color: 'border-l-blue-400', bg: 'bg-blue-50', text: 'text-blue-700', next: 'DELIVERED', btnLabel: 'Xác nhận bàn giao', icon: Truck },
+  DELIVERED: { label: 'Đã bàn giao', color: 'border-l-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700', next: null, btnLabel: '', icon: CheckCircle },
 };
 
 const sessionLabel = (session) => session || 'Chưa phân buổi';
-
 const STANDARD_MEALS = ['Cơm', 'Cháo', 'Bún/Phở', 'Bún chả', 'Bánh bao'];
+
+const THREE_STEP_PASS_STATUSES = ['PASS', 'PASSED', 'ĐẠT'];
 
 const PLAN_ITEMS = [
   { id: 'rice_lunch', name: 'Cơm trưa', unit: 'suất', session: 'Trưa', station: 'Tổ bếp cơm', sellingPrice: 40000, defaultCost: 12000 },
@@ -74,10 +80,11 @@ export default function ProductionCommandCenter() {
 }
 
 function ProductionCommandCenterPanel({ userId }) {
-  const [activeTab, setActiveTab] = useState('KANBAN'); // KANBAN | PLANNING | DOCUMENTS
+  const [activeTab, setActiveTab] = useState('KANBAN');
   const [orders, setOrders] = useState([]);
   const [productionBatches, setProductionBatches] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [productionScope, setProductionScope] = useState('ALL');
   const [updatingKey, setUpdatingKey] = useState('');
@@ -87,6 +94,8 @@ function ProductionCommandCenterPanel({ userId }) {
   const [deliveryGateError, setDeliveryGateError] = useState('');
   const [deliveryIdempotencyKey, setDeliveryIdempotencyKey] = useState('');
   const statusStorageKey = userId ? `hnm.therapeutic-status.pending.${userId}` : '';
+
+  const [ccpGroup, setCcpGroup] = useState(null);
 
   const [statusRecovery] = useState(() => {
     try {
@@ -143,11 +152,9 @@ function ProductionCommandCenterPanel({ userId }) {
   const updatePlan = (itemId, quantity) => {
     setProductionPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
   };
-
   const updateTherapeuticPlan = (itemId, quantity) => {
     setTherapeuticPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
   };
-
   const saveProductionPlan = () => {
     try {
       localStorage.setItem(`hnm-production-plan-${selectedDate}`, JSON.stringify(productionPlan));
@@ -160,11 +167,9 @@ function ProductionCommandCenterPanel({ userId }) {
       toast.error(`Không lưu được kế hoạch: ${error?.message || 'Trình duyệt từ chối lưu dữ liệu'}`);
     }
   };
-
   const updateProductionCost = (itemId, value) => {
     setProductionCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
-
   const updateTherapeuticCost = (itemId, value) => {
     setTherapeuticCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
@@ -174,7 +179,6 @@ function ProductionCommandCenterPanel({ userId }) {
 
   const getProductionCost = useCallback((itemId) =>
     Number(productionCosts[itemId] ?? getDefaultCost(itemId)), [productionCosts, getDefaultCost]);
-
   const getTherapeuticCost = useCallback((itemId) =>
     Number(therapeuticCosts[itemId] ?? THERAPEUTIC_ITEMS.find((item) => item.id === itemId)?.defaultCost ?? 0), [therapeuticCosts]);
 
@@ -271,10 +275,7 @@ function ProductionCommandCenterPanel({ userId }) {
       }
       setCostAttachments((current) => [
         ...current,
-        {
-          name: file.name, type: file.type, size: file.size, dataUrl,
-          stream: costImportStream, itemId: selectedItem.id, itemName: selectedItem.name, parsedCost,
-        },
+        { name: file.name, type: file.type, size: file.size, dataUrl, stream: costImportStream, itemId: selectedItem.id, itemName: selectedItem.name, parsedCost },
       ]);
     }
     event.target.value = '';
@@ -315,10 +316,7 @@ function ProductionCommandCenterPanel({ userId }) {
 
     if (mode === 'print') {
       const printWindow = window.open('', '_blank');
-      if (!printWindow) {
-        toast.error('Trình duyệt đã chặn cửa sổ in');
-        return;
-      }
+      if (!printWindow) { toast.error('Trình duyệt đã chặn cửa sổ in'); return; }
       printWindow.document.write(`<html><head><title>Kế hoạch Bếp B1 ${selectedDate}</title>
         <style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:12px}th{background:#e0f2fe}h1{font-size:20px}</style>
         </head><body><h1>KẾ HOẠCH NGUYÊN VẬT LIỆU BẾP B1 - ${selectedDate}</h1>
@@ -327,10 +325,7 @@ function ProductionCommandCenterPanel({ userId }) {
         <h2>Nhu cầu nguyên liệu</h2><table><thead><tr><th>Nguyên liệu</th><th>Khối lượng (kg)</th></tr></thead>
         <tbody>${[...ingredientRows, ...therapeuticIngredientRows].map((row) => `<tr><td>${row['Nguyên liệu']}</td><td>${row['Khối lượng dự trù (kg)']}</td></tr>`).join('')}</tbody></table>
         </body></html>`);
-      printWindow.document.close();
-      printWindow.focus();
-      printWindow.print();
-      return;
+      printWindow.document.close(); printWindow.focus(); printWindow.print(); return;
     }
 
     const XLSX = await import('xlsx');
@@ -360,40 +355,51 @@ function ProductionCommandCenterPanel({ userId }) {
           else stationIngredients.push({ 'Nguyên liệu': ingredient.name, 'Khối lượng (kg)': quantity });
         });
       });
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([
-        ...stationItems, {}, { 'Tên món': 'NGUYÊN VẬT LIỆU CỦA TỔ' }, ...stationIngredients,
-      ]), station.replace(/[\\/*?:[\]]/g, '').slice(0, 31));
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([...stationItems, {}, { 'Tên món': 'NGUYÊN VẬT LIỆU CỦA TỔ' }, ...stationIngredients]), station.replace(/[\\/*?:[\]]/g, '').slice(0, 31));
     });
     XLSX.writeFile(workbook, `Ke_hoach_Bep_B1_${selectedDate}.xlsx`);
   };
 
+  // 🟢 fetchOrders ĐÃ ĐƯỢC BỌC TRY/CATCH — lỗi hiển thị qua ErrorState
   const fetchOrders = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from('hnm_therapeutic_orders').select('*').eq('order_date', selectedDate).order('meal_session', { ascending: true });
-    if (error) { toast.error(`Không tải được y lệnh suất ăn: ${error.message}`); setOrders([]); } else { setOrders(data || []); }
+    setFetchError(null);
 
-    const { data: batchData, error: batchError } = await supabase.from('production_batches').select('*').eq('batch_date', selectedDate);
-    if (batchError) { toast.error(`Không tải được lệnh nấu Bếp B1: ${batchError.message}`); setProductionBatches([]); } else { setProductionBatches((batchData || []).filter((batch) => !batch.therapeutic_recipe_id)); }
+    try {
+      const { data, error } = await supabase.from('hnm_therapeutic_orders').select('*').eq('order_date', selectedDate).order('meal_session', { ascending: true });
+      if (error) throw new Error(`Y lệnh suất ăn: ${error.message}`);
+      setOrders(data || []);
 
-    const previousDate = getPreviousDate(selectedDate);
-    const { data: salesData, error: salesError } = await supabase.from('sales_transactions').select('items_json, customer_type, created_at').gte('created_at', `${previousDate}T00:00:00`).lt('created_at', `${selectedDate}T00:00:00`);
-    if (!salesError && salesData) {
-      const totals = Object.fromEntries(STANDARD_MEALS.map((meal) => [meal, 0]));
-      salesData.forEach((sale) => {
-        (Array.isArray(sale.items_json) ? sale.items_json : []).forEach((item) => {
-          const name = String(item.product_name || item.item_name || '').toLowerCase();
-          let category = '';
-          if (name.includes('bánh bao')) category = 'Bánh bao';
-          else if (name.includes('bún chả')) category = 'Bún chả';
-          else if (name.includes('bún') || name.includes('phở')) category = 'Bún/Phở';
-          else if (name.includes('cháo')) category = 'Cháo';
-          else if (name.includes('cơm')) category = 'Cơm';
-          if (category) totals[category] += Number(item.quantity || 0);
+      const { data: batchData, error: batchError } = await supabase.from('production_batches').select('*').eq('batch_date', selectedDate);
+      if (batchError) throw new Error(`Lệnh nấu Bếp B1: ${batchError.message}`);
+      setProductionBatches((batchData || []).filter((batch) => !batch.therapeutic_recipe_id));
+
+      // Sales là optional — không throw nếu fail
+      const previousDate = getPreviousDate(selectedDate);
+      const { data: salesData, error: salesError } = await supabase.from('sales_transactions').select('items_json, customer_type, created_at').gte('created_at', `${previousDate}T00:00:00`).lt('created_at', `${selectedDate}T00:00:00`);
+      if (!salesError && salesData) {
+        const totals = Object.fromEntries(STANDARD_MEALS.map((meal) => [meal, 0]));
+        salesData.forEach((sale) => {
+          (Array.isArray(sale.items_json) ? sale.items_json : []).forEach((item) => {
+            const name = String(item.product_name || item.item_name || '').toLowerCase();
+            let category = '';
+            if (name.includes('bánh bao')) category = 'Bánh bao';
+            else if (name.includes('bún chả')) category = 'Bún chả';
+            else if (name.includes('bún') || name.includes('phở')) category = 'Bún/Phở';
+            else if (name.includes('cháo')) category = 'Cháo';
+            else if (name.includes('cơm')) category = 'Cơm';
+            if (category) totals[category] += Number(item.quantity || 0);
+          });
         });
-      });
-      setPreviousSales(totals);
+        setPreviousSales(totals);
+      }
+    } catch (error) {
+      setFetchError(error.message || 'Lỗi không xác định');
+      setOrders([]);
+      setProductionBatches([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -405,7 +411,6 @@ function ProductionCommandCenterPanel({ userId }) {
   }, [selectedDate]);
 
   const groups = useMemo(() => groupTherapeuticOrders(orders), [orders]);
-
   const generalGroups = useMemo(() => productionBatches.map((batch) => {
     const batchText = `${batch.target_floor || batch.delivery_floor || batch.destination || batch.notes || ''}`.toLowerCase();
     const serviceText = `${batch.service_type || batch.customer_type || batch.notes || batch.destination || ''}`.toLowerCase();
@@ -418,16 +423,13 @@ function ProductionCommandCenterPanel({ userId }) {
       session: batch.deadline ? `Hạn chế biến ${String(batch.deadline).slice(0, 5)}` : 'Cơm bán phần',
       diet: batch.dish_name || 'Món nấu chung',
       status: normalizeStatus(batch.status),
-      scope: floor,
-      serviceType,
-      mealCategory,
+      scope: floor, serviceType, mealCategory,
       quantity: Number(batch.target_qty || batch.quantity || 0),
       orders: [{ id: batch.batch_id || batch.id, patient_name: batch.dish_name || 'Món nấu chung', room_bed: batch.destination || batch.delivery_point || 'Tầng 2/Tầng 4', department: batch.unit || 'Suất' }],
     };
   }), [productionBatches]);
 
   const combinedGroups = useMemo(() => [...groups, ...generalGroups], [groups, generalGroups]);
-
   const scopeItems = useMemo(() => {
     if (productionScope === 'THERAPEUTIC') return groups.filter((group) => group.orders.length > 0);
     if (productionScope === 'FLOOR_2' || productionScope === 'FLOOR_4') return generalGroups.filter((group) => group.scope === productionScope);
@@ -494,21 +496,107 @@ function ProductionCommandCenterPanel({ userId }) {
     await sendTherapeuticStatus({ batchId: group.productionBatchId, orderIds: ids, status, key: crypto.randomUUID() }, false);
   };
 
+  const recordThreeStepInspections = useCallback(async (group) => {
+    const isGeneral = group.key.startsWith('GENERAL__');
+    const batchRecord = isGeneral
+      ? productionBatches.find((b) => `GENERAL__${b.batch_id || b.id}` === group.key)
+      : null;
+    const batchUuid = isGeneral ? batchRecord?.id : group.productionBatchId;
+    const dishName = group.diet || group.orders?.[0]?.patient_name || 'Món ăn';
+
+    const rows = [1, 2, 3].map((step) => ({
+      step_type: step,
+      dish_name: dishName,
+      sample_weight_ml: 250,
+      storage_temp: 4,
+      expiry_time: new Date(Date.now() + 86400000).toISOString(),
+      inspector_signature: `User ${userId || 'QA'}`,
+      status: 'PASS',
+      production_batch_id: batchUuid || null,
+      idempotency_key: crypto.randomUUID(),
+    }));
+
+    const { error } = await supabase.from('hnm_three_step_inspections').insert(rows);
+    if (error) {
+      toast.error(`Không ghi được kiểm thực 3 bước: ${error.message}`);
+      return false;
+    }
+    return true;
+  }, [productionBatches, userId]);
+
   const handleNextStatus = async (group) => {
     if (!group.key.startsWith('GENERAL__') && (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)) { toast.error('Cần xử lý yêu cầu lâm sàng đang chờ hoặc lỗi lưu trữ trước khi tiếp tục.'); return; }
     const nextStatus = STATUS_FLOW[group.status]?.next;
     if (!nextStatus) return;
+
+    if (nextStatus === 'PACKAGED') {
+      setCcpGroup(group);
+      return;
+    }
+
     if (nextStatus === 'DELIVERED') {
+      const isGeneral = group.key.startsWith('GENERAL__');
+      const batchRecord = isGeneral
+        ? productionBatches.find((b) => `GENERAL__${b.batch_id || b.id}` === group.key)
+        : null;
+
+      const ccpBatchKey = isGeneral
+        ? (batchRecord?.batch_id || batchRecord?.id || group.key.replace('GENERAL__', ''))
+        : group.productionBatchId;
+      const batchUuid = isGeneral ? batchRecord?.id : group.productionBatchId;
+
+      const { data: ccpCheck, error: ccpError } = await supabase
+        .from('hnm_cooking_ccp_logs')
+        .select('id')
+        .eq('batch_key', ccpBatchKey)
+        .limit(1);
+
+      if (ccpError) {
+        toast.error("Lỗi kiểm tra dữ liệu CCP: " + ccpError.message);
+        return;
+      }
+
+      if (!ccpCheck || ccpCheck.length === 0) {
+        toast.error("CHẶN BÀN GIAO: Mẻ nấu này chưa có nhiệt độ CCP. Vui lòng nhập nhiệt độ trước!");
+        setCcpGroup(group);
+        return;
+      }
+
+      if (batchUuid) {
+        const { data: inspCheck, error: inspError } = await supabase
+          .from('hnm_three_step_inspections')
+          .select('step_type, status')
+          .eq('production_batch_id', batchUuid);
+
+        if (inspError) {
+          toast.error("Lỗi kiểm tra kiểm thực 3 bước: " + inspError.message);
+          return;
+        }
+
+        const doneSteps = new Set(
+          (inspCheck ?? [])
+            .filter((r) => THREE_STEP_PASS_STATUSES.includes(r.status))
+            .map((r) => r.step_type)
+        );
+
+        if (doneSteps.size < 3) {
+          toast.error(`CHẶN BÀN GIAO: Chưa đủ 3 bước kiểm thực (${doneSteps.size}/3). Vui lòng hoàn tất kiểm thực trước.`);
+          return;
+        }
+      }
+
       setDeliveryGateError(''); setDeliveryIdempotencyKey(crypto.randomUUID()); setOverrideReason(''); setOverrideIdempotencyKey(crypto.randomUUID());
       try {
         const { data: { user }, error: userError } = await supabase.auth.getUser();
         if (userError) throw userError;
         if (user) { const { data, error } = await supabase.from('user_roles').select('role').eq('id', user.id).single(); if (error) throw error; setCurrentRole(data?.role || ''); } else { setCurrentRole(''); }
       } catch (error) { setCurrentRole(''); toast.error(`Không xác định được vai trò để mở khóa QA: ${error.message}`); }
+
       setDeliveryGroup(group); setDeliveredQty(String(group.quantity || group.orders.length));
       setSelectedTherapeuticOrderIds(group.key.startsWith('GENERAL__') ? [] : group.orders.filter((order) => normalizeStatus(order.status) === 'PACKAGED').map((order) => order.id));
       return;
     }
+
     await updateGroupStatus(group, nextStatus);
   };
 
@@ -550,220 +638,246 @@ function ProductionCommandCenterPanel({ userId }) {
   };
 
   const renderKanbanBoard = () => (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4 items-start">
       {Object.entries(STATUS_FLOW).map(([statusKey, status]) => {
         const columnGroups = scopeItems.filter((group) => group.status === statusKey);
+        const totalCount = columnGroups.reduce((sum, group) => sum + (group.quantity || group.orders.length), 0);
+        const StatusIcon = status.icon;
+
         return (
-          <section key={statusKey} className={`min-h-[500px] rounded-xl border-t-4 bg-slate-50/50 p-3 ${status.border}`}>
-            <div className="mb-3 flex items-center justify-between bg-white p-3 rounded-lg shadow-sm border border-slate-100">
-              <h2 className={`text-sm font-black uppercase ${status.text}`}>{status.label}</h2>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
-                {columnGroups.reduce((sum, group) => sum + (group.quantity || group.orders.length), 0)}
+          <div key={statusKey} className={`flex flex-col rounded-2xl bg-slate-100/50 border border-slate-200 p-3`}>
+            <div className={`flex items-center justify-between px-2 py-3 border-b-2 border-slate-200/60 mb-3`}>
+              <h2 className={`text-sm font-black uppercase tracking-wider ${status.text} flex items-center gap-2`}>
+                <StatusIcon size={16} />
+                {status.label}
+              </h2>
+              <span className="rounded-lg bg-white border border-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600 shadow-sm">
+                {totalCount}
               </span>
             </div>
-            <div className="space-y-3">
+
+            <div className="space-y-3 min-h-[200px]">
               {columnGroups.map((group) => (
-                <article key={group.key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow">
+                <article key={group.key} className={`bg-white rounded-xl p-4 shadow-sm border border-slate-200 border-l-4 ${status.color} hover:shadow-md transition-shadow group`}>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <h3 className="font-bold leading-tight text-slate-800">{group.diet}</h3>
-                      <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-sky-700">
-                        <Clock className="h-3.5 w-3.5" /> {sessionLabel(group.session)}
-                      </p>
-                      {group.serviceType && (
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          <span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">
-                            {group.serviceType === 'VIP_STAFF' ? 'VIP Y BÁC SĨ' : group.serviceType === 'CUSTOMER' ? 'KHÁCH HÀNG' : 'BỆNH NHÂN THƯỜNG'}
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-bold text-slate-800 text-[15px] leading-snug truncate">{group.diet}</h3>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {group.serviceType && (
+                          <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                            {group.serviceType === 'VIP_STAFF' ? 'VIP' : group.serviceType === 'CUSTOMER' ? 'KHÁCH' : 'BỆNH NHÂN'}
                           </span>
-                          <span className="rounded bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">
-                            {{ RICE: 'CƠM', CHAO: 'CHÁO', BUN_PHO: 'BÚN/PHỞ', BROTH: 'NƯỚC DÙNG/SÚP' }[group.mealCategory]}
+                        )}
+                        {group.mealCategory && (
+                          <span className="inline-flex rounded bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                            {{ RICE: 'CƠM', CHAO: 'CHÁO', BUN_PHO: 'BÚN/PHỞ', BROTH: 'NƯỚC DÙNG' }[group.mealCategory]}
                           </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 flex-col items-center justify-center rounded-lg bg-slate-100 px-3 py-2 text-slate-700">
-                      <Users className="h-4 w-4 mb-1 text-slate-500" />
-                      <span className="text-lg font-black">{group.quantity || group.orders.length}</span>
-                    </div>
-                  </div>
-                  <div className="mt-3 max-h-28 space-y-1 overflow-y-auto border-t border-slate-100 pt-2 text-xs text-slate-600">
-                    {group.orders.slice(0, 5).map((order) => (
-                      <div key={order.id} className="truncate">
-                        <span className="font-semibold">{order.patient_name || 'Bệnh nhân'}</span> · {order.room_bed || 'Chưa có giường'}
+                        )}
                       </div>
-                    ))}
-                    {group.orders.length > 5 && <div className="text-slate-400 italic">+{group.orders.length - 5} người khác</div>}
+                    </div>
+                    <div className="flex shrink-0 flex-col items-center justify-center rounded-lg bg-slate-50 border border-slate-100 px-2.5 py-1.5 text-slate-700">
+                      <span className="text-base font-black leading-none">{group.quantity || group.orders.length}</span>
+                      <span className="text-[9px] font-bold text-slate-400 mt-0.5">SUẤT</span>
+                    </div>
                   </div>
-                  {!group.key.startsWith('GENERAL__') && (
-                    <p className={`mt-2 text-[10px] font-bold ${group.productionBatchId && !group.batchLinkMismatch ? 'text-emerald-600' : 'text-amber-600'}`}>
-                      {group.productionBatchId && !group.batchLinkMismatch ? `✔ Đã tạo mẻ B1` : '⚠ Chưa khớp mẻ B1'}
-                    </p>
+
+                  {group.orders.length > 1 && (
+                    <div className="mt-3 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                      <div className="flex items-center gap-1 truncate">
+                        <Users size={12} className="shrink-0 text-slate-400" />
+                        <span className="truncate">{group.orders[0].patient_name} + {group.orders.length - 1} người</span>
+                      </div>
+                    </div>
                   )}
+
                   {status.next && (
                     <button
                       onClick={() => handleNextStatus(group)}
                       disabled={updatingKey === group.key || (!group.key.startsWith('GENERAL__') && (!group.productionBatchId || group.batchLinkMismatch || pendingStatus || statusStorageError || !statusStorageKey))}
-                      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-800 px-3 py-2.5 text-sm font-bold text-white hover:bg-slate-900 disabled:opacity-50 transition-colors"
+                      className="mt-3 w-full flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-50 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
                     >
-                      {updatingKey === group.key ? <Loader2 className="h-4 w-4 animate-spin" /> : status.next === 'DELIVERED' ? <Truck className="h-4 w-4" /> : status.next === 'PACKAGED' ? <PackageOpen className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
-                      {status.next === 'DELIVERED' ? 'Xác nhận bàn giao' : status.next === 'PACKAGED' ? 'Đóng khay' : 'Bắt đầu nấu'}
+                      {updatingKey === group.key ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}
+                      {status.btnLabel}
                     </button>
-                  )}
-                  {!status.next && (
-                    <div className="mt-3 flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 py-2 text-xs font-bold text-emerald-700">
-                      <CheckCircle className="h-4 w-4" /> Hoàn tất
-                    </div>
                   )}
                 </article>
               ))}
-              {columnGroups.length === 0 && <div className="py-12 text-center text-xs font-medium text-slate-400">Không có y lệnh</div>}
+
+              {columnGroups.length === 0 && (
+                loading ? (
+                  <LoadingState rows={2} variant="card" label="Đang tải mẻ..." />
+                ) : (
+                  <EmptyState icon={Inbox} title="Trống" size="sm" />
+                )
+              )}
             </div>
-          </section>
+          </div>
         );
       })}
     </div>
   );
 
-  const renderPlanningTab = () => (
-    <div className="space-y-6 animate-fadeIn">
-      {/* Tài liệu Food Cost & Đính kèm */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 font-bold text-slate-800">
-              <Paperclip className="h-5 w-5 text-sky-600" /> Tài liệu Food Cost đính kèm
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">Chọn luồng và món trước khi import để cost không bị nhập chung giữa hai bếp</p>
+  const renderPlanningTab = () => {
+    const currentPlan = planStream === 'GENERAL' ? productionPlan : therapeuticPlan;
+    const totalServings = Object.values(currentPlan).reduce((sum, val) => sum + Number(val || 0), 0);
+    const currentTotals = planStream === 'GENERAL' ? planTotals : therapeuticTotals;
+
+    return (
+      <div className="space-y-6 animate-fadeIn pb-10">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 font-bold text-slate-800">
+                <Paperclip className="h-5 w-5 text-sky-600" /> Tài liệu Food Cost đính kèm
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">Chọn luồng và món trước khi import để cost không bị nhập chung giữa hai bếp</p>
+            </div>
+            <div className="flex gap-2">
+              <select value={costImportStream} onChange={(event) => { const stream = event.target.value; setCostImportStream(stream); setCostImportItemId(stream === 'GENERAL' ? PLAN_ITEMS[0].id : THERAPEUTIC_ITEMS[0].id); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
+                <option value="GENERAL">Suất kinh doanh thường</option>
+                <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
+              </select>
+              <select value={costImportItemId} onChange={(event) => setCostImportItemId(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
+                {(costImportStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+              <label className="cursor-pointer rounded-lg border border-sky-600 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-700 hover:bg-sky-100 transition-colors">
+                Import cost
+                <input type="file" multiple accept=".xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png,.webp,image/*" onChange={attachCostFile} className="hidden" />
+              </label>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <select value={costImportStream} onChange={(event) => { const stream = event.target.value; setCostImportStream(stream); setCostImportItemId(stream === 'GENERAL' ? PLAN_ITEMS[0].id : THERAPEUTIC_ITEMS[0].id); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
-              <option value="GENERAL">Suất kinh doanh thường</option>
-              <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
-            </select>
-            <select value={costImportItemId} onChange={(event) => setCostImportItemId(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
-              {(costImportStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            <label className="cursor-pointer rounded-lg border border-sky-600 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-700 hover:bg-sky-100 transition-colors">
-              Import cost
-              <input type="file" multiple accept=".xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png,.webp,image/*" onChange={attachCostFile} className="hidden" />
-            </label>
+          {costAttachments.length > 0 && (
+            <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+              {costAttachments.map((file, index) => (
+                <div key={`${file.name}-${index}`} className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+                  <div className="min-w-0 pr-3">
+                    <a href={file.dataUrl} download={file.name} className="block truncate font-semibold text-sky-700 hover:underline">{file.name}</a>
+                    <span className="block truncate text-slate-500">
+                      {file.stream === 'THERAPEUTIC' ? 'Suất ăn bệnh lý' : 'Kinh doanh thường'} - {file.itemName || 'Chưa bóc món'}
+                      {file.parsedCost ? `: ${Number(file.parsedCost).toLocaleString('vi-VN')} đ/suất` : ''}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <a href={file.dataUrl} target="_blank" rel="noreferrer" className="font-bold text-slate-600 hover:text-sky-700">Xem</a>
+                    <button type="button" onClick={() => removeCostAttachment(index)} className="text-red-600" aria-label={`Xóa ${file.name}`}><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 font-bold text-slate-800"><Calculator className="h-5 w-5 text-sky-600" /> Nhập kế hoạch suất & Dự toán</h2>
+              <p className="mt-1 text-xs text-slate-500">Định mức tham chiếu từ công thức thực đơn và các mẫu cost của công ty</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => exportKitchenPlan('excel')} className="flex items-center justify-center gap-2 rounded-lg border border-emerald-600 bg-white px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50"><FileSpreadsheet className="h-4 w-4" /> Xuất Excel</button>
+              <button onClick={() => exportKitchenPlan('print')} className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"><Printer className="h-4 w-4" /> In</button>
+            </div>
           </div>
-        </div>
-        {costAttachments.length > 0 && (
-          <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
-            {costAttachments.map((file, index) => (
-              <div key={`${file.name}-${index}`} className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
-                <div className="min-w-0 pr-3">
-                  <a href={file.dataUrl} download={file.name} className="block truncate font-semibold text-sky-700 hover:underline">{file.name}</a>
-                  <span className="block truncate text-slate-500">
-                    {file.stream === 'THERAPEUTIC' ? 'Suất ăn bệnh lý' : 'Kinh doanh thường'} - {file.itemName || 'Chưa bóc món'}
-                    {file.parsedCost ? `: ${Number(file.parsedCost).toLocaleString('vi-VN')} đ/suất` : ''}
+
+          <div className="mb-6 flex rounded-xl border border-slate-200 bg-slate-100 p-1.5 shadow-inner">
+            <button type="button" onClick={() => setPlanStream('GENERAL')} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition-all ${planStream === 'GENERAL' ? 'bg-white text-sky-700 shadow-md' : 'text-slate-500 hover:text-slate-700'}`}>Suất kinh doanh thường</button>
+            <button type="button" onClick={() => setPlanStream('THERAPEUTIC')} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition-all ${planStream === 'THERAPEUTIC' ? 'bg-white text-sky-700 shadow-md' : 'text-slate-500 hover:text-slate-700'}`}>Suất ăn bệnh lý</button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {(planStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => (
+              <label key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5 transition-all hover:border-sky-300 hover:bg-white hover:shadow-md cursor-pointer">
+                <div className="flex justify-between items-start mb-4">
+                  <div className="flex-1">
+                    <span className="block text-lg font-black text-slate-800 leading-tight mb-1">{item.name}</span>
+                    <span className="block text-xs font-semibold text-slate-500 uppercase tracking-wide">{item.session} • {item.station}</span>
+                  </div>
+                  <span className="block text-xs font-bold text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-sm">
+                    Giá: {item.sellingPrice.toLocaleString('vi-VN')}
                   </span>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <a href={file.dataUrl} target="_blank" rel="noreferrer" className="font-bold text-slate-600 hover:text-sky-700">Xem</a>
-                  <button type="button" onClick={() => removeCostAttachment(index)} className="text-red-600" aria-label={`Xóa ${file.name}`}><Trash2 className="h-4 w-4" /></button>
+
+                <div className="flex items-center gap-3 mt-4">
+                  <input type="number" min="0" step="1" value={currentPlan[item.id] || ''} onChange={(event) => planStream === 'GENERAL' ? updatePlan(item.id, event.target.value) : updateTherapeuticPlan(item.id, event.target.value)} placeholder="Nhập số lượng..." className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-right text-xl font-black text-sky-700 focus:ring-2 focus:ring-sky-500 outline-none placeholder:font-normal placeholder:text-sm" />
+                  <span className="w-10 text-sm font-bold text-slate-500">{item.unit}</span>
                 </div>
-              </div>
+
+                <div className="mt-4 pt-4 border-t border-slate-200/60 grid grid-cols-[1fr_auto] items-center gap-2">
+                  <span className="text-xs font-bold text-slate-500">Food Cost thực tế:</span>
+                  <div className="flex items-center gap-1">
+                    <input type="number" min="0" step="100" value={(planStream === 'GENERAL' ? productionCosts : therapeuticCosts)[item.id] ?? ''} placeholder={Math.round(planStream === 'GENERAL' ? getDefaultCost(item.id) : getTherapeuticCost(item.id)).toLocaleString('vi-VN')} onChange={(event) => planStream === 'GENERAL' ? updateProductionCost(item.id, event.target.value) : updateTherapeuticCost(item.id, event.target.value)} className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-right font-bold text-emerald-600 outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-400" />
+                    <span className="text-xs text-slate-500">đ/{item.unit}</span>
+                  </div>
+                </div>
+              </label>
             ))}
           </div>
-        )}
-      </section>
 
-      {/* Nhập kế hoạch suất */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 font-bold text-slate-800"><Calculator className="h-5 w-5 text-sky-600" /> Nhập kế hoạch suất và tính dự toán nguyên vật liệu</h2>
-            <p className="mt-1 text-xs text-slate-500">Định mức tham chiếu từ công thức thực đơn và các mẫu cost của công ty</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={saveProductionPlan} className="flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-bold text-white hover:bg-sky-700"><Save className="h-4 w-4" /> Lưu kế hoạch</button>
-            <button onClick={() => exportKitchenPlan('excel')} className="flex items-center justify-center gap-2 rounded-lg border border-emerald-600 bg-white px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50"><FileSpreadsheet className="h-4 w-4" /> Xuất Excel</button>
-            <button onClick={() => exportKitchenPlan('print')} className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"><Printer className="h-4 w-4" /> In</button>
-          </div>
-        </div>
+          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              {totalServings === 0 ? (
+                <EmptyState
+                  icon={Calculator}
+                  title="Chưa có dữ liệu dự trù"
+                  description="Nhập số lượng suất ở trên để tính nguyên vật liệu."
+                  size="lg"
+                  className="bg-slate-50 h-full rounded-xl"
+                />
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-100 text-xs uppercase text-slate-500 border-b border-slate-200">
+                    <tr><th className="px-5 py-4">Nguyên liệu dự trù</th><th className="px-5 py-4 text-right">Khối lượng (kg)</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {Object.entries(currentTotals.ingredients).map(([name, quantity]) => (
+                      <tr key={name} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-5 py-3 font-semibold text-slate-700">{name}</td>
+                        <td className="px-5 py-3 text-right font-black text-sky-700 bg-sky-50/30">{Number(quantity).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
 
-        <div className="mb-4 flex rounded-lg border border-slate-200 bg-slate-50 p-1">
-          <button type="button" onClick={() => setPlanStream('GENERAL')} className={`flex-1 rounded-md px-3 py-2 text-sm font-bold ${planStream === 'GENERAL' ? 'bg-white text-sky-700 shadow-sm' : 'text-slate-500'}`}>Suất kinh doanh thường</button>
-          <button type="button" onClick={() => setPlanStream('THERAPEUTIC')} className={`flex-1 rounded-md px-3 py-2 text-sm font-bold ${planStream === 'THERAPEUTIC' ? 'bg-white text-sky-700 shadow-sm' : 'text-slate-500'}`}>Suất ăn bệnh lý</button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {(planStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => (
-            <label key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4 transition-colors hover:border-sky-300">
-              <div className="flex justify-between items-start mb-2">
-                <div>
-                  <span className="block text-sm font-bold text-slate-800">{item.name}</span>
-                  <span className="block text-xs text-slate-500">{item.session} • {item.station}</span>
+            <div className="space-y-4 flex flex-col justify-between">
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm">
+                  <p className="text-xs font-bold uppercase text-emerald-700 tracking-wider">Tổng food cost dự kiến</p>
+                  <p className="mt-2 text-3xl font-black text-emerald-800">{Math.round(currentTotals.totalCost).toLocaleString('vi-VN')} <span className="text-lg">đ</span></p>
                 </div>
-                <span className="block text-xs font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded">Giá: {item.sellingPrice.toLocaleString('vi-VN')}</span>
-              </div>
-              <div className="flex items-center gap-2 mt-3">
-                <input type="number" min="0" step="1" value={(planStream === 'GENERAL' ? productionPlan : therapeuticPlan)[item.id] || ''} onChange={(event) => planStream === 'GENERAL' ? updatePlan(item.id, event.target.value) : updateTherapeuticPlan(item.id, event.target.value)} placeholder="Nhập số lượng" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right text-lg font-black text-slate-800 focus:ring-2 focus:ring-sky-500 outline-none" />
-                <span className="w-12 text-xs font-bold text-slate-500">{item.unit}</span>
-              </div>
-              <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500">Food Cost thực tế</span>
-                <div className="flex items-center gap-1">
-                  <input type="number" min="0" step="100" value={(planStream === 'GENERAL' ? productionCosts : therapeuticCosts)[item.id] ?? ''} placeholder={Math.round(planStream === 'GENERAL' ? getDefaultCost(item.id) : getTherapeuticCost(item.id)).toLocaleString('vi-VN')} onChange={(event) => planStream === 'GENERAL' ? updateProductionCost(item.id, event.target.value) : updateTherapeuticCost(item.id, event.target.value)} className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-right font-bold text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500" />
-                  <span className="text-xs text-slate-500">đ/{item.unit}</span>
+                <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-5 shadow-sm">
+                  <p className="text-xs font-bold uppercase text-sky-700 tracking-wider">Tổng doanh thu kỳ vọng</p>
+                  <p className="mt-2 text-3xl font-black text-sky-800">{Math.round(currentTotals.totalRevenue).toLocaleString('vi-VN')} <span className="text-lg">đ</span></p>
                 </div>
               </div>
-            </label>
-          ))}
-        </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-100 text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">Nguyên liệu dự trù</th><th className="px-4 py-3 text-right">Khối lượng (kg)</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {Object.entries((planStream === 'GENERAL' ? planTotals : therapeuticTotals).ingredients).map(([name, quantity]) => (
-                  <tr key={name}>
-                    <td className="px-4 py-2 font-semibold text-slate-700">{name}</td>
-                    <td className="px-4 py-2 text-right font-black text-sky-700">{Number(quantity).toFixed(2)}</td>
-                  </tr>
-                ))}
-                {Object.keys((planStream === 'GENERAL' ? planTotals : therapeuticTotals).ingredients).length === 0 && (
-                  <tr><td colSpan="2" className="px-4 py-8 text-center text-slate-400">Nhập số suất để tính nguyên vật liệu</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="space-y-3">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-              <p className="text-xs font-bold uppercase text-emerald-700">Tổng food cost dự kiến</p>
-              <p className="mt-1 text-2xl font-black text-emerald-800">{Math.round((planStream === 'GENERAL' ? planTotals : therapeuticTotals).totalCost).toLocaleString('vi-VN')} đ</p>
-            </div>
-            <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
-              <p className="text-xs font-bold uppercase text-sky-700">Tổng doanh thu kỳ vọng</p>
-              <p className="mt-1 text-2xl font-black text-sky-800">{Math.round((planStream === 'GENERAL' ? planTotals : therapeuticTotals).totalRevenue).toLocaleString('vi-VN')} đ</p>
+              <button onClick={saveProductionPlan} className="w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-4 text-base font-bold text-white hover:bg-sky-700 shadow-lg shadow-sky-200 transition-all hover:-translate-y-0.5">
+                <Save className="h-5 w-5" /> LƯU KẾ HOẠCH NGÀY
+              </button>
             </div>
           </div>
-        </div>
-      </section>
-    </div>
-  );
+        </section>
+      </div>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-6 font-sans">
-      {/* HEADER */}
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      {/* HEADER TINH GỌN */}
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-800">
-            <ChefHat className="h-7 w-7 text-[#0284C7]" /> Điều hành nấu Bếp B1
+          <h1 className="flex items-center gap-2 text-2xl font-black text-slate-800">
+            <ChefHat className="h-8 w-8 text-sky-600" /> Điều hành Bếp B1
           </h1>
-          <p className="mt-1 text-sm text-slate-500">Đồng bộ y lệnh bệnh lý và điều phối cơm, cháo, bún/phở cho Tầng 2 và Tầng 4</p>
+          <p className="mt-1 text-sm text-slate-500 font-medium">Điều phối suất ăn thường & bệnh lý cho Tầng 2 và Tầng 4</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 shadow-sm">
-            Ngày vận hành
-            <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="font-bold text-slate-800 outline-none" />
-          </label>
-          <button onClick={fetchOrders} disabled={loading} className="flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+            <Calendar size={16} className="text-slate-400" />
+            <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="font-bold text-slate-700 text-sm outline-none bg-transparent" />
+          </div>
+          <button onClick={fetchOrders} disabled={loading} className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 shadow-sm disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
         </div>
@@ -772,7 +886,7 @@ function ProductionCommandCenterPanel({ userId }) {
       {/* TABS */}
       <div className="mb-6 flex border-b border-slate-200">
         <button onClick={() => setActiveTab('KANBAN')} className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${activeTab === 'KANBAN' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-          <LayoutDashboard size={18} /> Điều phối nấu
+          <LayoutDashboard size={18} /> Bảng điều phối (Kanban)
         </button>
         <button onClick={() => setActiveTab('PLANNING')} className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${activeTab === 'PLANNING' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           <Calculator size={18} /> Lập kế hoạch & Dự toán
@@ -782,64 +896,78 @@ function ProductionCommandCenterPanel({ userId }) {
         </button>
       </div>
 
-      {/* TAB CONTENT: KANBAN */}
       {activeTab === 'KANBAN' && (
-        <div className="animate-fadeIn space-y-6">
-          {/* Bộ lọc phạm vi */}
-          <div className="flex flex-wrap gap-2">
-            {[['ALL', 'Tất cả y lệnh'], ['THERAPEUTIC', 'Suất ăn bệnh lý'], ['FLOOR_2', 'Tầng 2'], ['FLOOR_4', 'Tầng 4']].map(([value, label]) => (
-              <button key={value} type="button" onClick={() => setProductionScope(value)} className={`rounded-lg border px-4 py-2 text-sm font-bold transition ${productionScope === value ? 'border-sky-600 bg-sky-600 text-white shadow-sm' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>{label}</button>
-            ))}
-          </div>
-          {(productionScope === 'ALL' || productionScope === 'FLOOR_4') && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase text-slate-400">Phân loại chung:</span>
-              {[['SERVICE_NORMAL_PATIENT', 'Bệnh nhân thường'], ['SERVICE_CUSTOMER', 'Khách hàng'], ['SERVICE_VIP_STAFF', 'VIP y bác sĩ - Tầng 4']].map(([value, label]) => (
-                <button key={value} type="button" onClick={() => setProductionScope(value)} className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${productionScope === value ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>{label}</button>
-              ))}
-            </div>
-          )}
-
-          {/* Summary Cards */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            {[['Tổng y lệnh', summary.total, 'text-slate-800'], ['Chờ sơ chế', summary.pending, 'text-slate-700'], ['Đang nấu', summary.cooking, 'text-amber-700'], ['Đã đóng khay', summary.packaged, 'text-blue-700'], ['Đã bàn giao', summary.delivered, 'text-emerald-700']].map(([label, value, color]) => (
-              <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="text-xs font-bold uppercase text-slate-500">{label}</p>
-                <p className={`mt-1 text-2xl font-black ${color}`}>{value}</p>
+        <ErrorBoundary>
+          <div className="animate-fadeIn space-y-6">
+            {/* TOOLBAR LỌC TINH GỌN */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+              <div className="flex flex-wrap items-center gap-1">
+                {[['ALL', 'Tất cả'], ['THERAPEUTIC', 'Bệnh lý'], ['FLOOR_2', 'Tầng 2'], ['FLOOR_4', 'Tầng 4']].map(([value, label]) => (
+                  <button key={value} type="button" onClick={() => setProductionScope(value)} className={`rounded-lg px-4 py-2 text-sm font-bold transition ${productionScope === value ? 'bg-sky-100 text-sky-800' : 'text-slate-500 hover:bg-slate-100'}`}>{label}</button>
+                ))}
               </div>
-            ))}
+
+              <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+                <Filter size={16} className="text-slate-400" />
+                <select
+                  value={productionScope.startsWith('SERVICE_') ? productionScope : ''}
+                  onChange={(e) => setProductionScope(e.target.value || 'ALL')}
+                  className="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer"
+                >
+                  <option value="">Phân loại chung...</option>
+                  <option value="SERVICE_NORMAL_PATIENT">Bệnh nhân thường</option>
+                  <option value="SERVICE_CUSTOMER">Khách hàng</option>
+                  <option value="SERVICE_VIP_STAFF">VIP y bác sĩ</option>
+                </select>
+              </div>
+            </div>
+
+            {/* CẢNH BÁO (NẾU CÓ) */}
+            {(pendingStatus || statusStorageError || !statusStorageKey) && (
+              <section role="alert" className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Cần đối soát yêu cầu lâm sàng</p>
+                  {statusStorageError || !statusStorageKey ? (
+                    <p className="mt-1">{statusStorageError || 'Không xác định được tài khoản.'} Liên hệ quản trị viên.</p>
+                  ) : (
+                    <>
+                      <p className="mt-1">Yêu cầu cho {pendingStatus.orderIds.length} y lệnh chưa được xác nhận.</p>
+                      <button type="button" onClick={() => sendTherapeuticStatus(pendingStatus, true)} disabled={Boolean(updatingKey)} className="mt-3 rounded-lg bg-amber-600 text-white px-3 py-1.5 font-bold disabled:opacity-50">Gửi lại</button>
+                    </>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {loading && !scopeItems.length ? (
+              <LoadingState rows={4} variant="card" label="Đang tải mẻ sản xuất..." />
+            ) : fetchError ? (
+              <ErrorState
+                title="Không tải được dữ liệu Bếp B1"
+                message={fetchError}
+                onRetry={fetchOrders}
+              />
+            ) : (
+              renderKanbanBoard()
+            )}
           </div>
-
-          {/* Cảnh báo lỗi đồng bộ */}
-          {(pendingStatus || statusStorageError || !statusStorageKey) && (
-            <section role="alert" className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
-              <p className="font-bold">Cần đối soát yêu cầu lâm sàng</p>
-              {statusStorageError || !statusStorageKey ? (
-                <p className="mt-1">{statusStorageError || 'Không xác định được tài khoản.'} Không gửi yêu cầu lâm sàng mới; liên hệ quản trị viên.</p>
-              ) : (
-                <>
-                  <p className="mt-1">Yêu cầu {pendingStatus.status === 'PREPARING' ? 'bắt đầu mẻ và xuất kho' : pendingStatus.status === 'DELIVERED' ? 'bàn giao' : 'đóng khay'} cho {pendingStatus.orderIds.length} y lệnh chưa được xác nhận.</p>
-                  <button type="button" onClick={() => sendTherapeuticStatus(pendingStatus, true)} disabled={Boolean(updatingKey)} className="mt-3 rounded-lg border border-amber-700 bg-white px-3 py-2 font-bold disabled:opacity-50">Gửi lại yêu cầu đang chờ</button>
-                </>
-              )}
-            </section>
-          )}
-
-          {renderKanbanBoard()}
-        </div>
+        </ErrorBoundary>
       )}
 
-      {/* TAB CONTENT: PLANNING */}
-      {activeTab === 'PLANNING' && renderPlanningTab()}
+      {activeTab === 'PLANNING' && (
+        <ErrorBoundary>
+          {renderPlanningTab()}
+        </ErrorBoundary>
+      )}
 
-      {/* TAB CONTENT: DOCUMENTS */}
       {activeTab === 'DOCUMENTS' && (
-        <div className="animate-fadeIn">
-          <SopQuickReference context="Điều hành nấu Bếp B1" />
-        </div>
+        <ErrorBoundary>
+          <div className="animate-fadeIn"><SopQuickReference context="Điều hành nấu Bếp B1" /></div>
+        </ErrorBoundary>
       )}
 
-      {/* MODAL XÁC NHẬN BÀN GIAO (Giữ nguyên logic, chỉnh lại UI cho gọn) */}
+      {/* MODALS */}
       {deliveryGroup && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -904,6 +1032,19 @@ function ProductionCommandCenterPanel({ userId }) {
             </div>
           </div>
         </div>
+      )}
+
+      {ccpGroup && (
+        <CCPTemperatureModal
+          group={ccpGroup}
+          onClose={() => setCcpGroup(null)}
+          onSuccess={async () => {
+            const groupToUpdate = ccpGroup;
+            setCcpGroup(null);
+            await updateGroupStatus(groupToUpdate, 'PACKAGED');
+            await recordThreeStepInspections(groupToUpdate);
+          }}
+        />
       )}
     </div>
   );

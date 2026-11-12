@@ -3,7 +3,7 @@ import { Component } from 'react';
 export default class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, componentStack: '' };
   }
 
   static getDerivedStateFromError(error) {
@@ -11,29 +11,78 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error("ErrorBoundary caught:", error, errorInfo);
+    console.error('[ErrorBoundary]', error, errorInfo);
+    this.setState({ componentStack: errorInfo?.componentStack || '' });
   }
+
+  handleReset = () => {
+    this.setState({ hasError: false, error: null, componentStack: '' });
+  };
 
   render() {
     if (this.state.hasError) {
-      // Dùng JSON.stringify để không bao giờ bị crash khi in object
-      const errorStr = JSON.stringify(this.state.error, Object.getOwnPropertyNames(this.state.error), 2) || String(this.state.error);
-      
+      const { error, componentStack } = this.state;
+      const errorMessage = error?.message || String(error);
+      const errorStack = error?.stack || '';
+
+      // Dùng JSON.stringify để không bao giờ crash khi in object
+      const errorStr = error
+        ? JSON.stringify(error, Object.getOwnPropertyNames(error), 2) || errorMessage
+        : 'Lỗi không xác định';
+
       return (
-        <div className="p-8 bg-red-50 border border-red-200 rounded-2xl m-6">
-          <h1 className="text-xl font-bold text-red-700 mb-2">Đã xảy ra lỗi giao diện!</h1>
-          <pre className="bg-white p-4 rounded border border-red-100 text-xs text-red-500 overflow-auto max-h-64 whitespace-pre-wrap">
-            {errorStr}
-          </pre>
-          <button 
-            onClick={() => this.setState({ hasError: false, error: null })}
-            className="mt-4 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold"
-          >
-            Thử tải lại trang này
-          </button>
+        <div className="p-6 md:p-8 bg-red-50 border border-red-200 rounded-2xl m-4 md:m-6">
+          <div className="flex items-start gap-3 mb-4">
+            <span className="text-3xl">⚠️</span>
+            <div className="flex-1">
+              <h1 className="text-lg md:text-xl font-bold text-red-700">
+                Đã xảy ra lỗi giao diện
+              </h1>
+              <p className="text-sm text-red-600 mt-1">
+                Tab này bị lỗi — các tab khác vẫn hoạt động bình thường.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <p className="text-xs font-bold uppercase text-red-700 mb-1">Thông điệp</p>
+              <pre className="bg-white p-3 rounded border border-red-100 text-xs text-red-600 overflow-auto max-h-32 whitespace-pre-wrap">
+                {errorMessage}
+              </pre>
+            </div>
+
+            {(errorStr || errorStack || componentStack) && (
+              <details className="bg-white rounded border border-red-100">
+                <summary className="cursor-pointer p-3 text-xs font-bold text-red-700">
+                  Xem chi tiết kỹ thuật
+                </summary>
+                <pre className="p-3 text-xs text-slate-600 overflow-auto max-h-64 whitespace-pre-wrap border-t border-red-100">
+                  {errorStack || errorStr}
+                  {componentStack && `\n\n--- Component Stack ---${componentStack}`}
+                </pre>
+              </details>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2 mt-4">
+            <button
+              onClick={this.handleReset}
+              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold text-sm"
+            >
+              Thử lại
+            </button>
+            <button
+              onClick={() => window.location.reload()}
+              className="bg-white hover:bg-slate-50 border border-red-300 text-red-700 px-4 py-2 rounded-lg font-bold text-sm"
+            >
+              Tải lại trang
+            </button>
+          </div>
         </div>
       );
     }
+
     return this.props.children;
   }
 }

@@ -34,9 +34,10 @@ export const ERPProvider = ({ children }) => {
     try {
       // 🟢 Sử dụng Promise.allSettled để nếu 1 bảng lỗi, các bảng khác vẫn tải được
       const results = await Promise.allSettled([
-        supabase.from('ingredients').select('*'),
-        supabase.from('dishes').select('*').eq('status', 'ACTIVE'),
-        supabase.from('production_batches').select('*').eq('batch_date', new Date().toISOString().split('T')[0])
+        // 🟢 ĐÃ THÊM .limit() ĐỂ CHỐNG TRÀN RAM NẾU DATA LỚN
+        supabase.from('ingredients').select('*').limit(500),
+        supabase.from('dishes').select('*').eq('status', 'ACTIVE').limit(500),
+        supabase.from('production_batches').select('*').eq('batch_date', new Date().toISOString().split('T')[0]).limit(100)
       ]);
 
       const [resIng, resDishes, resBatches] = results;
