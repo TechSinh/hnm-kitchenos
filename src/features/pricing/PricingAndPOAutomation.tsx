@@ -11,17 +11,17 @@ import {
 } from 'lucide-react';
 
 type PriceChartRow = {
-  effective_date: string;
+  date_label: string;
   originalDate: number;
-  [supplier: string]: string | number;
+  [ingredient: string]: string | number;
 };
-type PriceRecord = { supplier_id: string; ingredient_key: string; price: number; effective_date: string };
-type Supplier = { supplier_id: string; supplier_name: string };
+type PriceRecord = { ingredient_id: string; item_name: string; price: number; receipt_date: string };
+type Ingredient = { ingredient_id: string; item_name: string };
 
 export default function PricingAndPOAutomation() {
   const { user } = useAuth();
   const [prices, setPrices] = useState<PriceRecord[]>([]);
-  const [supplierRecords, setSupplierRecords] = useState<Supplier[]>([]);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [selectedIngredient, setSelectedIngredient] = useState('');
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -30,26 +30,39 @@ export default function PricingAndPOAutomation() {
   const fetchChartData = async () => {
     setLoading(true);
     try {
-      const [priceResult, supplierResult] = await Promise.all([
-        supabase.from('supplier_prices').select('supplier_id,ingredient_key,price,effective_date').order('effective_date', { ascending: true }),
-        supabase.from('suppliers').select('supplier_id,supplier_name'),
+      // 🟢 Đã sửa import_date -> receipt_date
+      const [priceResult, ingredientResult] = await Promise.all([
+        supabase
+          .from('hnm_stock_receipt_items')
+          .select('ingredient_id, unit_price, hnm_stock_receipts!inner(receipt_date)')
+          .order('hnm_stock_receipts(receipt_date)', { ascending: true }),
+        supabase.from('hnm_ingredients').select('ingredient_id, item_name').order('item_name')
       ]);
+
       if (priceResult.error) throw priceResult.error;
-      if (supplierResult.error) throw supplierResult.error;
-      const records: PriceRecord[] = priceResult.data || [];
-      if (records.some(row => !row.ingredient_key || !row.supplier_id || row.price == null || !Number.isFinite(Number(row.price)) || !row.effective_date || !Number.isFinite(Date.parse(row.effective_date)))) {
-        throw new Error('Dữ liệu báo giá thiếu mã, ngày hoặc giá hợp lệ; cần đối chiếu bảng supplier_prices.');
-      }
-      const uniquePrices = new Set(records.map(row => JSON.stringify([row.ingredient_key, row.supplier_id, row.effective_date])));
-      if (uniquePrices.size !== records.length) throw new Error('Có nhiều báo giá cùng nguyên liệu, nhà cung cấp và ngày; cần đối chiếu trước khi hiển thị biểu đồ.');
+      if (ingredientResult.error) throw ingredientResult.error;
+
+      const ingData = ingredientResult.data || [];
+      setIngredients(ingData);
+
+      const records: PriceRecord[] = (priceResult.data || []).map((row: any) => {
+        const ing = ingData.find(i => i.ingredient_id === row.ingredient_id);
+        return {
+          ingredient_id: row.ingredient_id,
+          item_name: ing ? ing.item_name : row.ingredient_id,
+          price: row.unit_price,
+          receipt_date: row.hnm_stock_receipts?.receipt_date || '' // 🟢 Đã sửa
+        };
+      }).filter(r => r.receipt_date && r.price > 0);
+
       setPrices(records);
-      setSupplierRecords(supplierResult.data || []);
-      setSelectedIngredient(current => records.some(row => row.ingredient_key === current) ? current : records[0]?.ingredient_key || '');
+      setSelectedIngredient(current => 
+        ingData.some(row => row.ingredient_id === current) ? current : ingData[0]?.ingredient_id || ''
+      );
       setLoadError('');
     } catch (err: unknown) {
-      setPrices([]); setSupplierRecords([]); setLoadError(errorMessage(err));
+      setPrices([]); setIngredients([]); setLoadError(errorMessage(err));
       toast.error('Lỗi tải dữ liệu biểu đồ: ' + errorMessage(err));
-      console.error(err);
     } finally {
       setLoading(false);
     }
@@ -58,33 +71,44 @@ export default function PricingAndPOAutomation() {
   useEffect(() => {
     fetchChartData();
   }, []);
-  const ingredientKeys = useMemo(() => [...new Set(prices.map(row => row.ingredient_key))], [prices]);
-  const suppliers = useMemo(() => [...new Set(prices.filter(row => row.ingredient_key === selectedIngredient).map(row => row.supplier_id))], [prices, selectedIngredient]);
+
   const chartData = useMemo(() => {
     const grouped: Record<string, PriceChartRow> = {};
-    for (const row of prices.filter(item => item.ingredient_key === selectedIngredient)) {
-      const key = row.effective_date;
-      if (!grouped[key]) grouped[key] = { effective_date: key, originalDate: Date.parse(key) };
-      grouped[key][row.supplier_id] = Number(row.price);
-    }
+    const filtered = prices.filter(item => item.ingredient_id === selectedIngredient);
+    
+    filtered.forEach(row => {
+      // 🟢 Đã sửa receipt_date
+      const dateObj = new Date(row.receipt_date);
+      const dateLabel = `${dateObj.getDate()}/${dateObj.getMonth() + 1}`;
+      const key = row.receipt_date;
+
+      if (!grouped[key]) {
+        grouped[key] = { date_label: dateLabel, originalDate: dateObj.getTime() };
+      }
+      
+      const ingName = row.item_name;
+      const currentVal = grouped[key][ingName];
+      if (typeof currentVal === 'number') {
+        grouped[key][ingName] = (currentVal + row.price) / 2;
+      } else {
+        grouped[key][ingName] = row.price;
+      }
+    });
+
     return Object.values(grouped).sort((a, b) => a.originalDate - b.originalDate);
   }, [prices, selectedIngredient]);
+
+  const selectedIngName = ingredients.find(i => i.ingredient_id === selectedIngredient)?.item_name || '';
 
   const handleGeneratePO = async () => {
     if (!user) return;
     setIsGeneratingPO(true);
-
     try {
-      const { data, error } = await supabase.rpc('fn_generate_po_draft', {
-        p_user_id: user.id
-      });
-
+      const { data, error } = await supabase.rpc('fn_generate_po_draft', { p_user_id: user.id });
       if (error) throw error;
-
       const result = data as { success: boolean; message: string; items_count?: number };
-      
       if (result.success) {
-        toast.success(`Tuyệt vời! Đã tạo Đơn mua hàng nháp tự động gồm ${result.items_count} mặt hàng cần nhập.`);
+        toast.success(`Đã tạo Đơn mua hàng nháp tự động gồm ${result.items_count} mặt hàng cần nhập.`);
       } else {
         toast.info(result.message);
       }
@@ -100,7 +124,7 @@ export default function PricingAndPOAutomation() {
       <div className="mb-6 flex justify-between items-end">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Trung tâm Thu mua Thông minh</h1>
-          <p className="text-sm text-slate-500 mt-1">Kiểm soát biến động giá & Tự động hóa Đơn đặt hàng (PO)</p>
+          <p className="text-sm text-slate-500 mt-1">Kiểm soát biến động giá nhập kho & Tự động hóa Đơn đặt hàng (PO)</p>
         </div>
         
         <button 
@@ -118,14 +142,22 @@ export default function PricingAndPOAutomation() {
         {/* CỘT TRÁI: BIỂU ĐỒ */}
         <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border p-6">
           <h2 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
-            <TrendingUp className="text-blue-600" /> Biến động giá Nguyên liệu (Theo NCC)
+            <TrendingUp className="text-blue-600" /> Biến động giá Nhập kho Thực tế
           </h2>
-          <label className="mb-4 block text-sm font-medium">Mã nguyên liệu
-            <select className="ml-2 rounded border p-2" value={selectedIngredient} onChange={event => setSelectedIngredient(event.target.value)} disabled={!ingredientKeys.length}>
-              {!ingredientKeys.length && <option value="">Chưa có báo giá</option>}
-              {ingredientKeys.map(key => <option key={key} value={key}>{key}</option>)}
+          <div className="mb-4 flex items-center gap-4">
+            <label className="text-sm font-medium">Chọn nguyên liệu:</label>
+            <select 
+              className="rounded-lg border-slate-300 border px-3 py-2 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500" 
+              value={selectedIngredient} 
+              onChange={event => setSelectedIngredient(event.target.value)} 
+              disabled={!ingredients.length}
+            >
+              {!ingredients.length && <option value="">Chưa có dữ liệu</option>}
+              {ingredients.map(ing => (
+                <option key={ing.ingredient_id} value={ing.ingredient_id}>{ing.item_name}</option>
+              ))}
             </select>
-          </label>
+          </div>
           
           <div className="h-[400px] w-full">
             {loading ? (
@@ -133,34 +165,32 @@ export default function PricingAndPOAutomation() {
                 <Loader2 className="animate-spin mr-2" /> Đang tải dữ liệu...
               </div>
             ) : loadError ? (
-              <div role="alert" className="p-4 text-red-700">Không tải được báo giá: {loadError}</div>
+              <div role="alert" className="p-4 text-red-700 bg-red-50 rounded-lg">{loadError}</div>
             ) : chartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-slate-400 italic">
-                Chưa có báo giá cho nguyên liệu này trong supplier_prices.
+              <div className="h-full flex items-center justify-center text-slate-400 italic bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                Chưa có lịch sử nhập kho cho nguyên liệu này.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="effective_date" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
+                  <XAxis dataKey="date_label" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} tickFormatter={(val) => `${val/1000}k`} />
                   <RechartsTooltip 
                     contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                     formatter={(value: number) => new Intl.NumberFormat('vi-VN').format(value) + ' đ'}
+                    labelFormatter={(label) => `Ngày nhập: ${label}`}
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }}/>
-                  {suppliers.map((supplier, index) => (
-                    <Line 
-                      key={supplier} 
-                      type="monotone" 
-                      dataKey={supplier} 
-                      name={supplierRecords.find(item => String(item.supplier_id) === String(supplier))?.supplier_name || `NCC ${supplier}`}
-                      stroke={['#3b82f6', '#10b981', '#f59e0b', '#ef4444'][index % 4]}
-                      strokeWidth={3}
-                      dot={{ r: 4, strokeWidth: 2 }}
-                      activeDot={{ r: 6 }}
-                    />
-                  ))}
+                  <Line 
+                    type="monotone" 
+                    dataKey={selectedIngName} 
+                    name={selectedIngName}
+                    stroke="#3b82f6"
+                    strokeWidth={3}
+                    dot={{ r: 4, strokeWidth: 2, fill: '#fff' }}
+                    activeDot={{ r: 6 }}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             )}
@@ -209,7 +239,7 @@ export default function PricingAndPOAutomation() {
             <div className="flex items-start gap-2">
               <DollarSign size={16} className="text-orange-500 mt-0.5 shrink-0" />
               <p className="text-xs text-orange-700 font-medium">
-                Mẹo: Hãy cập nhật giá mới vào bảng <b>supplier_price_history</b> mỗi khi NCC báo giá, biểu đồ sẽ giúp bạn phát hiện NCC nào đang tăng giá bất thường.
+                Mẹo: Dữ liệu biểu đồ được lấy trực tiếp từ Phiếu nhập kho. Hãy đảm bảo bộ phận kho luôn nhập đúng giá tiền khi nhận hàng để biểu đồ phản ánh chính xác nhất.
               </p>
             </div>
           </div>
