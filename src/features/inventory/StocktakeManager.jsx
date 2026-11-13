@@ -55,7 +55,8 @@ export default function StocktakeManager() {
     setBatchLoading(true);
     try {
       const rows = await loadCompletePages(
-        (from, to) => supabase.from('inventory_batches')
+        // 🔁 ĐÃ SỬA: inventory_batches -> hnm_inventory_batches
+        (from, to) => supabase.from('hnm_inventory_batches')
           .select('id,batch_code,ingredient_id,warehouse,qty,expiry_date', { count: 'exact' })
           .order('id').range(from, to),
         row => row.id,

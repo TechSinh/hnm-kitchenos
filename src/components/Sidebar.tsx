@@ -7,7 +7,7 @@ import {
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
   ShoppingBag, PackagePlus, User, Coffee, BookOpen, History,
   Building2, Apple, Landmark, GitPullRequest, Award, Beaker,
-  PieChart // 🟢 THÊM ICON PIE CHART CHO BÁO CÁO
+  PieChart, GraduationCap
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -42,6 +42,9 @@ const MENU_GROUPS = [
       { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: ClipboardList, adminOnly: false },
       { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple, adminOnly: false },
       
+      // 🟢 THÊM MENU ĐIỀU CHỈNH SUẤT ĂN VÀO ĐÂY
+      { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator, adminOnly: false },
+      
       { name: 'Quản lý Thực đơn', path: '/menu-manager', icon: BookOpen, adminOnly: true },
       { name: 'Món ăn & Công thức', path: '/dishes', icon: Utensils, adminOnly: true },
       { name: 'Nhật ký Sơ chế & Waste', path: '/food-preparation', icon: ShieldAlert, adminOnly: false },
@@ -67,9 +70,7 @@ const MENU_GROUPS = [
   {
     group: 'IV. TÀI CHÍNH & NHÂN SỰ',
     items: [
-      // 🟢 THÊM TRANG BÁO CÁO SUẤT ĂN VÀO ĐÂY
       { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: PieChart, adminOnly: true },
-      
       { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, adminOnly: true },
       { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: Calculator, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
@@ -78,6 +79,7 @@ const MENU_GROUPS = [
       { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true },
       { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false },
       { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar, adminOnly: false },
+      { name: 'Đào tạo & Kỹ năng', path: '/training-skills', icon: GraduationCap, adminOnly: false },
       { name: 'Khoa Phòng', path: '/departments', icon: Building2, adminOnly: false },
     ]
   },
@@ -183,7 +185,6 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
             !item.adminOnly
             || isAdmin
             || (isChairmanViewer && item.path === '/dashboard-chairman')
-            // 🟢 CẬP NHẬT QUYỀN XEM BÁO CÁO SUẤT ĂN CHO KẾ TOÁN & BAN GIÁM ĐỐC
             || (isChairmanViewer && item.path === '/daily-meal-report')
             || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi', '/daily-meal-report'].includes(item.path))
             || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase()))

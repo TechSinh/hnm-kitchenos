@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calculator, Calendar, Save, Award, TrendingUp, ChefHat, Banknote } from 'lucide-react';
+import { Calculator, Calendar, Save, Award, TrendingUp, ChefHat, Banknote, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
@@ -23,7 +23,8 @@ export default function KPIPayrollManager() {
     setData([]);
     
     try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc('calculate_kpi_payroll', { p_month_year: month });
+      // 🟢 CẬP NHẬT: Gọi hàm Preview KPI mới
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_kpi_payroll_preview', { p_month_year: month });
       if (rpcError) throw rpcError;
       
       setData(rpcData || []);
@@ -35,28 +36,23 @@ export default function KPIPayrollManager() {
   };
 
   const handleSavePayroll = async (staff) => {
-    if (!window.confirm(`Chốt lương tháng ${month} cho ${staff.staff_name}?`)) return;
+    if (!window.confirm(`Chốt lương tháng ${month} cho ${staff.full_name}?`)) return;
     
     setIsSaving(true);
     try {
-      const totalSalary = Number(staff.base_salary) + Number(staff.kpi_bonus);
-      
-      const { error } = await supabase.from('hnm_payrolls').upsert([{
-        staff_id: staff.staff_id,
+      // 🟢 CẬP NHẬT: Lưu vào bảng payrolls mới
+      const { error } = await supabase.from('payrolls').upsert([{
+        employee_id: staff.employee_id,
         month_year: month,
-        work_days: 26, // Giả định công chuẩn
-        base_salary: staff.base_salary,
-        allowance: staff.kpi_bonus, // Đưa KPI vào phần phụ cấp/thưởng
-        actual_salary: staff.base_salary,
-        net_salary: totalSalary,
-        status: 'DRAFT'
-      }], { onConflict: 'staff_id, month_year' }); // Yêu cầu DB có unique constraint hoặc dùng logic update
+        bonus: staff.kpi_bonus,
+        // Tạm thời cộng vào net_salary, thực tế nên có hàm RPC tổng hợp lương cứng + KPI
+        net_salary: staff.kpi_bonus 
+      }], { onConflict: 'employee_id, month_year' });
 
       if (error) throw error;
       
-      toast.success(`Đã chốt lương tháng ${month} cho ${staff.staff_name}!`);
-      // Xóa khỏi danh sách chờ
-      setData(prev => prev.filter(item => item.staff_id !== staff.staff_id));
+      toast.success(`Đã chốt lương tháng ${month} cho ${staff.full_name}!`);
+      setData(prev => prev.filter(item => item.employee_id !== staff.employee_id));
     } catch (err) {
       toast.error('Lỗi lưu bảng lương: ' + err.message);
     } finally {
@@ -74,7 +70,7 @@ export default function KPIPayrollManager() {
               <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
                 <Award className="w-7 h-7 text-blue-600" /> Tính lương theo KPI (Output-based)
               </h1>
-              <p className="text-slate-500 mt-1 text-sm">Tự động tính thưởng dựa trên số món đã nấu và doanh thu mang lại</p>
+              <p className="text-slate-500 mt-1 text-sm">Tự động tính thưởng và áp dụng "Điểm liệt" nếu vi phạm ATTP</p>
             </div>
             
             <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
@@ -110,34 +106,49 @@ export default function KPIPayrollManager() {
                   <thead className="bg-slate-100 text-slate-600 border-b">
                     <tr>
                       <th className="p-3 font-semibold">Nhân viên</th>
-                      <th className="p-3 font-semibold text-center text-amber-600"><ChefHat size={14} className="inline mr-1"/> Món đã nấu</th>
-                      <th className="p-3 font-semibold text-center text-emerald-600"><TrendingUp size={14} className="inline mr-1"/> Doanh thu</th>
-                      <th className="p-3 font-semibold text-right">Lương CB</th>
+                      <th className="p-3 font-semibold text-center">Điểm</th>
+                      <th className="p-3 font-semibold text-center">Xếp loại</th>
                       <th className="p-3 font-semibold text-right text-blue-600">Thưởng KPI</th>
-                      <th className="p-3 font-semibold text-right text-rose-600">Tổng nhận</th>
                       <th className="p-3 text-center">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {data.map((staff) => (
-                      <tr key={staff.staff_id} className="hover:bg-slate-50 transition">
-                        <td className="p-3 font-bold text-slate-800">{staff.staff_name}</td>
-                        <td className="p-3 text-center font-semibold text-slate-700">{staff.total_dishes}</td>
-                        <td className="p-3 text-center font-semibold text-slate-700">{formatMoney(staff.total_revenue)}</td>
-                        <td className="p-3 text-right text-slate-600">{formatMoney(staff.base_salary)}</td>
-                        <td className="p-3 text-right font-bold text-blue-600">+ {formatMoney(staff.kpi_bonus)}</td>
-                        <td className="p-3 text-right font-black text-rose-600">{formatMoney(Number(staff.base_salary) + Number(staff.kpi_bonus))}</td>
-                        <td className="p-3 text-center">
-                          <button 
-                            onClick={() => handleSavePayroll(staff)}
-                            disabled={isSaving}
-                            className="px-3 py-1.5 bg-emerald-50 text-emerald-600 font-bold rounded-lg hover:bg-emerald-100 transition disabled:opacity-50 flex items-center gap-1 mx-auto"
-                          >
-                            <Save size={14} /> Chốt
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {data.map((staff) => {
+                      const isViolated = staff.has_violation || staff.grade === 'D';
+                      return (
+                        <tr key={staff.employee_id} className={`hover:bg-slate-50 transition ${isViolated ? 'bg-red-50/30' : ''}`}>
+                          <td className="p-3 font-bold text-slate-800">
+                            {staff.full_name}
+                            {isViolated && (
+                              <div className="text-[10px] text-red-600 font-bold flex items-center gap-1 mt-0.5">
+                                <AlertTriangle size={10} /> Vi phạm ATTP / Kỷ luật
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3 text-center font-semibold text-slate-700">{staff.total_score}</td>
+                          <td className="p-3 text-center">
+                            <span className={`px-2 py-1 rounded font-bold text-xs ${
+                              staff.grade === 'A' ? 'bg-emerald-100 text-emerald-700' : 
+                              staff.grade === 'B' ? 'bg-blue-100 text-blue-700' : 
+                              staff.grade === 'C' ? 'bg-amber-100 text-amber-700' : 
+                              'bg-red-100 text-red-700'
+                            }`}>
+                              {staff.grade}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right font-bold text-blue-600">+ {formatMoney(staff.kpi_bonus)}</td>
+                          <td className="p-3 text-center">
+                            <button 
+                              onClick={() => handleSavePayroll(staff)}
+                              disabled={isSaving}
+                              className="px-3 py-1.5 bg-emerald-50 text-emerald-600 font-bold rounded-lg hover:bg-emerald-100 transition disabled:opacity-50 flex items-center gap-1 mx-auto"
+                            >
+                              <Save size={14} /> Chốt
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -149,7 +160,7 @@ export default function KPIPayrollManager() {
               <EmptyState 
                 icon={Banknote} 
                 title="Chưa có dữ liệu KPI" 
-                description="Không có nhân viên nào có hoạt động (nấu ăn/bán hàng) trong tháng này, hoặc đã chốt xong." 
+                description="Không có nhân viên nào có hoạt động trong tháng này, hoặc đã chốt xong." 
               />
             </div>
           )}

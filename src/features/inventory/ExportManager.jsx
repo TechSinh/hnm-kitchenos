@@ -7,23 +7,21 @@ import { vietnamDate } from '../../utils/vietnamDate.mjs';
 import { resolveScannedBatch } from './batchScan.mjs';
 import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
 
+// 🔁 Đổi sang hnm_inventory_batches. Nếu DB thật là inventory_batches → bỏ prefix.
 const loadBatches = () => loadCompletePages(
-  (from, to) => supabase.from('inventory_batches').select('*', { count: 'exact' }).gt('qty', 0).order('id').range(from, to),
+  (from, to) => supabase.from('hnm_inventory_batches').select('*', { count: 'exact' }).gt('qty', 0).order('id').range(from, to),
   batch => batch.id,
 );
 
-// 🟢 HÀM FORMAT NGÀY GIỜ (Thêm Giờ:Phút)
 const formatDateTime = (dateStr) => {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return '';
-  
   const day = d.getDate().toString().padStart(2, '0');
   const month = (d.getMonth() + 1).toString().padStart(2, '0');
   const year = d.getFullYear();
   const hours = d.getHours().toString().padStart(2, '0');
   const minutes = d.getMinutes().toString().padStart(2, '0');
-  
   return `${hours}:${minutes} - ${day}/${month}/${year}`;
 };
 
@@ -48,27 +46,30 @@ export default function ExportManager() {
 function ExportPanel({ userId }) {
   const [exports, setExports] = useState([]);
   const [ingredients, setIngredients] = useState([]);
-  const [batches, setBatches] = useState([]); 
+  const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [scanCode, setScanCode] = useState('');
-  
-  // 🟢 STATE CHO MODAL CHI TIẾT
+
+  // 🟢 MODAL CHI TIẾT
   const [viewExport, setViewExport] = useState(null);
+  const [viewItems, setViewItems] = useState([]);
+  const [loadingItems, setLoadingItems] = useState(false);
 
   const [form, setForm] = useState({
-    export_code: '', export_date: new Date().toISOString().split('T')[0], export_type: 'INTERNAL_B1', warehouse: '', notes: '', items: [{ ingredient_id: '', quantity: '' }]
+    export_code: '', export_date: new Date().toISOString().split('T')[0], export_type: 'INTERNAL_B1',
+    warehouse: '', notes: '', items: [{ ingredient_id: '', quantity: '' }],
   });
 
   const fetchData = async () => {
     setLoading(true);
     try {
       const [resExports, resIng, resBatches] = await Promise.all([
-        supabase.from('stock_exports').select('*').order('created_at', { ascending: false }),
-        supabase.from('ingredients').select('*').order('item_name'),
-        loadBatches()
+        supabase.from('hnm_stock_issues').select('*').order('created_at', { ascending: false }),
+        supabase.from('hnm_ingredients').select('*').order('item_name'),
+        loadBatches(),
       ]);
       if (resExports.error) throw resExports.error;
       if (resIng.error) throw resIng.error;
@@ -76,20 +77,22 @@ function ExportPanel({ userId }) {
       setIngredients(resIng.data || []);
       setBatches(resBatches);
     } catch (err) {
-      toast.error("Lỗi tải dữ liệu: " + err.message);
+      toast.error('Lỗi tải dữ liệu: ' + err.message);
     } finally { setLoading(false); }
   };
 
   useEffect(() => { fetchData(); }, []);
 
   const handleOpenModal = () => {
-    setForm({ export_code: generateExportCode(), export_date: vietnamDate(), export_type: 'INTERNAL_B1', warehouse: '', notes: '', items: [{ ingredient_id: '', quantity: '' }] });
+    setForm({
+      export_code: generateExportCode(), export_date: vietnamDate(), export_type: 'INTERNAL_B1',
+      warehouse: '', notes: '', items: [{ ingredient_id: '', quantity: '' }],
+    });
     setShowModal(true);
   };
 
   const handleAddItem = () => setForm({ ...form, items: [...form.items, { ingredient_id: '', quantity: '' }] });
   const handleRemoveItem = (index) => setForm({ ...form, items: form.items.filter((_, i) => i !== index) });
-  
   const handleItemChange = (index, field, value) => {
     const newItems = [...form.items];
     newItems[index][field] = value;
@@ -99,7 +102,8 @@ function ExportPanel({ userId }) {
   const handleScan = () => {
     try {
       const batch = resolveScannedBatch(batches, form.warehouse, scanCode);
-      if (!ingredients.some(ing => ing.ingredient_id === batch.ingredient_id)) throw new Error('Không tìm thấy nguyên liệu.');
+      if (!ingredients.some(ing => ing.ingredient_id === batch.ingredient_id))
+        throw new Error('Không tìm thấy nguyên liệu.');
       setForm(current => {
         if (current.items.some(item => item.ingredient_id === batch.ingredient_id)) return current;
         const items = [...current.items];
@@ -114,44 +118,68 @@ function ExportPanel({ userId }) {
   };
 
   const getTotalBatchQty = (ingId) => {
-    const relevantBatches = form.warehouse 
+    const relevantBatches = form.warehouse
       ? batches.filter(b => b.ingredient_id === ingId && b.warehouse === form.warehouse)
       : batches.filter(b => b.ingredient_id === ingId);
     return relevantBatches.reduce((sum, b) => sum + Number(b.qty || 0), 0);
   };
 
+  // 🔁 GỌI RPC MỚI: fn_issue_ingredient_batch
   const handleSave = async () => {
     if (!form.export_code || !form.warehouse) return toast.warning('Vui lòng chọn Kho xuất!');
-    if (form.items.some(i => !i.ingredient_id || Number(i.quantity) <= 0)) return toast.warning('Nhập đủ NVL và số lượng > 0!');
+    if (form.items.some(i => !i.ingredient_id || Number(i.quantity) <= 0))
+      return toast.warning('Nhập đủ NVL và số lượng > 0!');
 
     setSaving(true);
     try {
-      const { data, error } = await supabase.rpc('fn_process_export_fefo_v2', {
+      const { data, error } = await supabase.rpc('fn_issue_ingredient_batch', {
         p_idempotency_key: crypto.randomUUID(),
         p_export_code: form.export_code.trim(),
         p_export_date: form.export_date,
         p_export_type: form.export_type,
         p_notes: form.notes,
+        p_warehouse: form.warehouse,
         p_items: form.items.map(i => ({ ingredient_id: i.ingredient_id, quantity: Number(i.quantity) })),
-        p_warehouses: [form.warehouse]
       });
 
       if (error) throw error;
-      if (data && data.success === false) throw new Error(data.message); 
-      if (!data || !data.export_code) throw new Error("Database không trả về mã phiếu!");
+      if (data && data.success === false) throw new Error(data.message);
+      if (!data || !data.export_code) throw new Error('Database không trả về mã phiếu!');
 
-      toast.success('Xuất kho FEFO thành công!');
+      toast.success(`Xuất kho FEFO thành công! Tổng giá vốn: ${Number(data.total_amount || 0).toLocaleString('vi-VN')} đ`);
       setShowModal(false);
       await fetchData();
     } catch (error) {
       console.error(error);
       toast.error(`Lỗi xuất kho: ${error.message}`);
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   };
 
-  const filteredExports = useMemo(() => exports.filter(e => String(e.export_code || '').toLowerCase().includes(searchTerm.toLowerCase())), [exports, searchTerm]);
+  // 🟢 Tải chi tiết khi mở modal
+  const openView = async (ex) => {
+    setViewExport(ex);
+    setViewItems([]);
+    setLoadingItems(true);
+    try {
+      const { data, error } = await supabase
+        .from('hnm_stock_issue_items')
+        .select(`
+          id, ingredient_id, batch_id, quantity, unit_cost, total_cost,
+          hnm_ingredients!ingredient_id(item_name, unit),
+          hnm_inventory_batches!batch_id(batch_code)
+        `)
+        .eq('issue_id', ex.id);
+      if (error) throw error;
+      setViewItems(data || []);
+    } catch (e) {
+      toast.error('Lỗi tải chi tiết: ' + e.message);
+    } finally { setLoadingItems(false); }
+  };
+
+  const filteredExports = useMemo(
+    () => exports.filter(e => String(e.export_code || '').toLowerCase().includes(searchTerm.toLowerCase())),
+    [exports, searchTerm],
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -172,27 +200,21 @@ function ExportPanel({ userId }) {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            {/* 🟢 CẬP NHẬT TIÊU ĐỀ CỘT NGÀY XUẤT */}
             <thead className="bg-slate-100 border-b text-slate-600"><tr><th className="px-4 py-3">Mã Phiếu</th><th className="px-4 py-3">Thời Gian Xuất</th><th className="px-4 py-3">Loại Xuất</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr><td colSpan="5" className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-500"/></td></tr>
               ) : filteredExports.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="text-center py-8 text-slate-500 font-medium">
-                    Chưa có phiếu xuất kho nào. Hãy bấm "Tạo Phiếu Xuất" để bắt đầu.
-                  </td>
-                </tr>
+                <tr><td colSpan="5" className="text-center py-8 text-slate-500 font-medium">Chưa có phiếu xuất kho nào. Hãy bấm "Tạo Phiếu Xuất" để bắt đầu.</td></tr>
               ) : (
                 filteredExports.map(ex => (
                   <tr key={ex.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-bold text-slate-800">{ex.export_code}</td>
-                    {/* 🟢 DÙNG HÀM FORMAT MỚI CÓ GIỜ/PHÚT */}
                     <td className="px-4 py-3 text-slate-600">{formatDateTime(ex.created_at || ex.export_date)}</td>
                     <td className="px-4 py-3"><span className={`px-2 py-1 rounded text-xs font-bold ${EXPORT_TYPES[ex.export_type]?.color}`}>{EXPORT_TYPES[ex.export_type]?.label}</span></td>
                     <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate">{ex.notes || '-'}</td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => setViewExport(ex)} className="px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded text-xs font-bold">Chi tiết</button>
+                      <button onClick={() => openView(ex)} className="px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded text-xs font-bold">Chi tiết</button>
                     </td>
                   </tr>
                 ))
@@ -278,35 +300,40 @@ function ExportPanel({ userId }) {
               <h3 className="font-bold text-lg flex items-center gap-2">Chi Tiết Phiếu Xuất</h3>
               <button onClick={() => setViewExport(null)} className="hover:text-red-400"><X className="w-5 h-5"/></button>
             </div>
-            
+
             <div className="p-5 overflow-y-auto">
               <div className="mb-4 text-sm text-slate-600 space-y-1">
                 <p><strong className="text-slate-800">Mã phiếu:</strong> {viewExport.export_code}</p>
-                {/* 🟢 THÊM GIỜ/PHÚT VÀO MODAL CHI TIẾT */}
                 <p><strong className="text-slate-800">Thời gian tạo:</strong> {formatDateTime(viewExport.created_at || viewExport.export_date)}</p>
                 <p><strong className="text-slate-800">Ghi chú:</strong> {viewExport.notes || 'Không có'}</p>
+                {viewExport.total_amount != null && (
+                  <p><strong className="text-slate-800">Tổng giá vốn:</strong> <span className="text-blue-600 font-bold">{Number(viewExport.total_amount).toLocaleString('vi-VN')} đ</span></p>
+                )}
               </div>
-              
+
               <table className="w-full text-left text-sm border-t">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
                     <th className="py-2 px-2">Nguyên liệu</th>
-                    <th className="py-2 px-2 text-right">Số lượng xuất</th>
+                    <th className="py-2 px-2">Lô</th>
+                    <th className="py-2 px-2 text-right">SL</th>
+                    <th className="py-2 px-2 text-right">Giá vốn</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {viewExport.items && Array.isArray(viewExport.items) && viewExport.items.length > 0 ? (
-                    viewExport.items.map((item, idx) => {
-                      const ing = ingredients.find(i => i.ingredient_id === item.ingredient_id);
-                      return (
-                        <tr key={idx}>
-                          <td className="py-2 px-2 font-medium text-slate-800">{ing?.item_name || item.ingredient_id}</td>
-                          <td className="py-2 px-2 text-right font-bold text-blue-600">{item.quantity} {ing?.unit || ''}</td>
-                        </tr>
-                      );
-                    })
+                  {loadingItems ? (
+                    <tr><td colSpan="4" className="text-center py-4"><Loader2 className="w-5 h-5 animate-spin mx-auto text-blue-500"/></td></tr>
+                  ) : viewItems.length > 0 ? (
+                    viewItems.map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-2 px-2 font-medium text-slate-800">{item.hnm_ingredients?.item_name || item.ingredient_id}</td>
+                        <td className="py-2 px-2 text-slate-500 text-xs">{item.hnm_inventory_batches?.batch_code || '-'}</td>
+                        <td className="py-2 px-2 text-right font-bold text-blue-600">{item.quantity} {item.hnm_ingredients?.unit || ''}</td>
+                        <td className="py-2 px-2 text-right text-slate-700">{Number(item.total_cost || 0).toLocaleString('vi-VN')} đ</td>
+                      </tr>
+                    ))
                   ) : (
-                    <tr><td colSpan="2" className="text-center py-4 text-slate-500 italic">Phiếu này được tạo trước khi cập nhật hệ thống nên không có chi tiết NVL.</td></tr>
+                    <tr><td colSpan="4" className="text-center py-4 text-slate-500 italic">Không có chi tiết.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -318,7 +345,6 @@ function ExportPanel({ userId }) {
           </div>
         </div>
       )}
-
     </div>
   );
 }

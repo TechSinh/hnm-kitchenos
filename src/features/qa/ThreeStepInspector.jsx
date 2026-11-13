@@ -7,7 +7,8 @@ import { disposeMockInspection, getMockInspections, getMockLogs, saveMockInspect
 import { 
   ClipboardCheck, Plus, Search, Loader2, X, 
   CheckCircle2, AlertTriangle, Thermometer, Scale, 
-  Clock, FileSignature, Box
+  Clock, FileSignature, Box, Printer,
+  UploadCloud
 } from 'lucide-react';
 
 const INITIAL_FORM_DATA = {
@@ -24,10 +25,17 @@ const INITIAL_FORM_DATA = {
   coreTemp: '',
   holdingTemp: '',
   thawLogId: '',
-  sensory: false,
-  coldTemperature: false,
-  documents: false,
-  expiry: false
+  // Các tiêu chí đánh giá
+  sensory: true,
+  coldTemperature: true,
+  documents: true,
+  expiry: true,
+  // 🟢 TIÊU CHÍ MỚI CHO BƯỚC 2 & 3
+  separateTools: true, 
+  timeUnder2Hours: true,
+  // Mới
+  rejectReason: '',
+  evidence_url: ''
 };
 
 const mockBatches = [{ batch_id: 'mock-batch-qa', dish_name: 'Món ăn mẫu', batch_date: new Date().toISOString().slice(0, 10), status: 'PACKAGED' }];
@@ -48,6 +56,12 @@ export default function ThreeStepInspector() {
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [disposalKeys, setDisposalKeys] = useState({});
   const [thawLogs, setThawLogs] = useState([]);
+
+  // State cho Upload ảnh
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+
+  const [printTarget, setPrintTarget] = useState(null);
 
   // --- FETCH DATA ---
   const fetchInspections = async () => {
@@ -80,8 +94,7 @@ export default function ThreeStepInspector() {
         return;
       }
       const { data, error } = await supabase.from('hnm_food_safety_logs').select('id,data,note,created_at').eq('log_type', 'THAW').order('created_at', { ascending: false }).limit(100);
-      if (error) toast.error(`Không tải được ghi chú rã đông C.5.05-BM: ${error.message}`);
-      else setThawLogs(data || []);
+      if (!error) setThawLogs(data || []);
     };
     fetchThawLogs();
   }, []);
@@ -90,9 +103,9 @@ export default function ThreeStepInspector() {
   const filteredInspections = useMemo(() => {
     return inspections.filter(item => {
       const matchSearch = 
-        item.dish_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (item.dish_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (item.sample_box_code && item.sample_box_code.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        item.inspector_signature.toLowerCase().includes(searchTerm.toLowerCase());
+        (item.inspector_signature || '').toLowerCase().includes(searchTerm.toLowerCase());
       
       const matchStep = filterStep === 'ALL' || item.step_type.toString() === filterStep;
       
@@ -103,6 +116,8 @@ export default function ThreeStepInspector() {
   // --- HANDLERS ---
   const handleOpenModal = async () => {
     setFormData(INITIAL_FORM_DATA);
+    setImageFile(null);
+    setImagePreview('');
     setBatchLoadError(false);
     setIdempotencyKey(crypto.randomUUID());
     setLoadingBatches(true);
@@ -122,45 +137,74 @@ export default function ThreeStepInspector() {
     } catch (err) {
       setBatchLoadError(true);
       setProductionBatches([]);
-      toast.error(`Không tải được mẻ sản xuất để liên kết kiểm thực: ${err.message}`);
+      toast.error(`Không tải được mẻ sản xuất: ${err.message}`);
     } finally {
       setLoadingBatches(false);
     }
   };
 
-  const handleSave = async () => {
-    if (batchLoadError) {
-      toast.error('Không thể ghi kiểm thực khi chưa tải được danh sách mẻ Bếp B1.');
-      return;
+  const handleImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setImageFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => setImagePreview(reader.result);
+      reader.readAsDataURL(file);
     }
+  };
+
+  const handleSave = async () => {
+    if (batchLoadError) return toast.error('Lỗi tải mẻ Bếp B1.');
     if (!formData.dish_name.trim() || !formData.inspector_signature.trim() || !formData.production_batch_id) {
-      toast.error('Vui lòng chọn mẻ Bếp B1, nhập Tên món và Người kiểm tra.');
-      return;
+      return toast.error('Vui lòng chọn mẻ Bếp B1, nhập Tên món và Người kiểm tra.');
     }
 
-    const details = {
-      step: Number(formData.step_type),
-      foodType: formData.foodType,
-      coreTemp: formData.coreTemp,
-      holdingTemp: formData.holdingTemp,
-      sampleType: formData.sampleType,
-      sampleAmount: formData.sample_weight_ml,
-      storageTemp: formData.storage_temp,
-      sealed: formData.sealed,
-      sensory: formData.sensory,
-      coldTemperature: formData.coldTemperature,
-      documents: formData.documents,
-      expiry: formData.expiry,
-      thawLogId: Number(formData.step_type) === 2 ? formData.thawLogId : ''
-    };
-    const validationError = validateInspection(details);
-    if (validationError) {
-      toast.error(validationError);
-      return;
+    // Kiểm tra nếu có tiêu chí nào "Không đạt" thì bắt buộc nhập lý do
+    const isStep1 = formData.step_type === 1;
+    const hasReject = isStep1 && (!formData.sensory || !formData.coldTemperature || !formData.documents || !formData.expiry);
+    if (hasReject && !formData.rejectReason.trim()) {
+      return toast.error('Vui lòng nhập lý do Không đạt ở phần Kiểm tra tiếp nhận.');
     }
 
     setSubmitting(true);
     try {
+      let uploadedUrl = formData.evidence_url;
+
+      // 1. Upload ảnh nếu có
+      if (imageFile) {
+        const fileExt = imageFile.name.split('.').pop();
+        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+        const { error: uploadError } = await supabase.storage
+          .from('qa_evidences')
+          .upload(fileName, imageFile);
+          
+        if (uploadError) throw new Error("Lỗi upload ảnh: " + uploadError.message);
+        
+        const { data: { publicUrl } } = supabase.storage.from('qa_evidences').getPublicUrl(fileName);
+        uploadedUrl = publicUrl;
+      }
+
+      // 2. Chuẩn bị payload (Đã thêm 2 trường mới)
+      const details = {
+        step: Number(formData.step_type),
+        foodType: formData.foodType,
+        coreTemp: formData.coreTemp,
+        holdingTemp: formData.holdingTemp,
+        sampleType: formData.sampleType,
+        sampleAmount: formData.sample_weight_ml,
+        storageTemp: formData.storage_temp,
+        sealed: formData.sealed,
+        sensory: formData.sensory,
+        coldTemperature: formData.coldTemperature,
+        documents: formData.documents,
+        expiry: formData.expiry,
+        separateTools: formData.separateTools, // 🟢 MỚI
+        timeUnder2Hours: formData.timeUnder2Hours, // 🟢 MỚI
+        rejectReason: formData.rejectReason,
+        evidence_url: uploadedUrl,
+        thawLogId: Number(formData.step_type) === 2 ? formData.thawLogId : ''
+      };
+
       const payload = {
         p_key: idempotencyKey,
         p_step: Number(formData.step_type),
@@ -172,6 +216,7 @@ export default function ThreeStepInspector() {
         p_signature: formData.inspector_signature.trim(),
         p_details: details
       };
+
       if (isMockDataEnabled) {
         saveMockInspection(payload);
       } else {
@@ -179,11 +224,11 @@ export default function ThreeStepInspector() {
         if (error) throw error;
       }
 
-      toast.success('Đã ghi nhận vào Sổ kiểm thực 3 bước!');
+      toast.success('Đã ghi nhận vào Sổ kiểm thực!');
       setIsModalOpen(false);
       fetchInspections();
     } catch (err) {
-      toast.error('Lỗi lưu dữ liệu: ' + err.message);
+      toast.error(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -201,18 +246,12 @@ export default function ThreeStepInspector() {
         if (error) throw error;
       }
       toast.success('Đã hủy mẫu lưu');
-      setDisposalKeys((keys) => {
-        const nextKeys = { ...keys };
-        delete nextKeys[id];
-        return nextKeys;
-      });
       fetchInspections();
     } catch (err) {
       toast.error('Lỗi cập nhật: ' + err.message);
     }
   };
 
-  // --- RENDER HELPERS ---
   const getStepBadge = (step) => {
     switch (step) {
       case 1: return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700">Bước 1: Trước chế biến</span>;
@@ -222,51 +261,67 @@ export default function ThreeStepInspector() {
     }
   };
 
-  const checkIsExpired = (expiryTime) => {
-    return new Date(expiryTime) < new Date();
-  };
+  const checkIsExpired = (expiryTime) => new Date(expiryTime) < new Date();
+  const handlePrint = () => window.print();
+
+  // Component con hiển thị nút Đạt / Không đạt
+  const CriteriaToggle = ({ label, field }) => (
+    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
+      <span className="text-sm font-semibold text-slate-700">{label}</span>
+      <div className="flex gap-1">
+        <button 
+          type="button" 
+          onClick={() => setFormData({...formData, [field]: true})}
+          className={`px-3 py-1 rounded text-xs font-bold transition ${formData[field] ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-500'}`}
+        >Đạt</button>
+        <button 
+          type="button" 
+          onClick={() => setFormData({...formData, [field]: false})}
+          className={`px-3 py-1 rounded text-xs font-bold transition ${!formData[field] ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-500'}`}
+        >Lỗi</button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
+    <div className="space-y-6 max-w-[1400px] mx-auto pb-10 relative">
+      
+      {/* CSS IN ẤN */}
+      <style>{`
+        @media print {
+          @page { size: A4 portrait; margin: 15mm; }
+          body * { visibility: hidden !important; }
+          #print-modal, #print-modal * { visibility: visible !important; }
+          #print-modal { position: absolute; left: 0; top: 0; width: 100%; background: white; }
+          #print-modal .no-print { display: none !important; }
+          #printable-area { 
+            box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 !important;
+            width: 100% !important; font-family: "Times New Roman", Times, serif !important;
+          }
+        }
+      `}</style>
+
       {/* HEADER */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 no-print">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <ClipboardCheck className="text-emerald-600" /> Sổ Kiểm thực 3 Bước & Lưu mẫu
           </h1>
           <p className="text-sm text-slate-500 mt-1">Tuân thủ QĐ 1246/QĐ-BYT (Lưu mẫu 24h, nhiệt độ 2-8°C)</p>
         </div>
-        <button 
-          onClick={handleOpenModal}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-emerald-200 transition flex items-center gap-2"
-        >
+        <button onClick={handleOpenModal} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 transition">
           <Plus size={18} /> Ghi nhận Kiểm thực
         </button>
       </div>
 
-      {!isMockDataEnabled && <SopQuickReference context="Kiểm thực 3 bước" />}
-      {isMockDataEnabled && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">MOCK DATA — dữ liệu lưu trong bộ nhớ và sẽ mất khi tải lại trang.</p>}
-
       {/* TABLE SECTION */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        {/* Toolbar */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden no-print">
         <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row justify-between gap-4">
           <div className="relative w-full md:w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Tìm tên món, mã hộp, người ký..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
+            <input type="text" placeholder="Tìm tên món, mã hộp, người ký..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" />
           </div>
-          
-          <select 
-            value={filterStep}
-            onChange={(e) => setFilterStep(e.target.value)}
-            className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
+          <select value={filterStep} onChange={(e) => setFilterStep(e.target.value)} className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 outline-none">
             <option value="ALL">Tất cả các bước</option>
             <option value="1">Bước 1: Trước chế biến</option>
             <option value="2">Bước 2: Trong chế biến</option>
@@ -274,10 +329,9 @@ export default function ThreeStepInspector() {
           </select>
         </div>
 
-        {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
               <tr>
                 <th className="p-4 font-semibold">Món ăn & Bước</th>
                 <th className="p-4 font-semibold">Thông tin Lưu mẫu</th>
@@ -288,130 +342,87 @@ export default function ThreeStepInspector() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-10 text-slate-500">
-                    <Loader2 className="animate-spin inline mr-2 text-emerald-600" size={24} />
-                    Đang tải dữ liệu...
-                  </td>
-                </tr>
-              ) : filteredInspections.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-10 text-slate-400">
-                    <ClipboardCheck size={48} className="mx-auto mb-3 opacity-20" />
-                    Chưa có dữ liệu kiểm thực.
-                  </td>
-                </tr>
-              ) : (
-                filteredInspections.map((item) => {
-                  const isExpired = checkIsExpired(item.expiry_time);
-                  
-                  return (
-                    <tr key={item.id} className="border-b border-slate-100 hover:bg-slate-50 transition">
-                      <td className="p-4">
-                        <div className="font-bold text-slate-800 mb-1">{item.dish_name}</div>
-                        {getStepBadge(item.step_type)}
-                        {item.inspection_details && item.step_type === 2 && <div className="mt-1 text-xs">Nhiệt độ tâm: {item.inspection_details.coreTemp}°C</div>}
-                        {item.inspection_details && item.step_type === 3 && <div className="mt-1 text-xs">Giữ nóng: {item.inspection_details.holdingTemp}°C</div>}
-                        {item.thaw_log_id && <div className="mt-1 whitespace-normal text-xs">{thawLogs.find(log => log.id === item.thaw_log_id)?.note || 'Không tải được ghi chú rã đông đã liên kết.'}</div>}
-                      </td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-2 mb-1 text-slate-700 font-semibold">
-                          <Box size={14} className="text-slate-400" /> {item.sample_box_code || 'Không có hộp'}
-                        </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                          <Scale size={14} /> Khối lượng: <span className="font-semibold">{item.sample_weight_ml} {item.sample_type === 'SOLID' ? 'g' : item.sample_type === 'LIQUID' ? 'ml' : 'g/ml (chưa phân loại)'}</span>
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <div className={`flex items-center gap-2 text-sm font-bold ${
-                          Number(item.storage_temp) < 2 || Number(item.storage_temp) > 8 ? 'text-red-600' : 'text-emerald-600'
-                        }`}>
-                          <Thermometer size={16} /> {item.storage_temp}°C
-                        </div>
-                        {(Number(item.storage_temp) < 2 || Number(item.storage_temp) > 8) && (
-                          <div className="text-[10px] text-red-500 mt-1 flex items-center gap-1 font-semibold"><AlertTriangle size={12}/> Sai quy chuẩn (2-8°C)</div>
-                        )}
-                      </td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-2 text-slate-700 text-xs font-semibold mb-1">
-                          <Clock size={14} /> {new Date(item.expiry_time).toLocaleString('vi-VN')}
-                        </div>
-                        <div className={`text-[10px] font-bold ${isExpired ? 'text-red-500' : 'text-blue-500'}`}>
-                          {isExpired ? 'Đã hết hạn lưu mẫu' : 'Đang trong thời gian lưu'}
-                        </div>
-                      </td>
-                      <td className="p-4 text-center">
-                        {item.status === 'Disposed' ? (
-                          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">Đã hủy mẫu</span>
-                        ) : isExpired ? (
-                          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700 border border-amber-200">Chờ hủy mẫu</span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
-                            <CheckCircle2 size={12}/> Đang lưu
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-4 text-center">
-                        <div className="flex flex-col items-center gap-2">
-                          <div className="flex items-center gap-1 text-[11px] text-slate-500 italic">
-                            <FileSignature size={12} /> {item.inspector_signature}
-                          </div>
-                          {item.status === 'Storing' && (isExpired || item.status === 'Incidents') && (
-                            <button 
-                              onClick={() => handleDisposeSample(item.id)}
-                              className="px-3 py-1 bg-red-50 text-red-600 text-[11px] font-bold rounded-lg border border-red-200 hover:bg-red-100 transition"
-                            >
-                              Hủy mẫu
-                            </button>
+              {filteredInspections.map((item) => {
+                const isExpired = checkIsExpired(item.expiry_time);
+                return (
+                  <tr key={item.id} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className="p-4">
+                      <div className="font-bold text-slate-800 mb-1">{item.dish_name}</div>
+                      {getStepBadge(item.step_type)}
+                      {item.inspection_details?.rejectReason && (
+                        <div className="mt-1 text-xs text-red-600 font-bold bg-red-50 px-2 py-1 rounded inline-block">Lỗi: {item.inspection_details.rejectReason}</div>
+                      )}
+                    </td>
+                    <td className="p-4">
+                      {item.step_type === 3 ? (
+                        <>
+                          <div className="flex items-center gap-2 mb-1 text-slate-700 font-semibold"><Box size={14} className="text-slate-400" /> {item.sample_box_code || 'Không có hộp'}</div>
+                          <div className="flex items-center gap-2 text-xs text-slate-500"><Scale size={14} /> KL: <span className="font-semibold">{item.sample_weight_ml} {item.sample_type === 'SOLID' ? 'g' : 'ml'}</span></div>
+                        </>
+                      ) : (
+                        <span className="text-slate-400 italic text-xs">Chỉ lưu ở Bước 3</span>
+                      )}
+                    </td>
+                    <td className="p-4">
+                      {item.step_type === 3 ? (
+                        <div className={`flex items-center gap-2 text-sm font-bold ${Number(item.storage_temp) < 2 || Number(item.storage_temp) > 8 ? 'text-red-600' : 'text-emerald-600'}`}><Thermometer size={16} /> {item.storage_temp}°C</div>
+                      ) : '-'}
+                    </td>
+                    <td className="p-4">
+                      {item.step_type === 3 ? (
+                        <>
+                          <div className="flex items-center gap-2 text-slate-700 text-xs font-semibold mb-1"><Clock size={14} /> {new Date(item.expiry_time).toLocaleString('vi-VN')}</div>
+                          <div className={`text-[10px] font-bold ${isExpired ? 'text-red-500' : 'text-blue-500'}`}>{isExpired ? 'Đã hết hạn' : 'Đang lưu'}</div>
+                        </>
+                      ) : '-'}
+                    </td>
+                    <td className="p-4 text-center">
+                      {item.step_type === 3 ? (
+                        item.status === 'Disposed' ? <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">Đã hủy</span> : isExpired ? <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Chờ hủy</span> : <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Đang lưu</span>
+                      ) : '-'}
+                    </td>
+                    <td className="p-4 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="flex items-center gap-1 text-[11px] text-slate-500 italic"><FileSignature size={12} /> {item.inspector_signature}</div>
+                        <div className="flex gap-2">
+                          <button onClick={() => setPrintTarget(item)} className="px-3 py-1 bg-blue-50 text-blue-600 text-[11px] font-bold rounded-lg border border-blue-200 hover:bg-blue-100 flex items-center gap-1"><Printer size={12} /> In</button>
+                          {item.status === 'Storing' && isExpired && item.step_type === 3 && (
+                            <button onClick={() => handleDisposeSample(item.id)} className="px-3 py-1 bg-red-50 text-red-600 text-[11px] font-bold rounded-lg border border-red-200 hover:bg-red-100">Hủy mẫu</button>
                           )}
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* MODAL THÊM MỚI */}
+      {/* MODAL THÊM MỚI (ĐÃ NÂNG CẤP LOGIC) */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden my-8">
-            <div className="bg-slate-800 p-5 text-white flex justify-between items-center">
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <ClipboardCheck className="text-emerald-400" /> Ghi nhận Kiểm thực
-              </h2>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white transition">
-                <X size={20}/>
-              </button>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto no-print">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-8">
+            <div className="bg-slate-800 p-5 text-white flex justify-between items-center sticky top-0 z-10">
+              <h2 className="text-lg font-bold flex items-center gap-2"><ClipboardCheck className="text-emerald-400" /> Ghi nhận Kiểm thực</h2>
+              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white"><X size={20}/></button>
             </div>
             
             <div className="p-6 space-y-5">
+              {/* Chọn mẻ */}
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Mẻ sản xuất Bếp B1 <span className="text-red-500">*</span></label>
-                <select
-                  value={formData.production_batch_id}
-                  onChange={(e) => {
+                <select value={formData.production_batch_id} onChange={(e) => {
                     const batch = productionBatches.find((item) => item.batch_id === e.target.value);
                     setFormData({ ...formData, production_batch_id: e.target.value, dish_name: batch?.dish_name || formData.dish_name });
-                  }}
-                  disabled={loadingBatches || batchLoadError}
-                  required
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm disabled:bg-slate-100"
-                >
-                  <option value="">{loadingBatches ? 'Đang tải mẻ sản xuất...' : 'Chọn mẻ sản xuất'}</option>
-                  {productionBatches.map((batch) => (
-                    <option key={batch.batch_id} value={batch.batch_id}>
-                      {batch.dish_name} · {batch.batch_date} · {batch.status}
-                    </option>
-                  ))}
+                  }} disabled={loadingBatches} required className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                  <option value="">{loadingBatches ? 'Đang tải...' : 'Chọn mẻ sản xuất'}</option>
+                  {productionBatches.map((batch) => (<option key={batch.batch_id} value={batch.batch_id}>{batch.dish_name} · {batch.batch_date} · {batch.status}</option>))}
                 </select>
-                {batchLoadError && <p className="mt-1 text-xs text-red-600">Không thể ghi kiểm thực cho đến khi tải danh sách mẻ thành công.</p>}
               </div>
 
+              {/* Chọn bước */}
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-2">Bước kiểm thực <span className="text-red-500">*</span></label>
                 <div className="grid grid-cols-3 gap-2">
@@ -420,121 +431,190 @@ export default function ThreeStepInspector() {
                   <button onClick={() => setFormData({...formData, step_type: 3})} className={`py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 3 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 3 (Trước ăn)</button>
                 </div>
               </div>
+
+              {/* FORM ĐỘNG THEO BƯỚC */}
               {formData.step_type === 1 && (
-                <fieldset className="space-y-2 rounded-lg border p-3 text-sm">
-                  <legend className="font-bold">Kiểm tra tiếp nhận</legend>
-                  {[['sensory', 'Cảm quan'], ['coldTemperature', 'Nhiệt độ hàng lạnh'], ['documents', 'Hồ sơ pháp lý'], ['expiry', 'Hạn sử dụng']].map(([key, label]) => (
-                    <label className="flex items-center gap-2" key={key}><input type="checkbox" checked={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.checked })} />{label} đạt</label>
-                  ))}
-                </fieldset>
-              )}
-              {formData.step_type === 2 && (
-                <>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="text-sm">Nhóm món
-                    <select className="w-full rounded-xl border p-2" value={formData.foodType} onChange={e => setFormData({ ...formData, foodType: e.target.value })}>
-                      <option value="MEAT_FISH">Thịt / cá</option><option value="SOUP">Canh / súp</option>
-                    </select>
-                  </label>
-                  <label className="text-sm">Nhiệt độ tâm (°C)
-                    <input type="number" step="0.1" className="w-full rounded-xl border p-2" value={formData.coreTemp} onChange={e => setFormData({ ...formData, coreTemp: e.target.value })} />
-                  </label>
-                </div>
-                <label className="block text-sm">Ghi chú rã đông Mẫu số 2 C.5.05-BM (tùy chọn)
-                  <select className="w-full rounded-xl border p-2" value={formData.thawLogId} onChange={e => setFormData({ ...formData, thawLogId: e.target.value })}>
-                    <option value="">Không liên kết</option>
-                    {thawLogs.map(log => <option key={log.id} value={log.id}>{log.data.ingredient} — {log.note}</option>)}
-                  </select>
-                </label>
-                </>
-              )}
-              {formData.step_type === 3 && (
-                <label className="block text-sm">Nhiệt độ giữ nóng (°C)
-                  <input type="number" step="0.1" className="w-full rounded-xl border p-2" value={formData.holdingTemp} onChange={e => setFormData({ ...formData, holdingTemp: e.target.value })} />
-                </label>
-              )}
-
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">Tên món ăn <span className="text-red-500">*</span></label>
-                <input 
-                  type="text" 
-                  value={formData.dish_name}
-                  onChange={(e) => setFormData({...formData, dish_name: e.target.value})}
-                  placeholder="VD: Phở bò, Cháo xay..."
-                  readOnly={Boolean(formData.production_batch_id)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none read-only:bg-slate-50"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <label className="text-sm">Loại mẫu
-                  <select className="w-full rounded-xl border p-2" value={formData.sampleType} onChange={e => setFormData({ ...formData, sampleType: e.target.value })}>
-                    <option value="SOLID">Đặc (g)</option><option value="LIQUID">Lỏng (ml)</option>
-                  </select>
-                </label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.sealed} onChange={e => setFormData({ ...formData, sealed: e.target.checked })} />Đã niêm phong mẫu</label>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Mã hộp lưu mẫu</label>
-                  <input 
-                    type="text" 
-                    value={formData.sample_box_code}
-                    onChange={(e) => setFormData({...formData, sample_box_code: e.target.value})}
-                    placeholder="VD: HOP-01"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Khối lượng (g/ml)</label>
-                  <input 
-                    type="number" 
-                    value={formData.sample_weight_ml}
-                    onChange={(e) => setFormData({...formData, sample_weight_ml: e.target.value})}
-                    placeholder=">= 100g hoặc 150ml"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
-                  />
-                  {Number(formData.sample_weight_ml) < (formData.sampleType === 'SOLID' ? 100 : 150) && (
-                    <p className="text-[10px] text-red-500 mt-1 font-semibold">Cảnh báo: Mẫu đặc từ 100g, mẫu lỏng từ 150ml.</p>
+                <div className="space-y-2 rounded-xl border border-slate-200 p-3 bg-white">
+                  <h4 className="font-bold text-slate-700 text-sm mb-2">Kiểm tra tiếp nhận</h4>
+                  <div className="grid grid-cols-2 gap-2">
+                    <CriteriaToggle label="Cảm quan" field="sensory" />
+                    <CriteriaToggle label="Nhiệt độ hàng lạnh" field="coldTemperature" />
+                    <CriteriaToggle label="Hồ sơ pháp lý" field="documents" />
+                    <CriteriaToggle label="Hạn sử dụng" field="expiry" />
+                  </div>
+                  {(!formData.sensory || !formData.coldTemperature || !formData.documents || !formData.expiry) && (
+                    <div className="mt-3">
+                      <label className="block text-xs font-bold text-red-600 mb-1">Lý do Không đạt (*)</label>
+                      <textarea value={formData.rejectReason} onChange={e => setFormData({...formData, rejectReason: e.target.value})} placeholder="VD: Thịt có mùi hôi, tem mác bị rách..." className="w-full border border-red-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-red-500 outline-none bg-red-50" rows="2" />
+                    </div>
                   )}
                 </div>
+              )}
+
+              {formData.step_type === 2 && (
+                <div className="space-y-4 rounded-xl border border-slate-200 p-3 bg-white">
+                  <h4 className="font-bold text-slate-700 text-sm mb-2">Kiểm tra trong chế biến</h4>
+                  <div className="grid grid-cols-2 gap-4">
+                    <label className="text-sm font-semibold">Nhóm món
+                      <select className="w-full rounded-xl border p-2 mt-1" value={formData.foodType} onChange={e => setFormData({ ...formData, foodType: e.target.value })}>
+                        <option value="MEAT_FISH">Thịt / cá</option><option value="SOUP">Canh / súp</option>
+                      </select>
+                    </label>
+                    <label className="text-sm font-semibold">Nhiệt độ tâm (°C) <span className="text-red-500">*</span>
+                      <input type="number" step="0.1" className="w-full rounded-xl border p-2 mt-1 focus:ring-emerald-500" value={formData.coreTemp} onChange={e => setFormData({ ...formData, coreTemp: e.target.value })} required />
+                    </label>
+                  </div>
+                  <CriteriaToggle label="Dụng cụ sống/chín đã tách biệt" field="separateTools" />
+                </div>
+              )}
+
+              {formData.step_type === 3 && (
+                <div className="space-y-4 rounded-xl border border-slate-200 p-3 bg-white">
+                  <h4 className="font-bold text-slate-700 text-sm mb-2">Kiểm tra trước khi ăn</h4>
+                  <label className="block text-sm font-semibold">Nhiệt độ giữ nóng (°C) <span className="text-red-500">*</span>
+                    <input type="number" step="0.1" className="w-full rounded-xl border p-2 mt-1 focus:ring-emerald-500" value={formData.holdingTemp} onChange={e => setFormData({ ...formData, holdingTemp: e.target.value })} required />
+                  </label>
+                  <CriteriaToggle label="Thời gian từ nấu đến ăn < 2 giờ" field="timeUnder2Hours" />
+                </div>
+              )}
+
+              {/* ẢNH MINH CHỨNG */}
+              <div className="border border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 text-center">
+                <label className="block text-sm font-semibold text-slate-700 mb-2">Ảnh minh chứng (Tùy chọn)</label>
+                {imagePreview ? (
+                  <div className="relative inline-block">
+                    <img src={imagePreview} alt="Preview" className="h-32 object-cover rounded-lg shadow-md border border-slate-300" />
+                    <button onClick={() => { setImageFile(null); setImagePreview(''); }} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow hover:bg-red-600"><X size={14}/></button>
+                  </div>
+                ) : (
+                  <label className="cursor-pointer flex flex-col items-center justify-center text-slate-500 hover:text-emerald-600 transition">
+                    <UploadCloud size={32} className="mb-2" />
+                    <span className="text-xs font-semibold">Bấm để tải ảnh lên</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                  </label>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Nhiệt độ bảo quản (°C)</label>
-                  <input 
-                    type="number" 
-                    value={formData.storage_temp}
-                    onChange={(e) => setFormData({...formData, storage_temp: e.target.value})}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">Tiêu chuẩn: 2°C - 8°C</p>
+              {/* 🟢 CHỈ HIỂN THỊ LƯU MẪU KHI LÀ BƯỚC 3 */}
+              {formData.step_type === 3 && (
+                <div className="grid grid-cols-3 gap-4 border-t pt-4 bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1">Mã hộp lưu mẫu <span className="text-red-500">*</span></label>
+                    <input type="text" value={formData.sample_box_code} onChange={(e) => setFormData({...formData, sample_box_code: e.target.value})} placeholder="VD: HOP-01" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" required />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1">Khối lượng (g/ml) <span className="text-red-500">*</span></label>
+                    <input type="number" value={formData.sample_weight_ml} onChange={(e) => setFormData({...formData, sample_weight_ml: e.target.value})} placeholder=">= 100g" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" required />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1">Nhiệt độ bảo quản (°C)</label>
+                    <input type="number" value={formData.storage_temp} onChange={(e) => setFormData({...formData, storage_temp: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Người kiểm thực (Ký tên) <span className="text-red-500">*</span></label>
-                  <input 
-                    type="text" 
-                    value={formData.inspector_signature}
-                    onChange={(e) => setFormData({...formData, inspector_signature: e.target.value})}
-                    placeholder="VD: Nguyễn Văn A"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
-                  />
-                </div>
+              )}
+
+              {/* NGƯỜI KÝ */}
+              <div className="border-t pt-4">
+                <label className="block text-sm font-semibold text-slate-700 mb-1">Người kiểm thực (Ký tên) <span className="text-red-500">*</span></label>
+                <input type="text" value={formData.inspector_signature} onChange={(e) => setFormData({...formData, inspector_signature: e.target.value})} placeholder="VD: Nguyễn Văn A" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700" required />
               </div>
             </div>
             
-            <div className="p-4 bg-slate-50 border-t flex justify-between items-center">
-              <span className="text-xs text-slate-500 italic flex items-center gap-1">
-                <Clock size={14}/> Hệ thống tự động tính hạn lưu mẫu 24h.
-              </span>
-              <div className="flex gap-3">
-                <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
-                <button 
-                  onClick={handleSave}
-                  disabled={submitting}
-                  className="px-6 py-2 text-sm font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
-                >
-                  {submitting && <Loader2 className="animate-spin" size={18} />} Lưu Sổ
-                </button>
+            <div className="p-4 bg-slate-50 border-t flex justify-end gap-3 sticky bottom-0">
+              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
+              <button onClick={handleSave} disabled={submitting} className="px-6 py-2 text-sm font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2">
+                {submitting && <Loader2 className="animate-spin" size={18} />} Lưu Sổ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL IN BIÊN BẢN (ĐÃ CẬP NHẬT TIÊU CHÍ MỚI) */}
+      {printTarget && (
+        <div id="print-modal" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="no-print fixed top-4 right-4 flex gap-2 z-50">
+            <button onClick={() => setPrintTarget(null)} className="px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"><X className="w-5 h-5" /> Đóng</button>
+            <button onClick={handlePrint} className="px-4 py-2 bg-blue-600 text-white rounded-lg shadow-lg font-semibold hover:bg-blue-700 transition flex items-center gap-2 animate-bounce"><Printer className="w-5 h-5" /> In Ngay</button>
+          </div>
+
+          <div className="bg-white w-full max-w-[210mm] min-h-[297mm] p-10 md:p-16 shadow-2xl text-slate-900 my-8" id="printable-area">
+            <div className="text-center mb-8">
+              <h3 className="font-bold text-lg uppercase">Công ty Cổ phần TM Hoàng Nhật Minh</h3>
+              <h3 className="font-bold text-lg uppercase mb-4">Bộ phận Bếp ăn Bệnh viện Bạch Mai CS2</h3>
+              <div className="border-t border-black w-32 mx-auto mb-4"></div>
+              <h1 className="text-2xl font-black uppercase mb-1">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</h1>
+              <h2 className="text-lg font-bold mb-6">Độc lập - Tự do - Hạnh phúc</h2>
+              <div className="border-b-2 border-black w-48 mx-auto mb-8"></div>
+              <h1 className="text-2xl font-black text-emerald-700 uppercase tracking-wider mb-2">BIÊN BẢN KIỂM THỰC 3 BƯỚC</h1>
+              <p className="italic text-sm">(Mã số: {printTarget.batch_key || printTarget.id.split('-')[0]})</p>
+            </div>
+
+            <div className="space-y-4 text-base leading-relaxed">
+              <p><strong>Hôm nay, ngày {new Date(printTarget.created_at).getDate()} tháng {new Date(printTarget.created_at).getMonth() + 1} năm {new Date(printTarget.created_at).getFullYear()}</strong></p>
+              
+              <p><strong>1. Thông tin mẻ sản xuất:</strong></p>
+              <ul className="list-disc pl-6 space-y-2">
+                <li><strong>Tên món ăn:</strong> {printTarget.dish_name}</li>
+                <li><strong>Bước kiểm thực:</strong> Bước {printTarget.step_type}</li>
+              </ul>
+
+              <p className="mt-4"><strong>2. Kết quả kiểm tra chi tiết:</strong></p>
+              <div className="p-4 bg-slate-50 border border-slate-300 rounded text-lg font-medium">
+                {printTarget.step_type === 1 && (
+                  <ul className="list-disc pl-6">
+                    <li>Cảm quan: {printTarget.inspection_details?.sensory ? 'Đạt' : 'Không đạt'}</li>
+                    <li>Nhiệt độ hàng lạnh: {printTarget.inspection_details?.coldTemperature ? 'Đạt' : 'Không đạt'}</li>
+                    <li>Hồ sơ pháp lý: {printTarget.inspection_details?.documents ? 'Đạt' : 'Không đạt'}</li>
+                    <li>Hạn sử dụng: {printTarget.inspection_details?.expiry ? 'Đạt' : 'Không đạt'}</li>
+                    {printTarget.inspection_details?.rejectReason && <li className="text-red-600 font-bold">Lý do lỗi: {printTarget.inspection_details.rejectReason}</li>}
+                  </ul>
+                )}
+                {printTarget.step_type === 2 && (
+                  <ul className="list-disc pl-6">
+                    <li>Nhóm món: {printTarget.inspection_details?.foodType === 'MEAT_FISH' ? 'Thịt / Cá' : 'Canh / Súp'}</li>
+                    <li>Nhiệt độ tâm: <strong>{printTarget.inspection_details?.coreTemp}°C</strong></li>
+                    <li>Dụng cụ sống/chín tách biệt: {printTarget.inspection_details?.separateTools ? 'Đạt' : 'Không đạt'}</li>
+                  </ul>
+                )}
+                {printTarget.step_type === 3 && (
+                  <ul className="list-disc pl-6">
+                    <li>Nhiệt độ giữ nóng: <strong>{printTarget.inspection_details?.holdingTemp}°C</strong></li>
+                    <li>Thời gian từ nấu đến ăn {'<'} 2h: {printTarget.inspection_details?.timeUnder2Hours ? 'Đạt' : 'Không đạt'}</li>
+                  </ul>
+                )}
+                
+                {/* Hiển thị ảnh minh chứng nếu có */}
+                {printTarget.inspection_details?.evidence_url && (
+                  <div className="mt-4">
+                    <p className="font-bold mb-2">Ảnh minh chứng:</p>
+                    <img src={printTarget.inspection_details.evidence_url} alt="Minh chứng" className="max-h-64 object-contain border border-slate-300 rounded" />
+                  </div>
+                )}
+              </div>
+
+              {/* 🟢 CHỈ IN LƯU MẪU KHI LÀ BƯỚC 3 */}
+              {printTarget.step_type === 3 && (
+                <>
+                  <p className="mt-4"><strong>3. Thông tin lưu mẫu:</strong></p>
+                  <ul className="list-disc pl-6 space-y-2">
+                    <li><strong>Mã hộp lưu mẫu:</strong> {printTarget.sample_box_code || 'Không có'}</li>
+                    <li><strong>Nhiệt độ bảo quản:</strong> {printTarget.storage_temp}°C</li>
+                    <li><strong>Hạn lưu mẫu:</strong> {new Date(printTarget.expiry_time).toLocaleString('vi-VN')}</li>
+                  </ul>
+                </>
+              )}
+            </div>
+
+            <div className="flex justify-between mt-16 text-center">
+              <div className="w-1/2">
+                <h3 className="font-bold mb-1 uppercase">Người kiểm thực</h3>
+                <p className="italic text-sm mb-16">(Ký và ghi rõ họ tên)</p>
+                <p className="font-bold text-lg">{printTarget.inspector_signature}</p>
+              </div>
+              <div className="w-1/2">
+                <h3 className="font-bold mb-1 uppercase">Trưởng bộ phận / Ban Giám Đốc</h3>
+                <p className="italic text-sm mb-16">(Ký và ghi rõ họ tên)</p>
               </div>
             </div>
           </div>

@@ -6,7 +6,6 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-import { loadCanonicalStaff } from '../../lib/staffDirectory';
 
 const SHIFTS_CONFIG = [
   { id: 'SANG', name: 'Ca Sáng', start: '06:00', end: '14:00' },
@@ -36,18 +35,30 @@ export default function AttendanceManager() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const staffDirectory = await loadCanonicalStaff();
-      setEmployees([...staffDirectory].sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')));
+      // 🟢 1. Lấy danh sách nhân viên từ bảng `employees`
+      const { data: staffData, error: staffErr } = await supabase
+        .from('employees')
+        .select('id, full_name, employee_code')
+        .eq('status', 'ACTIVE');
+      if (staffErr) throw staffErr;
+      
+      setEmployees([...(staffData || [])].sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')));
 
+      // 🟢 2. Lấy log chấm công trong ngày từ bảng `timekeeping_logs`
       const { data: logsData, error: logsErr } = await supabase
-        .from('hnm_attendance')
+        .from('timekeeping_logs')
         .select('*')
         .eq('work_date', todayStr)
-        .order('created_at', { ascending: false });
+        .order('check_in', { ascending: false });
 
       if (logsErr) throw logsErr;
-      const staffById = new Map(staffDirectory.map((staff) => [staff.id, staff]));
-      setTodayLogs((logsData || []).map((log) => ({ ...log, staff: staffById.get(log.staff_id) || null })));
+      
+      const staffById = new Map((staffData || []).map((staff) => [staff.id, staff]));
+      setTodayLogs((logsData || []).map((log) => ({ 
+        ...log, 
+        staff: staffById.get(log.employee_id) || null 
+      })));
+      
     } catch (err: any) {
       toast.error("Lỗi tải dữ liệu: " + err.message);
     } finally {
@@ -57,7 +68,7 @@ export default function AttendanceManager() {
 
   useEffect(() => { fetchData(); }, []);
 
-  const getEmployeeLog = (empId: string) => todayLogs.find(log => log.staff_id === empId);
+  const getEmployeeLog = (empId: string) => todayLogs.find(log => log.employee_id === empId);
 
   const handleCheckInOut = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,12 +78,14 @@ export default function AttendanceManager() {
     setIsSubmitting(true);
 
     try {
-      const now = new Date().toISOString();
+      const nowIso = new Date().toISOString();
 
       if (!existingLog) {
+        // LOGIC CHECK-IN
         const shiftInfo = SHIFTS_CONFIG.find(s => s.id === selectedShift);
         if (!shiftInfo) throw new Error("Ca làm việc không hợp lệ");
         
+        // Tính giờ bắt đầu ca để check đi muộn
         const [startHour, startMinute] = shiftInfo.start.split(':').map(Number);
         const shiftStartTime = new Date();
         shiftStartTime.setHours(startHour, startMinute, 0, 0);
@@ -80,18 +93,41 @@ export default function AttendanceManager() {
         let status: string = 'PRESENT';
         if (new Date() > shiftStartTime) status = 'LATE';
 
-        const { error } = await supabase.from('hnm_attendance').insert([{
-          staff_id: selectedEmployeeId, work_date: todayStr, check_in_time: now, shift_type: selectedShift, status, source: 'MANUAL'
+        // Tính giờ tan ca chuẩn (shift_end_time) để làm căn cứ tính OT sau này
+        const [endHour, endMinute] = shiftInfo.end.split(':').map(Number);
+        const shiftEndTime = new Date();
+        shiftEndTime.setHours(endHour, endMinute, 0, 0);
+        // Xử lý ca đêm (qua ngày hôm sau)
+        if (endHour < startHour) {
+          shiftEndTime.setDate(shiftEndTime.getDate() + 1);
+        }
+
+        const { error } = await supabase.from('timekeeping_logs').insert([{
+          employee_id: selectedEmployeeId, 
+          work_date: todayStr, 
+          check_in: nowIso, 
+          shift_type: selectedShift, 
+          shift_end_time: shiftEndTime.toISOString(),
+          status, 
+          method: 'MANUAL'
         }]);
+        
         if (error) throw error;
         toast.success(`Đã ghi nhận VÀO CA (${shiftInfo.name}). ${status === 'LATE' ? 'Đi muộn!' : ''}`);
-      } else if (existingLog && !existingLog.check_out_time) {
-        const { error } = await supabase.from('hnm_attendance').update({ check_out_time: now }).eq('id', existingLog.id);
+        
+      } else if (existingLog && !existingLog.check_out) {
+        // LOGIC CHECK-OUT
+        const { error } = await supabase
+          .from('timekeeping_logs')
+          .update({ check_out: nowIso })
+          .eq('id', existingLog.id);
+          
         if (error) throw error;
         toast.success("Đã ghi nhận TAN CA thành công!");
       } else {
         toast.error("Nhân viên này đã hoàn thành ca làm việc hôm nay!");
       }
+      
       setSelectedEmployeeId('');
       fetchData();
     } catch (err: any) {
@@ -104,7 +140,7 @@ export default function AttendanceManager() {
   const stats = useMemo(() => ({
     totalIn: todayLogs.length,
     lateCount: todayLogs.filter(l => l.status === 'LATE').length,
-    completed: todayLogs.filter(l => l.check_out_time).length,
+    completed: todayLogs.filter(l => l.check_out).length,
   }), [todayLogs]);
 
   const formatTime = (isoString: string) => {
@@ -153,12 +189,12 @@ export default function AttendanceManager() {
                 <option value="">-- Tìm tên nhân viên --</option>
                 {employees.map(emp => {
                   const log = getEmployeeLog(emp.id);
-                  return <option key={emp.id} value={emp.id}>{emp.full_name} ({emp.employee_code}) {log ? (log.check_out_time ? ' - Đã xong ca' : ' - Đang trong ca') : ''}</option>;
+                  return <option key={emp.id} value={emp.id}>{emp.full_name} ({emp.employee_code}) {log ? (log.check_out ? ' - Đã xong ca' : ' - Đang trong ca') : ''}</option>;
                 })}
               </select>
             </div>
 
-            {(!selectedEmployeeId || !getEmployeeLog(selectedEmployeeId) || getEmployeeLog(selectedEmployeeId)?.check_out_time) && (
+            {(!selectedEmployeeId || !getEmployeeLog(selectedEmployeeId) || getEmployeeLog(selectedEmployeeId)?.check_out) && (
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-2">Ca làm việc</label>
                 <div className="grid grid-cols-2 gap-2">
@@ -171,15 +207,15 @@ export default function AttendanceManager() {
               </div>
             )}
 
-            {selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out_time && (
+            {selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out && (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3">
                 <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div><div className="text-sm font-bold text-amber-800">Đang trong ca</div><div className="text-xs text-amber-700 mt-1">Giờ vào: {formatTime(getEmployeeLog(selectedEmployeeId).check_in_time)}</div></div>
+                <div><div className="text-sm font-bold text-amber-800">Đang trong ca</div><div className="text-xs text-amber-700 mt-1">Giờ vào: {formatTime(getEmployeeLog(selectedEmployeeId).check_in)}</div></div>
               </div>
             )}
 
-            <button type="submit" disabled={isSubmitting || !selectedEmployeeId} className={`w-full py-4 rounded-xl font-bold text-white flex items-center justify-center gap-2 shadow-lg transition-transform hover:-translate-y-0.5 ${selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out_time ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-200' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'}`}>
-              {isSubmitting ? <RefreshCw className="w-5 h-5 animate-spin" /> : (selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out_time) ? <><LogOut className="w-5 h-5"/> XÁC NHẬN TAN CA</> : <><LogIn className="w-5 h-5"/> XÁC NHẬN VÀO CA</>}
+            <button type="submit" disabled={isSubmitting || !selectedEmployeeId} className={`w-full py-4 rounded-xl font-bold text-white flex items-center justify-center gap-2 shadow-lg transition-transform hover:-translate-y-0.5 ${selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-200' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'}`}>
+              {isSubmitting ? <RefreshCw className="w-5 h-5 animate-spin" /> : (selectedEmployeeId && getEmployeeLog(selectedEmployeeId) && !getEmployeeLog(selectedEmployeeId)?.check_out) ? <><LogOut className="w-5 h-5"/> XÁC NHẬN TAN CA</> : <><LogIn className="w-5 h-5"/> XÁC NHẬN VÀO CA</>}
             </button>
           </form>
         </div>
@@ -200,10 +236,10 @@ export default function AttendanceManager() {
                   <tr key={log.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-6 py-4"><div className="font-bold text-slate-800">{log.staff?.full_name}</div><div className="text-xs text-slate-500 font-mono mt-0.5">{log.staff?.employee_code}</div></td>
                     <td className="px-6 py-4 text-center"><span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md text-xs font-bold">{SHIFTS_CONFIG.find(s => s.id === log.shift_type)?.name || log.shift_type}</span></td>
-                    <td className="px-6 py-4 text-center font-bold text-emerald-600">{formatTime(log.check_in_time)}</td>
-                    <td className="px-6 py-4 text-center font-bold text-rose-600">{formatTime(log.check_out_time)}</td>
+                    <td className="px-6 py-4 text-center font-bold text-emerald-600">{formatTime(log.check_in)}</td>
+                    <td className="px-6 py-4 text-center font-bold text-rose-600">{formatTime(log.check_out)}</td>
                     <td className="px-6 py-4 text-center">
-                      {log.status === 'LATE' ? <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-md border border-red-200"><AlertCircle className="w-3.5 h-3.5"/> Đi muộn</span> : log.check_out_time ? <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md"><CheckCircle2 className="w-3.5 h-3.5"/> Đã về</span> : <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200"><Clock className="w-3.5 h-3.5"/> Đang làm</span>}
+                      {log.status === 'LATE' ? <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-md border border-red-200"><AlertCircle className="w-3.5 h-3.5"/> Đi muộn</span> : log.check_out ? <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md"><CheckCircle2 className="w-3.5 h-3.5"/> Đã về</span> : <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200"><Clock className="w-3.5 h-3.5"/> Đang làm</span>}
                     </td>
                   </tr>
                 ))}

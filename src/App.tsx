@@ -36,6 +36,9 @@ const PatientManager = lazy(() => import('./features/patients/PatientManager'));
 const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/ClinicalMealsManager'));
 const WasteManager = lazy(() => import('./features/waste/WasteManager'));
 
+// 🟢 ĐÃ SỬA ĐƯỜNG DẪN IMPORT (Từ clinical-meals thành pos)
+const MealPortionAdjustment = lazy(() => import('./features/pos/MealPortionAdjustment'));
+
 // ===== IV. QUẢN TRỊ KHO =====
 const InventoryProcurementSuite = lazy(() => import('./features/inventory/InventoryProcurementSuite'));
 const IngredientReceiptManager = lazy(() => import('./features/inventory/IngredientReceiptManager'));
@@ -70,8 +73,9 @@ const SyncExternalData = lazy(() => import('./features/staff/SyncExternalData'))
 const RecruitmentManager = lazy(() => import('./features/hr/RecruitmentManager'));
 const HospitalInvoiceManager = lazy(() => import('./features/finance/HospitalInvoiceManager'));
 
-// 🟢 IMPORT TRANG BÁO CÁO SUẤT ĂN MỚI
+// 🟢 IMPORT TRANG BÁO CÁO SUẤT ĂN VÀ ĐÀO TẠO
 const DailyMealReport = lazy(() => import('./features/reports/DailyMealReport'));
+const TrainingAndSkills = lazy(() => import('./features/hr/TrainingAndSkills'));
 
 // ===== VII. KIỂM TRA & TÀI LIỆU =====
 const InspectionAndPenalty = lazy(() => import('./features/qa/InspectionAndPenalty'));
@@ -127,7 +131,6 @@ export default function App() {
                     {/* 🟢 DASHBOARD CHỦ TỊCH */}
                     <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE']} />}>
                       <Route path="/dashboard-chairman" element={<ChairmanDashboard />} />
-                      {/* 🟢 ROUTE BÁO CÁO SUẤT ĂN (Dành cho GĐ & Kế toán) */}
                       <Route path="/daily-meal-report" element={<DailyMealReport />} />
                     </Route>
                     
@@ -158,6 +161,10 @@ export default function App() {
                        <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
                        <Route path="/patients" element={<PatientManager />} />
                        <Route path="/waste" element={<WasteManager />} />
+                       
+                       {/* 🟢 ROUTE ĐIỀU CHỈNH SUẤT ĂN */}
+                       <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
+                       
                     </Route>
 
                     {/* 4. NHÓM KHO */}
@@ -192,6 +199,8 @@ export default function App() {
                       <Route path="/payroll-kpi" element={<KPIPayrollManager />} />
                       <Route path="/staff" element={<StaffPage />} />
                       <Route path="/recruitment" element={<RecruitmentManager />} />
+                      {/* 🟢 ROUTE TRANG ĐÀO TẠO & KỸ NĂNG */}
+                      <Route path="/training-skills" element={<TrainingAndSkills />} />
                     </Route>
 
                     {/* 6. NHÓM QA */}

@@ -1,15 +1,15 @@
 // src/features/staff/StaffPage.jsx
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { 
   Plus, Edit, Trash2, Search, Users, X, 
   CheckCircle, Clock, CreditCard, ChevronDown, User, RefreshCw,
-  UserCircle, Wallet, Calculator, Loader2
+  UserCircle, Wallet, Calculator, Loader2, ShieldAlert, Fingerprint
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency, calculatePayroll } from '../../utils/payroll';
-import { useStaffData } from './useStaffData';
+import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 
-// 🟢 Component con: Chọn ngày tháng năm
 const DateInput = ({ value, onChange }) => {
   const parts = value ? value.split('-') : ['', '', ''];
   const year = parts[0] || '', month = parts[1] || '', day = parts[2] || '';
@@ -41,10 +41,8 @@ export default function StaffPage() {
   const { role, loading: authLoading } = useAuth();
   const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
 
-  // Lấy data và actions từ Custom Hook
-  const { staffData, loading, fetchStaff, deleteStaff, bulkDelete, bulkMarkPaid, saveStaff } = useStaffData();
-
-  // State UI
+  const [staffData, setStaffData] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('all');
   const [selectedIds, setSelectedIds] = useState([]); 
@@ -53,22 +51,57 @@ export default function StaffPage() {
   const [formData, setFormData] = useState({});
   const [formTab, setFormTab] = useState('PROFILE'); 
 
-  // Logic UI
+  const fetchStaff = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('employees')
+        .select(`
+          *,
+          contracts (base_salary, is_active)
+        `)
+        .order('employee_code', { ascending: true });
+
+      if (error) throw error;
+      
+      const formattedData = (data || []).map(emp => {
+        const activeContract = emp.contracts?.find(c => c.is_active);
+        return {
+          ...emp,
+          staff_code: emp.employee_code,
+          agree_income: activeContract?.base_salary || 0,
+          net_income: activeContract?.base_salary || 0,
+          department: emp.department_id || 'Chưa xếp', 
+          position: emp.role
+        };
+      });
+      
+      setStaffData(formattedData);
+    } catch (err) {
+      toast.error("Lỗi tải dữ liệu: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStaff();
+  }, []);
+
   const getSortNumber = (code) => {
     if (!code) return 999999;
     const match = String(code).match(/\d+/);
     return match ? parseInt(match[0], 10) : 999999;
   };
 
-  const getDepartments = () => ['all', ...new Set(staffData.map(s => s.department || s.position).filter(Boolean))];
+  const getDepartments = () => ['all', ...new Set(staffData.map(s => s.department).filter(Boolean))];
   
   const handleSelectAll = (e) => e.target.checked ? setSelectedIds(filteredData.map(s => s.id)) : setSelectedIds([]);
-  
   const handleSelectOne = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
 
   const filteredData = useMemo(() => {
     let result = staffData;
-    if (filterDept !== 'all') result = result.filter(s => (s.department || s.position) === filterDept);
+    if (filterDept !== 'all') result = result.filter(s => s.department === filterDept);
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
       result = result.filter(s => s.full_name?.toLowerCase().includes(q) || s.staff_code?.toLowerCase().includes(q) || s.email?.toLowerCase().includes(q));
@@ -96,7 +129,7 @@ export default function StaffPage() {
   const openCreate = () => {
     setEditingStaff(null);
     setFormData({ 
-      status: 'active', payment_status: 'pending', role: 'STAFF',
+      status: 'ACTIVE', role: 'STAFF',
       agree_income: 0, work_days: 0, ot_hour_1: 0, ot_total_amount: 0, allowances: 0,
       bhxh_amount: 0, bhyt_amount: 0, bhtn_amount: 0, tax_amount: 0, net_income: 0
     });
@@ -113,9 +146,61 @@ export default function StaffPage() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
-    const res = await saveStaff(formData, editingStaff?.id);
-    if (res.success) setIsModalOpen(false);
-    else { alert(res.error); setFormTab('PROFILE'); }
+    try {
+      // 1. Lưu vào bảng employees
+      const empPayload = {
+        employee_code: formData.staff_code,
+        full_name: formData.full_name,
+        role: formData.role,
+        status: formData.status,
+        face_id_ref: formData.face_id_ref,
+        health_cert_expiry: formData.health_cert_expiry || null,
+        attp_cert_expiry: formData.attp_cert_expiry || null,
+      };
+
+      let empId = editingStaff?.id;
+
+      if (editingStaff) {
+        const { error } = await supabase.from('employees').update(empPayload).eq('id', empId);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.from('employees').insert([empPayload]).select('id').single();
+        if (error) throw error;
+        empId = data.id;
+      }
+
+      // 2. Lưu hợp đồng (Lương cứng) - 🟢 ĐÃ SỬA LỖI TẠI ĐÂY
+      if (formData.agree_income > 0) {
+        // Bước 2.1: Vô hiệu hóa các hợp đồng cũ của nhân viên này
+        await supabase.from('contracts').update({ is_active: false }).eq('employee_id', empId);
+        
+        // Bước 2.2: Tạo hợp đồng mới
+        const { error: contractErr } = await supabase.from('contracts').insert({
+          employee_id: empId,
+          type: 'DEFINITE',
+          base_salary: formData.agree_income,
+          start_date: new Date().toISOString().split('T')[0],
+          is_active: true
+        });
+        if (contractErr) throw contractErr;
+      }
+
+      toast.success("Đã lưu hồ sơ nhân sự!");
+      setIsModalOpen(false);
+      fetchStaff();
+    } catch (err) {
+      toast.error("Lỗi lưu dữ liệu: " + err.message);
+    }
+  };
+
+  const deleteStaff = async (id) => {
+    if (!window.confirm("Bạn có chắc muốn xóa nhân sự này?")) return;
+    try {
+      const { error } = await supabase.from('employees').delete().eq('id', id);
+      if (error) throw error;
+      toast.success("Đã xóa nhân sự!");
+      fetchStaff();
+    } catch (err) { toast.error("Lỗi xóa: " + err.message); }
   };
 
   if (authLoading || loading) {
@@ -129,7 +214,6 @@ export default function StaffPage() {
 
   return (
     <div className="space-y-6 p-6 max-w-[1700px] mx-auto">
-      
       {/* HEADER */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -162,13 +246,6 @@ export default function StaffPage() {
             <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           </div>
         </div>
-        {selectedIds.length > 0 && isAdmin && (
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-slate-500 mr-2">Đã chọn {selectedIds.length}</span>
-            <button onClick={() => bulkMarkPaid(selectedIds)} className="flex items-center gap-1.5 rounded-lg bg-green-100 px-3 py-2 text-sm font-medium text-green-700 hover:bg-green-200 transition"><CheckCircle size={16}/> Đã Thanh Toán</button>
-            <button onClick={() => bulkDelete(selectedIds)} className="flex items-center gap-1.5 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-200 transition"><Trash2 size={16}/> Xóa</button>
-          </div>
-        )}
       </div>
 
       {/* TABLE */}
@@ -177,66 +254,66 @@ export default function StaffPage() {
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-[#0f172a] text-white">
               <tr>
-                {isAdmin && (
-                  <th className="px-4 py-3 w-10 text-center">
-                    <input type="checkbox" className="w-4 h-4 cursor-pointer" checked={filteredData.length > 0 && selectedIds.length === filteredData.length} onChange={handleSelectAll} />
-                  </th>
-                )}
                 <th className="px-4 py-3">Họ Tên / Mã NV</th>
                 <th className="px-4 py-3">Bộ phận</th>
-                <th className="px-4 py-3">MTCV</th>
+                <th className="px-4 py-3 text-center">Sức khỏe / ATTP</th>
                 <th className="px-4 py-3 text-right">Lương HĐ</th>
-                <th className="px-4 py-3 text-right text-emerald-400 font-bold bg-slate-800 min-w-[160px]">Thực lĩnh</th>
-                <th className="px-4 py-3">Số TK</th>
+                <th className="px-4 py-3 text-center">FaceID</th>
                 <th className="px-4 py-3 text-center">Trạng thái</th>
                 <th className="px-4 py-3 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredData.length === 0 ? (
-                <tr><td colSpan="10" className="p-10 text-center text-slate-500 font-medium">Chưa có dữ liệu nhân sự.</td></tr>
-              ) : filteredData.map(staff => (
-                <tr key={staff.id} className="hover:bg-slate-50 transition-colors">
-                  {isAdmin && (
-                    <td className="px-4 py-3 text-center">
-                      <input type="checkbox" className="w-4 h-4 cursor-pointer" checked={selectedIds.includes(staff.id)} onChange={() => handleSelectOne(staff.id)} />
+                <tr><td colSpan="7" className="p-10 text-center text-slate-500 font-medium">Chưa có dữ liệu nhân sự.</td></tr>
+              ) : filteredData.map(staff => {
+                const isKskExpired = staff.health_cert_expiry && new Date(staff.health_cert_expiry) < new Date();
+                const isAttpExpired = staff.attp_cert_expiry && new Date(staff.attp_cert_expiry) < new Date();
+                
+                return (
+                  <tr key={staff.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                          {staff.full_name?.charAt(0) || <User size={16} />}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-slate-800">{staff.full_name || 'Chưa có tên'}</p>
+                          <p className="text-xs text-slate-500 uppercase">{staff.staff_code || '—'}</p>
+                        </div>
+                      </div>
                     </td>
-                  )}
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
-                        {staff.full_name?.charAt(0) || <User size={16} />}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-slate-800">{staff.full_name || 'Chưa có tên'}</p>
-                        <p className="text-xs text-slate-500 uppercase">{staff.staff_code || '—'}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{staff.department || staff.position || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{staff.mtcv_code || '—'}</td>
-                  <td className="px-4 py-3 text-right">{formatCurrency(staff.agree_income)}</td>
-                  
-                  <td className="px-4 py-3 text-right font-bold text-emerald-600 text-base bg-emerald-50/50">
-                    {formatCurrency(staff.net_income)}
-                  </td>
-                  
-                  <td className="px-4 py-3 text-slate-500 font-mono text-xs">{staff.bank_account || '—'}</td>
-                  <td className="px-4 py-3 text-center">
-                    {staff.payment_status === 'paid' && <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-700"><CheckCircle size={12}/> Đã chuyển</span>}
-                    {staff.payment_status === 'pending' && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700"><Clock size={12}/> Chờ chuyển</span>}
-                    {staff.payment_status === 'cash' && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">Tiền mặt</span>}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <div className="flex justify-center gap-2">
-                      <button onClick={() => openEdit(staff)} className="p-1.5 text-amber-500 hover:bg-amber-100 rounded transition" title="Sửa"><Edit size={18} /></button>
-                      {isAdmin && (
-                        <button onClick={() => deleteStaff(staff.id)} className="p-1.5 text-red-500 hover:bg-red-100 rounded transition" title="Xóa"><Trash2 size={18} /></button>
+                    <td className="px-4 py-3 text-slate-600">{staff.department || '—'}</td>
+                    
+                    {/* Cột cảnh báo chứng chỉ */}
+                    <td className="px-4 py-3 text-center">
+                      {isKskExpired || isAttpExpired ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-1 text-xs font-bold text-red-700" title="Chứng chỉ đã hết hạn! Không được xếp ca.">
+                          <ShieldAlert size={12}/> Hết hạn
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-700">
+                          <CheckCircle size={12}/> Hợp lệ
+                        </span>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+
+                    <td className="px-4 py-3 text-right font-bold text-emerald-600">{formatCurrency(staff.agree_income)}</td>
+                    <td className="px-4 py-3 text-center text-slate-500 font-mono text-xs">{staff.face_id_ref || '—'}</td>
+                    
+                    <td className="px-4 py-3 text-center">
+                      {staff.status === 'ACTIVE' && <span className="inline-flex rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-700">Đang làm</span>}
+                      {staff.status === 'INACTIVE' && <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">Đã nghỉ</span>}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <div className="flex justify-center gap-2">
+                        <button onClick={() => openEdit(staff)} className="p-1.5 text-amber-500 hover:bg-amber-100 rounded transition"><Edit size={18} /></button>
+                        <button onClick={() => deleteStaff(staff.id)} className="p-1.5 text-red-500 hover:bg-red-100 rounded transition"><Trash2 size={18} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -252,7 +329,7 @@ export default function StaffPage() {
             </div>
 
             <div className="flex border-b bg-white">
-              <button type="button" onClick={() => setFormTab('PROFILE')} className={`px-6 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition ${formTab === 'PROFILE' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`}><UserCircle size={16}/> Hồ sơ nhân sự (V4)</button>
+              <button type="button" onClick={() => setFormTab('PROFILE')} className={`px-6 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition ${formTab === 'PROFILE' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`}><UserCircle size={16}/> Hồ sơ nhân sự</button>
               <button type="button" onClick={() => setFormTab('PAYROLL')} className={`px-6 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition ${formTab === 'PAYROLL' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-500'}`}><Wallet size={16}/> Bảng lương & BH</button>
             </div>
 
@@ -262,43 +339,39 @@ export default function StaffPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div><label className="block text-xs font-medium text-slate-600 mb-1">Mã NV (*)</label><input required placeholder="VD: TEST_01" value={formData.staff_code || ''} onChange={e => setFormData({...formData, staff_code: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
                     <div><label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên (*)</label><input required placeholder="VD: Nguyễn Văn Test" value={formData.full_name || ''} onChange={e => setFormData({...formData, full_name: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
-                    <div><label className="block text-xs font-medium text-slate-600 mb-1">Email</label><input type="email" placeholder="test@hnm.vn" value={formData.email || ''} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
-                    <div><label className="block text-xs font-medium text-slate-600 mb-1">Số điện thoại</label><input placeholder="0912345678" value={formData.phone || ''} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
                     
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">Ngày sinh</label>
-                      <DateInput value={formData.date_of_birth || ''} onChange={val => setFormData({...formData, date_of_birth: val})} />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">Ngày vào làm</label>
-                      <DateInput value={formData.hire_date || ''} onChange={val => setFormData({...formData, hire_date: val})} />
-                    </div>
-
                     <div><label className="block text-xs font-medium text-slate-600 mb-1">Chức vụ</label><input placeholder="Bếp trưởng" value={formData.position || ''} onChange={e => setFormData({...formData, position: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
                     <div><label className="block text-xs font-medium text-slate-600 mb-1">Khoa phòng</label><input placeholder="Bộ phận Bếp" value={formData.department || ''} onChange={e => setFormData({...formData, department: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
-                    <div><label className="block text-xs font-medium text-slate-600 mb-1">Mã MTCV</label><input placeholder="BEP_TRUONG" value={formData.mtcv_code || ''} onChange={e => setFormData({...formData, mtcv_code: e.target.value})} className="w-full border rounded-lg p-2 text-sm font-mono focus:ring-2 focus:ring-blue-100 outline-none" /></div>
+                    
+                    <div><label className="block text-xs font-medium text-slate-600 mb-1 flex items-center gap-1"><Fingerprint size={12}/> Mã FaceID (Máy chấm công)</label><input placeholder="VD: 1001" value={formData.face_id_ref || ''} onChange={e => setFormData({...formData, face_id_ref: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
                     <div>
                       <label className="block text-xs font-medium text-slate-600 mb-1">Phân quyền</label>
                       <select value={formData.role || 'STAFF'} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none">
                         <option value="STAFF">Nhân viên</option>
                         <option value="MANAGER">Quản lý</option>
                         <option value="ADMIN">Quản trị viên</option>
-                        <option value="KETOAN">Kế toán</option>
-                        <option value="BEP">Bếp</option>
-                        <option value="KHO">Kho</option>
+                        <option value="CHEF">Bếp</option>
+                        <option value="QA">QA/QC</option>
                       </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Hạn Khám sức khỏe (KSK)</label>
+                      <DateInput value={formData.health_cert_expiry || ''} onChange={val => setFormData({...formData, health_cert_expiry: val})} />
                     </div>
                     <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Hạn chứng chỉ ATTP</label>
+                      <DateInput value={formData.attp_cert_expiry || ''} onChange={val => setFormData({...formData, attp_cert_expiry: val})} />
+                    </div>
+
+                    <div>
                       <label className="block text-xs font-medium text-slate-600 mb-1">Trạng thái</label>
-                      <select value={formData.status || 'active'} onChange={e => setFormData({...formData, status: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none">
-                        <option value="active">Đang làm việc</option>
-                        <option value="inactive">Đã nghỉ</option>
-                        <option value="probation">Thử việc</option>
+                      <select value={formData.status || 'ACTIVE'} onChange={e => setFormData({...formData, status: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none">
+                        <option value="ACTIVE">Đang làm việc</option>
+                        <option value="INACTIVE">Đã nghỉ</option>
+                        <option value="PROBATION">Thử việc</option>
                       </select>
                     </div>
-                    <div><label className="block text-xs font-medium text-slate-600 mb-1">Ngân hàng</label><input placeholder="Techcombank" value={formData.bank_name || ''} onChange={e => setFormData({...formData, bank_name: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" /></div>
-                    <div><label className="block text-xs font-medium text-slate-600 mb-1">Chủ tài khoản</label><input placeholder="VD: NGUYEN VAN TEST" value={formData.bank_owner_name || ''} onChange={e => setFormData({...formData, bank_owner_name: e.target.value})} className="w-full border rounded-lg p-2 text-sm uppercase focus:ring-2 focus:ring-blue-100 outline-none" /></div>
-                    <div><label className="block text-xs font-medium text-slate-600 mb-1">Số tài khoản</label><input placeholder="1900987654321" value={formData.bank_account || ''} onChange={e => setFormData({...formData, bank_account: e.target.value})} className="w-full border rounded-lg p-2 text-sm font-mono focus:ring-2 focus:ring-blue-100 outline-none" /></div>
                   </div>
                 </div>
               )}
@@ -311,25 +384,13 @@ export default function StaffPage() {
                   </div>
 
                   <div>
-                    <h4 className="text-sm font-semibold text-blue-600 mb-3 border-b pb-1">Thu nhập</h4>
-                    <div className="grid grid-cols-4 gap-4">
+                    <h4 className="text-sm font-semibold text-blue-600 mb-3 border-b pb-1">Thu nhập cơ bản (Từ Hợp đồng)</h4>
+                    <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">Lương HĐ (Gross)</label>
                         <input type="number" placeholder="VD: 15000000" value={formData.agree_income || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'agree_income', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-blue-700 font-semibold focus:ring-2 focus:ring-blue-100 outline-none" />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Công</label>
-                        <input type="number" step="0.1" placeholder="VD: 26" value={formData.work_days || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'work_days', e.target.value))} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Giờ OT</label>
-                        <input type="number" placeholder="VD: 10" value={formData.ot_hour_1 || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'ot_hour_1', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-indigo-600 focus:ring-2 focus:ring-blue-100 outline-none" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Tiền OT</label>
-                        <input type="number" placeholder="VD: 500000" value={formData.ot_total_amount || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'ot_total_amount', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-indigo-600 font-semibold focus:ring-2 focus:ring-blue-100 outline-none" />
-                      </div>
-                      <div className="col-span-2">
                         <label className="block text-xs font-medium text-slate-600 mb-1">Phụ cấp</label>
                         <input type="number" placeholder="VD: 300000" value={formData.allowances || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'allowances', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-amber-600 font-semibold focus:ring-2 focus:ring-blue-100 outline-none" />
                       </div>
@@ -337,39 +398,30 @@ export default function StaffPage() {
                   </div>
                   
                   <div>
-                    <h4 className="text-sm font-semibold text-red-600 mb-3 border-b pb-1">Khấu trừ Bảo hiểm & Thuế</h4>
+                    <h4 className="text-sm font-semibold text-red-600 mb-3 border-b pb-1">Khấu trừ Bảo hiểm & Thuế (Tự động)</h4>
                     <div className="grid grid-cols-4 gap-4">
                       <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">BHXH (8%) <span className="text-[10px] text-slate-400 font-normal">(Tự động)</span></label>
-                        <input type="number" placeholder="Tự động tính" value={formData.bhxh_amount || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'bhxh_amount', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 focus:ring-2 focus:ring-red-100 outline-none" />
+                        <label className="block text-xs font-medium text-slate-600 mb-1">BHXH (8%)</label>
+                        <input type="number" value={formData.bhxh_amount || ''} readOnly className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 outline-none" />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">BHYT (1.5%) <span className="text-[10px] text-slate-400 font-normal">(Tự động)</span></label>
-                        <input type="number" placeholder="Tự động tính" value={formData.bhyt_amount || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'bhyt_amount', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 focus:ring-2 focus:ring-red-100 outline-none" />
+                        <label className="block text-xs font-medium text-slate-600 mb-1">BHYT (1.5%)</label>
+                        <input type="number" value={formData.bhyt_amount || ''} readOnly className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 outline-none" />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">BHTN (1%) <span className="text-[10px] text-slate-400 font-normal">(Tự động)</span></label>
-                        <input type="number" placeholder="Tự động tính" value={formData.bhtn_amount || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'bhtn_amount', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 focus:ring-2 focus:ring-red-100 outline-none" />
+                        <label className="block text-xs font-medium text-slate-600 mb-1">BHTN (1%)</label>
+                        <input type="number" value={formData.bhtn_amount || ''} readOnly className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 outline-none" />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">Thuế TNCN</label>
-                        <input type="number" placeholder="VD: 0" value={formData.tax_amount || ''} onChange={e => setFormData(prev => calculatePayroll(prev, 'tax_amount', e.target.value))} className="w-full border rounded-lg p-2 text-sm text-red-600 focus:ring-2 focus:ring-red-100 outline-none" />
+                        <input type="number" value={formData.tax_amount || ''} readOnly className="w-full border rounded-lg p-2 text-sm text-red-600 bg-slate-50 outline-none" />
                       </div>
                     </div>
                   </div>
                   
                   <div className="pt-2">
                     <label className="block text-sm font-bold text-emerald-700 mb-1">THỰC LĨNH (Net) <span className="text-xs font-normal text-emerald-600">(Tự động tính)</span></label>
-                    <input type="number" readOnly placeholder="Hệ thống tự động tính..." value={formData.net_income || ''} className="w-full border-2 border-emerald-500 rounded-lg p-3 text-2xl font-bold text-emerald-600 bg-emerald-50 outline-none cursor-not-allowed" />
-                  </div>
-                  
-                  <div className="pt-2">
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Trạng thái thanh toán</label>
-                    <select value={formData.payment_status || 'pending'} onChange={e => setFormData({...formData, payment_status: e.target.value})} className="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-100 outline-none">
-                      <option value="pending">Chờ chuyển khoản</option>
-                      <option value="paid">Đã chuyển khoản</option>
-                      <option value="cash">Trả tiền mặt</option>
-                    </select>
+                    <input type="number" readOnly value={formData.net_income || ''} className="w-full border-2 border-emerald-500 rounded-lg p-3 text-2xl font-bold text-emerald-600 bg-emerald-50 outline-none cursor-not-allowed" />
                   </div>
                 </div>
               )}

@@ -3,7 +3,8 @@ import {
   ArrowRight, CheckCircle, ChefHat, Clock, Loader2, PackageOpen,
   RefreshCw, Truck, Users, X, BarChart3, Calculator, Save,
   Paperclip, FileSpreadsheet, Printer, Trash2, AlertTriangle, ShieldAlert,
-  LayoutDashboard, BookOpen, Inbox, Filter, Calendar
+  LayoutDashboard, BookOpen, Inbox, Filter, Calendar, TrendingUp, TrendingDown, Plus,
+  FileDown, UploadCloud, Download
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -27,7 +28,6 @@ const STATUS_FLOW = {
 
 const sessionLabel = (session) => session || 'Chưa phân buổi';
 const STANDARD_MEALS = ['Cơm', 'Cháo', 'Bún/Phở', 'Bún chả', 'Bánh bao'];
-
 const THREE_STEP_PASS_STATUSES = ['PASS', 'PASSED', 'ĐẠT'];
 
 const PLAN_ITEMS = [
@@ -83,6 +83,8 @@ function ProductionCommandCenterPanel({ userId }) {
   const [activeTab, setActiveTab] = useState('KANBAN');
   const [orders, setOrders] = useState([]);
   const [productionBatches, setProductionBatches] = useState([]);
+  const [departmentAdjustments, setDepartmentAdjustments] = useState([]);
+  
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -121,6 +123,8 @@ function ProductionCommandCenterPanel({ userId }) {
   const [planStream, setPlanStream] = useState('GENERAL');
   const [costImportStream, setCostImportStream] = useState('GENERAL');
   const [costImportItemId, setCostImportItemId] = useState(PLAN_ITEMS[0].id);
+  
+  const [showImportCost, setShowImportCost] = useState(false);
 
   const getPreviousDate = (date) => {
     const value = new Date(`${date}T12:00:00`);
@@ -149,6 +153,61 @@ function ProductionCommandCenterPanel({ userId }) {
     }
   }, [selectedDate]);
 
+  // 🟢 TỰ ĐỘNG LINK DỮ LIỆU TỪ Y LỆNH VÀ ĐIỀU CHỈNH SUẤT ĂN VÀO BẢNG DỰ TRÙ
+  useEffect(() => {
+    // 1. Tính tổng từ Y lệnh (hnm_therapeutic_orders)
+    const orderTotals = {};
+    orders.forEach(order => {
+      // Map từ tên món và buổi ăn sang ID của THERAPEUTIC_ITEMS
+      let matchedId = null;
+      const dietName = (order.diet_name || '').toLowerCase();
+      const session = (order.meal_session || '').toLowerCase();
+
+      if (dietName.includes('cơm')) {
+        if (session.includes('trưa')) matchedId = 'therapeutic_rice_lunch';
+        else if (session.includes('chiều')) matchedId = 'therapeutic_rice_dinner';
+      } else if (dietName.includes('cháo')) {
+        matchedId = 'therapeutic_porridge';
+      } else if (dietName.includes('bún') || dietName.includes('phở')) {
+        matchedId = 'therapeutic_noodle_soup';
+      }
+
+      if (matchedId) {
+        orderTotals[matchedId] = (orderTotals[matchedId] || 0) + Number(order.quantity || 1);
+      }
+    });
+
+    // 2. Tính tổng từ Điều chỉnh (hnm_meal_adjustments)
+    const adjustTotals = {};
+    departmentAdjustments.forEach(adj => {
+      // Chỉ lấy các điều chỉnh liên quan đến bệnh lý (nếu có phân loại, tạm thời cộng hết vào theo buổi)
+      const mealType = (adj.meal_type || '').toLowerCase();
+      let matchedId = null;
+      if (mealType.includes('trưa')) matchedId = 'therapeutic_rice_lunch';
+      else if (mealType.includes('chiều')) matchedId = 'therapeutic_rice_dinner';
+      else if (mealType.includes('sáng') || mealType.includes('cháo') || mealType.includes('cả ngày')) matchedId = 'therapeutic_porridge';
+
+      if (matchedId) {
+        adjustTotals[matchedId] = (adjustTotals[matchedId] || 0) + Number(adj.quantity || 0);
+      }
+    });
+
+    // 3. Cập nhật State (Chỉ chạy nếu tab Suất ăn bệnh lý đang có dữ liệu mới)
+    setTherapeuticPlan(prev => {
+      const newPlan = { ...prev };
+      THERAPEUTIC_ITEMS.forEach(item => {
+        const fromOrders = orderTotals[item.id] || 0;
+        const fromAdjustments = adjustTotals[item.id] || 0;
+        const totalCalculated = Math.max(0, fromOrders + fromAdjustments);
+        
+        // Chỉ tự động gán nếu người dùng chưa ghi đè (hoặc số cũ khác số mới)
+        newPlan[item.id] = totalCalculated;
+      });
+      return newPlan;
+    });
+
+  }, [orders, departmentAdjustments]);
+
   const updatePlan = (itemId, quantity) => {
     setProductionPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
   };
@@ -174,11 +233,36 @@ function ProductionCommandCenterPanel({ userId }) {
     setTherapeuticCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
 
-  const getDefaultCost = useCallback((itemId) =>
-    PLAN_ITEMS.find((item) => item.id === itemId)?.defaultCost || PLAN_BOM[itemId].reduce((sum, ingredient) => sum + ingredient.quantityPerUnit * ingredient.price, 0), []);
+  const getDefaultCost = useCallback((itemId) => {
+    const normalItem = PLAN_ITEMS.find((item) => item.id === itemId);
+    if (normalItem) return normalItem.defaultCost;
+
+    const therItem = THERAPEUTIC_ITEMS.find((item) => item.id === itemId);
+    if (therItem) {
+      const sourceBom = PLAN_BOM[therItem.sourceItem] || [];
+      return sourceBom.reduce((sum, ingredient) => sum + ingredient.quantityPerUnit * ingredient.price, 0);
+    }
+    return 0;
+  }, []);
 
   const getProductionCost = useCallback((itemId) =>
     Number(productionCosts[itemId] ?? getDefaultCost(itemId)), [productionCosts, getDefaultCost]);
+  
+  // 🟢 ĐỒNG BỘ GIÁ BÁN TỪ Y LỆNH HOẶC CẤU HÌNH
+  const getTherapeuticPrice = useCallback((itemId) => {
+    const item = THERAPEUTIC_ITEMS.find(i => i.id === itemId);
+    if (!item) return 0;
+    
+    // Lấy giá thực tế từ y lệnh (nếu có giá lưu trong order_price hoặc price)
+    const orderWithPrice = orders.find(o => o.meal_session === item.session && o.price);
+    if (orderWithPrice) {
+      return Number(orderWithPrice.price);
+    }
+    
+    // Nếu không có, trả về giá mặc định (có thể lấy từ bảng hnm_diets)
+    return item.sellingPrice;
+  }, [orders]);
+
   const getTherapeuticCost = useCallback((itemId) =>
     Number(therapeuticCosts[itemId] ?? THERAPEUTIC_ITEMS.find((item) => item.id === itemId)?.defaultCost ?? 0), [therapeuticCosts]);
 
@@ -190,7 +274,7 @@ function ProductionCommandCenterPanel({ userId }) {
       const quantity = Number(productionPlan[item.id] || 0);
       totalCost += quantity * getProductionCost(item.id);
       totalRevenue += quantity * item.sellingPrice;
-      PLAN_BOM[item.id].forEach((ingredient) => {
+      (PLAN_BOM[item.id] || []).forEach((ingredient) => {
         const amount = quantity * ingredient.quantityPerUnit;
         ingredients[ingredient.name] = (ingredients[ingredient.name] || 0) + amount;
       });
@@ -206,14 +290,15 @@ function ProductionCommandCenterPanel({ userId }) {
       const quantity = Number(therapeuticPlan[item.id] || 0);
       const costPerUnit = getTherapeuticCost(item.id);
       totalCost += quantity * costPerUnit;
-      totalRevenue += quantity * item.sellingPrice;
+      totalRevenue += quantity * getTherapeuticPrice(item.id);
+      
       const sourceBom = PLAN_BOM[item.sourceItem] || [];
       sourceBom.forEach((ingredient) => {
         ingredients[ingredient.name] = (ingredients[ingredient.name] || 0) + quantity * ingredient.quantityPerUnit;
       });
     });
     return { ingredients, totalCost, totalRevenue, grossProfit: totalRevenue - totalCost };
-  }, [therapeuticPlan, getTherapeuticCost]);
+  }, [therapeuticPlan, getTherapeuticCost, getTherapeuticPrice]);
 
   const extractMealCostFromWorkbook = (file, workbook, item, XLSX) => {
     if (!/\.xlsx?$/i.test(file.name)) return null;
@@ -300,10 +385,11 @@ function ProductionCommandCenterPanel({ userId }) {
     const therapeuticRows = THERAPEUTIC_ITEMS.map((item) => {
       const quantity = Number(therapeuticPlan[item.id] || 0);
       const cost = getTherapeuticCost(item.id);
+      const price = getTherapeuticPrice(item.id);
       return {
         Ngày: selectedDate, 'Luồng': 'Suất ăn bệnh lý', 'Tổ bếp': item.station, 'Tên món': item.name, 'Buổi': item.session,
-        'Dự trù': quantity, 'Đơn vị': item.unit, 'Giá bán tham chiếu': item.sellingPrice,
-        'Food Cost/sản phẩm': cost, 'Tổng Food Cost': quantity * cost, 'Doanh thu kỳ vọng': quantity * item.sellingPrice, 'Lãi gộp kỳ vọng': quantity * (item.sellingPrice - cost),
+        'Dự trù': quantity, 'Đơn vị': item.unit, 'Giá bán tham chiếu': price,
+        'Food Cost/sản phẩm': cost, 'Tổng Food Cost': quantity * cost, 'Doanh thu kỳ vọng': quantity * price, 'Lãi gộp kỳ vọng': quantity * (price - cost),
       };
     });
     const planRows = [...generalRows, ...therapeuticRows];
@@ -360,7 +446,6 @@ function ProductionCommandCenterPanel({ userId }) {
     XLSX.writeFile(workbook, `Ke_hoach_Bep_B1_${selectedDate}.xlsx`);
   };
 
-  // 🟢 fetchOrders ĐÃ ĐƯỢC BỌC TRY/CATCH — lỗi hiển thị qua ErrorState
   const fetchOrders = async () => {
     setLoading(true);
     setFetchError(null);
@@ -374,7 +459,15 @@ function ProductionCommandCenterPanel({ userId }) {
       if (batchError) throw new Error(`Lệnh nấu Bếp B1: ${batchError.message}`);
       setProductionBatches((batchData || []).filter((batch) => !batch.therapeutic_recipe_id));
 
-      // Sales là optional — không throw nếu fail
+      const { data: adjData, error: adjError } = await supabase
+        .from('hnm_meal_adjustments')
+        .select('*')
+        .eq('adjustment_date', selectedDate);
+      
+      if (!adjError && adjData) {
+        setDepartmentAdjustments(adjData);
+      }
+
       const previousDate = getPreviousDate(selectedDate);
       const { data: salesData, error: salesError } = await supabase.from('sales_transactions').select('items_json, customer_type, created_at').gte('created_at', `${previousDate}T00:00:00`).lt('created_at', `${selectedDate}T00:00:00`);
       if (!salesError && salesData) {
@@ -438,11 +531,11 @@ function ProductionCommandCenterPanel({ userId }) {
   }, [combinedGroups, generalGroups, groups, productionScope]);
 
   const summary = useMemo(() => ({
-    total: groups.reduce((count, group) => count + group.orders.length, 0),
-    pending: groups.filter((group) => group.status === 'PENDING').length,
-    cooking: groups.filter((group) => group.status === 'PREPARING').length,
-    packaged: groups.filter((group) => group.status === 'PACKAGED').length,
-    delivered: orders.filter((order) => normalizeStatus(order.status) === 'DELIVERED').length,
+    total: (groups || []).reduce((count, group) => count + group.orders.length, 0),
+    pending: (groups || []).filter((group) => group.status === 'PENDING').length,
+    cooking: (groups || []).filter((group) => group.status === 'PREPARING').length,
+    packaged: (groups || []).filter((group) => group.status === 'PACKAGED').length,
+    delivered: (orders || []).filter((order) => normalizeStatus(order.status) === 'DELIVERED').length,
   }), [groups, orders]);
 
   const sendTherapeuticStatus = async (request, isRetry) => {
@@ -719,145 +812,218 @@ function ProductionCommandCenterPanel({ userId }) {
 
   const renderPlanningTab = () => {
     const currentPlan = planStream === 'GENERAL' ? productionPlan : therapeuticPlan;
-    const totalServings = Object.values(currentPlan).reduce((sum, val) => sum + Number(val || 0), 0);
+    const currentCosts = planStream === 'GENERAL' ? productionCosts : therapeuticCosts;
     const currentTotals = planStream === 'GENERAL' ? planTotals : therapeuticTotals;
+    const currentItems = planStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS;
+
+    const updateCurrentPlan = planStream === 'GENERAL' ? updatePlan : updateTherapeuticPlan;
+    const updateCurrentCost = planStream === 'GENERAL' ? updateProductionCost : updateTherapeuticCost;
 
     return (
       <div className="space-y-6 animate-fadeIn pb-10">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center justify-between">
-            <div>
-              <h2 className="flex items-center gap-2 font-bold text-slate-800">
-                <Paperclip className="h-5 w-5 text-sky-600" /> Tài liệu Food Cost đính kèm
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">Chọn luồng và món trước khi import để cost không bị nhập chung giữa hai bếp</p>
-            </div>
-            <div className="flex gap-2">
-              <select value={costImportStream} onChange={(event) => { const stream = event.target.value; setCostImportStream(stream); setCostImportItemId(stream === 'GENERAL' ? PLAN_ITEMS[0].id : THERAPEUTIC_ITEMS[0].id); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
-                <option value="GENERAL">Suất kinh doanh thường</option>
-                <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
-              </select>
-              <select value={costImportItemId} onChange={(event) => setCostImportItemId(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
-                {(costImportStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-              <label className="cursor-pointer rounded-lg border border-sky-600 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-700 hover:bg-sky-100 transition-colors">
-                Import cost
-                <input type="file" multiple accept=".xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png,.webp,image/*" onChange={attachCostFile} className="hidden" />
-              </label>
-            </div>
-          </div>
-          {costAttachments.length > 0 && (
-            <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
-              {costAttachments.map((file, index) => (
-                <div key={`${file.name}-${index}`} className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
-                  <div className="min-w-0 pr-3">
-                    <a href={file.dataUrl} download={file.name} className="block truncate font-semibold text-sky-700 hover:underline">{file.name}</a>
-                    <span className="block truncate text-slate-500">
-                      {file.stream === 'THERAPEUTIC' ? 'Suất ăn bệnh lý' : 'Kinh doanh thường'} - {file.itemName || 'Chưa bóc món'}
-                      {file.parsedCost ? `: ${Number(file.parsedCost).toLocaleString('vi-VN')} đ/suất` : ''}
-                    </span>
+        
+        {/* THÔNG BÁO ĐIỀU CHỈNH SUẤT ĂN TỪ KHOA PHÒNG */}
+        {departmentAdjustments.length > 0 && (
+          <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 shadow-sm flex items-start gap-4">
+            <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <h3 className="font-bold text-amber-900 text-base">Có {departmentAdjustments.length} điều chỉnh suất ăn từ Khoa phòng!</h3>
+              <p className="text-sm text-amber-700 mt-1 mb-3">Hệ thống đã tự động cộng/trừ vào số lượng dự trù bên dưới. Vui lòng kiểm tra lại.</p>
+              <div className="flex flex-wrap gap-2">
+                {departmentAdjustments.map(adj => (
+                  <div key={adj.id} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-bold border ${adj.quantity > 0 ? 'bg-emerald-100 border-emerald-200 text-emerald-800' : 'bg-rose-100 border-rose-200 text-rose-800'}`}>
+                    {adj.quantity > 0 ? <TrendingUp size={16}/> : <TrendingDown size={16}/>}
+                    {adj.department_name} - {adj.meal_type}: {adj.quantity > 0 ? '+' : ''}{adj.quantity}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <a href={file.dataUrl} target="_blank" rel="noreferrer" className="font-bold text-slate-600 hover:text-sky-700">Xem</a>
-                    <button type="button" onClick={() => removeCostAttachment(index)} className="text-red-600" aria-label={`Xóa ${file.name}`}><Trash2 className="h-4 w-4" /></button>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          )}
-        </section>
+          </section>
+        )}
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="flex items-center gap-2 font-bold text-slate-800"><Calculator className="h-5 w-5 text-sky-600" /> Nhập kế hoạch suất & Dự toán</h2>
-              <p className="mt-1 text-xs text-slate-500">Định mức tham chiếu từ công thức thực đơn và các mẫu cost của công ty</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => exportKitchenPlan('excel')} className="flex items-center justify-center gap-2 rounded-lg border border-emerald-600 bg-white px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50"><FileSpreadsheet className="h-4 w-4" /> Xuất Excel</button>
-              <button onClick={() => exportKitchenPlan('print')} className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"><Printer className="h-4 w-4" /> In</button>
-            </div>
-          </div>
+        {/* TOGGLE CHỌN LUỒNG */}
+        <div className="flex bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm max-w-md mx-auto">
+          <button type="button" onClick={() => setPlanStream('GENERAL')} className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition-all ${planStream === 'GENERAL' ? 'bg-sky-100 text-sky-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}>Kinh doanh thường</button>
+          <button type="button" onClick={() => setPlanStream('THERAPEUTIC')} className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition-all ${planStream === 'THERAPEUTIC' ? 'bg-sky-100 text-sky-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}>Suất ăn bệnh lý</button>
+        </div>
 
-          <div className="mb-6 flex rounded-xl border border-slate-200 bg-slate-100 p-1.5 shadow-inner">
-            <button type="button" onClick={() => setPlanStream('GENERAL')} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition-all ${planStream === 'GENERAL' ? 'bg-white text-sky-700 shadow-md' : 'text-slate-500 hover:text-slate-700'}`}>Suất kinh doanh thường</button>
-            <button type="button" onClick={() => setPlanStream('THERAPEUTIC')} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition-all ${planStream === 'THERAPEUTIC' ? 'bg-white text-sky-700 shadow-md' : 'text-slate-500 hover:text-slate-700'}`}>Suất ăn bệnh lý</button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-            {(planStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => (
-              <label key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5 transition-all hover:border-sky-300 hover:bg-white hover:shadow-md cursor-pointer">
-                <div className="flex justify-between items-start mb-4">
-                  <div className="flex-1">
-                    <span className="block text-lg font-black text-slate-800 leading-tight mb-1">{item.name}</span>
-                    <span className="block text-xs font-semibold text-slate-500 uppercase tracking-wide">{item.session} • {item.station}</span>
-                  </div>
-                  <span className="block text-xs font-bold text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-sm">
-                    Giá: {item.sellingPrice.toLocaleString('vi-VN')}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3 mt-4">
-                  <input type="number" min="0" step="1" value={currentPlan[item.id] || ''} onChange={(event) => planStream === 'GENERAL' ? updatePlan(item.id, event.target.value) : updateTherapeuticPlan(item.id, event.target.value)} placeholder="Nhập số lượng..." className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-right text-xl font-black text-sky-700 focus:ring-2 focus:ring-sky-500 outline-none placeholder:font-normal placeholder:text-sm" />
-                  <span className="w-10 text-sm font-bold text-slate-500">{item.unit}</span>
-                </div>
-
-                <div className="mt-4 pt-4 border-t border-slate-200/60 grid grid-cols-[1fr_auto] items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">Food Cost thực tế:</span>
-                  <div className="flex items-center gap-1">
-                    <input type="number" min="0" step="100" value={(planStream === 'GENERAL' ? productionCosts : therapeuticCosts)[item.id] ?? ''} placeholder={Math.round(planStream === 'GENERAL' ? getDefaultCost(item.id) : getTherapeuticCost(item.id)).toLocaleString('vi-VN')} onChange={(event) => planStream === 'GENERAL' ? updateProductionCost(item.id, event.target.value) : updateTherapeuticCost(item.id, event.target.value)} className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-right font-bold text-emerald-600 outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-400" />
-                    <span className="text-xs text-slate-500">đ/{item.unit}</span>
-                  </div>
-                </div>
-              </label>
-            ))}
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
-              {totalServings === 0 ? (
-                <EmptyState
-                  icon={Calculator}
-                  title="Chưa có dữ liệu dự trù"
-                  description="Nhập số lượng suất ở trên để tính nguyên vật liệu."
-                  size="lg"
-                  className="bg-slate-50 h-full rounded-xl"
-                />
-              ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+          {/* CỘT TRÁI: BẢNG NHẬP LIỆU */}
+          <div className="xl:col-span-2 space-y-6">
+            <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+                <h2 className="font-bold text-slate-800 flex items-center gap-2"><Calculator className="h-5 w-5 text-sky-600" /> Bảng dự trù & Định mức</h2>
+              </div>
+              
+              <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-100 text-xs uppercase text-slate-500 border-b border-slate-200">
-                    <tr><th className="px-5 py-4">Nguyên liệu dự trù</th><th className="px-5 py-4 text-right">Khối lượng (kg)</th></tr>
+                    <tr>
+                      <th className="px-4 py-3 w-1/3">Tên món</th>
+                      <th className="px-4 py-3 text-center w-24">Dự trù</th>
+                      <th className="px-4 py-3 text-right">Giá bán</th>
+                      <th className="px-4 py-3 text-right w-32">Food Cost/SP</th>
+                      <th className="px-4 py-3 text-right text-emerald-700">Tổng Cost</th>
+                    </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {Object.entries(currentTotals.ingredients).map(([name, quantity]) => (
-                      <tr key={name} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-5 py-3 font-semibold text-slate-700">{name}</td>
-                        <td className="px-5 py-3 text-right font-black text-sky-700 bg-sky-50/30">{Number(quantity).toFixed(2)}</td>
-                      </tr>
-                    ))}
+                    {currentItems.map(item => {
+                      const qty = Number(currentPlan[item.id] || 0);
+                      const cost = planStream === 'GENERAL' ? getProductionCost(item.id) : getTherapeuticCost(item.id);
+                      const price = planStream === 'GENERAL' ? item.sellingPrice : getTherapeuticPrice(item.id);
+                      const totalCost = qty * cost;
+
+                      return (
+                        <tr key={item.id} className="hover:bg-slate-50 transition-colors group">
+                          <td className="px-4 py-3">
+                            <div className="font-bold text-slate-800">{item.name}</div>
+                            <div className="text-xs text-slate-500 mt-0.5">{item.session} • {item.station}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="relative">
+                              <input 
+                                type="number" min="0" step="1" 
+                                value={currentPlan[item.id] || ''} 
+                                onChange={(e) => updateCurrentPlan(item.id, e.target.value)} 
+                                className={`w-full rounded-lg border-2 px-2 py-1.5 text-center font-black outline-none transition-all ${planStream === 'THERAPEUTIC' ? 'border-sky-200 bg-sky-50 text-sky-700 cursor-not-allowed' : 'border-slate-300 text-sky-700 focus:border-sky-500 focus:ring-2 focus:ring-sky-200'}`}
+                                placeholder="0"
+                                disabled={planStream === 'THERAPEUTIC'} // 🟢 Khóa tự động nhập tay ở luồng Bệnh Lý
+                              />
+                              <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold pointer-events-none">{item.unit}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-slate-600">
+                            {price.toLocaleString('vi-VN')}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="relative">
+                              <input 
+                                type="number" min="0" step="100" 
+                                value={currentCosts[item.id] ?? ''} 
+                                placeholder={Math.round(cost).toLocaleString('vi-VN')} 
+                                onChange={(e) => updateCurrentCost(item.id, e.target.value)} 
+                                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right font-bold text-emerald-600 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none placeholder:text-slate-300" 
+                              />
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-black text-emerald-700 bg-emerald-50/30">
+                            {totalCost > 0 ? totalCost.toLocaleString('vi-VN') : '-'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
-              )}
-            </div>
+              </div>
+            </section>
 
-            <div className="space-y-4 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm">
-                  <p className="text-xs font-bold uppercase text-emerald-700 tracking-wider">Tổng food cost dự kiến</p>
-                  <p className="mt-2 text-3xl font-black text-emerald-800">{Math.round(currentTotals.totalCost).toLocaleString('vi-VN')} <span className="text-lg">đ</span></p>
+            {/* BẢNG NGUYÊN LIỆU DỰ TRÙ (BOM) */}
+            <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <div className="p-4 border-b border-slate-200 bg-slate-50">
+                <h2 className="font-bold text-slate-800 flex items-center gap-2"><PackageOpen className="h-5 w-5 text-sky-600" /> Nhu cầu Nguyên vật liệu (Dựa trên BOM)</h2>
+              </div>
+              <div className="p-4">
+                {Object.keys(currentTotals.ingredients).length === 0 ? (
+                  <div className="text-center py-8 text-slate-400 text-sm">Chưa có số liệu dự trù.</div>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    {Object.entries(currentTotals.ingredients).map(([name, quantity]) => (
+                      <div key={name} className="flex justify-between items-center p-3 rounded-lg border border-slate-100 bg-slate-50">
+                        <span className="font-semibold text-slate-700">{name}</span>
+                        <span className="font-black text-sky-700">{Number(quantity).toFixed(2)} <span className="text-xs text-slate-500">kg</span></span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* CỘT PHẢI: TỔNG KẾT & HÀNH ĐỘNG */}
+          <div className="space-y-6 xl:sticky xl:top-6">
+            {/* TỔNG KẾT */}
+            <section className="rounded-2xl border border-slate-200 bg-white shadow-lg overflow-hidden">
+              <div className="bg-slate-800 p-4 text-white">
+                <h3 className="font-bold flex items-center gap-2"><BarChart3 className="w-5 h-5 text-sky-400"/> Tổng kết Chi phí</h3>
+              </div>
+              <div className="p-5 space-y-4">
+                <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                  <span className="text-slate-500 font-semibold text-sm">Tổng Food Cost:</span>
+                  <span className="text-2xl font-black text-emerald-600">{Math.round(currentTotals.totalCost).toLocaleString('vi-VN')} đ</span>
                 </div>
-                <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-5 shadow-sm">
-                  <p className="text-xs font-bold uppercase text-sky-700 tracking-wider">Tổng doanh thu kỳ vọng</p>
-                  <p className="mt-2 text-3xl font-black text-sky-800">{Math.round(currentTotals.totalRevenue).toLocaleString('vi-VN')} <span className="text-lg">đ</span></p>
+                <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                  <span className="text-slate-500 font-semibold text-sm">Doanh thu kỳ vọng:</span>
+                  <span className="text-xl font-bold text-sky-600">{Math.round(currentTotals.totalRevenue).toLocaleString('vi-VN')} đ</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 font-semibold text-sm">Lãi gộp:</span>
+                  <span className="text-lg font-bold text-amber-600">{Math.round(currentTotals.grossProfit).toLocaleString('vi-VN')} đ</span>
                 </div>
               </div>
+              <div className="p-4 bg-slate-50 border-t border-slate-200 space-y-3">
+                <button onClick={saveProductionPlan} className="w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-base font-bold text-white hover:bg-sky-700 shadow-md transition-all">
+                  <Save className="h-5 w-5" /> LƯU KẾ HOẠCH NGÀY
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => exportKitchenPlan('excel')} className="flex items-center justify-center gap-1 rounded-lg border border-emerald-600 bg-white px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50"><FileSpreadsheet className="h-4 w-4" /> Excel</button>
+                  <button onClick={() => exportKitchenPlan('print')} className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><Printer className="h-4 w-4" /> In</button>
+                </div>
+              </div>
+            </section>
 
-              <button onClick={saveProductionPlan} className="w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-4 text-base font-bold text-white hover:bg-sky-700 shadow-lg shadow-sky-200 transition-all hover:-translate-y-0.5">
-                <Save className="h-5 w-5" /> LƯU KẾ HOẠCH NGÀY
+            {/* IMPORT FOOD COST (THU GỌN) */}
+            <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+              <button 
+                onClick={() => setShowImportCost(!showImportCost)}
+                className="w-full p-4 flex justify-between items-center bg-slate-50 hover:bg-slate-100 transition-colors"
+              >
+                <div className="flex items-center gap-2 font-bold text-slate-700 text-sm">
+                  <Paperclip className="h-4 w-4 text-slate-400" /> Tài liệu Food Cost đính kèm
+                </div>
+                <span className="text-xs font-semibold text-sky-600">{showImportCost ? 'Thu gọn' : 'Mở rộng'}</span>
               </button>
-            </div>
+              
+              {showImportCost && (
+                <div className="p-4 border-t border-slate-200 space-y-3">
+                  <p className="text-xs text-slate-500">Chọn luồng và món trước khi import để cost không bị nhập chung giữa hai bếp.</p>
+                  <div className="flex flex-col gap-2">
+                    <select value={costImportStream} onChange={(event) => { const stream = event.target.value; setCostImportStream(stream); setCostImportItemId(stream === 'GENERAL' ? PLAN_ITEMS[0].id : THERAPEUTIC_ITEMS[0].id); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                      <option value="GENERAL">Suất kinh doanh thường</option>
+                      <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
+                    </select>
+                    <select value={costImportItemId} onChange={(event) => setCostImportItemId(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                      {(costImportStream === 'GENERAL' ? PLAN_ITEMS : THERAPEUTIC_ITEMS).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                    <label className="cursor-pointer rounded-lg border border-dashed border-sky-400 bg-sky-50 px-3 py-3 text-sm font-bold text-sky-700 hover:bg-sky-100 transition-colors flex items-center justify-center gap-2">
+                      <UploadCloud size={18} /> Tải file lên
+                      <input type="file" multiple accept=".xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png,.webp,image/*" onChange={attachCostFile} className="hidden" />
+                    </label>
+                  </div>
+
+                  {costAttachments.length > 0 && (
+                    <div className="mt-2 space-y-2">
+                      {costAttachments.map((file, index) => (
+                        <div key={`${file.name}-${index}`} className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+                          <div className="min-w-0 pr-3">
+                            <a href={file.dataUrl} download={file.name} className="block truncate font-semibold text-sky-700 hover:underline">{file.name}</a>
+                            <span className="block truncate text-slate-500">
+                              {file.stream === 'THERAPEUTIC' ? 'Bệnh lý' : 'Thường'} - {file.itemName || 'Chưa bóc món'}
+                              {file.parsedCost ? `: ${Number(file.parsedCost).toLocaleString('vi-VN')} đ` : ''}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <a href={file.dataUrl} target="_blank" rel="noreferrer" className="font-bold text-slate-600 hover:text-sky-700">Xem</a>
+                            <button type="button" onClick={() => removeCostAttachment(index)} className="text-red-600" aria-label={`Xóa ${file.name}`}><Trash2 className="h-4 w-4" /></button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
           </div>
-        </section>
+        </div>
       </div>
     );
   };

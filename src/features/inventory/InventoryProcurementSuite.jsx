@@ -1,12 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Box, Search, Plus, Scale, Loader2, ArrowRight, Printer, Tag, AlertTriangle, Pencil, Save, X, FileText } from 'lucide-react'; // 🟢 Thêm FileText
+import { Box, Search, Plus, Scale, Loader2, ArrowRight, Printer, Tag, AlertTriangle, Pencil, Save, X, FileText } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { printThermalLabel } from '../../utils/thermalLabel.mjs';
-import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
 
-// 🟢 IMPORT BỘ 3 COMPONENTS VÀ ERROR BOUNDARY
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
@@ -31,9 +29,9 @@ const EMPTY_ING_FORM = {
 };
 
 export default function InventoryProcurementSuite() {
-  const [activeTab, setActiveTab] = useState('INVENTORY'); // INVENTORY | PROCUREMENT
+  const [activeTab, setActiveTab] = useState('INVENTORY'); 
   const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState(null); // 🟢 Thêm state lỗi
+  const [fetchError, setFetchError] = useState(null);
 
   const [pos, setPos] = useState([]);
   const [ingredients, setIngredients] = useState([]);
@@ -51,13 +49,10 @@ export default function InventoryProcurementSuite() {
     try {
       const [resPos, resIng, resBatches] = await Promise.all([
         supabase.from('purchase_orders').select('*').order('created_at', { ascending: false }),
-        supabase.from('ingredients').select('*').order('item_name'),
-        loadCompletePages(
-          (from, to) => supabase.from('inventory_batches')
-            .select('id,name,batch_code,warehouse,qty,unit,expiry_date', { count: 'exact' })
-            .gt('qty', 0).order('id').range(from, to),
-          batch => batch.id
-        )
+        // 🟢 SỬA TÊN BẢNG
+        supabase.from('hnm_ingredients').select('*').order('item_name'),
+        // 🟢 SỬA TÊN BẢNG LÔ
+        supabase.from('hnm_inventory_batches').select('id, ingredient_id, batch_code, warehouse, qty, unit, expiry_date').gt('qty', 0).order('created_at', { ascending: false })
       ]);
       
       if (resPos.error) throw resPos.error;
@@ -65,10 +60,16 @@ export default function InventoryProcurementSuite() {
       
       setPos(resPos.data || []);
       setIngredients(resIng.data || []);
-      setBatches(resBatches);
+      
+      // Map tên nguyên liệu vào batch để hiển thị
+      const batchData = (resBatches.data || []).map(b => {
+        const ing = (resIng.data || []).find(i => i.ingredient_id === b.ingredient_id);
+        return { ...b, name: ing?.item_name || 'N/A', unit: ing?.unit };
+      });
+      setBatches(batchData);
+
     } catch (err) {
       setFetchError(err.message);
-      // Reset data nếu có lỗi để tránh hiển thị dữ liệu cũ
       setPos([]);
       setIngredients([]);
       setBatches([]);
@@ -115,9 +116,9 @@ export default function InventoryProcurementSuite() {
     setEditingIng(ing);
     setIngForm({
       ingredient_id: ing.ingredient_id || '',
-      item_name: ing.item_name || ing.ingredient_name || '',
+      item_name: ing.item_name || '',
       specification: ing.specification || '',
-      unit: ing.unit || ing.unit_of_measure || '',
+      unit: ing.unit || '',
       category_large: ing.category_large || '',
       category_small: ing.category_small || '',
       storage_type: ing.storage_type || 'Kho khô',
@@ -153,9 +154,10 @@ export default function InventoryProcurementSuite() {
       waste_rate: Number(ingForm.waste_rate) || 0,
     };
 
+    // 🟢 SỬA TÊN BẢNG
     const { error } = editingIng
-      ? await supabase.from('ingredients').update(payload).eq('ingredient_id', editingIng.ingredient_id)
-      : await supabase.from('ingredients').insert([payload]);
+      ? await supabase.from('hnm_ingredients').update(payload).eq('ingredient_id', editingIng.ingredient_id)
+      : await supabase.from('hnm_ingredients').insert([payload]);
 
     setSavingIng(false);
     if (error) {

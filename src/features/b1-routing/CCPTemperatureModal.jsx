@@ -15,11 +15,10 @@ export default function CCPTemperatureModal({ group, onClose, onSuccess }) {
     setErrorMsg('');
 
     try {
-      // 🟢 Lấy ID mẻ nấu (bỏ tiền tố GENERAL__) và Tên món từ group
+      // Lấy ID mẻ nấu (bỏ tiền tố GENERAL__ nếu có) và Tên món từ group
       const batchKey = group.key.replace('GENERAL__', '');
       const dishName = group.diet || 'Món ăn';
 
-      // 🟢 Gọi RPC với đúng tham số mới
       const { data, error } = await supabase.rpc('record_ccp_and_complete_dish', {
         p_batch_key: batchKey,
         p_dish_name: dishName,
@@ -33,8 +32,7 @@ export default function CCPTemperatureModal({ group, onClose, onSuccess }) {
       onSuccess(); // Load lại danh sách
       onClose();
     } catch (err) {
-      // Bắt lỗi từ trigger (Nếu < 70 độ)
-      setErrorMsg(err.message);
+      setErrorMsg(err.message || 'Có lỗi xảy ra khi ghi nhận nhiệt độ.');
       toast.error(err.message);
     } finally {
       setLoading(false);
@@ -43,7 +41,7 @@ export default function CCPTemperatureModal({ group, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
         <div className="bg-slate-900 px-5 py-4 flex justify-between text-white">
           <h3 className="font-bold flex items-center gap-2">
             <Thermometer className="w-5 h-5 text-rose-400" /> Kiểm soát Nhiệt độ (CCP)
@@ -89,7 +87,7 @@ export default function CCPTemperatureModal({ group, onClose, onSuccess }) {
           <button 
             type="submit" 
             disabled={loading}
-            className="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 flex justify-center items-center gap-2 text-lg"
+            className="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 flex justify-center items-center gap-2 text-lg disabled:opacity-50"
           >
             <CheckCircle className="w-5 h-5"/> 
             {loading ? 'Đang ghi nhận...' : 'Xác nhận & Hoàn thành món'}

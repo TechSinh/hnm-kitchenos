@@ -1,31 +1,32 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, 
-  Plus, X, RefreshCw, Sun, Moon, Sunset, Users, UserCheck, Trash2
+  Plus, X, RefreshCw, Sun, Moon, Sunset, Users, UserCheck, Trash2, ShieldAlert
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
 const SHIFTS = [
-  { id: 'SANG', name: 'Ca Sáng', time: '06:00 - 14:00', icon: Sun, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
-  { id: 'CHIEU', name: 'Ca Chiều', time: '14:00 - 22:00', icon: Sunset, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200' },
-  { id: 'TOI', name: 'Ca Tối', time: '22:00 - 06:00', icon: Moon, color: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-200' },
+  { code: 'SANG', name: 'Ca Sáng', time: '06:00 - 14:00', icon: Sun, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200', start: '06:00', end: '14:00' },
+  { code: 'CHIEU', name: 'Ca Chiều', time: '14:00 - 22:00', icon: Sunset, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200', start: '14:00', end: '22:00' },
+  { code: 'TOI', name: 'Ca Tối', time: '22:00 - 06:00', icon: Moon, color: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-200', start: '22:00', end: '06:00' },
 ];
 
 const DAYS_OF_WEEK = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
 
 export default function ScheduleManager() {
   const navigate = useNavigate();
-  const [, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [currentDate, setCurrentDate] = useState(new Date());
   
-  const [shiftsData, setShiftsData] = useState([]);
+  const [shiftsData, setShiftsData] = useState([]); 
   const [employees, setEmployees] = useState([]);
+  const [dbShifts, setDbShifts] = useState([]); 
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
-  const [selectedShift, setSelectedShift] = useState(null);
+  const [selectedShiftCode, setSelectedShiftCode] = useState(null);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -68,23 +69,33 @@ export default function ScheduleManager() {
     setLoading(true);
     try {
       const { data: staffData, error: staffError } = await supabase
-        .from('hnm_staff_profiles')
-        .select('id, full_name, department')
-        .eq('status', 'Active');
+        .from('employees')
+        .select('id, full_name, employee_code')
+        .eq('status', 'ACTIVE');
       if (staffError) throw staffError;
       setEmployees(staffData || []);
+
+      const { data: workShifts, error: shiftErr } = await supabase
+        .from('work_shifts')
+        .select('id, shift_code, shift_name');
+      
+      // Nếu RLS chặn đọc work_shifts, ta vẫn có mảng rỗng, nhưng hàm save sẽ tự tạo
+      if (!shiftErr) setDbShifts(workShifts || []);
 
       const startDateStr = weekDays[0].dateStr;
       const endDateStr = weekDays[6].dateStr;
 
-      const { data: shiftData, error: shiftError } = await supabase
-        .from('shifts')
-        .select('*')
-        .gte('shift_date', startDateStr)
-        .lte('shift_date', endDateStr);
+      const { data: scheduleData, error: schedErr } = await supabase
+        .from('monthly_schedules')
+        .select(`
+          id, work_date, shift_id, employee_id,
+          employees (full_name)
+        `)
+        .gte('work_date', startDateStr)
+        .lte('work_date', endDateStr);
 
-      if (shiftError) throw shiftError;
-      setShiftsData(shiftData || []);
+      if (schedErr) throw schedErr;
+      setShiftsData(scheduleData || []);
     } catch (err) {
       console.error("Lỗi tải dữ liệu:", err);
       toast.error("Lỗi tải dữ liệu: " + err.message);
@@ -97,9 +108,9 @@ export default function ScheduleManager() {
     fetchData();
   }, [fetchData]);
 
-  const handleAddShiftClick = (dateStr, shiftId) => {
+  const handleAddShiftClick = (dateStr, shiftCode) => {
     setSelectedDate(dateStr);
-    setSelectedShift(shiftId);
+    setSelectedShiftCode(shiftCode);
     setSelectedEmployeeId('');
     setIsModalOpen(true);
   };
@@ -110,49 +121,64 @@ export default function ScheduleManager() {
 
     setIsSubmitting(true);
     try {
+      // 🟢 SỬA LỖI TẠI ĐÂY: Tự động tìm hoặc tạo mới ca làm việc trực tiếp trong DB
+      let shiftId = null;
+      
+      // 1. Thử tìm ca trong DB
+      const { data: existingShift } = await supabase
+        .from('work_shifts')
+        .select('id')
+        .eq('shift_code', selectedShiftCode)
+        .maybeSingle();
+
+      if (existingShift) {
+        shiftId = existingShift.id;
+      } else {
+        // 2. Nếu chưa có, tự động tạo mới
+        const shiftConfig = SHIFTS.find(s => s.code === selectedShiftCode);
+        const { data: newShift, error: createErr } = await supabase
+          .from('work_shifts')
+          .insert({
+            shift_code: shiftConfig.code,
+            shift_name: shiftConfig.name,
+            start_time: shiftConfig.start,
+            end_time: shiftConfig.end
+          })
+          .select('id')
+          .single();
+          
+        if (createErr) throw new Error("Không thể khởi tạo ca làm việc: " + createErr.message);
+        shiftId = newShift.id;
+      }
+
+      // 3. Tiến hành xếp ca
       const payload = {
-        shift_date: selectedDate,
-        shift_type: selectedShift,
-        staff_id: selectedEmployeeId
+        work_date: selectedDate,
+        shift_id: shiftId,
+        employee_id: selectedEmployeeId
       };
 
-      const { error } = await supabase.from('shifts').insert([payload]);
+      const { error } = await supabase.from('monthly_schedules').insert([payload]);
+      
+      // Nếu Trigger chặn (hết hạn KSK/ATTP), lỗi sẽ được ném ra ở đây
       if (error) throw error;
 
       toast.success("Đã xếp ca thành công!");
       setIsModalOpen(false);
       fetchData(); 
     } catch (err) {
-      toast.error("Không thể xếp ca: " + err.message);
+      toast.error(err.message, { duration: 6000 });
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // 🟢 HÀM XÓA CA AN TOÀN (Xử lý cả trường hợp staff_id bị NULL)
-  const handleDeleteShift = async (shiftRecord, e) => {
+  const handleDeleteShift = async (scheduleId, e) => {
     e.stopPropagation();
     if (!window.confirm("Bạn có chắc muốn hủy ca trực này?")) return;
 
     try {
-      let query = supabase.from('shifts').delete();
-
-      if (shiftRecord.id) {
-        query = query.eq('id', shiftRecord.id);
-      } else if (shiftRecord.staff_id) {
-        query = query
-          .eq('shift_date', shiftRecord.shift_date)
-          .eq('shift_type', shiftRecord.shift_type)
-          .eq('staff_id', shiftRecord.staff_id);
-      } else {
-        // Nếu staff_id bị NULL, phải dùng .is() thay vì .eq()
-        query = query
-          .eq('shift_date', shiftRecord.shift_date)
-          .eq('shift_type', shiftRecord.shift_type)
-          .is('staff_id', null);
-      }
-
-      const { error } = await query;
+      const { error } = await supabase.from('monthly_schedules').delete().eq('id', scheduleId);
       if (error) throw error;
       
       toast.success("Đã hủy ca trực!");
@@ -162,54 +188,15 @@ export default function ScheduleManager() {
     }
   };
 
-  // 🟢 HÀM XÓA TẤT CẢ CA CỦA NHÂN VIÊN ĐÃ NGHỈ (Dọn rác hàng loạt)
-  const handleCleanupInvalidShifts = async () => {
-    if (!window.confirm("Bạn có chắc muốn xóa TẤT CẢ các ca trực của nhân viên đã nghỉ trong tuần này?")) return;
-
-    setLoading(true);
-    try {
-      const startDateStr = weekDays[0].dateStr;
-      const endDateStr = weekDays[6].dateStr;
-      const validStaffIds = employees.map(e => e.id);
-
-      // Xóa các ca trực trong tuần không thuộc danh sách nhân viên Active
-      let query = supabase.from('shifts').delete()
-        .gte('shift_date', startDateStr)
-        .lte('shift_date', endDateStr);
-
-      if (validStaffIds.length > 0) {
-        query = query.not('staff_id', 'in', `(${validStaffIds.join(',')})`);
-      }
-      
-      const { error } = await query;
-      if (error) throw error;
-
-      toast.success("Đã dọn dẹp xong các ca trực lỗi!");
-      fetchData();
-    } catch (err) {
-      toast.error("Lỗi dọn dẹp: " + err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getStaffInfo = (staffId) => {
-    const emp = employees.find(e => e.id === staffId);
-    if (emp) return { name: emp.full_name, dept: emp.department, isFound: true };
-    return { name: 'Nhân viên đã nghỉ', dept: 'Chưa cập nhật', isFound: false };
-  };
-
-  const getShiftsForCell = (dateStr, shiftId) => {
+  const getShiftsForCell = (dateStr, shiftCode) => {
+    const shiftInfo = dbShifts.find(s => s.shift_code === shiftCode);
+    if (!shiftInfo) return [];
+    
     return shiftsData.filter(s => 
-      s.shift_date === dateStr && 
-      s.shift_type === shiftId
+      s.work_date === dateStr && 
+      s.shift_id === shiftInfo.id
     );
   };
-
-  // Kiểm tra xem tuần này có ca trực nào bị lỗi không
-  const hasInvalidShifts = useMemo(() => {
-    return shiftsData.some(s => !employees.find(e => e.id === s.staff_id));
-  }, [shiftsData, employees]);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -219,31 +206,14 @@ export default function ScheduleManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <CalendarIcon className="w-7 h-7 text-blue-600" /> Lịch Trực Nhân Sự
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Xếp ca làm việc và quản lý lịch trực cho nhân viên</p>
+          <p className="text-slate-500 mt-1 text-sm">Hệ thống tự động chặn xếp ca nếu nhân viên hết hạn KSK/ATTP</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* 🟢 NÚT DỌN RÁC: Chỉ hiện khi có ca trực lỗi */}
-          {hasInvalidShifts && (
-            <button 
-              onClick={handleCleanupInvalidShifts}
-              className="px-3 py-2 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm font-semibold hover:bg-red-100 flex items-center gap-2 shadow-sm transition-colors animate-pulse"
-              title="Xóa tất cả ca của nhân viên đã nghỉ"
-            >
-              <Trash2 className="w-4 h-4" /> Dọn ca lỗi
-            </button>
-          )}
-
-          <button 
-            onClick={() => navigate('/attendance')}
-            className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors"
-          >
+          <button onClick={() => navigate('/attendance')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
             <UserCheck className="w-4 h-4 text-emerald-600" /> Xem Chấm công
           </button>
-          <button 
-            onClick={() => navigate('/staff')}
-            className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors"
-          >
+          <button onClick={() => navigate('/staff')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
             <Users className="w-4 h-4 text-blue-600" /> Hồ sơ Nhân sự
           </button>
 
@@ -280,7 +250,7 @@ export default function ScheduleManager() {
               {SHIFTS.map(shift => {
                 const ShiftIcon = shift.icon;
                 return (
-                  <tr key={shift.id} className="hover:bg-slate-50/50">
+                  <tr key={shift.code} className="hover:bg-slate-50/50">
                     <td className={`px-4 py-4 border-r border-slate-200 align-top ${shift.bg}`}>
                       <div className={`font-bold flex items-center gap-2 ${shift.color}`}>
                         <ShiftIcon className="w-4 h-4" /> {shift.name}
@@ -289,36 +259,28 @@ export default function ScheduleManager() {
                     </td>
 
                     {weekDays.map((day, dayIdx) => {
-                      const assignedShifts = getShiftsForCell(day.dateStr, shift.id);
+                      const assignedShifts = getShiftsForCell(day.dateStr, shift.code);
                       
                       return (
-                        <td key={`td-${day.dateStr}-${shift.id}-${dayIdx}`} className="px-2 py-2 border-r border-slate-200 align-top h-32">
+                        <td key={`td-${day.dateStr}-${shift.code}-${dayIdx}`} className="px-2 py-2 border-r border-slate-200 align-top h-32">
                           <div className="flex flex-col gap-2 h-full">
-                            {assignedShifts.map((as, asIdx) => {
-                              const staffInfo = getStaffInfo(as.staff_id);
-                              const uniqueKey = as.id || `${as.shift_date}-${as.shift_type}-${as.staff_id}-${asIdx}`;
-                              
-                              return (
-                                <div key={uniqueKey} className={`text-xs p-2 rounded-md border ${shift.border} ${shift.bg} flex justify-between items-start group`}>
-                                  <div 
-                                    className={`font-semibold truncate pr-1 cursor-help ${!staffInfo.isFound ? 'text-red-500 italic' : 'text-slate-700'}`}
-                                    title={`Bộ phận: ${staffInfo.dept}`}
-                                  >
-                                    {staffInfo.name}
-                                  </div>
-                                  <button 
-                                    onClick={(e) => handleDeleteShift(as, e)}
-                                    className="text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                                    title="Hủy ca trực"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
+                            {assignedShifts.map((as) => (
+                              <div key={as.id} className={`text-xs p-2 rounded-md border ${shift.border} ${shift.bg} flex justify-between items-start group`}>
+                                <div className="font-semibold truncate pr-1 text-slate-700">
+                                  {as.employees?.full_name || 'Lỗi dữ liệu'}
                                 </div>
-                              );
-                            })}
+                                <button 
+                                  onClick={(e) => handleDeleteShift(as.id, e)}
+                                  className="text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  title="Hủy ca trực"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
 
                             <button 
-                              onClick={() => handleAddShiftClick(day.dateStr, shift.id)}
+                              onClick={() => handleAddShiftClick(day.dateStr, shift.code)}
                               className="flex-1 min-h-[40px] border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center text-slate-400 hover:border-blue-400 hover:text-blue-500 hover:bg-blue-50 transition-all"
                             >
                               <Plus className="w-4 h-4" />
@@ -359,9 +321,16 @@ export default function ScheduleManager() {
                 <div className="text-right">
                   <div className="text-xs text-slate-500 font-semibold uppercase">Ca</div>
                   <div className="font-bold text-blue-600">
-                    {SHIFTS.find(s => s.id === selectedShift)?.name}
+                    {SHIFTS.find(s => s.code === selectedShiftCode)?.name}
                   </div>
                 </div>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg flex items-start gap-2 mb-2">
+                <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800 font-medium">
+                  Hệ thống sẽ chặn không cho xếp ca nếu nhân viên này đã hết hạn Khám sức khỏe hoặc chứng chỉ ATTP.
+                </p>
               </div>
 
               <div>
@@ -375,7 +344,7 @@ export default function ScheduleManager() {
                   <option value="">-- Chọn nhân viên --</option>
                   {employees.map(emp => (
                     <option key={emp.id} value={emp.id}>
-                      {emp.full_name} - {emp.department}
+                      {emp.full_name} ({emp.employee_code})
                     </option>
                   ))}
                 </select>

@@ -27,25 +27,38 @@ export default function InspectionAndPenalty() {
   });
 
   // ==========================================
-  // FETCH DATA
+  // FETCH DATA (🟢 ĐÃ CẬP NHẬT BẢNG MỚI)
   // ==========================================
   const fetchData = async () => {
     setLoading(true);
     try {
+      // 1. Lấy danh sách nhân sự từ bảng `employees`
       const { data: staffData, error: staffError } = await supabase
-        .from('hnm_staff_profiles')
-        .select('id, employee_code, full_name, department')
-        .eq('status', 'Active')
+        .from('employees')
+        .select('id, employee_code, full_name')
+        .eq('status', 'ACTIVE')
         .order('full_name');
       if (staffError) throw staffError;
       setEmployees(staffData || []);
 
+      // 2. Lấy danh sách vi phạm từ bảng `violations`
       const { data: violationData, error: violationError } = await supabase
-        .from('hnm_violations')
-        .select('*, employee:employee_id(full_name, employee_code, department)')
-        .order('created_at', { ascending: false });
+        .from('violations')
+        .select(`
+          *,
+          employee:employee_id (full_name, employee_code)
+        `)
+        .order('occurred_at', { ascending: false });
       if (violationError) throw violationError;
-      setViolations(violationData || []);
+      
+      // Map dữ liệu để khớp với UI cũ
+      const mappedViolations = (violationData || []).map(v => ({
+        ...v,
+        created_at: v.occurred_at, // Map occurred_at thành created_at cho UI cũ dùng
+        violation_type: v.type === 'FOOD_SAFETY' ? v.description : v.description, // Lấy description làm nội dung
+      }));
+      
+      setViolations(mappedViolations);
 
     } catch (err) {
       console.error(err);
@@ -73,13 +86,19 @@ export default function InspectionAndPenalty() {
 
     setSaving(true);
     try {
-      const { error } = await supabase.from('hnm_violations').insert([{
-        ...formData,
-        deduction_amount: Number(formData.deduction_amount) || 0
+      // 🟢 CẬP NHẬT: Insert vào bảng `violations` mới
+      const { error } = await supabase.from('violations').insert([{
+        employee_id: formData.employee_id,
+        type: 'FOOD_SAFETY', // Mặc định là lỗi ATTP để kích hoạt Điểm liệt
+        description: formData.violation_type,
+        location: formData.location,
+        deduction_amount: Number(formData.deduction_amount) || 0,
+        rule_reference: formData.rule_reference,
+        notes: formData.notes
       }]);
       if (error) throw error;
 
-      toast.success('Đã lập biên bản vi phạm!');
+      toast.success('Đã lập biên bản! KPI tháng này của nhân viên đã bị hạ xuống Loại D (Điểm liệt).', { duration: 5000 });
       setIsModalOpen(false);
       setFormData({ employee_id: '', location: '', violation_type: '', deduction_amount: 0, rule_reference: '', notes: '' });
       fetchData();
@@ -93,7 +112,7 @@ export default function InspectionAndPenalty() {
   const handleDelete = async (id) => {
     if (!window.confirm('Bạn có chắc muốn xóa biên bản này?')) return;
     try {
-      await supabase.from('hnm_violations').delete().eq('id', id);
+      await supabase.from('violations').delete().eq('id', id);
       toast.success('Đã xóa biên bản!');
       fetchData();
     } catch (err) {
@@ -101,7 +120,6 @@ export default function InspectionAndPenalty() {
     }
   };
 
-  // Hàm kích hoạt in
   const handlePrint = () => {
     window.print();
   };
@@ -111,7 +129,7 @@ export default function InspectionAndPenalty() {
     v.violation_type?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const totalFines = violations.reduce((sum, v) => sum + Number(v.deduction_amount), 0);
+  const totalFines = violations.reduce((sum, v) => sum + Number(v.deduction_amount || 0), 0);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans relative">
@@ -121,70 +139,30 @@ export default function InspectionAndPenalty() {
         {`
           @media print {
             @page { size: A4 portrait; margin: 20mm 20mm 20mm 30mm; }
-
-            html, body {
-              min-height: 0 !important;
-              background: white !important;
-            }
-
-            body * {
-              visibility: hidden !important;
-            }
-
-            #print-modal, #print-modal * {
-              visibility: visible !important;
-            }
-
+            html, body { min-height: 0 !important; background: white !important; }
+            body * { visibility: hidden !important; }
+            #print-modal, #print-modal * { visibility: visible !important; }
             #print-modal {
-              position: absolute !important;
-              inset: 0 auto auto 0 !important;
-              display: block !important;
-              width: 100% !important;
-              height: auto !important;
-              overflow: visible !important;
-              padding: 0 !important;
-              margin: 0 !important;
-              background: white !important;
-              backdrop-filter: none !important;
+              position: absolute !important; inset: 0 auto auto 0 !important;
+              display: block !important; width: 100% !important; height: auto !important;
+              overflow: visible !important; padding: 0 !important; margin: 0 !important;
+              background: white !important; backdrop-filter: none !important;
             }
-
-            #print-modal .no-print {
-              display: none !important;
-            }
-
+            #print-modal .no-print { display: none !important; }
             #printable-area {
-              position: static !important;
-              width: auto !important;
-              max-width: none !important;
-              min-height: 0 !important;
-              height: auto !important;
-              padding: 0 !important;
-              margin: 0 !important;
-              background: white !important;
-              color: black !important;
-              box-shadow: none !important;
-              font-family: "Times New Roman", Times, serif !important;
-              font-size: 12pt !important;
-              line-height: 1.15 !important;
+              position: static !important; width: auto !important; max-width: none !important;
+              min-height: 0 !important; height: auto !important; padding: 0 !important;
+              margin: 0 !important; background: white !important; color: black !important;
+              box-shadow: none !important; font-family: "Times New Roman", Times, serif !important;
+              font-size: 12pt !important; line-height: 1.15 !important;
             }
-
             #printable-area * {
-              color: black !important;
-              background: transparent !important;
-              box-shadow: none !important;
-              font-family: "Times New Roman", Times, serif !important;
+              color: black !important; background: transparent !important;
+              box-shadow: none !important; font-family: "Times New Roman", Times, serif !important;
               line-height: 1.15 !important;
             }
-
-            #printable-area h1,
-            #printable-area h2 {
-              font-size: 13pt !important;
-            }
-
-            #printable-area p,
-            #printable-area li {
-              font-size: 12pt !important;
-            }
+            #printable-area h1, #printable-area h2 { font-size: 13pt !important; }
+            #printable-area p, #printable-area li { font-size: 12pt !important; }
           }
         `}
       </style>
@@ -321,7 +299,7 @@ export default function InspectionAndPenalty() {
                     <option value="">-- Chọn nhân viên --</option>
                     {employees.map(emp => (
                       <option key={emp.id} value={emp.id}>
-                        {emp.full_name} ({emp.employee_code}) - {emp.department}
+                        {emp.full_name} ({emp.employee_code})
                       </option>
                     ))}
                   </select>
@@ -412,7 +390,6 @@ export default function InspectionAndPenalty() {
       {printTarget && (
         <div id="print-modal" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto">
           
-          {/* Nút điều khiển (Sẽ bị ẩn khi in) */}
           <div className="no-print fixed top-4 right-4 flex gap-2 z-50">
             <button 
               onClick={() => setPrintTarget(null)} 
@@ -428,10 +405,8 @@ export default function InspectionAndPenalty() {
             </button>
           </div>
 
-          {/* NỘI DUNG TỜ A4 (Vùng In) */}
           <div className="bg-white w-full max-w-[210mm] min-h-[297mm] p-10 md:p-16 shadow-2xl text-slate-900 my-8" id="printable-area">
             
-            {/* Header Quốc hiệu */}
             <div className="text-center mb-8">
               <h3 className="font-bold text-lg uppercase">Công ty Cổ phần TM Hoàng Nhật Minh</h3>
               <h3 className="font-bold text-lg uppercase mb-4">Bộ phận Bếp ăn Bệnh viện Bạch Mai CS2</h3>
@@ -446,7 +421,6 @@ export default function InspectionAndPenalty() {
               <p className="italic text-sm">(Lập ngày {new Date(printTarget.created_at).toLocaleDateString('vi-VN')})</p>
             </div>
 
-            {/* Nội dung */}
             <div className="space-y-4 text-base leading-relaxed">
               <p><strong>Hôm nay, ngày {new Date(printTarget.created_at).getDate()} tháng {new Date(printTarget.created_at).getMonth() + 1} năm {new Date(printTarget.created_at).getFullYear()}, tại Văn phòng Ban Quản lý Bếp ăn.</strong></p>
               <p><strong>Chúng tôi gồm:</strong></p>
@@ -454,7 +428,6 @@ export default function InspectionAndPenalty() {
                 <li><strong>Đại diện Ban Giám Đốc / Quản lý:</strong> Ông/Bà ...........................................</li>
                 <li><strong>Nhân viên vi phạm:</strong> <span className="font-bold text-lg">{printTarget.employee?.full_name || '...................................'}</span></li>
                 <li><strong>Mã nhân viên:</strong> {printTarget.employee?.employee_code || '..............'}</li>
-                <li><strong>Bộ phận công tác:</strong> {printTarget.employee?.department || '..............'}</li>
               </ul>
 
               <p className="mt-6"><strong>Nội dung sự việc:</strong></p>
@@ -469,7 +442,7 @@ export default function InspectionAndPenalty() {
               </ul>
 
               <p className="mt-6 font-bold text-lg">
-                Hình thức xử lý: Phạt tiền <span className="text-red-600 text-2xl">{Number(printTarget.deduction_amount).toLocaleString('vi-VN')} VNĐ</span> (Bằng chữ: ......................................)
+                Hình thức xử lý: Phạt tiền <span className="text-red-600 text-2xl">{Number(printTarget.deduction_amount).toLocaleString('vi-VN')} VNĐ</span>
               </p>
 
               <p className="mt-6 italic text-sm">
@@ -478,7 +451,6 @@ export default function InspectionAndPenalty() {
               <p>Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị pháp lý như nhau./.</p>
             </div>
 
-            {/* Chữ ký */}
             <div className="flex justify-between mt-16 text-center">
               <div className="w-1/2">
                 <h3 className="font-bold mb-1 uppercase">Người vi phạm</h3>

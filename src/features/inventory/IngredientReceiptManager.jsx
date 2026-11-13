@@ -38,9 +38,10 @@ function IngredientReceiptPanel({ userId }) {
 
   const fetchIngredients = async () => {
     setLoading(true);
+    // 🟢 SỬA TÊN BẢNG THÀNH hnm_ingredients VÀ MAP LẠI CỘT
     const { data, error } = await supabase
-      .from('ingredients')
-      .select('ingredient_id, item_name, ingredient_name, unit, unit_of_measure, stock_quantity, standard_price')
+      .from('hnm_ingredients')
+      .select('ingredient_id, item_name, unit, stock_quantity, standard_price')
       .order('item_name');
 
     if (error) {
@@ -67,6 +68,8 @@ function IngredientReceiptPanel({ userId }) {
           const { data, error } = await supabase.auth.getSession();
           if (error) throw error;
           if (data.session?.user?.id !== userId) throw new Error('Tài khoản đã thay đổi; đăng nhập lại đúng tài khoản.');
+          
+          // 🟢 GỌI HÀM RPC MỚI
           return supabase.rpc('fn_receive_ingredient_batch_v2', {
             p_idempotency_key: saved.key,
             p_ingredient_id: saved.ingredientId,
@@ -121,8 +124,10 @@ function IngredientReceiptPanel({ userId }) {
       return;
     }
 
+    // Luồng dự phòng nếu không dùng SafeReceipt
     setSubmitting(true);
-    const { error } = await supabase.rpc('fn_receive_ingredient_batch', {
+    const { error } = await supabase.rpc('fn_receive_ingredient_batch_v2', {
+      p_idempotency_key: crypto.randomUUID(),
       p_ingredient_id: form.ingredientId,
       p_batch_code: form.batchCode.trim() || null,
       p_quantity: quantity,
@@ -199,9 +204,9 @@ function IngredientReceiptPanel({ userId }) {
               className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3"
             >
               <option value="">-- Chọn nguyên liệu --</option>
-              {ingredients.filter((ingredient) => ingredient.ingredient_id === form.ingredientId || `${ingredient.item_name || ''} ${ingredient.ingredient_name || ''} ${ingredient.ingredient_id}`.toLocaleLowerCase('vi-VN').includes(ingredientSearch.trim().toLocaleLowerCase('vi-VN'))).map((ingredient) => (
+              {ingredients.filter((ingredient) => ingredient.ingredient_id === form.ingredientId || `${ingredient.item_name || ''} ${ingredient.ingredient_id}`.toLocaleLowerCase('vi-VN').includes(ingredientSearch.trim().toLocaleLowerCase('vi-VN'))).map((ingredient) => (
                 <option key={ingredient.ingredient_id} value={ingredient.ingredient_id}>
-                  {ingredient.item_name || ingredient.ingredient_name || 'Chưa có tên'} · {ingredient.unit || ingredient.unit_of_measure || 'Chưa có đơn vị'} · Mã: {ingredient.ingredient_id}
+                  {ingredient.item_name || 'Chưa có tên'} · {ingredient.unit || 'Chưa có đơn vị'} · Mã: {ingredient.ingredient_id}
                 </option>
               ))}
             </select>
@@ -255,7 +260,7 @@ function IngredientReceiptPanel({ userId }) {
             {loading
               ? 'Đang tải danh mục...'
               : selectedIngredient
-                ? `Tồn hiện tại: ${selectedIngredient.stock_quantity || 0} ${selectedIngredient.unit || selectedIngredient.unit_of_measure || 'đơn vị'}`
+                ? `Tồn hiện tại: ${selectedIngredient.stock_quantity || 0} ${selectedIngredient.unit || 'đơn vị'}`
                 : `${ingredients.length} nguyên liệu`}
           </div>
           <button
