@@ -401,8 +401,8 @@ function ExportPanel({ userId }) {
             </div>
 
             <div className="p-4 border-t bg-slate-50 flex justify-between items-center shrink-0 rounded-b-2xl">
-              {/* Nút Hủy phiếu (chỉ hiện khi phiếu chưa bị hủy) */}
-              {viewExport.export_type !== 'CANCELLED' ? (
+              {/* 🟢 CHỈ HIỆN NÚT HỦY NẾU KHÔNG PHẢI LÀ PHIẾU HỦY HÀNG (WASTE) VÀ CHƯA BỊ HỦY */}
+              {viewExport.export_type !== 'CANCELLED' && viewExport.export_type !== 'WASTE' ? (
                 <button 
                   onClick={() => handleCancel(viewExport.id)} 
                   disabled={cancellingId === viewExport.id}
@@ -410,7 +410,13 @@ function ExportPanel({ userId }) {
                 >
                   {cancellingId === viewExport.id ? <Loader2 className="w-4 h-4 animate-spin"/> : <Trash2 className="w-4 h-4"/>} Hủy phiếu
                 </button>
-              ) : <div></div>}
+              ) : (
+                <div>
+                  {viewExport.export_type === 'WASTE' && (
+                    <span className="text-sm font-bold text-rose-600 italic">* Phiếu xuất hủy (Không thể hoàn kho)</span>
+                  )}
+                </div>
+              )}
               
               <button onClick={() => setViewExport(null)} className="px-5 py-2 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-700">Đóng</button>
             </div>
