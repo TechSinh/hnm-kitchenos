@@ -18,7 +18,9 @@
     "@tanstack/react-query": "^5.107.1",
     "date-fns": "^3.6.0",
     "dotenv": "^18.0.10",
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.314.0",
+    "pdfjs-dist": "^6.5.438",
     "puppeteer": "^25.16.0",
     "react": "^18.2.0",
     "react-datepicker": "^5.1.0",
@@ -27,6 +29,7 @@
     "react-router-dom": "^7.18.5",
     "recharts": "^2.15.4",
     "sonner": "^1.4.0",
+    "vite-plugin-pwa": "^2.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

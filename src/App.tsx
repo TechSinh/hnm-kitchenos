@@ -136,11 +136,20 @@ export default function App() {
                     
                     {/* 1. NHÓM BÁN HÀNG */}
                     <Route path="/meal-distribution" element={<MealDistributionHub />} /> 
+                    <Route path="/pos-mart" element={<MartCatalog />} />
+                    
+                    {/* TẦNG 2 */}
                     <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
                     <Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
+                    <Route path="/pos-teabreak-t2" element={<Floor2POSScreen key="teabreak" floor={2} isTeaBreak={true} />} />
+                    
+                    {/* TẦNG 4 */}
                     <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
+                    <Route path="/pos-vegan-t4" element={<Floor2POSScreen key="vegan" floor={4} isVegan={true} />} />
+                    <Route path="/pos-doctor-yb" element={<Floor2POSScreen key="doctor" floor={4} isDoctorRoom={true} />} />
+                    
+                    {/* KHÁC */}
                     <Route path="/canteen-shift" element={<CanteenShift />} />
-                    <Route path="/pos-mart" element={<MartCatalog />} />
                     <Route path="/pos-remote" element={<PosAndKitchenHub />} />
                     <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
                     <Route path="/products" element={<ProductManager />} />

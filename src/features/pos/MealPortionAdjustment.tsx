@@ -7,7 +7,7 @@ import { vietnamDate } from '../../utils/vietnamDate.mjs';
 export default function MealPortionAdjustment() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState([]);
   
   const [form, setForm] = useState({
     date: vietnamDate(),
@@ -28,7 +28,7 @@ export default function MealPortionAdjustment() {
         .limit(30);
       if (error) throw error;
       setHistory(data || []);
-    } catch (err: any) {
+    } catch (err) {
       toast.error('Lỗi tải lịch sử: ' + err.message);
     } finally {
       setLoading(false);
@@ -39,7 +39,7 @@ export default function MealPortionAdjustment() {
     fetchHistory();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.department.trim()) return toast.warning('Vui lòng nhập tên Khoa/Phòng!');
     if (form.quantity <= 0) return toast.warning('Số lượng phải lớn hơn 0!');
@@ -59,9 +59,9 @@ export default function MealPortionAdjustment() {
       if (error) throw error;
 
       toast.success(`Đã gửi điều chỉnh ${form.type === 'INCREASE' ? 'tăng' : 'giảm'} ${form.quantity} suất ăn!`);
-      setForm({ ...form, quantity: 1, reason: '' }); // Reset form
+      setForm({ ...form, quantity: 1, reason: '' }); 
       fetchHistory();
-    } catch (err: any) {
+    } catch (err) {
       toast.error('Lỗi lưu điều chỉnh: ' + err.message);
     } finally {
       setSaving(false);
@@ -75,7 +75,7 @@ export default function MealPortionAdjustment() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Calculator className="w-7 h-7 text-blue-600" /> Điều Chỉnh Suất Ăn
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Ghi nhận tăng/giảm suất ăn từ các Khoa phòng xuống Bếp (Bước 3 ERP)</p>
+          <p className="text-slate-500 mt-1 text-sm">Ghi nhận tăng/giảm suất ăn từ các Khoa phòng xuống Bếp</p>
         </div>
         <button onClick={fetchHistory} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2">
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
@@ -83,7 +83,6 @@ export default function MealPortionAdjustment() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* CỘT TRÁI: FORM ĐIỀU CHỈNH */}
         <div className="lg:col-span-1">
           <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h2 className="font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
@@ -134,7 +133,6 @@ export default function MealPortionAdjustment() {
           </form>
         </div>
 
-        {/* CỘT PHẢI: LỊCH SỬ */}
         <div className="lg:col-span-2">
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden h-full">
             <div className="p-4 border-b bg-slate-800 text-white flex justify-between items-center">

@@ -6,7 +6,7 @@ import { errorMessage } from '../../utils/errorMessage';
 import { canDiscardFailedBomRequest } from './bomRequestDisposition.mjs';
 import { 
   Utensils, Coffee, Plus, Save, Trash2, Search, 
-  Layers, FileText, ChevronRight, Loader2, AlertTriangle, CheckCircle2
+  Layers, FileText, ChevronRight, Loader2, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
 
 type Dish = { dish_id: string; dish_name: string | null; name: string | null };
@@ -78,6 +78,11 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
   const [working, setWorking] = useState(false);
   const inFlight = useRef(false);
 
+  // 🟢 STATE CHO MODAL THÊM NGUYÊN LIỆU MỚI
+  const [showAddIngModal, setShowAddIngModal] = useState(false);
+  const [newIngForm, setNewIngForm] = useState({ ingredient_id: '', item_name: '', unit: 'kg', standard_price: 0 });
+  const [savingIng, setSavingIng] = useState(false);
+
   const load = useCallback(async () => {
     try {
       const { data, error } = await supabase.rpc('fn_get_dish_bom_snapshot');
@@ -100,6 +105,34 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // 🟢 HÀM LƯU NGUYÊN LIỆU MỚI
+  const handleCreateIngredient = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newIngForm.ingredient_id || !newIngForm.item_name || !newIngForm.unit) {
+      return toast.error("Vui lòng nhập đủ Mã, Tên và Đơn vị tính!");
+    }
+    setSavingIng(true);
+    try {
+      const { error } = await supabase.from('hnm_ingredients').insert([{
+        ingredient_id: newIngForm.ingredient_id.trim().toUpperCase(),
+        item_name: newIngForm.item_name.trim(),
+        unit: newIngForm.unit.trim(),
+        standard_price: Number(newIngForm.standard_price) || 0,
+        stock_quantity: 0
+      }]);
+      if (error) throw error;
+      
+      toast.success("Đã thêm nguyên liệu mới!");
+      setShowAddIngModal(false);
+      setNewIngForm({ ingredient_id: '', item_name: '', unit: 'kg', standard_price: 0 });
+      await load(); // Load lại để cập nhật Dropdown
+    } catch (err: any) {
+      toast.error("Lỗi thêm nguyên liệu: " + err.message);
+    } finally {
+      setSavingIng(false);
+    }
+  };
 
   const execute = async (request: Pending) => {
     if (!storageKey || !canWrite || inFlight.current) return;
@@ -215,9 +248,33 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
             <p className="font-bold">Có yêu cầu {pending.kind === 'create' ? 'tạo BOM' : 'duyệt BOM'} chưa xác nhận.</p>
             <p className="text-sm">Không tạo yêu cầu mới; gửi lại bằng cùng mã để tránh trùng lặp dữ liệu.</p>
           </div>
-          <button type="button" disabled={!canWrite || working || !!storageError} onClick={() => void execute(pending)} className="px-4 py-2 bg-amber-600 text-white font-bold rounded-lg disabled:opacity-50 hover:bg-amber-700">
-            Gửi lại yêu cầu
-          </button>
+          <div className="flex gap-2">
+            {/* 🟢 NÚT HỦY YÊU CẦU ĐỂ GỠ KẸT GIAO DIỆN */}
+            <button 
+              type="button" 
+              disabled={working}
+              onClick={() => {
+                if (window.confirm('Bạn có chắc muốn hủy yêu cầu này? Dữ liệu chưa lưu sẽ bị mất.')) {
+                  sessionStorage.removeItem(storageKey);
+                  setPending(null);
+                  toast.info('Đã hủy yêu cầu đang chờ.');
+                }
+              }} 
+              className="px-4 py-2 bg-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-300 disabled:opacity-50"
+            >
+              Hủy bỏ
+            </button>
+            
+            <button 
+              type="button" 
+              disabled={!canWrite || working || !!storageError} 
+              onClick={() => void execute(pending)} 
+              className="px-4 py-2 bg-amber-600 text-white font-bold rounded-lg disabled:opacity-50 hover:bg-amber-700"
+            >
+              {working ? <Loader2 className="w-4 h-4 animate-spin inline mr-1"/> : null}
+              Gửi lại yêu cầu
+            </button>
+          </div>
         </div>
       )}
 
@@ -252,7 +309,6 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
               <div className="p-4 text-center text-slate-500 text-sm">Không tìm thấy món ăn nào.</div>
             ) : filteredDishes.map(dish => {
               const isSelected = dishId === dish.dish_id;
-              // Phân loại đồ uống dựa vào tên (có thể điều chỉnh lại theo category của bạn)
               const isDrink = (dish.dish_name || dish.name || '').toLowerCase().includes('cafe') || (dish.dish_name || dish.name || '').toLowerCase().includes('trà');
               
               return (
@@ -379,6 +435,10 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                     <h3 className="font-bold text-indigo-800 flex items-center gap-2">
                       <Plus size={18} /> Tạo phiên bản nhập mới
                     </h3>
+                    {/* 🟢 NÚT THÊM NGUYÊN LIỆU MỚI */}
+                    <button type="button" onClick={() => setShowAddIngModal(true)} className="text-xs font-bold text-indigo-600 bg-indigo-100 px-3 py-1.5 rounded-lg hover:bg-indigo-200 flex items-center gap-1">
+                      <Plus size={14}/> Thêm NVL mới
+                    </button>
                   </div>
                   
                   <div className="p-6">
@@ -492,6 +552,45 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
           )}
         </div>
       </div>
+
+      {/* 🟢 MODAL THÊM NGUYÊN LIỆU MỚI */}
+      {showAddIngModal && (
+        <div className="fixed inset-0 bg-slate-900/60 z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white">
+              <h3 className="font-bold text-lg">Thêm Nguyên liệu mới</h3>
+              <button onClick={() => setShowAddIngModal(false)}><X className="w-5 h-5"/></button>
+            </div>
+            <form onSubmit={handleCreateIngredient} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Mã nguyên liệu (VD: NL-TRA-01)</label>
+                <input type="text" required value={newIngForm.ingredient_id} onChange={e => setNewIngForm({...newIngForm, ingredient_id: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Tên nguyên liệu</label>
+                <input type="text" required value={newIngForm.item_name} onChange={e => setNewIngForm({...newIngForm, item_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Đơn vị tính</label>
+                  <input type="text" required placeholder="kg, gói, hộp..." value={newIngForm.unit} onChange={e => setNewIngForm({...newIngForm, unit: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Giá chuẩn (VNĐ)</label>
+                  <input type="number" min="0" value={newIngForm.standard_price} onChange={e => setNewIngForm({...newIngForm, standard_price: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+              </div>
+              <div className="pt-4 border-t flex justify-end gap-2">
+                <button type="button" onClick={() => setShowAddIngModal(false)} className="px-4 py-2 border rounded-lg hover:bg-slate-50 text-slate-600 font-bold">Hủy</button>
+                <button type="submit" disabled={savingIng} className="px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-indigo-700 disabled:opacity-50">
+                  {savingIng ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Lưu NVL
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

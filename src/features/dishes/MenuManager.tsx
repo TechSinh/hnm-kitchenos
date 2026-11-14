@@ -1,40 +1,25 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
-  Utensils, Plus, Search, Edit, Trash2, X, Save, RefreshCw, 
-  UploadCloud, Coffee, Power, Calendar, List, ChevronLeft, ChevronRight,
-  FileSpreadsheet, Calculator, Download, AlertTriangle, 
-  Stethoscope, Store, Users, TrendingUp, DollarSign, PieChart,
-  ShoppingCart
+  Utensils, Plus, Search, Edit, Trash2, X, Save, 
+  Calendar, List, ChevronLeft, ChevronRight,
+  Calculator, Download, AlertTriangle, 
+  Stethoscope, Store, ShoppingCart
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
 
-interface Dish {
-  id: string;
-  dish_name: string;
-  category: string;
-  standard_price: number;
-  status: string;
-}
-
-interface DailyMenu {
-  id: string;
-  menu_date: string;
-  dish_id: string;
-  meal_type: string;
-}
-
 export default function MenuManager() {
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef(null);
   
-  const [activeModule, setActiveModule] = useState<'THERAPEUTIC' | 'CANTEEN'>('THERAPEUTIC');
-  const [activeTab, setActiveTab] = useState<'CALENDAR' | 'BOM_MATRIX' | 'LIST'>('CALENDAR');
+  const [activeModule, setActiveModule] = useState('THERAPEUTIC');
+  const [activeTab, setActiveTab] = useState('CALENDAR');
   
   const [loading, setLoading] = useState(true);
-  const [dishes, setDishes] = useState<Dish[]>([]);
-  const [allBoms, setAllBoms] = useState<any[]>([]);
-  const [allIngredients, setAllIngredients] = useState<any[]>([]);
+  const [dishes, setDishes] = useState([]);
+  const [allBoms, setAllBoms] = useState([]);
+  const [allVersions, setAllVersions] = useState([]); // 🟢 Thêm state lưu phiên bản BOM
+  const [allIngredients, setAllIngredients] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   
   const [currentWeekStart, setCurrentWeekStart] = useState(() => {
@@ -43,20 +28,18 @@ export default function MenuManager() {
     const diff = d.getDate() - day + (day === 0 ? -6 : 1);
     return new Date(d.setDate(diff));
   });
-  const [dailyMenus, setDailyMenus] = useState<DailyMenu[]>([]);
-  const [showAddMenuModal, setShowAddMenuModal] = useState<{ date: string, meal: string } | null>(null);
+  const [dailyMenus, setDailyMenus] = useState([]);
+  const [showAddMenuModal, setShowAddMenuModal] = useState(null);
   const [selectedDishToAdd, setSelectedDishToAdd] = useState('');
 
   const [matrixDate, setMatrixDate] = useState(vietnamDate());
-  const [rawMatrixData, setRawMatrixData] = useState<any[]>([]);
+  const [rawMatrixData, setRawMatrixData] = useState([]);
   const [loadingMatrix, setLoadingMatrix] = useState(false);
   
-  const [canteenServings, setCanteenServings] = useState<Record<string, {
-    t2_guest: number; t2_yb: number; t4_guest: number; t4_yb: number;
-  }>>({});
+  const [canteenServings, setCanteenServings] = useState({});
 
   const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ dish_name: '', category: 'Bệnh lý', standard_price: 0, status: 'ACTIVE' });
 
   const THERAPEUTIC_CATEGORIES = ['Bệnh lý'];
@@ -73,20 +56,24 @@ export default function MenuManager() {
   const fetchDishes = async () => {
     setLoading(true);
     try {
-      const [resDishes, resBoms, resIngredients] = await Promise.all([
-        supabase.from('dishes').select('*').order('dish_name', { ascending: true }),
+      // 🟢 Lấy thêm bảng hnm_bom_versions để biết phiên bản nào đã duyệt
+      const [resDishes, resVersions, resBoms, resIngredients] = await Promise.all([
+        supabase.from('hnm_dishes').select('*').order('dish_name', { ascending: true }),
+        supabase.from('hnm_bom_versions').select('*'),
         supabase.from('hnm_dish_bom').select('*'),
-        supabase.from('hnm_ingredients').select('item_name, standard_price')
+        supabase.from('hnm_ingredients').select('ingredient_id, item_name, standard_price')
       ]);
 
       if (resDishes.error) throw resDishes.error;
+      if (resVersions.error) throw resVersions.error;
       if (resBoms.error) throw resBoms.error;
       if (resIngredients.error) throw resIngredients.error;
 
       setDishes(resDishes.data || []);
+      setAllVersions(resVersions.data || []);
       setAllBoms(resBoms.data || []);
       setAllIngredients(resIngredients.data || []);
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Lỗi tải dữ liệu: " + (err?.message || 'Lỗi không xác định'));
     } finally {
       setLoading(false);
@@ -108,7 +95,7 @@ export default function MenuManager() {
 
       if (error && error.code !== '42P01') throw error; 
       setDailyMenus(data || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
     }
   };
@@ -142,24 +129,29 @@ export default function MenuManager() {
         return;
       }
 
-      let orders: any[] = [];
+      let orders = [];
       if (activeModule === 'THERAPEUTIC') {
         const { data: orderData } = await supabase.from('hnm_therapeutic_orders').select('*').eq('order_date', matrixDate);
         orders = orderData || [];
       }
 
       const calculated = menuDishes.map(menu => {
-        const dishBoms = allBoms.filter(b => b.dish_name === menu!.dish_name);
+        const dishObj = dishes.find(d => d.dish_name === menu.dish_name);
+        
+        // 🟢 TÌM ĐÚNG PHIÊN BẢN BOM ĐÃ DUYỆT CỦA MÓN NÀY
+        const approvedVersion = allVersions.find(v => v.dish_id === dishObj?.id && v.status === 'APPROVED');
+        // 🟢 LẤY NGUYÊN LIỆU TỪ PHIÊN BẢN ĐÓ
+        const dishBoms = approvedVersion ? allBoms.filter(b => b.bom_version_id === approvedVersion.id) : [];
         
         let t2_servings = 0;
         let t4_servings = 0;
 
         if (activeModule === 'THERAPEUTIC') {
           const mealOrders = orders.filter(o => 
-            (menu!.meal_type === 'Sáng' && o.meal_session === 'SESSION_01') ||
-            (menu!.meal_type === 'Trưa' && o.meal_session === 'SESSION_02') ||
-            (menu!.meal_type === 'Chiều' && o.meal_session === 'SESSION_03') ||
-            o.diet_code?.toLowerCase().includes(menu!.meal_type.toLowerCase())
+            (menu.meal_type === 'Sáng' && o.meal_session === 'SESSION_01') ||
+            (menu.meal_type === 'Trưa' && o.meal_session === 'SESSION_02') ||
+            (menu.meal_type === 'Chiều' && o.meal_session === 'SESSION_03') ||
+            o.diet_code?.toLowerCase().includes(menu.meal_type.toLowerCase())
           );
 
           mealOrders.forEach(order => {
@@ -172,21 +164,17 @@ export default function MenuManager() {
         }
 
         return {
-          dish_name: menu!.dish_name,
-          category: menu!.category,
-          meal_type: menu!.meal_type,
+          dish_name: menu.dish_name,
+          category: menu.category,
+          meal_type: menu.meal_type,
           raw_t2_servings: t2_servings,
           raw_t4_servings: t4_servings,
           ingredients: dishBoms.length > 0 ? dishBoms.map(b => {
-            const bomName = b.ingredient_name.trim().toLowerCase();
-            const ingInfo = allIngredients.find(i => {
-              const ingName = i.item_name.trim().toLowerCase();
-              return ingName === bomName || ingName.includes(bomName) || bomName.includes(ingName);
-            });
+            const ingInfo = allIngredients.find(i => i.ingredient_id === b.ingredient_id);
             return {
-              ingredient_code: b.ingredient_name.substring(0,5).toUpperCase(), 
-              ingredient_name: b.ingredient_name,
-              dinh_luong: b.quantity_per_serving || b.net_quantity || 0, 
+              ingredient_code: (ingInfo?.ingredient_id || b.ingredient_id || 'N/A').substring(0,5).toUpperCase(), 
+              ingredient_name: ingInfo?.item_name || 'Không rõ',
+              dinh_luong: b.quantity_per_serving || 0, 
               price: ingInfo?.standard_price || 0, 
             };
           }) : [{ ingredient_code: '-', ingredient_name: 'Chưa có định mức', dinh_luong: 0, price: 0 }]
@@ -194,15 +182,14 @@ export default function MenuManager() {
       }).filter(Boolean);
 
       setRawMatrixData(calculated);
-    } catch (err: any) {
+    } catch (err) {
       toast.error('Lỗi tải dự trù: ' + (err?.message || 'Lỗi không xác định'));
     } finally {
       setLoadingMatrix(false);
     }
   };
 
-  // 🟢 HÀM LÕI TÍNH SỐ SUẤT (XỬ LÝ CẢ DEFAULT VÀ STATE)
-  const getCalculatedServings = (dishGroup: any) => {
+  const getCalculatedServings = (dishGroup) => {
     if (activeModule === 'THERAPEUTIC') {
       return {
         t2_guest: dishGroup.raw_t2_servings,
@@ -218,7 +205,6 @@ export default function MenuManager() {
       if (saved && (saved.t2_guest > 0 || saved.t2_yb > 0 || saved.t4_guest > 0 || saved.t4_yb > 0)) {
         t2_guest = saved.t2_guest; t2_yb = saved.t2_yb; t4_guest = saved.t4_guest; t4_yb = saved.t4_yb;
       } else {
-        // Nếu chưa có state (lần đầu render), gán default
         if (dishGroup.category === 'T2 - Teabreak (YB)') t2_yb = 20;
         else if (dishGroup.category === 'T4 - Phòng ăn YB') t4_yb = 20;
         else if (dishGroup.category.startsWith('T2')) t2_guest = 50;
@@ -230,46 +216,34 @@ export default function MenuManager() {
   };
 
   const dishFinancials = useMemo(() => {
-    const financials: Record<string, { cost: number, profit: number, foodCostPercent: number }> = {};
-    
+    const financials = {};
     dishes.forEach(dish => {
-      const dishBoms = allBoms.filter(b => b.dish_name === dish.dish_name);
+      // 🟢 ÁP DỤNG LOGIC TƯƠNG TỰ ĐỂ TÍNH GIÁ VỐN CHUẨN XÁC
+      const approvedVersion = allVersions.find(v => v.dish_id === dish.id && v.status === 'APPROVED');
+      const dishBoms = approvedVersion ? allBoms.filter(b => b.bom_version_id === approvedVersion.id) : [];
       let totalCost = 0;
 
       dishBoms.forEach(b => {
-        const bomName = b.ingredient_name.trim().toLowerCase();
-        const ingInfo = allIngredients.find(i => {
-          const ingName = i.item_name.trim().toLowerCase();
-          return ingName === bomName || ingName.includes(bomName) || bomName.includes(ingName);
-        });
-        const dinh_luong = b.quantity_per_serving || b.net_quantity || 0;
+        const ingInfo = allIngredients.find(i => i.ingredient_id === b.ingredient_id);
+        const dinh_luong = b.quantity_per_serving || 0;
         const price = ingInfo?.standard_price || 0;
-        
         totalCost += (dinh_luong * price) / 1000; 
       });
 
       const profit = dish.standard_price - totalCost;
       const foodCostPercent = dish.standard_price > 0 ? (totalCost / dish.standard_price) * 100 : 0;
 
-      financials[dish.dish_name] = {
-        cost: totalCost,
-        profit: profit,
-        foodCostPercent: foodCostPercent
-      };
+      financials[dish.dish_name] = { cost: totalCost, profit, foodCostPercent };
     });
-
     return financials;
-  }, [dishes, allBoms, allIngredients]);
+  }, [dishes, allBoms, allVersions, allIngredients]);
 
-  // 🟢 TÍNH TỔNG CHI PHÍ REAL-TIME (ĐÃ FIX LỖI = 0)
   const grandTotalCost = useMemo(() => {
     let total = 0;
     rawMatrixData.forEach(dishGroup => {
       if (dishGroup.ingredients.length === 1 && dishGroup.ingredients[0].ingredient_name === 'Chưa có định mức') return;
-
       const calc = getCalculatedServings(dishGroup);
-
-      dishGroup.ingredients.forEach((ing: any) => {
+      dishGroup.ingredients.forEach((ing) => {
         const orderQty = (ing.dinh_luong * calc.total) / 1000; 
         total += orderQty * ing.price;
       });
@@ -279,7 +253,7 @@ export default function MenuManager() {
 
   useEffect(() => { fetchDishes(); }, []);
   useEffect(() => { if (activeTab === 'CALENDAR') fetchWeeklyMenus(); }, [activeTab, currentWeekStart]);
-  useEffect(() => { if (activeTab === 'BOM_MATRIX') fetchMatrixData(); }, [activeTab, matrixDate, dishes, activeModule]);
+  useEffect(() => { if (activeTab === 'BOM_MATRIX') fetchMatrixData(); }, [activeTab, matrixDate, dishes, activeModule, allVersions]);
 
   // ================= CÁC HÀM XỬ LÝ KHÁC =================
   const handleAddToCalendar = async () => {
@@ -295,54 +269,51 @@ export default function MenuManager() {
       setShowAddMenuModal(null);
       setSelectedDishToAdd('');
       fetchWeeklyMenus();
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Lỗi thêm thực đơn: " + (err?.message || "Lỗi không xác định"));
     }
   };
 
-  const handleRemoveFromCalendar = async (id: string) => {
+  const handleRemoveFromCalendar = async (id) => {
     if (!window.confirm("Bỏ món này khỏi thực đơn?")) return;
     try {
       await supabase.from('hnm_daily_menus').delete().eq('id', id);
       toast.success("Đã xóa khỏi lịch!");
       fetchWeeklyMenus();
-    } catch (err: any) { toast.error("Lỗi xóa"); }
+    } catch (err) { toast.error("Lỗi xóa"); }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!form.dish_name) return toast.error("Vui lòng nhập tên món ăn!");
     try {
       const payload = { dish_name: form.dish_name, category: form.category, standard_price: Number(form.standard_price), status: form.status };
-      if (editingId) await supabase.from('dishes').update(payload).eq('id', editingId);
-      else await supabase.from('dishes').insert([payload]);
+      if (editingId) await supabase.from('hnm_dishes').update(payload).eq('id', editingId);
+      else await supabase.from('hnm_dishes').insert([payload]);
       toast.success('Lưu thành công!');
       setShowModal(false);
       fetchDishes();
-    } catch (err: any) { toast.error("Lỗi lưu: " + (err?.message || 'Lỗi')); }
+    } catch (err) { toast.error("Lỗi lưu: " + (err?.message || 'Lỗi')); }
   };
 
-  const handleHardDelete = async (id: string) => {
+  const handleHardDelete = async (id) => {
     if (!window.confirm("Xóa vĩnh viễn món này?")) return;
     try {
-      await supabase.from('dishes').delete().eq('id', id);
+      await supabase.from('hnm_dishes').delete().eq('id', id);
       toast.success("Đã xóa món ăn!");
       fetchDishes();
-    } catch (err: any) { toast.error("Lỗi xóa"); }
+    } catch (err) { toast.error("Lỗi xóa"); }
   };
 
-  // 🟢 HÀM TẠO ĐƠN MUA HÀNG TỰ ĐỘNG (ĐÃ FIX LỖI)
   const handleCreatePO = async () => {
     if (rawMatrixData.length === 0) return toast.warning("Không có dữ liệu để tạo PO!");
     
-    const itemsToPO: Record<string, { quantity: number, price: number }> = {};
-    
+    const itemsToPO = {};
     rawMatrixData.forEach(dishGroup => {
       if (dishGroup.ingredients.length === 1 && dishGroup.ingredients[0].ingredient_name === 'Chưa có định mức') return;
-
       const calc = getCalculatedServings(dishGroup);
 
-      dishGroup.ingredients.forEach((ing: any) => {
+      dishGroup.ingredients.forEach((ing) => {
         const orderQty = (ing.dinh_luong * calc.total) / 1000;
         if (orderQty > 0) {
           if (!itemsToPO[ing.ingredient_name]) itemsToPO[ing.ingredient_name] = { quantity: 0, price: ing.price };
@@ -368,9 +339,7 @@ export default function MenuManager() {
       } else {
         throw new Error("Lỗi không xác định từ Database");
       }
-    } catch (err: any) {
-      toast.error("Lỗi tạo PO: " + err.message);
-    }
+    } catch (err) { toast.error("Lỗi tạo PO: " + err.message); }
   };
 
   const exportMatrixToExcel = async () => {
@@ -384,7 +353,7 @@ export default function MenuManager() {
     );
   }, [dishes, searchTerm, currentCategories]);
 
-  const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
+  const formatVND = (amount) => new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
   const weekDays = Array.from({ length: 7 }).map((_, i) => { const d = new Date(currentWeekStart); d.setDate(d.getDate() + i); return d; });
 
   return (
@@ -404,7 +373,6 @@ export default function MenuManager() {
             Quản lý {activeModule === 'THERAPEUTIC' ? 'Bệnh lý' : 'Căng tin'}
           </h1>
         </div>
-
         <div className="flex flex-wrap items-center gap-3">
           <div className="bg-white border rounded-lg p-1 flex shadow-sm">
             <button onClick={() => setActiveTab('CALENDAR')} className={`px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${activeTab === 'CALENDAR' ? 'bg-slate-200 text-slate-800' : 'text-slate-500 hover:bg-slate-50'}`}><Calendar size={16}/> Lịch Thực đơn</button>
@@ -434,31 +402,25 @@ export default function MenuManager() {
                   <th className="px-4 py-3 text-right">Giá bán</th>
                   <th className="px-4 py-3 text-right text-yellow-400">Giá vốn (BOM)</th>
                   <th className="px-4 py-3 text-right text-emerald-400">Lãi gộp</th>
-                  
                   <th className="px-4 py-3 text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredDishes.map((dish, index) => {
                   const financials = dishFinancials[dish.dish_name] || { cost: 0, profit: dish.standard_price, foodCostPercent: 0 };
-                  
                   return (
                     <tr key={dish.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 text-center">{index + 1}</td>
                       <td className="px-4 py-3 font-bold text-slate-800">{dish.dish_name}</td>
                       <td className="px-4 py-3 text-center"><span className="px-2 py-1 rounded text-xs font-bold bg-slate-100">{dish.category}</span></td>
                       <td className="px-4 py-3 text-right font-bold text-slate-600">{formatVND(dish.standard_price)}</td>
-                      
                       <td className="px-4 py-3 text-right font-bold text-amber-600">
                         {financials.cost > 0 ? formatVND(Math.round(financials.cost)) : 'Chưa có BOM'}
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-emerald-600">
                         {formatVND(Math.round(financials.profit))}
-                        <span className="block text-[10px] font-normal text-slate-400">
-                          (Tỷ lệ chiếm: {financials.foodCostPercent.toFixed(1)}%)
-                        </span>
+                        <span className="block text-[10px] font-normal text-slate-400">(Tỷ lệ chiếm: {financials.foodCostPercent.toFixed(1)}%)</span>
                       </td>
-
                       <td className="px-4 py-3 text-center flex justify-center gap-2">
                          <button onClick={() => { setForm(dish); setEditingId(dish.id); setShowModal(true); }} className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"><Edit size={16}/></button>
                          <button onClick={() => handleHardDelete(dish.id)} className="text-rose-600 hover:bg-rose-50 p-1.5 rounded"><Trash2 size={16}/></button>
@@ -574,7 +536,6 @@ export default function MenuManager() {
                         <th className="border border-slate-300 p-2 text-center w-20">T4</th>
                       </>
                     )}
-
                     <th className="border border-slate-300 p-2 text-center w-24 bg-yellow-100 text-yellow-900">Đặt Hàng (kg)</th>
                     <th className="border border-slate-300 p-2 text-right w-32 bg-yellow-100 text-yellow-900">Giá Nhập Gần Nhất</th>
                     <th className="border border-slate-300 p-2 text-right w-32 bg-yellow-100 text-yellow-900">Thành Tiền</th>
@@ -586,15 +547,14 @@ export default function MenuManager() {
                       return (
                         <tr key={dIdx} className="hover:bg-slate-50">
                           <td className="border border-slate-300 p-2 font-bold text-slate-800 bg-slate-50 align-top">{dishGroup.dish_name}</td>
-                          <td colSpan={9} className="border border-slate-300 p-2 text-center text-rose-500 italic flex items-center justify-center gap-2"><AlertTriangle size={16}/> Món này chưa được cài đặt Định mức (BOM).</td>
+                          <td colSpan={activeModule === 'CANTEEN' ? 9 : 7} className="border border-slate-300 p-2 text-center text-rose-500 italic flex items-center justify-center gap-2"><AlertTriangle size={16}/> Món này chưa được cài đặt Định mức (BOM).</td>
                         </tr>
                       );
                     }
 
-                    // 🟢 SỬ DỤNG HÀM LÕI ĐỂ LẤY SỐ SUẤT CHUẨN XÁC
                     const calc = getCalculatedServings(dishGroup);
 
-                    const handleCanteenChange = (field: string, val: number) => {
+                    const handleCanteenChange = (field, val) => {
                       setCanteenServings(prev => ({
                         ...prev,
                         [dishGroup.dish_name]: {
@@ -604,7 +564,7 @@ export default function MenuManager() {
                       }));
                     };
 
-                    return dishGroup.ingredients.map((ing: any, iIdx: number) => {
+                    return dishGroup.ingredients.map((ing, iIdx) => {
                       const orderQty = (ing.dinh_luong * calc.total) / 1000;
                       const rowCost = orderQty * ing.price;
 
@@ -624,18 +584,10 @@ export default function MenuManager() {
                           
                           {activeModule === 'CANTEEN' && (
                             <>
-                              <td className="border border-slate-300 p-1 text-center bg-slate-50">
-                                <input type="number" min="0" value={calc.t2_guest} onChange={e => handleCanteenChange('t2_guest', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 outline-none focus:ring-1 focus:ring-emerald-500" />
-                              </td>
-                              <td className="border border-slate-300 p-1 text-center bg-sky-50">
-                                <input type="number" min="0" value={calc.t2_yb} onChange={e => handleCanteenChange('t2_yb', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 text-sky-800 font-bold outline-none focus:ring-1 focus:ring-sky-500" />
-                              </td>
-                              <td className="border border-slate-300 p-1 text-center bg-slate-50">
-                                <input type="number" min="0" value={calc.t4_guest} onChange={e => handleCanteenChange('t4_guest', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 outline-none focus:ring-1 focus:ring-emerald-500" />
-                              </td>
-                              <td className="border border-slate-300 p-1 text-center bg-sky-50">
-                                <input type="number" min="0" value={calc.t4_yb} onChange={e => handleCanteenChange('t4_yb', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 text-sky-800 font-bold outline-none focus:ring-1 focus:ring-sky-500" />
-                              </td>
+                              <td className="border border-slate-300 p-1 text-center bg-slate-50"><input type="number" min="0" value={calc.t2_guest} onChange={e => handleCanteenChange('t2_guest', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 outline-none focus:ring-1 focus:ring-emerald-500" /></td>
+                              <td className="border border-slate-300 p-1 text-center bg-sky-50"><input type="number" min="0" value={calc.t2_yb} onChange={e => handleCanteenChange('t2_yb', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 text-sky-800 font-bold outline-none focus:ring-1 focus:ring-sky-500" /></td>
+                              <td className="border border-slate-300 p-1 text-center bg-slate-50"><input type="number" min="0" value={calc.t4_guest} onChange={e => handleCanteenChange('t4_guest', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 outline-none focus:ring-1 focus:ring-emerald-500" /></td>
+                              <td className="border border-slate-300 p-1 text-center bg-sky-50"><input type="number" min="0" value={calc.t4_yb} onChange={e => handleCanteenChange('t4_yb', Number(e.target.value))} className="w-12 text-center border rounded text-xs py-1 text-sky-800 font-bold outline-none focus:ring-1 focus:ring-sky-500" /></td>
                             </>
                           )}
 
@@ -656,12 +608,8 @@ export default function MenuManager() {
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-800 text-white font-bold text-base">
-                    <td colSpan={activeModule === 'CANTEEN' ? 9 : 7} className="border border-slate-300 p-3 text-right uppercase tracking-wider">
-                      Tổng chi phí dự kiến:
-                    </td>
-                    <td className="border border-slate-300 p-3 text-right text-yellow-400 text-xl bg-slate-900">
-                      {formatVND(Math.round(grandTotalCost))}
-                    </td>
+                    <td colSpan={activeModule === 'CANTEEN' ? 9 : 7} className="border border-slate-300 p-3 text-right uppercase tracking-wider">Tổng chi phí dự kiến:</td>
+                    <td className="border border-slate-300 p-3 text-right text-yellow-400 text-xl bg-slate-900">{formatVND(Math.round(grandTotalCost))}</td>
                   </tr>
                 </tfoot>
               </table>

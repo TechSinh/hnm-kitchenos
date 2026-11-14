@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ArrowRightLeft, Plus, Search, X, Save, Trash2, Loader2, ScanLine } from 'lucide-react';
+import { ArrowRightLeft, Plus, Search, X, Save, Trash2, Loader2, ScanLine, Camera } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
 import { resolveScannedBatch } from './batchScan.mjs';
 import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
+import BarcodeScanner from '../../components/BarcodeScanner'; // 🟢 Import Camera Scanner
 
 // 🔁 Đổi sang hnm_inventory_batches. Nếu DB thật là inventory_batches → bỏ prefix.
 const loadBatches = () => loadCompletePages(
@@ -52,6 +53,7 @@ function ExportPanel({ userId }) {
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [scanCode, setScanCode] = useState('');
+  const [showScanner, setShowScanner] = useState(false); // 🟢 State Camera
 
   // 🟢 MODAL CHI TIẾT
   const [viewExport, setViewExport] = useState(null);
@@ -102,9 +104,10 @@ function ExportPanel({ userId }) {
     setForm({ ...form, items: newItems });
   };
 
-  const handleScan = () => {
+  // 🟢 SỬA LẠI HÀM SCAN ĐỂ NHẬN THAM SỐ TRUYỀN VÀO TỪ CAMERA
+  const handleScan = (codeToScan = scanCode) => {
     try {
-      const batch = resolveScannedBatch(batches, form.warehouse, scanCode);
+      const batch = resolveScannedBatch(batches, form.warehouse, codeToScan);
       if (!ingredients.some(ing => ing.ingredient_id === batch.ingredient_id))
         throw new Error('Không tìm thấy nguyên liệu.');
       setForm(current => {
@@ -161,7 +164,7 @@ function ExportPanel({ userId }) {
   // 🔴 GỌI RPC HỦY PHIẾU: fn_cancel_stock_issue
   const handleCancel = async (id) => {
     const reason = window.prompt("Nhập lý do hủy phiếu (bắt buộc):");
-    if (reason === null) return; // Bấm Cancel
+    if (reason === null) return;
     if (!reason.trim()) return toast.warning("Vui lòng nhập lý do hủy!");
 
     if (!window.confirm("Bạn có chắc chắn muốn hủy phiếu này? Tồn kho sẽ được hoàn lại.")) return;
@@ -177,8 +180,8 @@ function ExportPanel({ userId }) {
       if (data && data.success === false) throw new Error(data.message);
 
       toast.success("Đã hủy phiếu và hoàn tồn kho thành công!");
-      setViewExport(null); // Đóng modal chi tiết
-      await fetchData();   // Load lại danh sách để cập nhật trạng thái
+      setViewExport(null);
+      await fetchData();
     } catch (err) {
       console.error(err);
       toast.error("Lỗi hủy phiếu: " + err.message);
@@ -187,7 +190,7 @@ function ExportPanel({ userId }) {
     }
   };
 
-  // 🟢 Tải chi tiết khi mở modal (manual join — không phụ thuộc FK constraint)
+  // 🟢 Tải chi tiết khi mở modal
   const openView = async (ex) => {
     setViewExport(ex);
     setViewItems([]);
@@ -262,11 +265,8 @@ function ExportPanel({ userId }) {
                     <td className="px-4 py-3 font-bold text-slate-800">{ex.export_code}</td>
                     <td className="px-4 py-3 text-slate-600">{formatDateTime(ex.created_at || ex.export_date)}</td>
                     <td className="px-4 py-3">
-                      {/* Xử lý hiển thị nhãn Đã Hủy */}
                       {ex.export_type === 'CANCELLED' ? (
-                        <span className="px-2 py-1 rounded text-xs font-bold bg-slate-200 text-slate-500 line-through">
-                          Đã Hủy
-                        </span>
+                        <span className="px-2 py-1 rounded text-xs font-bold bg-slate-200 text-slate-500 line-through">Đã Hủy</span>
                       ) : (
                         <span className={`px-2 py-1 rounded text-xs font-bold ${EXPORT_TYPES[ex.export_type]?.color || 'bg-slate-100 text-slate-700'}`}>
                           {EXPORT_TYPES[ex.export_type]?.label || ex.export_type || '—'}
@@ -307,11 +307,26 @@ function ExportPanel({ userId }) {
                 </div>
               </div>
 
+              {/* 🟢 KHU VỰC QUÉT MÃ ĐÃ TÍCH HỢP CAMERA */}
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Quét mã lô (FEFO)</label>
                 <div className="flex gap-2 mt-1">
-                  <div className="relative flex-1"><ScanLine className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/><input value={scanCode} onChange={e => setScanCode(e.target.value)} onKeyDown={e => { if(e.key === 'Enter') { e.preventDefault(); handleScan(); } }} placeholder="Quét mã lô để chọn NVL..." className="w-full pl-10 pr-3 py-2 border rounded-lg text-sm" /></div>
-                  <button type="button" onClick={handleScan} className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold">Chọn</button>
+                  <div className="relative flex-1">
+                    <ScanLine className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
+                    <input 
+                      value={scanCode} 
+                      onChange={e => setScanCode(e.target.value)} 
+                      onKeyDown={e => { if(e.key === 'Enter') { e.preventDefault(); handleScan(); } }} 
+                      placeholder="Nhập hoặc quét mã lô..." 
+                      className="w-full pl-10 pr-3 py-2 border rounded-lg text-sm" 
+                    />
+                  </div>
+                  <button type="button" onClick={() => setShowScanner(true)} className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-slate-700">
+                    <Camera size={16} /> Quét Camera
+                  </button>
+                  <button type="button" onClick={() => handleScan()} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-bold hover:bg-slate-300">
+                    Chọn
+                  </button>
                 </div>
               </div>
 
@@ -401,7 +416,6 @@ function ExportPanel({ userId }) {
             </div>
 
             <div className="p-4 border-t bg-slate-50 flex justify-between items-center shrink-0 rounded-b-2xl">
-              {/* 🟢 CHỈ HIỆN NÚT HỦY NẾU KHÔNG PHẢI LÀ PHIẾU HỦY HÀNG (WASTE) VÀ CHƯA BỊ HỦY */}
               {viewExport.export_type !== 'CANCELLED' && viewExport.export_type !== 'WASTE' ? (
                 <button 
                   onClick={() => handleCancel(viewExport.id)} 
@@ -422,6 +436,19 @@ function ExportPanel({ userId }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* 🟢 MODAL CAMERA QUÉT MÃ VẠCH */}
+      {showScanner && (
+        <BarcodeScanner 
+          onScanSuccess={(text) => {
+            setScanCode(text);
+            setShowScanner(false);
+            toast.success("Đã quét mã: " + text);
+            handleScan(text); // Tự động gọi hàm chọn nguyên liệu
+          }}
+          onClose={() => setShowScanner(false)}
+        />
       )}
     </div>
   );

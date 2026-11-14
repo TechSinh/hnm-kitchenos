@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Search, GitPullRequest, ArrowRight, Package, ChefHat, Box, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Search, GitPullRequest, Package, ChefHat, ShieldCheck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { toast } from 'sonner';
 
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
@@ -146,7 +145,7 @@ export default function TraceabilityManager() {
                 </div>
               </div>
 
-              {/* BƯỚC 3: BỆNH NHÂN (ĐÃ CẬP NHẬT) */}
+              {/* BƯỚC 3: BỆNH NHÂN */}
               <div className="flex gap-4">
                 <div className="flex flex-col items-center">
                   <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold border-2 border-emerald-500 z-10">3</div>
