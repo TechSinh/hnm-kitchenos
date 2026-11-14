@@ -64,6 +64,13 @@ const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager')
 const TrainingAndSkills = lazy(() => import('./features/hr/TrainingAndSkills'));
 const DepartmentsPage = lazy(() => import('./features/departments/pages/DepartmentsPage'));
 
+// 🟢 CÁC TÍNH NĂNG MỚI (THÁNG 1 & 2)
+const ShiftPlanner = lazy(() => import('./features/hr/ShiftPlanner'));
+const OTManager = lazy(() => import('./features/hr/OTManager'));
+const AttendanceReconciliation = lazy(() => import('./features/hr/AttendanceReconciliation'));
+const SkillMatrix = lazy(() => import('./features/hr/SkillMatrix'));
+const KPIEvaluation = lazy(() => import('./features/hr/KPIEvaluation'));
+
 // ===== VI. QA & HỆ THỐNG =====
 const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
 const HaccpSampleManager = lazy(() => import('./features/qa/HaccpSampleManager')); 
@@ -74,7 +81,7 @@ const DocumentManager = lazy(() => import('./features/documents/DocumentManager'
 const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
 const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
 
-// CÁC COMPONENT CŨ KHÔNG DÙNG NỮA (Đã ẩn khỏi menu, giữ import để tránh lỗi nếu code cũ còn link tới)
+// CÁC COMPONENT CŨ KHÔNG DÙNG NỮA (Đã ẩn khỏi menu)
 const ProductManager = lazy(() => import('./features/products/ProductManager'));
 const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
 const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
@@ -103,11 +110,7 @@ if (typeof window !== 'undefined') {
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: 1,
-      staleTime: 5 * 60 * 1000,
-    },
+    queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 5 * 60 * 1000 },
   },
 });
 
@@ -137,18 +140,12 @@ export default function App() {
                     {/* 1. NHÓM BÁN HÀNG */}
                     <Route path="/meal-distribution" element={<MealDistributionHub />} /> 
                     <Route path="/pos-mart" element={<MartCatalog />} />
-                    
-                    {/* TẦNG 2 */}
                     <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
                     <Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
                     <Route path="/pos-teabreak-t2" element={<Floor2POSScreen key="teabreak" floor={2} isTeaBreak={true} />} />
-                    
-                    {/* TẦNG 4 */}
                     <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
                     <Route path="/pos-vegan-t4" element={<Floor2POSScreen key="vegan" floor={4} isVegan={true} />} />
                     <Route path="/pos-doctor-yb" element={<Floor2POSScreen key="doctor" floor={4} isDoctorRoom={true} />} />
-                    
-                    {/* KHÁC */}
                     <Route path="/canteen-shift" element={<CanteenShift />} />
                     <Route path="/pos-remote" element={<PosAndKitchenHub />} />
                     <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
@@ -234,6 +231,15 @@ export default function App() {
                     <Route path="/staff/import" element={<AdminRoute><ImportStaffExcel /></AdminRoute>} />
                     <Route path="/staff/sync" element={<AdminRoute><SyncExternalData /></AdminRoute>} />
                     <Route path="/audit-logs" element={<AdminRoute><AuditLogManager /></AdminRoute>} />
+
+                    {/* 🟢 CÁC ROUTE MỚI (THÁNG 1 & 2) */}
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']} />}>
+                      <Route path="/hr/shift-planner" element={<ShiftPlanner />} />
+                      <Route path="/hr/overtime" element={<OTManager />} />
+                      <Route path="/hr/attendance" element={<AttendanceReconciliation />} />
+                      <Route path="/hr/skill-matrix" element={<SkillMatrix />} />
+                      <Route path="/hr/kpi-evaluation" element={<KPIEvaluation />} />
+                    </Route>
                   </Route>
                 </Route>
 

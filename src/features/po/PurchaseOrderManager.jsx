@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { FileText, Plus, Search, X, Save, Trash2, CheckCircle2, Truck, PackagePlus, Eye, FileCheck, Clock } from 'lucide-react';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { calculateMaster02 } from './master02Rules.mjs';
-import { assertSupplierPoAllowed, mockSuppliers } from '../supplier-management/supplierMockStore.mjs';
 import { assertSupplierPriceWriteAvailable, supplierPriceWriteBlockedMessage } from '../pricing/supplierPriceGuard.mjs';
 import { toast } from 'sonner';
 import DatePicker from 'react-datepicker';
@@ -29,13 +28,10 @@ const STATUS = {
   REJECTED: { label: 'Đã từ chối', color: 'bg-rose-100 text-rose-700', icon: X },
 };
 const emptyItem = () => ({ ingredient_id: '', unit_price: '', cleanNormPerServing: '', estimatedServings: '', recoveryRate: '', approvedBufferRate: '0', packageSize: '' });
-const mockOrders = [];
-const mockDetails = new Map();
-const mockIngredients = [{ ingredient_id: 'mock-ingredient', item_name: 'Nguyên liệu mẫu', unit: 'kg', standard_price: 40000 }];
 
 export default function PurchaseOrderManager() {
   const { role } = useAuth();
-  const canCreatePo = isMockDataEnabled || ['ADMIN', 'FINANCE'].includes(String(role || '').toUpperCase());
+  const canCreatePo = ['ADMIN', 'FINANCE'].includes(String(role || '').toUpperCase());
   const [orders, setOrders] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [ingredients, setIngredients] = useState([]);
@@ -74,12 +70,6 @@ export default function PurchaseOrderManager() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      if (isMockDataEnabled) {
-        setOrders([...mockOrders]); setSuppliers(mockSuppliers); setIngredients(mockIngredients);
-        return;
-      }
-
-      // 🟢 Đã đổi sang bảng hnm_*
       const [resOrders, resSup, resIng] = await Promise.all([
         supabase.from('hnm_purchase_orders').select('*').order('created_at', { ascending: false }),
         supabase.from('suppliers').select('*').eq('status', 'ACTIVE'),
@@ -193,11 +183,9 @@ export default function PurchaseOrderManager() {
     }
   };
 
-  // 🟢 HÀM CẬP NHẬT TRẠNG THÁI (DUYỆT / TỪ CHỐI)
   const handleUpdateStatus = async (po_id, status) => {
     if (status === 'REJECTED' && !window.confirm("Bạn có chắc muốn từ chối đơn hàng này?")) return;
     try {
-      // Sử dụng client update trực tiếp thay vì RPC để đồng bộ với bảng mới
       const { error } = await supabase.from('hnm_purchase_orders').update({ status }).eq('id', po_id);
       if (error) throw error;
       toast.success(status === 'SENT' ? 'Đã duyệt đơn hàng!' : 'Đã từ chối đơn hàng!');
@@ -244,41 +232,28 @@ export default function PurchaseOrderManager() {
 
     setSaving(true);
     try {
-      if (isMockDataEnabled) {
-        assertSupplierPoAllowed(form.supplier_id);
-        if (!mockOrders.some(order => order.po_id === poKey)) {
-          const details = form.items.map(item => {
-            const quantity = calculateMaster02(item);
-            return { ...item, quantity, unit: ingredients.find(i => i.ingredient_id === item.ingredient_id)?.unit, total_price: quantity * Number(item.unit_price) };
-          });
-          mockDetails.set(poKey, details);
-          mockOrders.unshift({ ...form, po_id: poKey, status: 'SENT', total_amount: formTotal });
-        }
-      } else {
-        // 🟢 LƯU TRỰC TIẾP VÀO BẢNG HNM_*
-        const supplierName = suppliers.find(s => s.supplier_id === form.supplier_id)?.supplier_name || 'N/A';
-        
-        const { data: po, error: poErr } = await supabase.from('hnm_purchase_orders').insert({
-          po_code: form.po_code,
-          supplier_name: supplierName,
-          total_amount: formTotal,
-          status: 'PENDING'
-        }).select().single();
-        if (poErr) throw poErr;
+      const supplierName = suppliers.find(s => s.supplier_id === form.supplier_id)?.supplier_name || 'N/A';
+      
+      const { data: po, error: poErr } = await supabase.from('hnm_purchase_orders').insert({
+        po_code: form.po_code,
+        supplier_name: supplierName,
+        total_amount: formTotal,
+        status: 'PENDING'
+      }).select().single();
+      if (poErr) throw poErr;
 
-        const itemsToInsert = form.items.map(item => {
-          const qty = calculateMaster02(item);
-          return {
-            po_id: po.id,
-            ingredient_id: item.ingredient_id,
-            quantity: qty,
-            unit_price: Number(item.unit_price),
-            total_price: qty * Number(item.unit_price)
-          };
-        });
-        const { error: itemErr } = await supabase.from('hnm_po_items').insert(itemsToInsert);
-        if (itemErr) throw itemErr;
-      }
+      const itemsToInsert = form.items.map(item => {
+        const qty = calculateMaster02(item);
+        return {
+          po_id: po.id,
+          ingredient_id: item.ingredient_id,
+          quantity: qty,
+          unit_price: Number(item.unit_price),
+          total_price: qty * Number(item.unit_price)
+        };
+      });
+      const { error: itemErr } = await supabase.from('hnm_po_items').insert(itemsToInsert);
+      if (itemErr) throw itemErr;
 
       toast.success('Tạo Đơn mua hàng thành công!');
       setShowCreateModal(false);
@@ -295,8 +270,7 @@ export default function PurchaseOrderManager() {
   // --- XỬ LÝ XEM CHI TIẾT ---
   const handleViewDetails = async (po) => {
     try {
-      // 🟢 TRUY VẤN BẢNG HNM_PO_ITEMS
-      const { data: details, error } = isMockDataEnabled ? { data: mockDetails.get(po.id) || [], error: null } : await supabase.from('hnm_po_items').select('*').eq('po_id', po.id);
+      const { data: details, error } = await supabase.from('hnm_po_items').select('*').eq('po_id', po.id);
       if (error) throw error;
       
       const mappedDetails = details.map(d => ({
@@ -315,8 +289,6 @@ export default function PurchaseOrderManager() {
   // --- XỬ LÝ NHẬN HÀNG ---
   const handleOpenReceiveModal = async (po) => {
     try {
-      if (isMockDataEnabled) throw new Error('Mock Data chưa hỗ trợ nhận hàng PO; cần Supabase để nhập kho.');
-      // 🟢 TRUY VẤN BẢNG HNM_PO_ITEMS
       const { data: details, error } = await supabase.from('hnm_po_items').select('*').eq('po_id', po.id);
       if (error) throw error;
       
@@ -376,10 +348,8 @@ export default function PurchaseOrderManager() {
 
   // --- XỬ LÝ XÓA ĐƠN HÀNG ---
   const handleDeletePO = async (po_id, po_code) => {
-    if (isMockDataEnabled) { toast.error('Mock Data không hỗ trợ xóa PO đã phát hành.'); return; }
     if (!window.confirm(`Bạn có chắc muốn xóa đơn hàng ${po_code}? Thao tác này không thể hoàn tác.`)) return;
     try {
-      // 🟢 XÓA TRÊN BẢNG HNM_PURCHASE_ORDERS
       const { error } = await supabase.from('hnm_purchase_orders').delete().eq('id', po_id);
       if (error) throw error;
       toast.success('Đã xóa đơn hàng thành công!');
@@ -396,7 +366,6 @@ export default function PurchaseOrderManager() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><FileText className="w-7 h-7 text-blue-600" /> Đơn Mua Hàng (PO)</h1>
           <p className="text-slate-500 mt-1 text-sm">Quản lý đặt hàng và tự động nhập kho khi hàng về.</p>
         </div>
-        {isMockDataEnabled && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">MOCK DATA — PO mẫu chỉ lưu trong bộ nhớ, không gửi NCC hay nhập kho thật.</p>}
         <div className="flex flex-wrap gap-2">
           <button onClick={openContractManager} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
               <FileCheck className="w-4 h-4" /> Giá hợp đồng NCC
@@ -432,7 +401,6 @@ export default function PurchaseOrderManager() {
             ) : filteredOrders.length === 0 ? (
               <tr><td colSpan="6" className="text-center py-8 text-slate-500 italic">Chưa có đơn hàng nào.</td></tr>
             ) : filteredOrders.map(o => {
-              // 🟢 Lấy tên nhà cung cấp trực tiếp từ bảng hnm_purchase_orders
               const supplierName = o.supplier_name || 'N/A';
               const st = STATUS[o.status] || STATUS.DRAFT;
               const StIcon = st.icon;
@@ -580,7 +548,6 @@ export default function PurchaseOrderManager() {
         </div>
       )}
 
-      {/* MODAL XEM CHI TIẾT ĐƠN HÀNG */}
       {showDetailModal && (
         <div className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fadeIn flex flex-col max-h-[90vh]">
@@ -624,7 +591,6 @@ export default function PurchaseOrderManager() {
         </div>
       )}
 
-      {/* MODAL TẠO PO */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-slate-900/80 z-[60] flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-fadeIn my-8 flex flex-col max-h-[90vh]">
@@ -695,7 +661,6 @@ export default function PurchaseOrderManager() {
         </div>
       )}
 
-      {/* MODAL NHẬN HÀNG */}
       {showReceiveModal && (
         <div className="fixed inset-0 bg-slate-900/80 z-[60] flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-fadeIn my-8 flex flex-col max-h-[90vh]">
