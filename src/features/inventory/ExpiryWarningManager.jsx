@@ -13,7 +13,6 @@ const formatDate = (dateStr) => {
   return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
 };
 
-// HÀM TÍNH SỐ NGÀY CÒN LẠI
 const getDaysLeft = (expiryDateStr) => {
   if (!expiryDateStr) return 999;
   const today = new Date();
@@ -25,9 +24,8 @@ const getDaysLeft = (expiryDateStr) => {
   return Math.round(diffTime / (1000 * 60 * 60 * 24));
 };
 
-// 🟢 HÀM TÍNH GIÁ TRỊ (Fallback nếu cột cost bị trống)
 const getItemValue = (item) => {
-  const price = Number(item.cost) || Number(item.unit_price) || Number(item.standard_price) || 0;
+  const price = Number(item.unit_cost) || Number(item.hnm_ingredients?.standard_price) || 0;
   const qty = Number(item.qty) || 0;
   return qty * price;
 };
@@ -36,16 +34,18 @@ export default function ExpiryWarningManager() {
   const [inventory, setInventory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterLevel, setFilterLevel] = useState('ALL'); // ALL | DANGER | WARNING
+  const [filterLevel, setFilterLevel] = useState('ALL');
   const [deletingId, setDeletingId] = useState(null);
 
   const fetchInventory = async () => {
     setLoading(true);
     try {
+      // 🟢 Đã đổi sang bảng hnm_inventory_batches và join lấy tên NVL
       const { data, error } = await supabase
-        .from('inventory_batches')
-        .select('*')
+        .from('hnm_inventory_batches')
+        .select('*, hnm_ingredients(item_name, standard_price)')
         .gt('qty', 0)
+        .not('expiry_date', 'is', null)
         .order('expiry_date', { ascending: true });
       
       if (error) throw error;
@@ -59,20 +59,21 @@ export default function ExpiryWarningManager() {
 
   useEffect(() => { fetchInventory(); }, []);
 
-  // 🟢 HÀM XÓA LÔ HÀNG TRỰC TIẾP (Xóa theo ID lô, không xóa nhầm)
   const handleDeleteBatch = async (batch) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xả/hủy lô hàng "${batch.name}" (Mã: ${batch.batch_code})?\nThao tác này sẽ xóa vĩnh viễn lô hàng khỏi kho.`)) return;
+    const itemName = batch.hnm_ingredients?.item_name || batch.ingredient_id;
+    if (!window.confirm(`Bạn có chắc chắn muốn xả/hủy lô hàng "${itemName}" (Mã: ${batch.batch_code})?\nThao tác này sẽ xóa vĩnh viễn lô hàng khỏi kho.`)) return;
     
     setDeletingId(batch.id);
     try {
+      // 🟢 Xóa trên bảng mới
       const { error } = await supabase
-        .from('inventory_batches')
+        .from('hnm_inventory_batches')
         .delete()
-        .eq('id', batch.id); // 🟢 Xóa chính xác theo ID của lô
+        .eq('id', batch.id);
         
       if (error) throw error;
       toast.success(`Đã xả hàng lô ${batch.batch_code} thành công!`);
-      fetchInventory(); // Tải lại danh sách
+      fetchInventory(); 
     } catch (err) {
       toast.error("Lỗi xả hàng: " + err.message);
     } finally {
@@ -80,7 +81,6 @@ export default function ExpiryWarningManager() {
     }
   };
 
-  // Tính toán KPIs
   const kpis = useMemo(() => {
     let totalDangerValue = 0;
     let totalWarningValue = 0;
@@ -89,7 +89,7 @@ export default function ExpiryWarningManager() {
 
     inventory.forEach(item => {
       const daysLeft = getDaysLeft(item.expiry_date);
-      const val = getItemValue(item); // 🟢 Dùng hàm tính giá mới
+      const val = getItemValue(item);
       
       if (daysLeft <= 3) {
         dangerCount++;
@@ -103,10 +103,10 @@ export default function ExpiryWarningManager() {
     return { dangerCount, totalDangerValue, warningCount, totalWarningValue };
   }, [inventory]);
 
-  // Lọc dữ liệu hiển thị
   const filteredInventory = useMemo(() => {
     return inventory.filter(item => {
-      const matchSearch = item.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+      const name = item.hnm_ingredients?.item_name || item.ingredient_id || '';
+      const matchSearch = name.toLowerCase().includes(searchTerm.toLowerCase()) || 
                           item.batch_code?.toLowerCase().includes(searchTerm.toLowerCase());
       
       const daysLeft = getDaysLeft(item.expiry_date);
@@ -121,7 +121,6 @@ export default function ExpiryWarningManager() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans animate-fadeIn">
-      {/* HEADER */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -134,9 +133,7 @@ export default function ExpiryWarningManager() {
         </button>
       </div>
 
-      {/* KPI CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        {/* Thẻ Cảnh báo đỏ (Dưới 3 ngày) */}
         <div className="bg-red-50 rounded-xl border border-red-200 p-4 shadow-sm relative overflow-hidden flex flex-col justify-between">
           <div className="flex justify-between items-start">
             <div>
@@ -155,7 +152,6 @@ export default function ExpiryWarningManager() {
           </div>
         </div>
 
-        {/* Thẻ Cảnh báo vàng (4-7 ngày) */}
         <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 shadow-sm relative overflow-hidden flex flex-col justify-between">
           <div className="flex justify-between items-start">
             <div>
@@ -175,7 +171,6 @@ export default function ExpiryWarningManager() {
         </div>
       </div>
 
-      {/* FILTER BAR */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row justify-between gap-4">
         <div className="flex bg-slate-100 p-1 rounded-lg">
           <button onClick={() => setFilterLevel('ALL')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'ALL' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>Tất cả</button>
@@ -194,7 +189,6 @@ export default function ExpiryWarningManager() {
         </div>
       </div>
 
-      {/* TABLE */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
@@ -216,7 +210,9 @@ export default function ExpiryWarningManager() {
                 <tr><td colSpan="7" className="text-center py-8 text-slate-500">Không có mặt hàng nào sắp hết hạn.</td></tr>
               ) : filteredInventory.map(item => {
                 const daysLeft = getDaysLeft(item.expiry_date);
-                const itemValue = getItemValue(item); // 🟢 Lấy giá trị đã fix
+                const itemValue = getItemValue(item); 
+                const itemName = item.hnm_ingredients?.item_name || item.ingredient_id;
+                const unit = item.hnm_ingredients?.unit || '';
                 
                 let colorCls = 'bg-emerald-100 text-emerald-700';
                 let icon = <CheckCircle className="w-3.5 h-3.5" />;
@@ -231,7 +227,7 @@ export default function ExpiryWarningManager() {
                 return (
                   <tr key={item.id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3">
-                      <div className="font-bold text-slate-800">{item.name}</div>
+                      <div className="font-bold text-slate-800">{itemName}</div>
                       <div className="text-xs text-slate-500 font-mono">{item.batch_code}</div>
                     </td>
                     <td className="px-4 py-3">
@@ -240,7 +236,7 @@ export default function ExpiryWarningManager() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-bold text-slate-800">
-                      {item.qty} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                      {item.qty} <span className="text-xs font-normal text-slate-500">{unit}</span>
                     </td>
                     <td className="px-4 py-3 text-right text-slate-600">{formatMoney(itemValue)}</td>
                     <td className="px-4 py-3 text-center font-medium text-slate-700">
@@ -252,7 +248,6 @@ export default function ExpiryWarningManager() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {/* 🟢 NÚT XÓA TRỰC TIẾP THEO LÔ, KHÔNG CHUYỂN TRANG */}
                       <button 
                         onClick={() => handleDeleteBatch(item)}
                         disabled={deletingId === item.id}

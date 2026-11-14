@@ -57,6 +57,9 @@ function ExportPanel({ userId }) {
   const [viewExport, setViewExport] = useState(null);
   const [viewItems, setViewItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(false);
+  
+  // 🔴 STATE CHO TÍNH NĂNG HỦY PHIẾU
+  const [cancellingId, setCancellingId] = useState(null);
 
   const [form, setForm] = useState({
     export_code: '', export_date: new Date().toISOString().split('T')[0], export_type: 'INTERNAL_B1',
@@ -124,7 +127,7 @@ function ExportPanel({ userId }) {
     return relevantBatches.reduce((sum, b) => sum + Number(b.qty || 0), 0);
   };
 
-  // 🔁 GỌI RPC MỚI: fn_issue_ingredient_batch
+  // 🔁 GỌI RPC TẠO PHIẾU: fn_issue_ingredient_batch
   const handleSave = async () => {
     if (!form.export_code || !form.warehouse) return toast.warning('Vui lòng chọn Kho xuất!');
     if (form.items.some(i => !i.ingredient_id || Number(i.quantity) <= 0))
@@ -155,22 +158,69 @@ function ExportPanel({ userId }) {
     } finally { setSaving(false); }
   };
 
-  // 🟢 Tải chi tiết khi mở modal
+  // 🔴 GỌI RPC HỦY PHIẾU: fn_cancel_stock_issue
+  const handleCancel = async (id) => {
+    const reason = window.prompt("Nhập lý do hủy phiếu (bắt buộc):");
+    if (reason === null) return; // Bấm Cancel
+    if (!reason.trim()) return toast.warning("Vui lòng nhập lý do hủy!");
+
+    if (!window.confirm("Bạn có chắc chắn muốn hủy phiếu này? Tồn kho sẽ được hoàn lại.")) return;
+
+    setCancellingId(id);
+    try {
+      const { data, error } = await supabase.rpc('fn_cancel_stock_issue', {
+        p_issue_id: id,
+        p_reason: reason.trim()
+      });
+
+      if (error) throw error;
+      if (data && data.success === false) throw new Error(data.message);
+
+      toast.success("Đã hủy phiếu và hoàn tồn kho thành công!");
+      setViewExport(null); // Đóng modal chi tiết
+      await fetchData();   // Load lại danh sách để cập nhật trạng thái
+    } catch (err) {
+      console.error(err);
+      toast.error("Lỗi hủy phiếu: " + err.message);
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  // 🟢 Tải chi tiết khi mở modal (manual join — không phụ thuộc FK constraint)
   const openView = async (ex) => {
     setViewExport(ex);
     setViewItems([]);
     setLoadingItems(true);
     try {
-      const { data, error } = await supabase
+      const { data: lines, error } = await supabase
         .from('hnm_stock_issue_items')
-        .select(`
-          id, ingredient_id, batch_id, quantity, unit_cost, total_cost,
-          hnm_ingredients!ingredient_id(item_name, unit),
-          hnm_inventory_batches!batch_id(batch_code)
-        `)
+        .select('id, ingredient_id, batch_id, quantity, unit_cost, total_cost')
         .eq('issue_id', ex.id);
       if (error) throw error;
-      setViewItems(data || []);
+
+      const ingIds = [...new Set((lines || []).map(x => x.ingredient_id).filter(Boolean))];
+      const batchIds = [...new Set((lines || []).map(x => x.batch_id).filter(Boolean))];
+
+      const [resIng, resBatch] = await Promise.all([
+        ingIds.length
+          ? supabase.from('hnm_ingredients').select('ingredient_id, item_name, unit').in('ingredient_id', ingIds)
+          : Promise.resolve({ data: [] }),
+        batchIds.length
+          ? supabase.from('hnm_inventory_batches').select('id, batch_code, expiry_date').in('id', batchIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const ingMap = Object.fromEntries((resIng.data || []).map(i => [i.ingredient_id, i]));
+      const batchMap = Object.fromEntries((resBatch.data || []).map(b => [b.id, b]));
+
+      setViewItems((lines || []).map(li => ({
+        ...li,
+        item_name: ingMap[li.ingredient_id]?.item_name || li.ingredient_id,
+        unit: ingMap[li.ingredient_id]?.unit || '',
+        batch_code: batchMap[li.batch_id]?.batch_code || '—',
+        expiry_date: batchMap[li.batch_id]?.expiry_date || null,
+      })));
     } catch (e) {
       toast.error('Lỗi tải chi tiết: ' + e.message);
     } finally { setLoadingItems(false); }
@@ -211,8 +261,19 @@ function ExportPanel({ userId }) {
                   <tr key={ex.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-bold text-slate-800">{ex.export_code}</td>
                     <td className="px-4 py-3 text-slate-600">{formatDateTime(ex.created_at || ex.export_date)}</td>
-                    <td className="px-4 py-3"><span className={`px-2 py-1 rounded text-xs font-bold ${EXPORT_TYPES[ex.export_type]?.color}`}>{EXPORT_TYPES[ex.export_type]?.label}</span></td>
-                    <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate">{ex.notes || '-'}</td>
+                    <td className="px-4 py-3">
+                      {/* Xử lý hiển thị nhãn Đã Hủy */}
+                      {ex.export_type === 'CANCELLED' ? (
+                        <span className="px-2 py-1 rounded text-xs font-bold bg-slate-200 text-slate-500 line-through">
+                          Đã Hủy
+                        </span>
+                      ) : (
+                        <span className={`px-2 py-1 rounded text-xs font-bold ${EXPORT_TYPES[ex.export_type]?.color || 'bg-slate-100 text-slate-700'}`}>
+                          {EXPORT_TYPES[ex.export_type]?.label || ex.export_type || '—'}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate" title={ex.notes}>{ex.notes || '-'}</td>
                     <td className="px-4 py-3 text-right">
                       <button onClick={() => openView(ex)} className="px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded text-xs font-bold">Chi tiết</button>
                     </td>
@@ -326,9 +387,9 @@ function ExportPanel({ userId }) {
                   ) : viewItems.length > 0 ? (
                     viewItems.map((item) => (
                       <tr key={item.id}>
-                        <td className="py-2 px-2 font-medium text-slate-800">{item.hnm_ingredients?.item_name || item.ingredient_id}</td>
-                        <td className="py-2 px-2 text-slate-500 text-xs">{item.hnm_inventory_batches?.batch_code || '-'}</td>
-                        <td className="py-2 px-2 text-right font-bold text-blue-600">{item.quantity} {item.hnm_ingredients?.unit || ''}</td>
+                        <td className="py-2 px-2 font-medium text-slate-800">{item.item_name}</td>
+                        <td className="py-2 px-2 text-slate-500 text-xs">{item.batch_code}</td>
+                        <td className="py-2 px-2 text-right font-bold text-blue-600">{item.quantity} {item.unit || ''}</td>
                         <td className="py-2 px-2 text-right text-slate-700">{Number(item.total_cost || 0).toLocaleString('vi-VN')} đ</td>
                       </tr>
                     ))
@@ -339,7 +400,18 @@ function ExportPanel({ userId }) {
               </table>
             </div>
 
-            <div className="p-4 border-t bg-slate-50 flex justify-end shrink-0 rounded-b-2xl">
+            <div className="p-4 border-t bg-slate-50 flex justify-between items-center shrink-0 rounded-b-2xl">
+              {/* Nút Hủy phiếu (chỉ hiện khi phiếu chưa bị hủy) */}
+              {viewExport.export_type !== 'CANCELLED' ? (
+                <button 
+                  onClick={() => handleCancel(viewExport.id)} 
+                  disabled={cancellingId === viewExport.id}
+                  className="px-4 py-2 bg-red-50 text-red-600 rounded-lg font-bold hover:bg-red-100 flex items-center gap-2 disabled:opacity-50"
+                >
+                  {cancellingId === viewExport.id ? <Loader2 className="w-4 h-4 animate-spin"/> : <Trash2 className="w-4 h-4"/>} Hủy phiếu
+                </button>
+              ) : <div></div>}
+              
               <button onClick={() => setViewExport(null)} className="px-5 py-2 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-700">Đóng</button>
             </div>
           </div>

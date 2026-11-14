@@ -7,7 +7,7 @@ import {
   Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
   ShoppingBag, PackagePlus, User, Coffee, BookOpen, History,
   Building2, Apple, Landmark, GitPullRequest, Award, Beaker,
-  PieChart, GraduationCap
+  PieChart, GraduationCap, ArrowRightLeft
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
@@ -38,13 +38,13 @@ const MENU_GROUPS = [
     group: 'II. BẾP & DINH DƯỠNG',
     items: [
       { name: 'Điều hành nấu Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false },
+      { name: 'Sản xuất & Nấu ăn', path: '/kitchen-production', icon: ChefHat, adminOnly: false },
+      { name: 'Định mức Món ăn (BOM)', path: '/dishes-bom', icon: BookOpen, adminOnly: true },
+      
       { name: 'Y lệnh Suất ăn', path: '/clinical-meals', icon: Utensils, adminOnly: false },
       { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: ClipboardList, adminOnly: false },
       { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple, adminOnly: false },
-      
-      // 🟢 THÊM MENU ĐIỀU CHỈNH SUẤT ĂN VÀO ĐÂY
       { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator, adminOnly: false },
-      
       { name: 'Quản lý Thực đơn', path: '/menu-manager', icon: BookOpen, adminOnly: true },
       { name: 'Món ăn & Công thức', path: '/dishes', icon: Utensils, adminOnly: true },
       { name: 'Nhật ký Sơ chế & Waste', path: '/food-preparation', icon: ShieldAlert, adminOnly: false },
@@ -57,6 +57,10 @@ const MENU_GROUPS = [
       { name: 'Tổng quan Kho', path: '/inventory', icon: Package, adminOnly: false },
       { name: 'Nhập kho (Bếp)', path: '/import', icon: Truck, adminOnly: false },
       { name: 'Xuất kho (Bếp)', path: '/export', icon: Truck, adminOnly: false },
+      { name: 'Thẻ kho (Lịch sử)', path: '/stock-ledger', icon: History, adminOnly: false },
+      { name: 'Chuyển kho nội bộ', path: '/transfer', icon: ArrowRightLeft, adminOnly: false },
+      { name: 'Báo cáo Nhập - Xuất - Tồn', path: '/inventory-report', icon: FileSpreadsheet, adminOnly: false },
+      
       { name: 'Kiểm kê (Stocktake)', path: '/stocktake', icon: ClipboardList, adminOnly: false },
       { name: 'Kho Siêu thị', path: '/warehouse', icon: PackagePlus, adminOnly: true },
       { name: 'Cảnh báo Hết hạn', path: '/expiry', icon: AlertCircle, adminOnly: false },
@@ -73,6 +77,7 @@ const MENU_GROUPS = [
       { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: PieChart, adminOnly: true },
       { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, adminOnly: true },
       { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: Calculator, adminOnly: true },
+      { name: 'Báo cáo Chi phí Bếp', path: '/kitchen-cost-report', icon: ChefHat, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
       { name: 'Hóa đơn Bệnh viện (B2B)', path: '/hospital-invoices', icon: Landmark, adminOnly: true },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
@@ -186,8 +191,9 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
             || isAdmin
             || (isChairmanViewer && item.path === '/dashboard-chairman')
             || (isChairmanViewer && item.path === '/daily-meal-report')
-            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi', '/daily-meal-report'].includes(item.path))
+            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi', '/daily-meal-report', '/kitchen-cost-report'].includes(item.path))
             || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase()))
+            || (item.path === '/dishes-bom' && ['CHEF', 'QA'].includes(role?.toUpperCase()))
           );
           if (visibleItems.length === 0) return null;
 

@@ -5,10 +5,15 @@ import {
   ArrowDownToLine, ArrowUpFromLine, FileText, ShieldAlert, Truck
 } from 'lucide-react';
 import { useSupermarketWarehouse } from './useSupermarketWarehouse';
-import { formatDateTime } from '../../utils/inventoryHelper';
+
+// Hàm format ngày tháng nhanh
+const formatDateTime = (dateStr) => {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')} - ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
+};
 
 export default function SupermarketWarehouse() {
-  // Lấy các giá trị từ Hook (Lưu ý: loading, isSubmitting đã được map tự động)
   const { 
     loading, products, suppliers, submitTransaction, isSubmitting, getFilteredTransactions 
   } = useSupermarketWarehouse();
@@ -16,7 +21,6 @@ export default function SupermarketWarehouse() {
   const [activeTab, setActiveTab] = useState('transactions'); 
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Form State
   const [form, setForm] = useState({
     product_id: '', transaction_type: 'IN', quantity: 1, note: '', supplier_id: ''
   });
@@ -24,12 +28,10 @@ export default function SupermarketWarehouse() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      // Gọi mutation (đã bao gồm validate và bắt lỗi)
       await submitTransaction(form);
-      // Nếu thành công thì reset form
       setForm({ ...form, product_id: '', quantity: 1, note: '', supplier_id: '' });
     } catch (error) {
-      // Lỗi đã được Hook hiển thị toast.error rồi, ở đây không cần làm gì thêm
+      // Lỗi đã được Hook xử lý
     }
   };
 
@@ -37,7 +39,6 @@ export default function SupermarketWarehouse() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      {/* HEADER */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -50,7 +51,6 @@ export default function SupermarketWarehouse() {
         </div>
       </div>
 
-      {/* TABS */}
       <div className="flex border-b border-slate-200 mb-6">
         <button onClick={() => setActiveTab('transactions')} className={`px-6 py-3 font-semibold text-sm border-b-2 flex items-center gap-2 ${activeTab === 'transactions' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`}>
           <FileText className="w-4 h-4" /> Lập Phiếu Nhập / Xuất
@@ -60,7 +60,6 @@ export default function SupermarketWarehouse() {
         </button>
       </div>
 
-      {/* TAB 1: LẬP PHIẾU */}
       {activeTab === 'transactions' && (
         <div className="max-w-3xl mx-auto bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="bg-slate-800 px-6 py-4 text-white font-bold flex items-center gap-2">
@@ -118,7 +117,6 @@ export default function SupermarketWarehouse() {
         </div>
       )}
 
-      {/* TAB 2: LỊCH SỬ */}
       {activeTab === 'history' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
@@ -161,7 +159,7 @@ export default function SupermarketWarehouse() {
                         <div className="font-bold text-slate-800">{t.products?.name}</div>
                         <div className="text-xs text-slate-500 font-mono">{t.products?.sku}</div>
                       </td>
-                      <td className="px-4 py-3 text-slate-600 font-medium text-xs">{t.suppliers?.supplier_name || (t.transaction_type === 'IN' ? 'N/A (Phiếu cũ)' : '---')}</td>
+                      <td className="px-4 py-3 text-slate-600 font-medium text-xs">{t.suppliers?.supplier_name || '---'}</td>
                       <td className={`px-4 py-3 text-center font-bold text-lg ${t.transaction_type === 'IN' ? 'text-emerald-600' : 'text-rose-600'}`}>
                         {t.transaction_type === 'IN' ? '+' : '-'}{t.quantity} <span className="text-sm text-slate-500 font-normal">{t.products?.unit}</span>
                       </td>

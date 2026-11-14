@@ -2,69 +2,93 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-import { validateTransactionForm } from '../../utils/inventoryHelper';
-
-// Hàm gọi API (tách riêng để dễ đọc)
-const fetchWarehouseData = async () => {
-  const [prodRes, supRes, transRes] = await Promise.all([
-    supabase.from('products').select('id, name, sku, stock_quantity, unit').order('name'),
-    supabase.from('suppliers').select('supplier_id, supplier_name').order('supplier_name'),
-    supabase.from('hnm_inventory_transactions').select(`
-      *, products (name, unit, sku), suppliers (supplier_name)
-    `).order('created_at', { ascending: false }).limit(100)
-  ]);
-
-  if (prodRes.error) throw prodRes.error;
-  if (supRes.error) throw supRes.error;
-  if (transRes.error) throw transRes.error;
-
-  return {
-    products: prodRes.data || [],
-    suppliers: supRes.data || [],
-    transactions: transRes.data || []
-  };
-};
 
 export function useSupermarketWarehouse() {
   const queryClient = useQueryClient();
 
-  // 🟢 TỰ ĐỘNG FETCH VỚI CACHE & RETRY
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['supermarket-warehouse'],
-    queryFn: fetchWarehouseData,
-    staleTime: 5 * 60 * 1000, // Dữ liệu được coi là "mới" trong 5 phút
+  const { data, isLoading, error } = useQuery({
+    // 🟢 Đổi key này để xóa cache lỗi cũ
+    queryKey: ['supermarket-warehouse-v2'], 
+    queryFn: async () => {
+      // 1. Lấy sản phẩm
+      const prodRes = await supabase.from('hnm_supermarket_items').select('*').order('item_name');
+      if (prodRes.error) throw prodRes.error; 
+      const products = prodRes.data || [];
+
+      // 2. Lấy lịch sử (Lấy * để tránh lỗi Join)
+      const transRes = await supabase
+        .from('hnm_supermarket_transactions')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      
+      // 🟢 Báo lỗi ra màn hình Console nếu có
+      if (transRes.error) throw transRes.error; 
+      const transactions = transRes.data || [];
+
+      // 3. Tự ghép tên Sản phẩm (Manual Join)
+      const mappedTransactions = transactions.map(t => {
+        const matchedProduct = products.find(p => p.id === t.product_id);
+        return {
+          ...t,
+          products: {
+            name: matchedProduct?.item_name || 'Sản phẩm đã xóa',
+            sku: matchedProduct?.item_code || '---',
+            unit: matchedProduct?.unit || ''
+          }
+        };
+      });
+
+      // 4. Lấy NCC (Bọc try/catch để không làm sập app)
+      let formattedSuppliers = [];
+      try {
+        const supRes = await supabase.from('suppliers').select('*');
+        if (supRes.data) {
+          formattedSuppliers = supRes.data.map(s => ({
+            supplier_id: s.supplier_id || s.id,
+            supplier_name: s.supplier_name || s.name
+          }));
+        }
+      } catch (err) {
+        console.warn("Không thể tải NCC", err);
+      }
+
+      return {
+        products: products.map(p => ({
+          id: p.id,
+          name: p.item_name,
+          sku: p.item_code,
+          stock_quantity: p.stock_quantity,
+          unit: p.unit
+        })),
+        suppliers: formattedSuppliers,
+        transactions: mappedTransactions
+      };
+    }
   });
 
-  // 🟢 MUTATION CHO VIỆC THÊM MỚI PHIẾU
   const mutation = useMutation({
     mutationFn: async (formData) => {
-      // 1. Validate
-      const check = validateTransactionForm(formData);
-      if (!check.isValid) throw new Error(check.message);
-
-      // 2. Insert DB
-      const { error: insertError } = await supabase.from('hnm_inventory_transactions').insert([{
-        product_id: formData.product_id,
-        transaction_type: formData.transaction_type,
-        quantity: Number(formData.quantity),
-        note: formData.note,
-        supplier_id: formData.transaction_type === 'IN' ? formData.supplier_id : null
-      }]);
-
-      if (insertError) throw insertError;
-      return formData.transaction_type;
+      const { data, error } = await supabase.rpc('fn_supermarket_transaction', {
+        p_product_id: formData.product_id,
+        p_supplier_id: formData.transaction_type === 'IN' ? formData.supplier_id : null,
+        p_transaction_type: formData.transaction_type,
+        p_quantity: Number(formData.quantity),
+        p_note: formData.note
+      });
+      if (error) throw error;
+      return data;
     },
-    onSuccess: (transactionType) => {
-      toast.success(`Đã lập phiếu ${transactionType === 'IN' ? 'NHẬP' : 'XUẤT'} kho thành công!`);
-      // 🟢 TỰ ĐỘNG LÀM MỚI DỮ LIỆU (Thay vì gọi fetchData thủ công)
-      queryClient.invalidateQueries({ queryKey: ['supermarket-warehouse'] });
+    onSuccess: (res, variables) => {
+      toast.success(`Đã lập phiếu ${variables.transaction_type === 'IN' ? 'NHẬP' : 'XUẤT'} kho thành công!`);
+      // Xóa cache để load lại danh sách mới
+      queryClient.invalidateQueries({ queryKey: ['supermarket-warehouse-v2'] });
     },
     onError: (err) => {
       toast.error("Lỗi lập phiếu: " + err.message);
     }
   });
 
-  // Hàm lọc lịch sử giao dịch (giữ nguyên logic)
   const getFilteredTransactions = (searchTerm) => {
     const transactions = data?.transactions || [];
     if (!searchTerm) return transactions;
@@ -72,20 +96,18 @@ export function useSupermarketWarehouse() {
     const term = searchTerm.toLowerCase();
     return transactions.filter(t => 
       t.products?.name?.toLowerCase().includes(term) ||
-      t.products?.sku?.includes(term) ||
-      t.suppliers?.supplier_name?.toLowerCase().includes(term) ||
+      t.products?.sku?.toLowerCase().includes(term) ||
       t.note?.toLowerCase().includes(term)
     );
   };
 
   return { 
     loading: isLoading, 
-    error: isError ? error : null,
     products: data?.products || [], 
     suppliers: data?.suppliers || [], 
-    transactions: data?.transactions || [], 
-    submitTransaction: mutation.mutateAsync, // Chuyển sang mutateAsync để UI có thể await
+    submitTransaction: mutation.mutateAsync,
     isSubmitting: mutation.isPending,
-    getFilteredTransactions 
+    getFilteredTransactions,
+    error
   };
 }

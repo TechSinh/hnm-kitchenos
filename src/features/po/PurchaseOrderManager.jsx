@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { FileText, Plus, Search, X, Save, Trash2, CheckCircle2, Truck, PackagePlus, Eye, FileCheck } from 'lucide-react';
+import { FileText, Plus, Search, X, Save, Trash2, CheckCircle2, Truck, PackagePlus, Eye, FileCheck, Clock } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { calculateMaster02 } from './master02Rules.mjs';
@@ -21,9 +21,12 @@ const formatDate = (dateStr) => {
 };
 
 const STATUS = {
+  PENDING: { label: 'Chờ duyệt', color: 'bg-amber-100 text-amber-700', icon: Clock },
   DRAFT: { label: 'Nháp', color: 'bg-slate-100 text-slate-700', icon: FileText },
   SENT: { label: 'Đã gửi NCC', color: 'bg-blue-100 text-blue-700', icon: Truck },
-  RECEIVED: { label: 'Đã nhận hàng', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle2 },
+  COMPLETED: { label: 'Đã nhận hàng', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle2 },
+  RECEIVED: { label: 'Đã nhận hàng', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle2 }, // Tương thích ngược
+  REJECTED: { label: 'Đã từ chối', color: 'bg-rose-100 text-rose-700', icon: X },
 };
 const emptyItem = () => ({ ingredient_id: '', unit_price: '', cleanNormPerServing: '', estimatedServings: '', recoveryRate: '', approvedBufferRate: '0', packageSize: '' });
 const mockOrders = [];
@@ -76,10 +79,11 @@ export default function PurchaseOrderManager() {
         return;
       }
 
+      // 🟢 Đã đổi sang bảng hnm_*
       const [resOrders, resSup, resIng] = await Promise.all([
-        supabase.from('purchase_orders').select('*').order('created_at', { ascending: false }),
+        supabase.from('hnm_purchase_orders').select('*').order('created_at', { ascending: false }),
         supabase.from('suppliers').select('*').eq('status', 'ACTIVE'),
-        supabase.from('ingredients').select('*').order('item_name')
+        supabase.from('hnm_ingredients').select('*').order('item_name')
       ]);
       if (resOrders.error) throw resOrders.error;
       if (resSup.error) throw resSup.error;
@@ -96,7 +100,6 @@ export default function PurchaseOrderManager() {
 
   useEffect(() => { fetchData(); }, []);
 
-  // 🟢 SỬA LỖI TẠI ĐÂY: Thêm ?. để tránh lỗi null
   const filteredOrders = useMemo(() => {
     return orders.filter(o => (o.po_code || '').toLowerCase().includes((searchTerm || '').toLowerCase()));
   }, [orders, searchTerm]);
@@ -190,6 +193,20 @@ export default function PurchaseOrderManager() {
     }
   };
 
+  // 🟢 HÀM CẬP NHẬT TRẠNG THÁI (DUYỆT / TỪ CHỐI)
+  const handleUpdateStatus = async (po_id, status) => {
+    if (status === 'REJECTED' && !window.confirm("Bạn có chắc muốn từ chối đơn hàng này?")) return;
+    try {
+      // Sử dụng client update trực tiếp thay vì RPC để đồng bộ với bảng mới
+      const { error } = await supabase.from('hnm_purchase_orders').update({ status }).eq('id', po_id);
+      if (error) throw error;
+      toast.success(status === 'SENT' ? 'Đã duyệt đơn hàng!' : 'Đã từ chối đơn hàng!');
+      fetchData();
+    } catch (err) {
+      toast.error("Lỗi cập nhật trạng thái: " + err.message);
+    }
+  };
+
   // --- XỬ LÝ TẠO PO ---
   const handleAddItem = () => { setForm({ ...form, items: [...form.items, emptyItem()] }); setPoKey(crypto.randomUUID()); };
   const handleRemoveItem = (index) => { setForm({ ...form, items: form.items.filter((_, i) => i !== index) }); setPoKey(crypto.randomUUID()); };
@@ -238,8 +255,29 @@ export default function PurchaseOrderManager() {
           mockOrders.unshift({ ...form, po_id: poKey, status: 'SENT', total_amount: formTotal });
         }
       } else {
-        const { error } = await supabase.rpc('fn_create_master02_po', { p_key: poKey, p_request: form });
-        if (error) throw error;
+        // 🟢 LƯU TRỰC TIẾP VÀO BẢNG HNM_*
+        const supplierName = suppliers.find(s => s.supplier_id === form.supplier_id)?.supplier_name || 'N/A';
+        
+        const { data: po, error: poErr } = await supabase.from('hnm_purchase_orders').insert({
+          po_code: form.po_code,
+          supplier_name: supplierName,
+          total_amount: formTotal,
+          status: 'PENDING'
+        }).select().single();
+        if (poErr) throw poErr;
+
+        const itemsToInsert = form.items.map(item => {
+          const qty = calculateMaster02(item);
+          return {
+            po_id: po.id,
+            ingredient_id: item.ingredient_id,
+            quantity: qty,
+            unit_price: Number(item.unit_price),
+            total_price: qty * Number(item.unit_price)
+          };
+        });
+        const { error: itemErr } = await supabase.from('hnm_po_items').insert(itemsToInsert);
+        if (itemErr) throw itemErr;
       }
 
       toast.success('Tạo Đơn mua hàng thành công!');
@@ -257,12 +295,14 @@ export default function PurchaseOrderManager() {
   // --- XỬ LÝ XEM CHI TIẾT ---
   const handleViewDetails = async (po) => {
     try {
-      const { data: details, error } = isMockDataEnabled ? { data: mockDetails.get(po.po_id) || [], error: null } : await supabase.from('purchase_order_details').select('*').eq('po_id', po.po_id);
+      // 🟢 TRUY VẤN BẢNG HNM_PO_ITEMS
+      const { data: details, error } = isMockDataEnabled ? { data: mockDetails.get(po.id) || [], error: null } : await supabase.from('hnm_po_items').select('*').eq('po_id', po.id);
       if (error) throw error;
       
       const mappedDetails = details.map(d => ({
         ...d,
-        name: ingredients.find(i => i.ingredient_id === d.ingredient_id)?.item_name || 'Không xác định'
+        name: ingredients.find(i => i.ingredient_id === d.ingredient_id)?.item_name || 'Không xác định',
+        unit: ingredients.find(i => i.ingredient_id === d.ingredient_id)?.unit || ''
       }));
       
       setDetailItems(mappedDetails);
@@ -276,7 +316,8 @@ export default function PurchaseOrderManager() {
   const handleOpenReceiveModal = async (po) => {
     try {
       if (isMockDataEnabled) throw new Error('Mock Data chưa hỗ trợ nhận hàng PO; cần Supabase để nhập kho.');
-      const { data: details, error } = await supabase.from('purchase_order_details').select('*').eq('po_id', po.po_id);
+      // 🟢 TRUY VẤN BẢNG HNM_PO_ITEMS
+      const { data: details, error } = await supabase.from('hnm_po_items').select('*').eq('po_id', po.id);
       if (error) throw error;
       
       if (!details || details.length === 0) {
@@ -316,9 +357,9 @@ export default function PurchaseOrderManager() {
       }));
 
       const { error } = await supabase.rpc('fn_receive_purchase_order', {
-        p_po_id: showReceiveModal.po_id,
+        p_po_id: showReceiveModal.id,
         p_received_items: payloadItems,
-        p_idempotency_key: `purchase-order-receive:${showReceiveModal.po_id}`
+        p_idempotency_key: `purchase-order-receive:${showReceiveModal.id}`
       });
 
       if (error) throw error;
@@ -338,7 +379,8 @@ export default function PurchaseOrderManager() {
     if (isMockDataEnabled) { toast.error('Mock Data không hỗ trợ xóa PO đã phát hành.'); return; }
     if (!window.confirm(`Bạn có chắc muốn xóa đơn hàng ${po_code}? Thao tác này không thể hoàn tác.`)) return;
     try {
-      const { error } = await supabase.from('purchase_orders').delete().eq('po_id', po_id);
+      // 🟢 XÓA TRÊN BẢNG HNM_PURCHASE_ORDERS
+      const { error } = await supabase.from('hnm_purchase_orders').delete().eq('id', po_id);
       if (error) throw error;
       toast.success('Đã xóa đơn hàng thành công!');
       fetchData();
@@ -346,7 +388,6 @@ export default function PurchaseOrderManager() {
       toast.error("Lỗi khi xóa: " + err.message);
     }
   };
-
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 font-sans">
@@ -391,15 +432,16 @@ export default function PurchaseOrderManager() {
             ) : filteredOrders.length === 0 ? (
               <tr><td colSpan="6" className="text-center py-8 text-slate-500 italic">Chưa có đơn hàng nào.</td></tr>
             ) : filteredOrders.map(o => {
-              const sup = suppliers.find(s => s.supplier_id === o.supplier_id);
+              // 🟢 Lấy tên nhà cung cấp trực tiếp từ bảng hnm_purchase_orders
+              const supplierName = o.supplier_name || 'N/A';
               const st = STATUS[o.status] || STATUS.DRAFT;
               const StIcon = st.icon;
               
               return (
-                <tr key={o.po_id} className="hover:bg-slate-50 transition group">
+                <tr key={o.id} className="hover:bg-slate-50 transition group">
                   <td className="px-4 py-3 font-bold text-slate-800">{o.po_code || 'N/A'}</td>
-                  <td className="px-4 py-3 text-slate-600">{sup?.supplier_name || 'N/A'}</td>
-                  <td className="px-4 py-3 text-slate-600">{formatDate(o.order_date)}</td>
+                  <td className="px-4 py-3 text-slate-600">{supplierName}</td>
+                  <td className="px-4 py-3 text-slate-600">{formatDate(o.created_at || o.order_date)}</td>
                   <td className="px-4 py-3 text-right font-bold text-blue-600">{formatMoney(o.total_amount)}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold ${st.color}`}>
@@ -412,18 +454,29 @@ export default function PurchaseOrderManager() {
                         <Eye className="w-4 h-4"/>
                       </button>
                       
+                      {(o.status === 'PENDING' || o.status === 'DRAFT') && (
+                        <>
+                          <button onClick={() => handleUpdateStatus(o.id, 'SENT')} className="px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1" title="Duyệt đơn">
+                            <CheckCircle2 className="w-3.5 h-3.5"/> Duyệt
+                          </button>
+                          <button onClick={() => handleUpdateStatus(o.id, 'REJECTED')} className="px-3 py-1.5 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded text-xs font-bold flex items-center gap-1" title="Từ chối đơn">
+                            <X className="w-3.5 h-3.5"/> Từ chối
+                          </button>
+                        </>
+                      )}
+
                       {o.status === 'SENT' && (
                         <>
                           <button onClick={() => handleOpenReceiveModal(o)} className="px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1">
                             <Truck className="w-3.5 h-3.5"/> Nhận hàng
                           </button>
-                          <button onClick={() => handleDeletePO(o.po_id, o.po_code)} className="p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded" title="Xóa đơn">
+                          <button onClick={() => handleDeletePO(o.id, o.po_code)} className="p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded" title="Xóa đơn">
                             <Trash2 className="w-4 h-4"/>
                           </button>
                         </>
                       )}
                       
-                      {o.status === 'RECEIVED' && (
+                      {(o.status === 'COMPLETED' || o.status === 'RECEIVED') && (
                          <span className="text-xs text-emerald-600 font-bold flex items-center justify-end gap-1 px-2"><CheckCircle2 className="w-3.5 h-3.5"/> Đã nhập kho</span>
                       )}
                     </div>
@@ -534,13 +587,13 @@ export default function PurchaseOrderManager() {
             <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white shrink-0">
               <div>
                 <h3 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-blue-400"/> Chi tiết: {showDetailModal.po_code || 'N/A'}</h3>
-                <p className="text-xs text-slate-400 mt-1">Ngày đặt: {formatDate(showDetailModal.order_date)}</p>
+                <p className="text-xs text-slate-400 mt-1">Ngày đặt: {formatDate(showDetailModal.created_at || showDetailModal.order_date)}</p>
               </div>
               <button onClick={() => setShowDetailModal(null)} className="hover:text-red-400"><X className="w-5 h-5"/></button>
             </div>
             <div className="p-5 overflow-y-auto space-y-4">
               <div className="bg-slate-50 border rounded-lg p-3 grid grid-cols-2 gap-2 text-sm">
-                <div><span className="text-slate-500">Nhà cung cấp:</span> <span className="font-bold">{suppliers.find(s => s.supplier_id === showDetailModal.supplier_id)?.supplier_name}</span></div>
+                <div><span className="text-slate-500">Nhà cung cấp:</span> <span className="font-bold">{showDetailModal.supplier_name || 'N/A'}</span></div>
                 <div className="text-right"><span className="text-slate-500">Tổng cộng:</span> <span className="font-bold text-blue-600">{formatMoney(showDetailModal.total_amount)}</span></div>
               </div>
               <table className="w-full text-sm">
