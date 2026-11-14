@@ -20,86 +20,82 @@ const CanteenShift = lazy(() => import('./features/pos/CanteenShift'));
 const PosAndKitchenHub = lazy(() => import('./features/pos-sync/PosAndKitchenHub'));
 const MealDistributionHub = lazy(() => import('./features/pos/MealDistributionHub'));
 
-// ===== II. DANH MỤC & ĐỊNH MỨC =====
-const ProductManager = lazy(() => import('./features/products/ProductManager'));
-const DishBOManager = lazy(() => import('./features/dishes/DishBOManager'));
-const DishBomManager = lazy(() => import('./features/dishes/DishBomManager')); // Quản lý BOM chuyên sâu
-const MenuManager = lazy(() => import('./features/dishes/MenuManager')); 
-const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
-const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
-const DepartmentsPage = lazy(() => import('./features/departments/pages/DepartmentsPage'));
-const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
-
-// ===== III. BẾP B1 & DINH DƯỠNG =====
+// ===== II. SẢN XUẤT & BẾP =====
+const KitchenProduction = lazy(() => import('./features/inventory/KitchenProduction'));
+const DishBomManager = lazy(() => import('./features/dishes/DishBomManager'));
+const WasteManager = lazy(() => import('./features/waste/WasteManager'));
 const ProductionCommandCenter = lazy(() => import('./features/b1-routing/ProductionCommandCenter'));
 const PatientManager = lazy(() => import('./features/patients/PatientManager'));
 const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/ClinicalMealsManager'));
-const WasteManager = lazy(() => import('./features/waste/WasteManager'));
 const MealPortionAdjustment = lazy(() => import('./features/pos/MealPortionAdjustment'));
+const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
+const MenuManager = lazy(() => import('./features/dishes/MenuManager')); 
+const DishBOManager = lazy(() => import('./features/dishes/DishBOManager'));
 
-// ===== IV. QUẢN TRỊ KHO =====
+// ===== III. QUẢN LÝ KHO =====
 const InventoryDashboard = lazy(() => import('./features/inventory/InventoryDashboard'));
-const IngredientReceiptManager = lazy(() => import('./features/inventory/IngredientReceiptManager'));
-const SupermarketWarehouse = lazy(() => import('./features/warehouse/SupermarketWarehouse')); // Kho Siêu thị
 const ExportManager = lazy(() => import('./features/inventory/ExportManager'));
-const StocktakeManager = lazy(() => import('./features/inventory/StocktakeManager'));
-const ExpiryWarningManager = lazy(() => import('./features/inventory/ExpiryWarningManager'));
-const KitchenWIPManager = lazy(() => import('./features/warehouse/KitchenWIPManager'));
-const YieldRateManager = lazy(() => import('./features/inventory/YieldRateManager'));
-const StorageMonitor = lazy(() => import('./features/inventory/StorageMonitor'));
-const StockLedger = lazy(() => import('./features/inventory/StockLedger'));
+const IngredientReceiptManager = lazy(() => import('./features/inventory/IngredientReceiptManager'));
 const WarehouseTransfer = lazy(() => import('./features/inventory/WarehouseTransfer'));
+const StocktakeManager = lazy(() => import('./features/inventory/StocktakeManager'));
+const StockLedger = lazy(() => import('./features/inventory/StockLedger'));
+const SupermarketWarehouse = lazy(() => import('./features/warehouse/SupermarketWarehouse'));
+const ExpiryWarningManager = lazy(() => import('./features/inventory/ExpiryWarningManager'));
 const InventoryReport = lazy(() => import('./features/inventory/InventoryReport'));
 
-// 🟢 CÁC TÍNH NĂNG MỚI (AUTO PO, KITCHEN PRODUCTION, DEBT, KITCHEN COST)
+// ===== IV. THU MUA & NHÀ CUNG CẤP =====
 const AutoPOManager = lazy(() => import('./features/inventory/AutoPOManager'));
-const KitchenProduction = lazy(() => import('./features/inventory/KitchenProduction'));
-const DebtReconciliation = lazy(() => import('./features/inventory/DebtReconciliation'));
-const KitchenCostReport = lazy(() => import('./features/inventory/KitchenCostReport'));
-
-// ===== V. THU MUA & NCC =====
-const SupplierManager = lazy(() => import('./features/supplier-management/SupplierManager'));
-const SupplierRating = lazy(() => import('./features/supplier-management/SupplierRating'));
 const PurchaseOrderManager = lazy(() => import('./features/po/PurchaseOrderManager'));
+const SupplierManager = lazy(() => import('./features/supplier-management/SupplierManager'));
 const PricingAndPOAutomation = lazy(() => import('./features/pricing/PricingAndPOAutomation'));
 const ContractManager = lazy(() => import('./features/contracts/ContractManager'));
 
-// ===== VI. TÀI CHÍNH & NHÂN SỰ =====
+// ===== V. TÀI CHÍNH & NHÂN SỰ =====
 const FinanceControlSuite = lazy(() => import('./features/finance/FinanceControlSuite'));
+const DebtReconciliation = lazy(() => import('./features/inventory/DebtReconciliation'));
+const KitchenCostReport = lazy(() => import('./features/inventory/KitchenCostReport'));
+const DailyMealReport = lazy(() => import('./features/reports/DailyMealReport'));
 const FoodCostMonitor = lazy(() => import('./features/finance/FoodCostMonitor'));
-const ApprovalManager = lazy(() => import('./features/approvals/ApprovalManager'));
-const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager'));
-const AttendanceManager = lazy(() => import('./features/attendance/AttendanceManager'));
+const HospitalInvoiceManager = lazy(() => import('./features/finance/HospitalInvoiceManager'));
 const PayrollManager = lazy(() => import('./features/payroll/PayrollManager'));
 const KPIPayrollManager = lazy(() => import('./features/payroll/KPIPayrollManager'));
 const StaffPage = lazy(() => import('./features/staff/StaffPage'));
+const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager'));
+const TrainingAndSkills = lazy(() => import('./features/hr/TrainingAndSkills'));
+const DepartmentsPage = lazy(() => import('./features/departments/pages/DepartmentsPage'));
+
+// ===== VI. QA & HỆ THỐNG =====
+const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
+const HaccpSampleManager = lazy(() => import('./features/qa/HaccpSampleManager')); 
+const CCPMonitor = lazy(() => import('./features/qa/CCPMonitor'));
+const TraceabilityManager = lazy(() => import('./features/qa/TraceabilityManager'));
+const InspectionAndPenalty = lazy(() => import('./features/qa/InspectionAndPenalty'));
+const DocumentManager = lazy(() => import('./features/documents/DocumentManager'));
+const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
+const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
+
+// CÁC COMPONENT CŨ KHÔNG DÙNG NỮA (Đã ẩn khỏi menu, giữ import để tránh lỗi nếu code cũ còn link tới)
+const ProductManager = lazy(() => import('./features/products/ProductManager'));
+const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
+const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
+const KitchenWIPManager = lazy(() => import('./features/warehouse/KitchenWIPManager'));
+const YieldRateManager = lazy(() => import('./features/inventory/YieldRateManager'));
+const StorageMonitor = lazy(() => import('./features/inventory/StorageMonitor'));
+const SupplierRating = lazy(() => import('./features/supplier-management/SupplierRating'));
+const ApprovalManager = lazy(() => import('./features/approvals/ApprovalManager'));
+const AttendanceManager = lazy(() => import('./features/attendance/AttendanceManager'));
 const ImportStaffExcel = lazy(() => import('./features/staff/ImportStaffExcel'));
 const SyncExternalData = lazy(() => import('./features/staff/SyncExternalData'));
 const RecruitmentManager = lazy(() => import('./features/hr/RecruitmentManager'));
-const HospitalInvoiceManager = lazy(() => import('./features/finance/HospitalInvoiceManager'));
-
-const DailyMealReport = lazy(() => import('./features/reports/DailyMealReport'));
-const TrainingAndSkills = lazy(() => import('./features/hr/TrainingAndSkills'));
-
-// ===== VII. KIỂM TRA & TÀI LIỆU =====
-const InspectionAndPenalty = lazy(() => import('./features/qa/InspectionAndPenalty'));
-const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
 const FoodPreparationLog = lazy(() => import('./features/qa/FoodPreparationLog'));
 const SopAssessmentPreview = lazy(() => import('./features/qa/SopAssessmentPreview'));
 const FoodSafetyIncidents = lazy(() => import('./features/qa/FoodSafetyIncidents'));
-const CCPMonitor = lazy(() => import('./features/qa/CCPMonitor'));
-const HaccpSampleManager = lazy(() => import('./features/qa/HaccpSampleManager')); 
 const SatisfactionSurvey = lazy(() => import('./features/qa/SatisfactionSurvey'));
 const CsatMonitor = lazy(() => import('./features/qa/CsatMonitor'));
 const AidetVisualTraining = lazy(() => import('./features/qa/AidetVisualTraining'));
 const ManagementReports = lazy(() => import('./features/reports/ManagementReports'));
 const PublicSurvey = lazy(() => import('./features/qa/PublicSurvey'));
-const DocumentManager = lazy(() => import('./features/documents/DocumentManager'));
 const CorrespondenceManager = lazy(() => import('./features/documents/CorrespondenceManager'));
-const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
-const TraceabilityManager = lazy(() => import('./features/qa/TraceabilityManager'));
-
-const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
 
 if (typeof window !== 'undefined') {
   window.alert = (message?: unknown) => toast(String(message));
@@ -147,83 +143,83 @@ export default function App() {
                     <Route path="/pos-mart" element={<MartCatalog />} />
                     <Route path="/pos-remote" element={<PosAndKitchenHub />} />
                     <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
-
-                    {/* 2. NHÓM DANH MỤC */}
                     <Route path="/products" element={<ProductManager />} />
-                    <Route path="/menu-manager" element={<MenuManager />} />
-                    <Route path="/dishes" element={<DishBOManager />} />
-                    <Route path="/dishes-bom" element={<DishBomManager />} />
-                    <Route path="/drinks" element={<DrinkRecipeManager />} />
-                    <Route path="/menu-plan" element={<MenuOptimizationModule />} />
-                    <Route path="/departments" element={<DepartmentsPage />} />
-                    <Route path="/diets" element={<DietsPage />} />
 
-                    {/* 3. NHÓM BẾP & BỆNH LÝ */}
+                    {/* 2. NHÓM SẢN XUẤT & BẾP */}
                     <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'BEP']} />}>
+                       <Route path="/kitchen-production" element={<KitchenProduction />} />
+                       <Route path="/dishes-bom" element={<DishBomManager />} />
+                       <Route path="/waste" element={<WasteManager />} />
                        <Route path="/b1-routing" element={<ProductionCommandCenter />} />
                        <Route path="/food-preparation" element={<FoodPreparationLog />} />
                        <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
                        <Route path="/patients" element={<PatientManager />} />
-                       <Route path="/waste" element={<WasteManager />} />
                        <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
-                       <Route path="/kitchen-production" element={<KitchenProduction />} />
+                       <Route path="/diets" element={<DietsPage />} />
+                       <Route path="/menu-manager" element={<MenuManager />} />
+                       <Route path="/dishes" element={<DishBOManager />} />
+                       <Route path="/drinks" element={<DrinkRecipeManager />} />
+                       <Route path="/menu-plan" element={<MenuOptimizationModule />} />
                     </Route>
 
-                    {/* 4. NHÓM KHO */}
+                    {/* 3. NHÓM QUẢN LÝ KHO */}
                     <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO']} />}>
                       <Route path="/inventory" element={<InventoryDashboard />} />
-                      <Route path="/warehouse" element={<SupermarketWarehouse />} />
-                      <Route path="/import" element={<IngredientReceiptManager />} />
                       <Route path="/export" element={<ExportManager />} />
-                      <Route path="/stock-ledger" element={<StockLedger />} />
+                      <Route path="/import" element={<IngredientReceiptManager />} />
                       <Route path="/transfer" element={<WarehouseTransfer />} />
-                      <Route path="/inventory-report" element={<InventoryReport />} />
                       <Route path="/stocktake" element={<StocktakeManager />} />
+                      <Route path="/stock-ledger" element={<StockLedger />} />
+                      <Route path="/warehouse" element={<SupermarketWarehouse />} />
                       <Route path="/expiry" element={<ExpiryWarningManager />} />
+                      <Route path="/inventory-report" element={<InventoryReport />} />
                       <Route path="/storage-monitor" element={<StorageMonitor />} />
                       <Route path="/kitchen-wip" element={<KitchenWIPManager />} />
                       <Route path="/yield-rate" element={<YieldRateManager />} />
-                      <Route path="/suppliers" element={<SupplierManager />} />
-                      <Route path="/supplier-rating" element={<SupplierRating />} />
-                      <Route path="/po" element={<PurchaseOrderManager />} />
-                      <Route path="/po-auto" element={<AutoPOManager />} />
-                      <Route path="/pricing" element={<PricingAndPOAutomation />} />
                     </Route>
 
-                    {/* 5. NHÓM TÀI CHÍNH, KẾ TOÁN, NHÂN SỰ */}
+                    {/* 4. NHÓM THU MUA & NCC */}
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO']} />}>
+                      <Route path="/po-auto" element={<AutoPOManager />} />
+                      <Route path="/po" element={<PurchaseOrderManager />} />
+                      <Route path="/suppliers" element={<SupplierManager />} />
+                      <Route path="/pricing" element={<PricingAndPOAutomation />} />
+                      <Route path="/contracts" element={<ContractManager />} />
+                      <Route path="/supplier-rating" element={<SupplierRating />} />
+                    </Route>
+
+                    {/* 5. NHÓM TÀI CHÍNH & NHÂN SỰ */}
                     <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'KETOAN', 'MANAGER']} />}>
                       <Route path="/finance" element={<FinanceControlSuite />} />
                       <Route path="/debt" element={<DebtReconciliation />} />
+                      <Route path="/kitchen-cost-report" element={<KitchenCostReport />} />
                       <Route path="/food-cost" element={<FoodCostMonitor />} />
-                      <Route path="/contracts" element={<ContractManager />} />
                       <Route path="/hospital-invoices" element={<HospitalInvoiceManager />} />
-                      <Route path="/approvals" element={<ApprovalManager />} />
-                      <Route path="/schedule" element={<ScheduleManager />} />
-                      <Route path="/attendance" element={<AttendanceManager />} />
                       <Route path="/payroll" element={<PayrollManager />} />
                       <Route path="/payroll-kpi" element={<KPIPayrollManager />} />
                       <Route path="/staff" element={<StaffPage />} />
-                      <Route path="/recruitment" element={<RecruitmentManager />} />
+                      <Route path="/schedule" element={<ScheduleManager />} />
                       <Route path="/training-skills" element={<TrainingAndSkills />} />
-                      <Route path="/kitchen-cost-report" element={<KitchenCostReport />} />
+                      <Route path="/departments" element={<DepartmentsPage />} />
+                      <Route path="/approvals" element={<ApprovalManager />} />
+                      <Route path="/attendance" element={<AttendanceManager />} />
+                      <Route path="/recruitment" element={<RecruitmentManager />} />
                     </Route>
 
-                    {/* 6. NHÓM QA */}
-                    <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
-                    <Route path="/qa-sop-preview" element={<SopAssessmentPreview />} />
-                    <Route path="/qa-incidents" element={<FoodSafetyIncidents />} />
+                    {/* 6. NHÓM QA & HỆ THỐNG */}
                     <Route path="/qa-three-step" element={<ThreeStepInspector />} />
                     <Route path="/qa-haccp-samples" element={<HaccpSampleManager />} /> 
                     <Route path="/qa-ccp" element={<CCPMonitor />} />
                     <Route path="/qa-traceability" element={<TraceabilityManager />} />
+                    <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
+                    <Route path="/qa-sop-preview" element={<SopAssessmentPreview />} />
+                    <Route path="/qa-incidents" element={<FoodSafetyIncidents />} />
                     <Route path="/qa-survey" element={<SatisfactionSurvey />} /> 
                     <Route path="/qa-csat" element={<CsatMonitor />} />
                     <Route path="/qa-aidet-visual" element={<AidetVisualTraining />} />
-                    
-                    {/* 7. NHÓM QUẢN TRỊ CAO CẤP */}
-                    <Route path="/management-reports" element={<ManagementReports />} />
-                    <Route path="/correspondences" element={<CorrespondenceManager />} /> 
                     <Route path="/documents" element={<DocumentManager />} />
+                    <Route path="/correspondences" element={<CorrespondenceManager />} /> 
+                    <Route path="/management-reports" element={<ManagementReports />} />
                     <Route path="/settings" element={<SystemSettings />} />
                     
                     <Route path="/staff/import" element={<AdminRoute><ImportStaffExcel /></AdminRoute>} />

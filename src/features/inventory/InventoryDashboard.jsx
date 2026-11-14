@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Package, ChefHat, AlertTriangle, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import { Package, ChefHat, AlertTriangle, AlertCircle, Loader2, ArrowRight, Send } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 export default function InventoryDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isSendingAlert, setIsSendingAlert] = useState(false);
 
   const fetchDashboard = async () => {
     setLoading(true);
@@ -23,16 +24,66 @@ export default function InventoryDashboard() {
 
   useEffect(() => { fetchDashboard(); }, []);
 
+  // 🟢 HÀM GỬI TELEGRAM (GỌI TRỰC TIẾP KHÔNG QUA SUPABASE)
+  const handleSendAlert = async () => {
+    if (!data) return;
+
+    const lowStockMsg = data.low_stock_list.map(i => `- ${i.item_name}: còn ${i.stock_quantity} ${i.unit}`).join('\n');
+    const expiringMsg = data.expiring_list.map(i => `- Lô ${i.batch_code} (${i.item_name}): HSD ${new Date(i.expiry_date).toLocaleDateString('vi-VN')}`).join('\n');
+    
+    const fullMessage = `<b>🚨 CẢNH BÁO KHO HNM KITCHENOS</b>\n\n` +
+      `<b>1. Nguyên liệu sắp hết:</b>\n${lowStockMsg || 'Không có'}\n\n` +
+      `<b>2. Lô sắp hết hạn:</b>\n${expiringMsg || 'Không có'}`;
+
+    setIsSendingAlert(true);
+    try {
+      // 🟢 GỌI TRỰC TIẾP TELEGRAM API
+      const BOT_TOKEN = "8928621960:AAEZsYO25tbuOYuEemWj8XU8rEV_s7OcW_M";
+      const CHAT_ID = "-5470279340"; // Dấu trừ cho Group
+      const telegramUrl = `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`;
+
+      const response = await fetch(telegramUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          chat_id: CHAT_ID, 
+          text: fullMessage,
+          parse_mode: 'HTML'
+        })
+      });
+
+      const result = await response.json();
+      
+      if (!result.ok) throw new Error(result.description);
+      
+      toast.success("Đã gửi cảnh báo vào Group Telegram thành công!");
+    } catch (err) {
+      toast.error("Lỗi gửi Telegram: " + err.message);
+    } finally {
+      setIsSendingAlert(false);
+    }
+  };
+
   if (loading) return <div className="p-10 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600"/></div>;
   if (!data) return <div className="p-10 text-center text-slate-500">Không có dữ liệu.</div>;
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen font-sans">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-          <Package className="text-blue-600 w-7 h-7"/> Tổng Quan Kho & Bếp
-        </h1>
-        <p className="text-slate-500 text-sm mt-1">Bức tranh toàn cảnh về hoạt động Kho và Chi phí Bếp</p>
+      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <Package className="text-blue-600 w-7 h-7"/> Tổng Quan Kho & Bếp
+          </h1>
+          <p className="text-slate-500 text-sm mt-1">Bức tranh toàn cảnh về hoạt động Kho và Chi phí Bếp</p>
+        </div>
+        <button 
+          onClick={handleSendAlert} 
+          disabled={isSendingAlert}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm disabled:opacity-50 shrink-0"
+        >
+          {isSendingAlert ? <Loader2 className="w-4 h-4 animate-spin"/> : <Send className="w-4 h-4"/>} 
+          Gửi Cảnh Báo Telegram
+        </button>
       </div>
 
       {/* KPI CARDS */}
