@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { checkStorage } from './storageSafetyRules.mjs';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
-import { listSupplierNcrs } from '../supplier-management/supplierMockStore.mjs';
-import { assignStorageIncident, listStorageAssignments, listStorageIncidents, recordStorageIncident } from './storageIncidentMockStore.mjs';
-import { mockAssessmentStaff } from '../qa/sopAssessmentMockStore.mjs';
-import { mockChecks } from './storageMockChecks';
 
 const initial = () => ({ location: '', date: vietnamDate(), shift: 'SHIFT_MORNING', kind: 'DRY_STORAGE', temperature: '', floor: '', wall: '', range: 'STANDARD_0_5', shelf: '', itemName: '', frozenDate: '', expiryDate: '' });
+
 export default function StorageMonitor() {
   const [form, setForm] = useState(initial);
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -25,9 +22,10 @@ export default function StorageMonitor() {
   const [assignments, setAssignments] = useState([]);
   const [assignChoice, setAssignChoice] = useState({});
   const [assignmentKey, setAssignmentKey] = useState(() => crypto.randomUUID());
+  
   const update = (name, value) => { setForm(current => ({ ...current, [name]: value })); setKey(crypto.randomUUID()); };
+  
   const load = async () => {
-    if (isMockDataEnabled) { setChecks([...mockChecks]); setNcrs(listSupplierNcrs()); setIncidents(listStorageIncidents()); setStaff(mockAssessmentStaff); setAssignments(listStorageAssignments()); return; }
     const [{ data, error }, ncrResult, incidentResult, staffResult, assignmentResult] = await Promise.all([
       supabase.from('hnm_storage_checks').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('hnm_supplier_ncr').select('id,supplier_id,report_code,incident_date,location,description,created_at').order('created_at', { ascending: false }).limit(200),
@@ -41,20 +39,19 @@ export default function StorageMonitor() {
     if (staffResult.error || assignmentResult.error) setIncidentError((staffResult.error || assignmentResult.error).message);
     else { setStaff(staffResult.data || []); setAssignments(assignmentResult.data || []); }
   };
+  
   const assign = async incidentId => {
     const staffCode = assignChoice[incidentId];
     if (!staffCode) { toast.error('Chọn nhân sự xử lý.'); return; }
     setSaving(true);
     try {
-      if (isMockDataEnabled) assignStorageIncident(assignmentKey, incidentId, staffCode);
-      else {
-        const { error } = await supabase.rpc('fn_assign_storage_incident', { p_key: assignmentKey, p_incident: incidentId, p_staff_code: staffCode });
-        if (error) throw error;
-      }
+      const { error } = await supabase.rpc('fn_assign_storage_incident', { p_key: assignmentKey, p_incident: incidentId, p_staff_code: staffCode });
+      if (error) throw error;
       setAssignmentKey(crypto.randomUUID()); toast.success('Đã ghi phân công xử lý; chưa gửi thông báo ngoài ứng dụng.'); await load();
     } catch (error) { toast.error(`Không phân công được: ${error.message}`); }
     finally { setSaving(false); }
   };
+  
   const submitIncident = async event => {
     event.preventDefault();
     if (!incident.location.trim() || !incident.description.trim() || !Number.isFinite(Date.parse(incident.detectedAt))) {
@@ -63,44 +60,41 @@ export default function StorageMonitor() {
     setSaving(true);
     try {
       let result;
-      if (isMockDataEnabled) result = recordStorageIncident(incidentKey, incident);
-      else {
-        const { data, error } = await supabase.rpc('fn_record_storage_incident', { p_key: incidentKey, p_location: incident.location, p_description: incident.description, p_detected_at: new Date(incident.detectedAt).toISOString() });
-        if (error) throw error;
-        result = data;
-      }
+      const { data, error } = await supabase.rpc('fn_record_storage_incident', { p_key: incidentKey, p_location: incident.location, p_description: incident.description, p_detected_at: new Date(incident.detectedAt).toISOString() });
+      if (error) throw error;
+      result = data;
+      
       if (result.late) toast.warning('Đã ghi C.5.01-BM; báo cáo quá SLA 30 phút.'); else toast.success('Đã ghi C.5.01-BM trong SLA 30 phút.');
       setIncident({ location: '', description: '', detectedAt: '' }); setIncidentKey(crypto.randomUUID()); await load();
     } catch (error) { toast.error(`Không ghi được sự cố kho: ${error.message}`); }
     finally { setSaving(false); }
   };
+  
   useEffect(() => { load(); }, []);
+  
   const submit = async event => {
     event.preventDefault();
     let issues;
     try { issues = checkStorage(form); } catch (error) { toast.error(error.message); return; }
     setSaving(true);
     try {
-      if (isMockDataEnabled) {
-        if (mockChecks.some(item => item.location === form.location.trim() && item.check_date === form.date && item.shift === form.shift && item.id !== key)) throw new Error('Kho/tủ này đã có nhật ký cho ca và ngày đã chọn.');
-        if (!mockChecks.some(item => item.id === key)) mockChecks.unshift({ id: key, location: form.location.trim(), check_date: form.date, shift: form.shift, kind: form.kind, temperature: form.temperature, details: { ...form }, issues });
-      } else {
-        const { data, error } = await supabase.rpc('fn_record_storage_check', { p_key: key, p_data: form });
-        if (error) throw error;
-        issues = data.issues;
-      }
+      const { data, error } = await supabase.rpc('fn_record_storage_check', { p_key: key, p_data: form });
+      if (error) throw error;
+      issues = data.issues;
+      
       if (issues.length) toast.warning(`Đã ghi nhận vi phạm: ${issues.join(' ')}`); else toast.success('Đã ghi nhật ký điều kiện kho.');
       setKey(crypto.randomUUID()); await load();
     } catch (error) { toast.error(`Không lưu được nhật ký kho: ${error.message}`); }
     finally { setSaving(false); }
   };
+  
   const input = (field, label, type = 'text') => <label className="block text-sm">{label}<input className="mt-1 w-full rounded border p-2" type={type} step={type === 'number' ? 'any' : undefined} value={form[field]} onChange={event => update(field, event.target.value)} /></label>;
   const select = (field, label, options) => <label className="block text-sm">{label}<select className="mt-1 w-full rounded border p-2" value={form[field]} onChange={event => update(field, event.target.value)}>{options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>;
   const present = checks.filter(check => check.location === form.location.trim() && check.check_date === form.date);
+  
   return <div className="mx-auto max-w-4xl space-y-4 pb-10">
     <h1 className="text-2xl font-bold">Nhật ký điều kiện kho</h1>
     <p className="text-sm text-slate-600">Ghi hai ca mỗi ngày; nhiệt độ ngoài ngưỡng được lưu kèm cảnh báo để không mất dấu sự cố. Xuất lô sử dụng luồng FEFO hiện hữu.</p>
-    {isMockDataEnabled && <p className="rounded bg-amber-50 p-3 text-amber-900">MOCK DATA — chỉ lưu trong bộ nhớ, không tạo cảnh báo hoặc NCR thật.</p>}
     <form onSubmit={submit} className="space-y-3 rounded border bg-white p-4">
       {input('location', 'Tên kho/tủ')}{input('date', 'Ngày kiểm tra', 'date')}
       {select('shift', 'Ca kiểm tra', [['SHIFT_MORNING','Ca sáng'],['SHIFT_AFTERNOON','Ca chiều']])}

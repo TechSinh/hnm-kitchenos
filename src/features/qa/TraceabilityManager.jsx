@@ -2,12 +2,10 @@ import React, { useState } from 'react';
 import { Search, GitPullRequest, Package, ChefHat, ShieldCheck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
-
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
-
 
 export default function TraceabilityManager() {
   const [batchCode, setBatchCode] = useState('');
@@ -15,16 +13,13 @@ export default function TraceabilityManager() {
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
-
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!batchCode.trim()) return;
 
-
     setLoading(true);
     setError(null);
     setResult(null);
-
 
     try {
       const { data, error: rpcError } = await supabase.rpc('trace_batch_origin', {
@@ -32,7 +27,11 @@ export default function TraceabilityManager() {
       });
       if (rpcError) throw rpcError;
       
-      if (data.error) throw new Error(data.error);
+      if (data?.error) throw new Error(data.error);
+      
+      if (!data?.batch_info) {
+        throw new Error('Không tìm thấy dữ liệu lô hàng. Vui lòng kiểm tra lại mã lô.');
+      }
       
       setResult(data);
     } catch (err) {
@@ -41,7 +40,6 @@ export default function TraceabilityManager() {
       setLoading(false);
     }
   };
-
 
   return (
     <ErrorBoundary>
@@ -57,7 +55,6 @@ export default function TraceabilityManager() {
               Đáp ứng tiêu chuẩn HACCP/ISO bếp ăn bệnh viện.
             </p>
           </div>
-
 
           {/* FORM TÌM KIẾM */}
           <form onSubmit={handleSearch} className="flex gap-2 bg-white p-2 rounded-xl shadow-sm border border-slate-200">
@@ -76,10 +73,8 @@ export default function TraceabilityManager() {
             </button>
           </form>
 
-
           {/* HIỂN THỊ KẾT QUẢ */}
           {loading && <LoadingState rows={3} variant="card" label="Đang truy vết dữ liệu..." className="mt-8" />}
-
 
           {error && (
             <div className="mt-8">
@@ -87,8 +82,7 @@ export default function TraceabilityManager() {
             </div>
           )}
 
-
-          {result && !loading && !error && (
+          {result && !loading && !error && result.batch_info && (
             <div className="mt-8 space-y-0">
               {/* BƯỚC 1: LÔ NGUYÊN LIỆU */}
               <div className="flex gap-4">
@@ -102,24 +96,29 @@ export default function TraceabilityManager() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <p className="text-xs text-slate-500">Mã Lô</p>
-                      <p className="font-mono font-bold text-lg text-slate-800">{result.batch_info.batch_code}</p>
+                      <p className="font-mono font-bold text-lg text-slate-800">{result?.batch_info?.batch_code || 'N/A'}</p>
                     </div>
                     <div>
                       <p className="text-xs text-slate-500">Nguyên liệu</p>
-                      <p className="font-bold text-slate-800">{result.batch_info.name}</p>
+                      <p className="font-bold text-slate-800">{result?.batch_info?.name || 'N/A'}</p>
                     </div>
                     <div>
                       <p className="text-xs text-slate-500">Ngày nhập</p>
-                      <p className="font-semibold">{new Date(result.batch_info.received_at).toLocaleString('vi-VN')}</p>
+                      <p className="font-semibold">
+                        {result?.batch_info?.received_at 
+                          ? new Date(result.batch_info.received_at).toLocaleString('vi-VN') 
+                          : 'N/A'}
+                      </p>
                     </div>
                     <div>
                       <p className="text-xs text-slate-500">Số lượng</p>
-                      <p className="font-semibold text-emerald-600">{result.batch_info.qty} {result.batch_info.unit}</p>
+                      <p className="font-semibold text-emerald-600">
+                        {result?.batch_info?.qty || 0} {result?.batch_info?.unit || ''}
+                      </p>
                     </div>
                   </div>
                 </div>
               </div>
-
 
               {/* BƯỚC 2: MẺ NẤU */}
               <div className="flex gap-4">
@@ -130,7 +129,7 @@ export default function TraceabilityManager() {
                 <div className="flex-1 bg-white rounded-xl border border-amber-200 shadow-sm p-5 mb-6">
                   <h3 className="font-bold text-amber-700 text-sm uppercase tracking-wider mb-3">Bước 2: Sơ chế & Chế biến</h3>
                   
-                  {result.related_batches.length === 0 ? (
+                  {(!result?.related_batches || result.related_batches.length === 0) ? (
                     <div className="bg-slate-50 rounded-lg p-4 text-center">
                       <p className="text-sm text-slate-500">Chưa ghi nhận mẻ nấu nào sử dụng nguyên liệu này (hoặc dữ liệu BOM chưa được nối).</p>
                     </div>
@@ -141,13 +140,15 @@ export default function TraceabilityManager() {
                           <div className="flex items-center gap-3">
                             <ChefHat className="text-amber-600" size={20}/>
                             <div>
-                              <p className="font-bold text-slate-800">{batch.dish_name}</p>
-                              <p className="text-xs text-slate-500 font-mono">Mẻ: {batch.batch_id}</p>
+                              <p className="font-bold text-slate-800">{batch?.dish_name || 'N/A'}</p>
+                              <p className="text-xs text-slate-500 font-mono">Mẻ: {batch?.batch_id || 'N/A'}</p>
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-bold text-slate-700">{batch.target_qty} suất</p>
-                            <p className="text-xs text-slate-500">{new Date(batch.batch_date).toLocaleDateString('vi-VN')}</p>
+                            <p className="text-sm font-bold text-slate-700">{batch?.target_qty || 0} suất</p>
+                            <p className="text-xs text-slate-500">
+                              {batch?.batch_date ? new Date(batch.batch_date).toLocaleDateString('vi-VN') : 'N/A'}
+                            </p>
                           </div>
                         </div>
                       ))}
@@ -155,7 +156,6 @@ export default function TraceabilityManager() {
                   )}
                 </div>
               </div>
-
 
               {/* BƯỚC 3: BỆNH NHÂN */}
               <div className="flex gap-4">
@@ -165,7 +165,7 @@ export default function TraceabilityManager() {
                 <div className="flex-1 bg-white rounded-xl border border-emerald-200 shadow-sm p-5">
                   <h3 className="font-bold text-emerald-700 text-sm uppercase tracking-wider mb-3">Bước 3: Phân phát cho Bệnh nhân</h3>
                   
-                  {(!result.related_patients || result.related_patients.length === 0) ? (
+                  {(!result?.related_patients || result.related_patients.length === 0) ? (
                     <div className="bg-slate-50 rounded-lg p-4 text-center border border-slate-100">
                       <ShieldCheck size={32} className="mx-auto text-emerald-500 mb-2" />
                       <p className="text-sm font-bold text-slate-700">Chưa ghi nhận bệnh nhân nào nhận suất ăn từ mẻ này</p>
@@ -176,12 +176,17 @@ export default function TraceabilityManager() {
                       {result.related_patients.map((patient, idx) => (
                         <div key={idx} className="bg-emerald-50 border border-emerald-100 p-3 rounded-lg flex flex-col justify-between">
                           <div>
-                            <p className="font-bold text-slate-800">{patient.patient_name || 'Bệnh nhân ẩn danh'}</p>
-                            <p className="text-xs text-emerald-700 font-semibold mt-1">Mã: {patient.patient_pid}</p>
+                            <p className="font-bold text-slate-800">{patient?.staff_name || 'Bệnh nhân ẩn danh'}</p>
+                            <p className="text-xs text-emerald-700 font-semibold mt-1">Mã: {patient?.staff_code || 'N/A'}</p>
                           </div>
                           <div className="mt-2 pt-2 border-t border-emerald-200/50">
-                            <p className="text-xs text-slate-600">Vị trí: <span className="font-semibold">{patient.department} - G.{patient.room_bed}</span></p>
-                            <p className="text-xs text-slate-600 mt-1">Món: {patient.dish_name} ({patient.meal_session})</p>
+                            <p className="text-xs text-slate-600">Trạng thái: <span className="font-semibold">{patient?.status || 'N/A'}</span></p>
+                            <p className="text-xs text-slate-600 mt-1">Món: {patient?.dish_name || 'N/A'}</p>
+                            <p className="text-xs text-slate-600 mt-1">
+                              Giờ phát: {patient?.distribution_time 
+                                ? new Date(patient.distribution_time).toLocaleString('vi-VN') 
+                                : 'N/A'}
+                            </p>
                           </div>
                         </div>
                       ))}
@@ -190,10 +195,8 @@ export default function TraceabilityManager() {
                 </div>
               </div>
 
-
             </div>
           )}
-
 
           {!result && !loading && !error && (
             <div className="mt-12">
@@ -204,7 +207,6 @@ export default function TraceabilityManager() {
               />
             </div>
           )}
-
 
         </div>
       </div>

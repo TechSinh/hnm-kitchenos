@@ -14,3 +14,10 @@ node_modules/
 node_modules/
 dist/
 change-reports/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
