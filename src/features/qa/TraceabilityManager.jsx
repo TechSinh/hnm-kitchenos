@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Search, GitPullRequest, Package, ChefHat, ShieldCheck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
+
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+
 
 export default function TraceabilityManager() {
   const [batchCode, setBatchCode] = useState('');
@@ -13,13 +15,16 @@ export default function TraceabilityManager() {
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
+
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!batchCode.trim()) return;
 
+
     setLoading(true);
     setError(null);
     setResult(null);
+
 
     try {
       const { data, error: rpcError } = await supabase.rpc('trace_batch_origin', {
@@ -37,6 +42,7 @@ export default function TraceabilityManager() {
     }
   };
 
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -51,6 +57,7 @@ export default function TraceabilityManager() {
               Đáp ứng tiêu chuẩn HACCP/ISO bếp ăn bệnh viện.
             </p>
           </div>
+
 
           {/* FORM TÌM KIẾM */}
           <form onSubmit={handleSearch} className="flex gap-2 bg-white p-2 rounded-xl shadow-sm border border-slate-200">
@@ -69,14 +76,17 @@ export default function TraceabilityManager() {
             </button>
           </form>
 
+
           {/* HIỂN THỊ KẾT QUẢ */}
           {loading && <LoadingState rows={3} variant="card" label="Đang truy vết dữ liệu..." className="mt-8" />}
+
 
           {error && (
             <div className="mt-8">
               <ErrorState title="Lỗi truy xuất" message={error} onRetry={() => handleSearch({ preventDefault: () => {} })} />
             </div>
           )}
+
 
           {result && !loading && !error && (
             <div className="mt-8 space-y-0">
@@ -109,6 +119,7 @@ export default function TraceabilityManager() {
                   </div>
                 </div>
               </div>
+
 
               {/* BƯỚC 2: MẺ NẤU */}
               <div className="flex gap-4">
@@ -145,6 +156,7 @@ export default function TraceabilityManager() {
                 </div>
               </div>
 
+
               {/* BƯỚC 3: BỆNH NHÂN */}
               <div className="flex gap-4">
                 <div className="flex flex-col items-center">
@@ -178,8 +190,10 @@ export default function TraceabilityManager() {
                 </div>
               </div>
 
+
             </div>
           )}
+
 
           {!result && !loading && !error && (
             <div className="mt-12">
@@ -190,6 +204,7 @@ export default function TraceabilityManager() {
               />
             </div>
           )}
+
 
         </div>
       </div>

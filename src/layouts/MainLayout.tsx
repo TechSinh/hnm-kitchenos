@@ -16,7 +16,9 @@ export default function MainLayout() {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
   const normalizedRole = String(role || '').toUpperCase();
-  const canWrite = ['ADMIN', 'CHEF', 'CASHIER', 'WAREHOUSE', 'QA', 'FINANCE', 'QUẢN TRỊ VIÊN'].includes(normalizedRole);
+  
+  // ĐÃ SỬA LỖI PHÂN QUYỀN: Đồng bộ chính xác với Roles dự án
+  const canWrite = ['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE', 'BEP', 'KHO', 'CHEF', 'QA', 'QUẢN TRỊ VIÊN'].includes(normalizedRole);
 
   useEffect(() => {
     const handleOnline = () => {
