@@ -1,3 +1,4 @@
+// src/components/Sidebar.tsx
 import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { 
@@ -12,6 +13,7 @@ import {
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
+import { canAccessMenuItem } from '../lib/access';
 
 const MENU_GROUPS = [
   {
@@ -42,7 +44,6 @@ const MENU_GROUPS = [
       { name: 'Giám sát Hao hụt', path: '/waste', icon: AlertCircle, adminOnly: false },
       { name: 'Điều hành Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false, divider: true },
       { name: 'Quản lý Thực đơn', path: '/menu-manager', icon: BookOpen, adminOnly: true },
-      { name: 'Món ăn & Công thức', path: '/dishes', icon: Utensils, adminOnly: true },
       { name: 'Định mức Nguyên liệu (BOM)', path: '/dishes-bom', icon: Calculator, adminOnly: true, divider: true },
       { name: 'Y lệnh Suất ăn', path: '/clinical-meals', icon: ClipboardList, adminOnly: false },
       { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: User, adminOnly: false },
@@ -121,9 +122,6 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   const navigate = useNavigate();
   const { role, user, signOut } = useAuth();
   
-  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
-  const isChairmanViewer = ['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE'].includes(role?.toUpperCase());
-  
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
   const displayProfile = isMockDataEnabled
     ? {
@@ -182,7 +180,10 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   return (
     <>
     {isOpen && <button type="button" aria-label="Đóng menu điều hướng" onClick={() => setIsOpen(false)} className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden" />}
-    <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+    
+    {/* ✅ Đã thêm 'invisible md:visible' để khi menu mobile đóng, tab không thể focus vào */}
+    <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible md:visible'}`}>
+      
       <div className="flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-5">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-blue-950/50">
@@ -197,15 +198,9 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
 
       <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
         {MENU_GROUPS.map((group, groupIndex) => {
-          const visibleItems = group.items.filter(item =>
-            !item.adminOnly
-            || isAdmin
-            || (isChairmanViewer && item.path === '/dashboard-chairman')
-            || (isChairmanViewer && item.path === '/daily-meal-report')
-            || (role === 'FINANCE' && ['/finance', '/debt', '/payroll', '/hospital-invoices', '/payroll-kpi', '/daily-meal-report', '/kitchen-cost-report'].includes(item.path))
-            || (item.path === '/dishes' && ['CHEF', 'QA'].includes(role?.toUpperCase()))
-            || (item.path === '/dishes-bom' && ['CHEF', 'QA'].includes(role?.toUpperCase()))
-          );
+          // ✅ Logic phân quyền đã được tách ra file access.ts
+          const visibleItems = group.items.filter(item => canAccessMenuItem(item, role));
+          
           if (visibleItems.length === 0) return null;
 
           const isOpen = openGroups[groupIndex];
@@ -220,32 +215,36 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
                 {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
               </button>
               
-              <div className={`overflow-hidden transition-all duration-300 ${isOpen ? 'max-h-[70vh] opacity-100' : 'max-h-0 opacity-0'}`}>
-                <div className="space-y-1 pb-2">
-                  {visibleItems.map((item, itemIndex) => {
-                    const Icon = item.icon;
-                    const isActive = location.pathname === item.path;
-                    
-                    return (
-                      <React.Fragment key={itemIndex}>
-                        <NavLink
-                          to={item.path}
-                          onClick={() => setIsOpen(false)}
-                          className={`group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium transition-all ${
-                            isActive 
-                              ? 'border-blue-400/20 bg-blue-500/15 text-blue-200 shadow-inner shadow-blue-950/20' 
-                              : 'text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-white'
-                          }`}
-                        >
-                          <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-200'}`} />
-                          {item.name}
-                        </NavLink>
-                        {item.divider && (
-                          <div className="h-px bg-slate-800 my-2 mx-3" />
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
+              {/* ✅ P0 FIX: Đã đổi từ max-h-[70vh] sang CSS Grid để không bị cắt menu */}
+              <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr] visible opacity-100' : 'grid-rows-[0fr] invisible opacity-0'}`}>
+                <div className="min-h-0 overflow-hidden">
+                  <div className="space-y-1 pb-2">
+                    {visibleItems.map((item, itemIndex) => {
+                      const Icon = item.icon;
+                      const isActive = location.pathname === item.path;
+                      
+                      return (
+                        <React.Fragment key={itemIndex}>
+                          <NavLink
+                            to={item.path}
+                            end={item.path === '/'} // ✅ Thêm end cho route gốc
+                            onClick={() => setIsOpen(false)}
+                            className={`group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium transition-all ${
+                              isActive 
+                                ? 'border-blue-400/20 bg-blue-500/15 text-blue-200 shadow-inner shadow-blue-950/20' 
+                                : 'text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-white'
+                            }`}
+                          >
+                            <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-200'}`} />
+                            {item.name}
+                          </NavLink>
+                          {item.divider && (
+                            <div className="h-px bg-slate-800 my-2 mx-3" />
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>

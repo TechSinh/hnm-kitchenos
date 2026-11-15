@@ -1,8 +1,8 @@
+// src/components/AdminRoute.jsx
 import { Navigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext'; // Dùng AuthContext có sẵn của dự án
+import { useAuth } from '../contexts/AuthContext'; 
 
 export default function AdminRoute({ children }) {
-  // Lấy role và loading từ AuthContext của bạn
   const { role, loading } = useAuth();
 
   if (loading) {
@@ -16,11 +16,13 @@ export default function AdminRoute({ children }) {
     );
   }
 
-  // Kiểm tra quyền Admin (chấp nhận cả chữ hoa/thường và tiếng Việt)
-  const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
+  // ✅ FIX: Chuẩn hóa chữ HOA
+  const upperRole = role?.toUpperCase();
+  const isAdmin = upperRole === 'ADMIN' || upperRole === 'QUẢN TRỊ VIÊN';
 
   if (!isAdmin) {
-    return <Navigate to="/staff" replace />;
+    // Đổi redirect về trang chủ thay vì /staff (để tránh vòng lặp nếu /staff cũng bị chặn)
+    return <Navigate to="/" replace />;
   }
 
   return <>{children}</>;

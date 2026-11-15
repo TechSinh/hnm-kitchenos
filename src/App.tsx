@@ -23,15 +23,14 @@ const MealDistributionHub = lazy(() => import('./features/pos/MealDistributionHu
 // ===== II. SẢN XUẤT & BẾP =====
 const KitchenProduction = lazy(() => import('./features/inventory/KitchenProduction'));
 const DishBomManager = lazy(() => import('./features/dishes/DishBomManager'));
+const FoodCostDashboard = lazy(() => import('./features/dishes/FoodCostDashboard'));
 const WasteManager = lazy(() => import('./features/waste/WasteManager'));
 const ProductionCommandCenter = lazy(() => import('./features/b1-routing/ProductionCommandCenter'));
 const PatientManager = lazy(() => import('./features/patients/PatientManager'));
 const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/ClinicalMealsManager'));
 const MealPortionAdjustment = lazy(() => import('./features/pos/MealPortionAdjustment'));
 const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
-const MenuManager = lazy(() => import('./features/dishes/MenuManager')); 
-const DishBOManager = lazy(() => import('./features/dishes/DishBOManager'));
-
+const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
 // ===== III. QUẢN LÝ KHO =====
 const InventoryDashboard = lazy(() => import('./features/inventory/InventoryDashboard'));
 const ExportManager = lazy(() => import('./features/inventory/ExportManager'));
@@ -73,13 +72,16 @@ const KPIEvaluation = lazy(() => import('./features/hr/KPIEvaluation'));
 
 // ===== VI. QA & HỆ THỐNG =====
 const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
-const HaccpSampleManager = lazy(() => import('./features/qa/HaccpSampleManager')); 
+const HaccpSampleManager = lazy(() => import('./features/qa/HaccpSampleManager'));
 const CCPMonitor = lazy(() => import('./features/qa/CCPMonitor'));
 const TraceabilityManager = lazy(() => import('./features/qa/TraceabilityManager'));
 const InspectionAndPenalty = lazy(() => import('./features/qa/InspectionAndPenalty'));
 const DocumentManager = lazy(() => import('./features/documents/DocumentManager'));
 const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
 const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
+
+// ===== VII. MODULE 02: TRUY XUẤT NGUỒN GỐC & MÃ LÔ NỘI BỘ =====
+const TraceabilityDashboard = lazy(() => import('./features/traceability/TraceabilityDashboard'));
 
 // CÁC COMPONENT CŨ KHÔNG DÙNG NỮA (Đã ẩn khỏi menu)
 const ProductManager = lazy(() => import('./features/products/ProductManager'));
@@ -156,6 +158,7 @@ export default function App() {
                        <Route path="/kitchen-production" element={<KitchenProduction />} />
                        <Route path="/dishes-bom" element={<DishBomManager />} />
                        <Route path="/waste" element={<WasteManager />} />
+                       <Route path="/dishes" element={<DishBomManager />} />
                        <Route path="/b1-routing" element={<ProductionCommandCenter />} />
                        <Route path="/food-preparation" element={<FoodPreparationLog />} />
                        <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
@@ -163,7 +166,6 @@ export default function App() {
                        <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
                        <Route path="/diets" element={<DietsPage />} />
                        <Route path="/menu-manager" element={<MenuManager />} />
-                       <Route path="/dishes" element={<DishBOManager />} />
                        <Route path="/drinks" element={<DrinkRecipeManager />} />
                        <Route path="/menu-plan" element={<MenuOptimizationModule />} />
                     </Route>
@@ -210,6 +212,16 @@ export default function App() {
                       <Route path="/approvals" element={<ApprovalManager />} />
                       <Route path="/attendance" element={<AttendanceManager />} />
                       <Route path="/recruitment" element={<RecruitmentManager />} />
+                    </Route>
+
+                    {/* MODULE 01: FOOD COST & FORECAST — Chi phí & Tối ưu Định mức NVL */}
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE', 'BEP', 'QA']} />}>
+                      <Route path="/food-cost-forecast" element={<FoodCostDashboard />} />
+                    </Route>
+
+                    {/* MODULE 02: TRUY XUẤT NGUỒN GỐC & MÃ LÔ NỘI BỘ */}
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO', 'BEP', 'CHEF', 'QA']} />}>
+                      <Route path="/traceability" element={<TraceabilityDashboard />} />
                     </Route>
 
                     {/* 6. NHÓM QA & HỆ THỐNG */}

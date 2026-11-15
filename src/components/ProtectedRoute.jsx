@@ -1,4 +1,4 @@
-import React from 'react';
+// src/components/ProtectedRoute.jsx
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { ShieldAlert } from 'lucide-react';
@@ -21,8 +21,11 @@ export default function ProtectedRoute({ allowedRoles = null }) {
     return <Navigate to="/login" replace />;
   }
   
-  // Nếu Route yêu cầu quyền cụ thể mà user không có
-  if (allowedRoles && !allowedRoles.includes(userRole)) {
+  // ✅ FIX: Chuẩn hóa cả 2 mảng về chữ HOA để so sánh chính xác
+  const normalizedUserRole = userRole?.toUpperCase() || '';
+  const normalizedAllowedRoles = allowedRoles?.map(r => r.toUpperCase()) || null;
+
+  if (normalizedAllowedRoles && !normalizedAllowedRoles.includes(normalizedUserRole)) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-6 text-center">
         <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">
