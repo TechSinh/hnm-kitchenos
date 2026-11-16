@@ -9,7 +9,6 @@ type MenuItem = {
 export function canAccessMenuItem(item: MenuItem, role: string | undefined): boolean {
   const normalizedRole = role?.toUpperCase() || '';
   
-  // Khớp chính xác logic cũ của bạn
   const isAdmin = normalizedRole === 'ADMIN' || normalizedRole === 'QUẢN TRỊ VIÊN';
   const isChairmanViewer = ['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE'].includes(normalizedRole);
 
@@ -24,17 +23,23 @@ export function canAccessMenuItem(item: MenuItem, role: string | undefined): boo
     return true;
   }
 
-  // 4. Riêng FINANCE được thấy thêm các trang tài chính
-  if (normalizedRole === 'FINANCE' && [
+  // 4. FINANCE và KETOAN được thấy các trang tài chính
+  if (['FINANCE', 'KETOAN'].includes(normalizedRole) && [
     '/finance', '/debt', '/payroll', '/hospital-invoices', 
-    '/payroll-kpi', '/daily-meal-report', '/kitchen-cost-report'
+    '/payroll-kpi', '/daily-meal-report', '/kitchen-cost-report',
+    '/supplier-payables'
   ].includes(item.path)) {
     return true;
   }
 
-  // 5. Bếp (BEP/CHEF) và QA/KHO được thấy 2 trang này (dù là adminOnly)
+  // 5. Bếp (BEP/CHEF) và QA/KHO được thấy 2 trang này
   if (['CHEF', 'QA', 'BEP', 'KHO'].includes(normalizedRole) && 
       (item.path === '/dishes' || item.path === '/dishes-bom')) {
+    return true;
+  }
+
+  // 6. KETOAN và KHO được thấy Phiếu nhận hàng
+  if (['KETOAN', 'KHO'].includes(normalizedRole) && item.path === '/purchase-receipts') {
     return true;
   }
 

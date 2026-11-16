@@ -1,138 +1,258 @@
 // src/components/Sidebar.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, ShoppingCart, Utensils, ChefHat, ClipboardList, 
   Package, Truck, Users, Banknote, FileText, ShieldAlert, 
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
-  Briefcase, TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
-  ShoppingBag, PackagePlus, User, Coffee, BookOpen, History,
+  TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
+  PackagePlus, User, Coffee, BookOpen, History,
   Building2, Apple, Landmark, GitPullRequest, Award, Beaker,
-  PieChart, GraduationCap, ArrowRightLeft, Leaf, Stethoscope
+  PieChart, GraduationCap, ArrowRightLeft, Leaf, Stethoscope,
+  Search
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { canAccessMenuItem } from '../lib/access';
 
-const MENU_GROUPS = [
+type LeafItem = {
+  name: string;
+  path: string;
+  icon: LucideIcon;
+  adminOnly?: boolean;
+  divider?: boolean;
+};
+
+type ParentItem = {
+  name: string;
+  icon: LucideIcon;
+  children: LeafItem[];
+};
+
+type MenuEntry = LeafItem | ParentItem;
+
+type MenuGroupDef = {
+  group: string;
+  items: MenuEntry[];
+};
+
+const MENU_GROUPS: MenuGroupDef[] = [
   {
     group: 'TỔNG QUAN',
     items: [
-      { name: 'Bảng điều khiển', path: '/', icon: LayoutDashboard, adminOnly: false },
+      { name: 'Bảng điều khiển', path: '/', icon: LayoutDashboard },
       { name: 'Dashboard Chủ tịch', path: '/dashboard-chairman', icon: Landmark, adminOnly: true },
-    ]
+      { name: 'Duyệt yêu cầu', path: '/approvals', icon: ClipboardList, adminOnly: true, divider: true },
+    ],
   },
   {
-    group: 'I. BÁN HÀNG & POS',
+    group: 'BÁN HÀNG & POS',
     items: [
-      { name: 'POS Siêu thị T1', path: '/pos-mart', icon: ShoppingCart, adminOnly: false, divider: true },
-      { name: 'POS Căng tin T2', path: '/pos-canteen', icon: ShoppingCart, adminOnly: false },
-      { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: Coffee, adminOnly: false },
-      { name: 'POS TeaBreak T2', path: '/pos-teabreak-t2', icon: Coffee, adminOnly: false, divider: true },
-      { name: 'POS Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart, adminOnly: false },
-      { name: 'POS Tổ Chay T4', path: '/pos-vegan-t4', icon: Leaf, adminOnly: false },
-      { name: 'POS Phòng ăn YB', path: '/pos-doctor-yb', icon: Stethoscope, adminOnly: false, divider: true },
-      { name: 'Ca làm việc & Đối soát', path: '/canteen-shift', icon: Clock, adminOnly: false },
-      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils, adminOnly: false },
-    ]
+      {
+        name: 'Điểm bán hàng',
+        icon: ShoppingCart,
+        children: [
+          { name: 'POS Siêu thị T1', path: '/pos-mart', icon: ShoppingCart },
+          { name: 'POS Căng tin T2', path: '/pos-canteen', icon: ShoppingCart },
+          { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: Coffee },
+          { name: 'POS TeaBreak T2', path: '/pos-teabreak-t2', icon: Coffee },
+          { name: 'POS Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart },
+          { name: 'POS Tổ Chay T4', path: '/pos-vegan-t4', icon: Leaf },
+          { name: 'POS Phòng ăn YB', path: '/pos-doctor-yb', icon: Stethoscope },
+        ],
+      },
+      { name: 'Ca làm việc & Đối soát', path: '/canteen-shift', icon: Clock },
+    ],
   },
   {
-    group: 'II. SẢN XUẤT & BẾP',
+    group: 'SẢN XUẤT & BẾP',
     items: [
-      { name: 'Sản xuất & Nấu ăn', path: '/kitchen-production', icon: ChefHat, adminOnly: false },
-      { name: 'Giám sát Hao hụt', path: '/waste', icon: AlertCircle, adminOnly: false },
-      { name: 'Điều hành Bếp B1', path: '/b1-routing', icon: ChefHat, adminOnly: false, divider: true },
+      { name: 'Sản xuất & Nấu ăn', path: '/kitchen-production', icon: ChefHat },
+      { name: 'Giám sát Hao hụt', path: '/waste', icon: AlertCircle },
+      { name: 'Điều hành Bếp B1', path: '/b1-routing', icon: ChefHat, divider: true },
       { name: 'Quản lý Thực đơn', path: '/menu-manager', icon: BookOpen, adminOnly: true },
-      { name: 'Định mức Nguyên liệu (BOM)', path: '/dishes-bom', icon: Calculator, adminOnly: true, divider: true },
-      { name: 'Y lệnh Suất ăn', path: '/clinical-meals', icon: ClipboardList, adminOnly: false },
-      { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: User, adminOnly: false },
-      { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple, adminOnly: false },
-      { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator, adminOnly: false },
-    ]
+      { name: 'Định mức Nguyên liệu (BOM)', path: '/dishes-bom', icon: ClipboardList, adminOnly: true },
+    ],
   },
   {
-    group: 'III. QUẢN LÝ KHO',
+    group: 'DINH DƯỠNG & BỆNH NHÂN',
     items: [
-      { name: 'Tổng quan Kho', path: '/inventory', icon: Package, adminOnly: false },
-      { name: 'Báo cáo Nhập - Xuất - Tồn', path: '/inventory-report', icon: FileSpreadsheet, adminOnly: false, divider: true },
-      { name: 'Nhập kho (Bếp)', path: '/import', icon: Truck, adminOnly: false },
-      { name: 'Phiếu Xuất Kho', path: '/export', icon: Truck, adminOnly: false },
-      { name: 'Chuyển kho nội bộ', path: '/transfer', icon: ArrowRightLeft, adminOnly: false, divider: true },
-      { name: 'Kiểm kê (Stocktake)', path: '/stocktake', icon: ClipboardList, adminOnly: false },
-      { name: 'Thẻ kho (Lịch sử)', path: '/stock-ledger', icon: History, adminOnly: false },
-      { name: 'Cảnh báo Hết hạn', path: '/expiry', icon: AlertCircle, adminOnly: false, divider: true },
+      { name: 'Y lệnh Suất ăn', path: '/clinical-meals', icon: ClipboardList },
+      { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: User },
+      { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple },
+      { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator },
+      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils, divider: true },
+    ],
+  },
+  {
+    group: 'QUẢN LÝ KHO',
+    items: [
+      { name: 'Tổng quan Kho', path: '/inventory', icon: Package },
+      { name: 'Báo cáo Nhập - Xuất - Tồn', path: '/inventory-report', icon: FileSpreadsheet, divider: true },
+      { name: 'Nhập kho (Bếp)', path: '/import', icon: Truck },
+      { name: 'Phiếu nhận hàng', path: '/purchase-receipts', icon: Truck, adminOnly: true },
+      { name: 'Phiếu Xuất Kho', path: '/export', icon: Truck },
+      { name: 'Chuyển kho nội bộ', path: '/transfer', icon: ArrowRightLeft, divider: true },
+      { name: 'Kiểm kê (Stocktake)', path: '/stocktake', icon: ClipboardList },
+      { name: 'Thẻ kho (Lịch sử)', path: '/stock-ledger', icon: History },
+      { name: 'Cảnh báo Hết hạn', path: '/expiry', icon: AlertCircle, divider: true },
       { name: 'Kho Siêu thị', path: '/warehouse', icon: PackagePlus, adminOnly: true },
-    ]
+    ],
   },
   {
-    group: 'IV. THU MUA & NHÀ CUNG CẤP',
+    group: 'THU MUA & NHÀ CUNG CẤP',
     items: [
-      { name: 'Tự động tạo PO', path: '/po-auto', icon: Calculator, adminOnly: false },
-      { name: 'Đơn mua hàng (PO)', path: '/po', icon: FileText, adminOnly: false, divider: true },
-      { name: 'Nhà cung cấp', path: '/suppliers', icon: Users, adminOnly: false },
-      { name: 'Lịch sử Giá', path: '/pricing', icon: TrendingUp, adminOnly: false },
-      { name: 'Hợp đồng', path: '/contracts', icon: FileText, adminOnly: false },
-    ]
+      { name: 'Tự động tạo PO', path: '/po-auto', icon: Calculator },
+      { name: 'Đơn mua hàng (PO)', path: '/po', icon: FileText, divider: true },
+      { name: 'Nhà cung cấp', path: '/suppliers', icon: Users },
+      { name: 'Lịch sử Giá', path: '/pricing', icon: TrendingUp },
+    ],
   },
   {
-    group: 'V. TÀI CHÍNH & NHÂN SỰ',
+    group: 'KẾ TOÁN & TÀI CHÍNH',
     items: [
       { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
+      { name: 'Công nợ Nhà cung cấp', path: '/supplier-payables', icon: FileText, adminOnly: true },
       { name: 'Hóa đơn Bệnh viện (B2B)', path: '/hospital-invoices', icon: Landmark, adminOnly: true },
+      { name: 'Hợp đồng', path: '/contracts', icon: FileText },
       { name: 'Báo cáo Chi phí Bếp', path: '/kitchen-cost-report', icon: ChefHat, adminOnly: true },
-      { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: Calculator, adminOnly: true },
-      { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: PieChart, adminOnly: true, divider: true },
+      { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: PieChart, adminOnly: true },
+      { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: FileSpreadsheet, adminOnly: true, divider: true },
       { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
       { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true, divider: true },
-      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, adminOnly: false },
-      { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar, adminOnly: false },
-      
-      // 🟢 THÁNG 1 & 2: CA KÍP & ĐÀO TẠO
+    ],
+  },
+  {
+    group: 'NHÂN SỰ & ĐÀO TẠO',
+    items: [
+      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users },
+      { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar },
       { name: 'Phân ca làm việc', path: '/hr/shift-planner', icon: Calendar, adminOnly: true },
       { name: 'Quản lý OT (Tăng ca)', path: '/hr/overtime', icon: Clock, adminOnly: true },
       { name: 'Đối soát Công (Chốt sổ)', path: '/hr/attendance', icon: ClipboardList, adminOnly: true },
       { name: 'Ma trận Kỹ năng', path: '/hr/skill-matrix', icon: GraduationCap, adminOnly: true },
       { name: 'Đánh giá KPI/SLA', path: '/hr/kpi-evaluation', icon: Award, adminOnly: true, divider: true },
-
-      { name: 'Đào tạo & Kỹ năng', path: '/training-skills', icon: GraduationCap, adminOnly: false },
-      { name: 'Khoa Phòng', path: '/departments', icon: Building2, adminOnly: false },
-    ]
+      { name: 'Tuyển dụng', path: '/recruitment', icon: Users, adminOnly: true },
+      { name: 'Đào tạo & Kỹ năng', path: '/training-skills', icon: BookOpen },
+      { name: 'Khoa Phòng', path: '/departments', icon: Building2 },
+    ],
   },
   {
-    group: 'VI. AN TOÀN & HỆ THỐNG',
+    group: 'AN TOÀN THỰC PHẨM (QA)',
     items: [
-      { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardList, adminOnly: false },
-      { name: 'Lưu mẫu HACCP', path: '/qa-haccp-samples', icon: Beaker, adminOnly: false },
-      { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert, adminOnly: false },
-      { name: 'Truy xuất Nguồn gốc', path: '/qa-traceability', icon: GitPullRequest, adminOnly: false },
-      { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, adminOnly: false, divider: true },
-      { name: 'Quản lý Tài liệu', path: '/documents', icon: FileText, adminOnly: false },
+      { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardList },
+      { name: 'Lưu mẫu HACCP', path: '/qa-haccp-samples', icon: Beaker },
+      { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert },
+      { name: 'Truy xuất Nguồn gốc', path: '/qa-traceability', icon: GitPullRequest },
+      { name: 'Sự cố ATTP', path: '/qa-incidents', icon: AlertCircle },
+      { name: 'Đánh giá Nhà cung cấp', path: '/supplier-rating', icon: Award },
+      { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, divider: true },
+      { name: 'Quản lý Tài liệu', path: '/documents', icon: FileText },
+    ],
+  },
+  {
+    group: 'HỆ THỐNG',
+    items: [
       { name: 'Cài đặt Hệ thống', path: '/settings', icon: Settings, adminOnly: true },
       { name: 'Nhật ký hoạt động', path: '/audit-logs', icon: History, adminOnly: true },
-    ]
-  }
+    ],
+  },
 ];
 
 type SidebarProps = { isOpen?: boolean; setIsOpen?: (open: boolean) => void };
+
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+
+function MenuLeafLink({
+  item,
+  isNested,
+  onNavigate,
+}: {
+  item: LeafItem;
+  isNested?: boolean;
+  onNavigate: () => void;
+}) {
+  const { pathname } = useLocation();
+  const Icon = item.icon;
+  const isActive = pathname === item.path;
+
+  return (
+    <>
+      <NavLink
+        to={item.path}
+        end={item.path === '/'}
+        onClick={onNavigate}
+        className={`group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 font-medium transition-all ${
+          isNested ? 'text-[12.5px]' : 'text-[13px]'
+        } ${
+          isActive
+            ? 'border-blue-400/20 bg-blue-500/15 text-blue-200 shadow-inner shadow-blue-950/20'
+            : 'text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-white'
+        }`}
+      >
+        <Icon
+          className={`h-4 w-4 shrink-0 ${
+            isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-200'
+          }`}
+        />
+        {item.name}
+      </NavLink>
+      {item.divider && <div className="mx-3 my-2 h-px bg-slate-800" />}
+    </>
+  );
+}
 
 export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { role, user, signOut } = useAuth();
-  
+
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
   const displayProfile = isMockDataEnabled
     ? {
         name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'demo',
-        roleLabel: role === 'ADMIN' ? 'Quản trị viên (Mock)' : 'Bếp chính SABL (Mock)'
+        roleLabel: role === 'ADMIN' ? 'Quản trị viên (Mock)' : 'Bếp chính SABL (Mock)',
       }
     : userProfile;
 
-  const [openGroups, setOpenGroups] = useState<{ [key: number]: boolean }>({
-    0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true
-  });
+  const [search, setSearch] = useState('');
+  // Mặc định thu gọn toàn bộ. Nhóm chứa trang hiện tại tự mở qua useEffect.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({});
+
+  const keyword = normalize(search.trim());
+
+  const filteredGroups = useMemo(() => {
+    return MENU_GROUPS.map((group) => {
+      const items = group.items
+        .map((entry): MenuEntry | null => {
+          if ('path' in entry) {
+            if (!canAccessMenuItem(entry, role)) return null;
+            if (keyword && !normalize(entry.name).includes(keyword)) return null;
+            return entry;
+          }
+          const children = entry.children.filter((child) => {
+            if (!canAccessMenuItem(child, role)) return false;
+            if (keyword && !normalize(child.name).includes(keyword)) return false;
+            return true;
+          });
+          if (children.length === 0) return null;
+          return { ...entry, children };
+        })
+        .filter((x): x is MenuEntry => x !== null);
+
+      return { ...group, items };
+    }).filter((g) => g.items.length > 0);
+  }, [keyword, role]);
 
   useEffect(() => {
     if (isMockDataEnabled) return undefined;
@@ -144,6 +264,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
         if (role === 'ADMIN') roleLabel = 'Quản trị viên';
         else if (role === 'CASHIER') roleLabel = 'Thu ngân';
         else if (role === 'FINANCE') roleLabel = 'Kế toán';
+        else if (role === 'KETOAN') roleLabel = 'Kế toán trưởng';
         else if (role === 'VIEWER') roleLabel = 'Người xem';
 
         const displayName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'admin';
@@ -154,17 +275,34 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   }, [role, user]);
 
   useEffect(() => {
-    MENU_GROUPS.forEach((group, index) => {
-      const hasActiveChild = group.items.some(item => item.path === location.pathname);
-      if (hasActiveChild) {
-        setOpenGroups(prev => ({ ...prev, [index]: true }));
+    const path = location.pathname;
+    const nextGroups: Record<string, boolean> = {};
+    const nextSubs: Record<string, boolean> = {};
+
+    for (const group of MENU_GROUPS) {
+      for (const entry of group.items) {
+        if ('path' in entry) {
+          if (entry.path === path) nextGroups[group.group] = true;
+        } else if (entry.children.some((c) => c.path === path)) {
+          nextGroups[group.group] = true;
+          nextSubs[entry.name] = true;
+        }
       }
-    });
+    }
+
+    if (Object.keys(nextGroups).length > 0) {
+      setOpenGroups((prev) => ({ ...prev, ...nextGroups }));
+    }
+    if (Object.keys(nextSubs).length > 0) {
+      setOpenSubmenus((prev) => ({ ...prev, ...nextSubs }));
+    }
   }, [location.pathname]);
 
-  const toggleGroup = (index: number) => {
-    setOpenGroups(prev => ({ ...prev, [index]: !prev[index] }));
-  };
+  const toggleGroup = (name: string) =>
+    setOpenGroups((prev) => ({ ...prev, [name]: !prev[name] }));
+
+  const toggleSubmenu = (name: string) =>
+    setOpenSubmenus((prev) => ({ ...prev, [name]: !prev[name] }));
 
   const handleLogout = async () => {
     try {
@@ -179,99 +317,146 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
 
   return (
     <>
-    {isOpen && <button type="button" aria-label="Đóng menu điều hướng" onClick={() => setIsOpen(false)} className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden" />}
-    
-    {/* ✅ Đã thêm 'invisible md:visible' để khi menu mobile đóng, tab không thể focus vào */}
-    <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible md:visible'}`}>
-      
-      <div className="flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-blue-950/50">
-            <ChefHat className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className="text-white font-bold text-sm leading-tight">HNM KITCHENOS</h1>
-            <p className="text-[10px] font-medium text-slate-400">Vận hành bếp & dịch vụ</p>
+      {isOpen && (
+        <button
+          type="button"
+          aria-label="Đóng menu điều hướng"
+          onClick={() => setIsOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden"
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${
+          isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible md:visible'
+        }`}
+      >
+        <div className="flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-blue-950/50">
+              <ChefHat className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <h1 className="text-white font-bold text-sm leading-tight">HNM KITCHENOS</h1>
+              <p className="text-[10px] font-medium text-slate-400">Vận hành bếp & dịch vụ</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
-        {MENU_GROUPS.map((group, groupIndex) => {
-          // ✅ Logic phân quyền đã được tách ra file access.ts
-          const visibleItems = group.items.filter(item => canAccessMenuItem(item, role));
-          
-          if (visibleItems.length === 0) return null;
+        <div className="shrink-0 border-b border-white/10 px-3 py-2.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm menu..."
+              className="w-full rounded-xl border border-white/10 bg-white/5 py-2 pl-9 pr-3 text-[13px] text-slate-200 placeholder:text-slate-500 focus:border-cyan-400/40 focus:outline-none"
+            />
+          </div>
+        </div>
 
-          const isOpen = openGroups[groupIndex];
+        <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
+          {filteredGroups.length === 0 && (
+            <div className="px-3 py-6 text-center text-xs text-slate-500">
+              Không tìm thấy menu phù hợp
+            </div>
+          )}
 
-          return (
-            <div key={groupIndex} className="mb-1">
-              <button 
-                onClick={() => toggleGroup(groupIndex)}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
-              >
-                <span>{group.group}</span>
-                {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-              </button>
-              
-              {/* ✅ P0 FIX: Đã đổi từ max-h-[70vh] sang CSS Grid để không bị cắt menu */}
-              <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr] visible opacity-100' : 'grid-rows-[0fr] invisible opacity-0'}`}>
-                <div className="min-h-0 overflow-hidden">
-                  <div className="space-y-1 pb-2">
-                    {visibleItems.map((item, itemIndex) => {
-                      const Icon = item.icon;
-                      const isActive = location.pathname === item.path;
-                      
-                      return (
-                        <React.Fragment key={itemIndex}>
-                          <NavLink
-                            to={item.path}
-                            end={item.path === '/'} // ✅ Thêm end cho route gốc
-                            onClick={() => setIsOpen(false)}
-                            className={`group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium transition-all ${
-                              isActive 
-                                ? 'border-blue-400/20 bg-blue-500/15 text-blue-200 shadow-inner shadow-blue-950/20' 
-                                : 'text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-white'
-                            }`}
-                          >
-                            <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-200'}`} />
-                            {item.name}
-                          </NavLink>
-                          {item.divider && (
-                            <div className="h-px bg-slate-800 my-2 mx-3" />
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
+          {filteredGroups.map((group) => {
+            const groupOpen = keyword.length > 0 ? true : openGroups[group.group] === true;
+
+            return (
+              <div key={group.group} className="mb-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.group)}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
+                >
+                  <span>{group.group}</span>
+                  {groupOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                </button>
+
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+                    groupOpen ? 'grid-rows-[1fr] visible opacity-100' : 'grid-rows-[0fr] invisible opacity-0'
+                  }`}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    <div className="space-y-1 pb-2">
+                      {group.items.map((entry) => {
+                        if ('path' in entry) {
+                          return (
+                            <MenuLeafLink
+                              key={entry.path}
+                              item={entry}
+                              onNavigate={() => setIsOpen(false)}
+                            />
+                          );
+                        }
+
+                        const parentOpen =
+                          keyword.length > 0 ? true : openSubmenus[entry.name] === true;
+                        const ParentIcon = entry.icon;
+
+                        return (
+                          <React.Fragment key={entry.name}>
+                            <button
+                              type="button"
+                              onClick={() => toggleSubmenu(entry.name)}
+                              className="group flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium text-slate-400 transition-all hover:border-white/5 hover:bg-white/5 hover:text-white"
+                            >
+                              <ParentIcon className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-slate-200" />
+                              <span className="flex-1 text-left">{entry.name}</span>
+                              {parentOpen ? (
+                                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                              )}
+                            </button>
+
+                            {parentOpen && (
+                              <div className="ml-4 space-y-1 border-l border-white/5 pl-1">
+                                {entry.children.map((child) => (
+                                  <MenuLeafLink
+                                    key={child.path}
+                                    item={child}
+                                    isNested
+                                    onNavigate={() => setIsOpen(false)}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
+            );
+          })}
+        </nav>
+
+        <div className="shrink-0 border-t border-white/10 bg-slate-950 p-4">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-blue-300/20 bg-gradient-to-br from-blue-600 to-indigo-700 text-lg font-bold text-white">
+              <User className="h-5 w-5" />
             </div>
-          );
-        })}
-      </nav>
+            <div className="flex-1 overflow-hidden">
+              <div className="truncate text-sm font-bold capitalize text-white">{displayProfile.name}</div>
+              <div className="truncate text-[10px] font-semibold uppercase text-blue-400">{displayProfile.roleLabel}</div>
+            </div>
+          </div>
 
-      <div className="shrink-0 border-t border-white/10 bg-slate-950 p-4">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-blue-300/20 bg-gradient-to-br from-blue-600 to-indigo-700 text-lg font-bold text-white">
-            <User className="w-5 h-5" />
-          </div>
-          <div className="flex-1 overflow-hidden">
-            <div className="text-sm font-bold text-white truncate capitalize">{displayProfile.name}</div>
-            <div className="text-[10px] text-blue-400 font-semibold truncate uppercase">{displayProfile.roleLabel}</div>
-          </div>
+          <button
+            onClick={handleLogout}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:border-rose-300/20 hover:bg-rose-500/10 hover:text-rose-200"
+          >
+            <LogOut className="h-4 w-4" /> Đăng xuất
+          </button>
         </div>
-        
-        <button 
-          onClick={handleLogout}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:border-rose-300/20 hover:bg-rose-500/10 hover:text-rose-200"
-        >
-          <LogOut className="w-4 h-4" /> Đăng xuất
-        </button>
-      </div>
-
-    </aside>
+      </aside>
     </>
   );
 }
