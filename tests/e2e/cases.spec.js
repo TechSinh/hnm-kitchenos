@@ -1,11 +1,21 @@
 import { test, expect } from '@playwright/test';
-import { login, logout, expectRoleAccess, count, countToday, sumQtyByWarehouse } from './helpers.js';
+import { login, logout, expectRoleAccess, count, countToday, sumQtyByWarehouse, readTestDevice, writeTestDevice } from './helpers.js';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('M6.4 — 6 ca A→F', () => {
   test('Ca A: thungan — POS T1 bán 2 món, data còn sau logout/login', async ({ page }) => {
     await login(page, 'admin@hnm.vn');
+
+    // M7.7: Restore device từ file nếu có — tránh tạo device mới mỗi lần test chạy
+    const savedDevice = readTestDevice();
+    if (savedDevice) {
+      await page.evaluate((dev) => {
+        localStorage.setItem('hnm.pos.device.v1', JSON.stringify(dev));
+      }, savedDevice);
+      console.log('[Ca A] Restored device from file:', savedDevice.name);
+    }
+
     await page.goto('/pos-device-registry', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2000);
 
@@ -32,6 +42,14 @@ test.describe('M6.4 — 6 ca A→F', () => {
         try { return JSON.parse(raw)?.confirmed === true; } catch { return false; }
       });
       expect(enrolled, `Enroll POS device phải confirmed=true | Toast: ${enrollToast.join(' | ') || '(none)'} | LS: ${lsRaw || 'null'}`).toBe(true);
+
+      // M7.7: Lưu device vừa enroll để lần sau reuse
+      if (lsRaw) {
+        try {
+          writeTestDevice(JSON.parse(lsRaw));
+          console.log('[Ca A] Saved device to file for reuse');
+        } catch (e) { console.warn('[Ca A] Cannot save device:', e.message); }
+      }
     }
     await logout(page);
 

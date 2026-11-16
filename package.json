@@ -12,8 +12,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:ui": "vitest --ui",
-    "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium"
+    "test:e2e": "playwright test && npm run cleanup:test",
+    "test:e2e:install": "playwright install chromium",
+    "cleanup:test": "node scripts/cleanup-test-devices.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",

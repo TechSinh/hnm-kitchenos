@@ -1,5 +1,23 @@
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import fs from 'fs';
+import path from 'path';
+
+const POS_DEVICE_FILE = 'tests/e2e/.pos-device.json';
+
+export function readTestDevice() {
+  try {
+    if (!fs.existsSync(POS_DEVICE_FILE)) return null;
+    return JSON.parse(fs.readFileSync(POS_DEVICE_FILE, 'utf8'));
+  } catch { return null; }
+}
+
+export function writeTestDevice(device) {
+  try {
+    fs.mkdirSync(path.dirname(POS_DEVICE_FILE), { recursive: true });
+    fs.writeFileSync(POS_DEVICE_FILE, JSON.stringify(device, null, 2));
+  } catch (e) { console.warn('Cannot write test device file:', e.message); }
+}
 
 const PASS = {
   'admin@hnm.vn':   process.env.VITE_ADMIN_PASS,
@@ -20,7 +38,7 @@ export async function login(page, email, password) {
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
   await page.locator('input[type="email"], input[name="email"]').first().fill(email);
   await page.locator('input[type="password"], input[name="password"]').first().fill(pwd);
-  await page.locator('button[type="submit"], button:has-text("Đăng nhập")').first().click();
+  await page.locator('button[type="submit"], button:has-text("đăng nhập")').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 45_000 });
 }
 
