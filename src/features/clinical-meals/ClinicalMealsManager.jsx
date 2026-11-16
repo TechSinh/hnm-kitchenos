@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { printThermalLabel } from '../../utils/thermalLabel.mjs';
 import SablDeliveryDialog from './SablDeliveryDialog';
+import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
 
@@ -177,14 +178,16 @@ export default function ClinicalMealsManager() {
     fetchMeals();
     fetchRecipes();
 
-    const channel = supabase.channel('clinical-meals-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals)
-      .subscribe();
+    const unsubscribe = subscribeWithRetry(
+      () => supabase.channel('clinical-meals-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals),
+      { label: 'Y lệnh realtime', onReconnect: fetchMeals }
+    );
 
     return () => {
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
-  }, []);
+    }, []);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];

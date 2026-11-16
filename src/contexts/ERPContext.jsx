@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { ERPContext } from './erpContextValue';
+import { subscribeWithRetry } from '../lib/realtimeRetry';
 
 const DEFAULT_INGREDIENT_PRICES = {
   thit_nac: { name: 'Thịt nạc vai', price: 105000, unit: 'kg' },
@@ -31,9 +32,7 @@ export const ERPProvider = ({ children }) => {
 
   const fetchAllData = async () => {
     try {
-      // 🟢 Sử dụng Promise.allSettled để nếu 1 bảng lỗi, các bảng khác vẫn tải được
       const results = await Promise.allSettled([
-        // 🟢 ĐÃ THÊM .limit() ĐỂ CHỐNG TRÀN RAM NẾU DATA LỚN
         supabase.from('ingredients').select('*').limit(500),
         supabase.from('dishes').select('*').eq('status', 'ACTIVE').limit(500),
         supabase.from('production_batches').select('*').eq('batch_date', new Date().toISOString().split('T')[0]).limit(100)
@@ -41,7 +40,6 @@ export const ERPProvider = ({ children }) => {
 
       const [resIng, resDishes, resBatches] = results;
 
-      // 1. Đồng bộ Nguyên liệu
       if (resIng.status === 'fulfilled' && resIng.value.data) {
         const mappedPrices = {};
         resIng.value.data.forEach(item => {
@@ -51,7 +49,6 @@ export const ERPProvider = ({ children }) => {
         setIngredientPrices(prev => ({ ...prev, ...mappedPrices }));
       }
 
-      // 2. Đồng bộ Món ăn & Mẻ nấu
       if (resDishes.status === 'fulfilled' && resDishes.value.data) {
         setDishes(resDishes.value.data);
       } else {
@@ -70,34 +67,32 @@ export const ERPProvider = ({ children }) => {
   useEffect(() => {
     fetchAllData();
 
-    // THIẾT LẬP SUPABASE REALTIME
-    const channel = supabase.channel('erp-live-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dishes' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, () => fetchAllData())
-      .subscribe();
+    // THIẾT LẬP SUPABASE REALTIME (với auto-retry)
+    const unsubscribe = subscribeWithRetry(
+      () => supabase.channel('erp-live-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, () => fetchAllData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'dishes' }, () => fetchAllData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, () => fetchAllData()),
+      { label: 'ERP realtime', onReconnect: fetchAllData }
+    );
 
     return () => {
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, []);
 
   const updateIngredientPrice = async (id, newPrice) => {
-    // Optimistic UI Update
     setIngredientPrices(prev => ({
       ...prev,
       [id]: { ...prev[id], price: Number(newPrice) }
     }));
-    // Ghi xuống Supabase
     await supabase.from('ingredients').update({ standard_price: Number(newPrice) }).eq('ingredient_code', id);
   };
 
-  // Tính toán POS Menu dựa trên số lượng B1 đã giao và số lượng đã bán
   const posMenu = React.useMemo(() => {
     if (dishes.length === 0) return []; 
 
     return dishes.map(dish => {
-      // Tìm các mẻ nấu của món này đã giao
       const deliveredBatches = batches.filter(b => b.dish_name === dish.name && b.status === 'DELIVERED');
       const totalStock = deliveredBatches.reduce((sum, b) => sum + (b.delivered_qty || 0), 0);
 

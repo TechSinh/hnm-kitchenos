@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import { useAuth } from '../../contexts/AuthContext';
 import SopQuickReference from '../../components/SopQuickReference';
 import { groupTherapeuticOrders, normalizeStatus } from './therapeuticGroups.mjs';
@@ -496,12 +497,30 @@ function ProductionCommandCenterPanel({ userId }) {
     }
   };
 
-  useEffect(() => {
+    useEffect(() => {
     fetchOrders();
-    const channel = supabase.channel('clinical-production-sync').on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchOrders).subscribe();
-    const batchChannel = supabase.channel('general-production-sync').on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, fetchOrders).subscribe();
-    const qaChannel = supabase.channel('production-qa-gate-sync').on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_ccp_logs' }, fetchOrders).on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_three_step_inspections' }, fetchOrders).on('postgres_changes', { event: '*', schema: 'public', table: 'ccp_soft_gate_overrides' }, fetchOrders).subscribe();
-    return () => { supabase.removeChannel(channel); supabase.removeChannel(batchChannel); supabase.removeChannel(qaChannel); };
+    const unsubClinical = subscribeWithRetry(
+      () => supabase.channel('clinical-production-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchOrders),
+      { label: 'Y lệnh sản xuất realtime', onReconnect: fetchOrders }
+    );
+    const unsubBatch = subscribeWithRetry(
+      () => supabase.channel('general-production-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, fetchOrders),
+      { label: 'Mẻ nấu realtime', onReconnect: fetchOrders }
+    );
+    const unsubQa = subscribeWithRetry(
+      () => supabase.channel('production-qa-gate-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_ccp_logs' }, fetchOrders)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_three_step_inspections' }, fetchOrders)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ccp_soft_gate_overrides' }, fetchOrders),
+      { label: 'QA gate realtime', onReconnect: fetchOrders }
+    );
+    return () => {
+      unsubClinical();
+      unsubBatch();
+      unsubQa();
+    };
   }, [selectedDate]);
 
   const groups = useMemo(() => groupTherapeuticOrders(orders), [orders]);

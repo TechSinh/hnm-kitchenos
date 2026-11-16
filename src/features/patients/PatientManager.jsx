@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { normalizePatientImport } from './patientImport.mjs';
-import { 
+import { subscribeWithRetry } from '../../lib/realtimeRetry';import { 
   Users, Search, Plus, Filter, Loader2, X, 
   CheckCircle2, Clock, Truck, XCircle, FileText, 
   Utensils, UploadCloud, Download, RefreshCw, Trash2, CheckSquare
@@ -66,14 +66,15 @@ export default function PatientManager() {
 
   useEffect(() => {
     fetchOrders();
-    const channel = supabase.channel('patient-orders-management')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchOrders)
-      .subscribe();
+    const unsubscribe = subscribeWithRetry(
+      () => supabase.channel('patient-orders-management')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchOrders),
+      { label: 'Bệnh nhân realtime', onReconnect: fetchOrders }
+    );
     return () => {
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [fetchOrders]);
-
   // --- FILTER DATA ---
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
