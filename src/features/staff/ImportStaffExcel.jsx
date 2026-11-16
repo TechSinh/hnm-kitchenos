@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isMockDataEnabled, supabase } from '../../lib/supabase'; 
+import { supabase } from '../../lib/supabase';
 import { syncStaffToProfiles } from '../../lib/staffDirectory';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -138,10 +138,6 @@ export default function ImportStaffExcel() {
 
   const handleImport = async () => {
     if (rows.length === 0 || !isAdmin) return;
-    if (isMockDataEnabled) {
-      alert('Phiên Mock không được ghi dữ liệu thật. Tắt VITE_ENABLE_MOCK_DATA và đăng nhập tài khoản Supabase ADMIN để import.');
-      return;
-    }
 
     setImporting(true);
     setProgress(0);
@@ -190,7 +186,6 @@ export default function ImportStaffExcel() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Import Bảng Lương</h1>
         </div>
-        {isMockDataEnabled && <p role="alert" className="rounded bg-amber-50 p-3 text-amber-900">Phiên Mock chỉ xem trước, không import vào Supabase. Tắt Mock và đăng nhập ADMIN thật để ghi dữ liệu.</p>}
         <button onClick={() => navigate('/staff')} className="px-4 py-2 border rounded-lg hover:bg-slate-50 text-sm font-medium">← Quay lại</button>
       </div>
 
@@ -245,7 +240,7 @@ export default function ImportStaffExcel() {
           <div className="flex justify-end pt-4 border-t">
             <button 
               onClick={handleImport} 
-              disabled={importing || !isAdmin || isMockDataEnabled}
+              disabled={importing || !isAdmin}
               className="px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg hover:bg-amber-400 disabled:opacity-50"
             >
               {importing ? `Đang lưu... ${progress}%` : `Xác nhận Import ${rows.length} dòng`}

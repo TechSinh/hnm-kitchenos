@@ -12,7 +12,7 @@ import {
   Search
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { isMockDataEnabled, supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { canAccessMenuItem } from '../lib/access';
@@ -217,12 +217,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   const { role, user, signOut } = useAuth();
 
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
-  const displayProfile = isMockDataEnabled
-    ? {
-        name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'demo',
-        roleLabel: role === 'ADMIN' ? 'Quản trị viên (Mock)' : 'Bếp chính SABL (Mock)',
-      }
-    : userProfile;
+  const displayProfile = userProfile;
 
   const [search, setSearch] = useState('');
   // Mặc định thu gọn toàn bộ. Nhóm chứa trang hiện tại tự mở qua useEffect.
@@ -255,8 +250,6 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   }, [keyword, role]);
 
   useEffect(() => {
-    if (isMockDataEnabled) return undefined;
-
     const fetchUser = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {

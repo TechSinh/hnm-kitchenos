@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { aidetSteps, scoreVisualA1, validateAidet } from './aidetVisualRules.mjs';
-import { addTrainingCatalogMock, listTrainingMock, mockAssessmentStaff, recordAidetMock, recordVisualScoreMock } from './aidetVisualMockStore.mjs';
 import VisualQuizManager from './VisualQuizManager';
 
 const resultLabels = { PASSED: 'Đạt', REMINDER_NEEDED: 'Cần nhắc lại', FAILED_RETRAIN: 'Chưa đạt — cần đào tạo lại' };
@@ -21,7 +20,6 @@ export default function AidetVisualTraining() {
   const [editLocked, setEditLocked] = useState(false);
 
   const load = async () => {
-    if (isMockDataEnabled) { setData(listTrainingMock()); setStaff(mockAssessmentStaff); return; }
     const [people, items, evaluations, quizzes] = await Promise.all([
       supabase.from('staff').select('staff_code,full_name').order('full_name'),
       supabase.from('hnm_training_catalog').select('*').order('created_at', { ascending: false }),
@@ -53,24 +51,21 @@ export default function AidetVisualTraining() {
   };
   const submitCatalog = event => save(event, 'catalog', async () => {
     const { kind, code, title, description } = catalog;
-    if (isMockDataEnabled) addTrainingCatalogMock(keys.catalog, kind, code, title, description);
-    else await rpc('fn_add_training_catalog', { p_key: keys.catalog, p_kind: kind, p_code: code, p_title: title, p_description: description });
+    await rpc('fn_add_training_catalog', { p_key: keys.catalog, p_kind: kind, p_code: code, p_title: title, p_description: description });
   }, () => setCatalog({ kind: 'SCENARIO', code: '', title: '', description: '' }));
   const submitAidet = event => save(event, 'aidet', async () => {
     if (aidet.steps.some(value => value === '')) throw new Error('Chọn Đạt hoặc Chưa đạt cho cả 5 bước.');
     const steps = aidet.steps.map(value => value === 'yes');
     validateAidet(steps);
     if (!aidet.staffCode || !aidet.scenario) throw new Error('Chọn nhân sự và tình huống.');
-    if (isMockDataEnabled) recordAidetMock(keys.aidet, aidet.staffCode, aidet.scenario, steps);
-    else await rpc('fn_record_aidet_evaluation', { p_key: keys.aidet, p_staff_code: aidet.staffCode, p_scenario: aidet.scenario, p_steps: steps });
+    await rpc('fn_record_aidet_evaluation', { p_key: keys.aidet, p_staff_code: aidet.staffCode, p_scenario: aidet.scenario, p_steps: steps });
   }, () => setAidet({ staffCode: '', scenario: '', steps: Array(5).fill('') }));
   const submitQuiz = event => save(event, 'quiz', async () => {
     if (quiz.correct === '') throw new Error('Nhập số câu đúng.');
     const correct = Number(quiz.correct);
     scoreVisualA1(correct);
     if (!quiz.staffCode) throw new Error('Chọn nhân sự.');
-    if (isMockDataEnabled) recordVisualScoreMock(keys.quiz, quiz.staffCode, correct);
-    else await rpc('fn_record_visual_a1_score', { p_key: keys.quiz, p_staff_code: quiz.staffCode, p_correct: correct });
+    await rpc('fn_record_visual_a1_score', { p_key: keys.quiz, p_staff_code: quiz.staffCode, p_correct: correct });
   }, () => setQuiz({ staffCode: '', correct: '' }));
   const editItem = item => {
     setEditing({ id: item.id, revision: item.revision, title: item.title, description: item.description, key: crypto.randomUUID(), archive: false });
@@ -97,7 +92,7 @@ export default function AidetVisualTraining() {
 
   return <div className="mx-auto max-w-4xl space-y-4 pb-10">
     <h1 className="text-2xl font-bold">AIDET &amp; Visual A1</h1>
-    <p className="rounded bg-amber-50 p-3 text-amber-900">Nhập tài liệu và tình huống từ nguồn HNM đã xác nhận. Có thể nhập điểm thủ công hoặc ghi bài 10 câu trên máy chủ; chưa có cổng thi độc lập, chứng nhận hoặc phân công đào tạo lại.{isMockDataEnabled && ' Mock Data chỉ lưu trong bộ nhớ và mất khi tải lại.'}</p>
+    <p className="rounded bg-amber-50 p-3 text-amber-900">Nhập tài liệu và tình huống từ nguồn HNM đã xác nhận. Có thể nhập điểm thủ công hoặc ghi bài 10 câu trên máy chủ; chưa có cổng thi độc lập, chứng nhận hoặc phân công đào tạo lại.</p>
     {error && <p role="alert" className="rounded bg-red-50 p-3 text-red-700">{error}</p>}
     {notice && <p role="status" className="text-green-700">{notice}</p>}
     <VisualQuizManager staff={staff} />
@@ -109,7 +104,7 @@ export default function AidetVisualTraining() {
       <label className="block">Tên<input disabled={busy} required maxLength={200} className={inputClass} value={catalog.title} onChange={event => updateCatalog({ title: event.target.value })} /></label>
       <label className="block">Nội dung hoặc vị trí tài liệu<textarea disabled={busy} required maxLength={4000} className={inputClass} value={catalog.description} onChange={event => updateCatalog({ description: event.target.value })} /></label>
       <button disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white">Thêm vào danh mục</button>
-      <ul>{data.catalog.map(item => <li className="border-t py-2" key={item.id}><strong>{item.kind === 'SCENARIO' ? 'Tình huống' : 'Poster'} {item.code} — {item.title} {item.archived_at && '(Đã lưu trữ)'}</strong><p className="whitespace-pre-wrap">{item.description}</p>{!isMockDataEnabled && !item.archived_at && <button type="button" disabled={busy || Boolean(editing)} className="rounded border px-3 py-1" onClick={() => editItem(item)}>Sửa / lưu trữ</button>}</li>)}</ul>
+      <ul>{data.catalog.map(item => <li className="border-t py-2" key={item.id}><strong>{item.kind === 'SCENARIO' ? 'Tình huống' : 'Poster'} {item.code} — {item.title} {item.archived_at && '(Đã lưu trữ)'}</strong><p className="whitespace-pre-wrap">{item.description}</p>{!item.archived_at && <button type="button" disabled={busy || Boolean(editing)} className="rounded border px-3 py-1" onClick={() => editItem(item)}>Sửa / lưu trữ</button>}</li>)}</ul>
     </form>
     {editing && <form onSubmit={submitEdit} className="space-y-3 rounded border bg-white p-4">
       <h2 className="font-bold">Sửa hoặc lưu trữ danh mục</h2>

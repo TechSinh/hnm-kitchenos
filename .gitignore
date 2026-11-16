@@ -21,3 +21,10 @@ change-reports/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+# Environment files — NEVER commit
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+

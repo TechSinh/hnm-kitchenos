@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
-import { advanceCsatMock, csatChannels, csatCriteria, csatStates, listCsatMock, recordCsatMock, validateCsat } from './csatStore.mjs';
+import { supabase } from '../../lib/supabase';
+import { csatChannels, csatCriteria, csatStates, validateCsat } from './csatStore.mjs';
 
 export default function CsatMonitor() {
   const [channel,setChannel] = useState('');
@@ -13,7 +13,6 @@ export default function CsatMonitor() {
   const [editLocked,setEditLocked] = useState(false);
   const inFlight = useRef(false);
   const load = async () => {
-    if (isMockDataEnabled) { setData(listCsatMock()); return; }
     const [surveys,actions] = await Promise.all([supabase.from('hnm_csat_surveys').select('*').order('created_at',{ascending:false}).limit(100),supabase.from('hnm_csat_actions').select('*')]);
     if (surveys.error || actions.error) { setError((surveys.error || actions.error).message); return; }
     setData({ surveys:surveys.data || [],actions:actions.data || [] });
@@ -24,16 +23,16 @@ export default function CsatMonitor() {
     const values = scores.map(value => value === '' ? 0 : Number(value));
     try {
       validateCsat(channel,values); setBusy(true);
-      if (isMockDataEnabled) recordCsatMock(key,channel,values);
-      else { const { error:failure } = await supabase.rpc('fn_record_csat_survey',{p_key:key,p_channel:channel,p_scores:values}); if (failure) throw failure; }
+      const { error:failure } = await supabase.rpc('fn_record_csat_survey',{p_key:key,p_channel:channel,p_scores:values});
+      if (failure) throw failure;
       setChannel(''); setScores(Array(6).fill('')); setKey(crypto.randomUUID()); setError(''); await load();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   const advance = async action => {
     setBusy(true);
     try {
-      if (isMockDataEnabled) advanceCsatMock(action.survey_id,action.state);
-      else { const { error:failure } = await supabase.rpc('fn_advance_csat_action',{p_survey:action.survey_id,p_expected:action.state}); if (failure) throw failure; }
+      const { error:failure } = await supabase.rpc('fn_advance_csat_action',{p_survey:action.survey_id,p_expected:action.state});
+      if (failure) throw failure;
       setError(''); await load();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
@@ -62,14 +61,13 @@ export default function CsatMonitor() {
   return <div className="mx-auto max-w-3xl space-y-4 pb-10">
     <h1 className="text-2xl font-bold">Khảo sát CSAT — 6 tiêu chí</h1>
     <p className="text-sm">Nhập khảo sát nội bộ; khảo sát công khai và dữ liệu cũ được giữ nguyên. Mức 1 tự tạo tiến trình cải tiến.</p>
-    {isMockDataEnabled && <p className="rounded bg-amber-50 p-3">MOCK DATA — chỉ lưu trong bộ nhớ và mất khi tải lại.</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <form onSubmit={submit} className="space-y-3 rounded border bg-white p-4">
       <label className="block">Kênh<select disabled={busy} className="block w-full rounded border p-2" value={channel} onChange={event => { setChannel(event.target.value); setKey(crypto.randomUUID()); }}><option value="">Chọn kênh</option>{csatChannels.map(([value,label]) => <option value={value} key={value}>{label}</option>)}</select></label>
       {csatCriteria.map((label,index) => <label key={label} className="block">{label}<select disabled={busy} className="block w-full rounded border p-2" value={scores[index]} onChange={event => { setScores(current => current.map((value,i) => i === index ? event.target.value : value)); setKey(crypto.randomUUID()); }}><option value="">Chọn mức</option><option value="1">1 — Chưa hài lòng</option><option value="2">2 — Bình thường</option><option value="3">3 — Hài lòng</option><option value="4">4 — Rất hài lòng</option></select></label>)}
       <button disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white">Lưu khảo sát</button>
     </form>
-    <section className="rounded border bg-white p-4"><h2 className="font-bold">Khảo sát gần đây</h2>{data.surveys.map(survey => { const action=data.actions.find(item => item.survey_id === survey.id); return <article className="border-t py-2" key={survey.id}><p>{csatChannels.find(([value]) => value === survey.channel)?.[1]} · {survey.scores.join(' / ')} {survey.archived_at && '· Đã lưu trữ'}</p>{action && <><p>Cải tiến: {csatStates[action.state-1]}</p>{action.state < 5 && <button disabled={busy} className="rounded border px-3 py-1" onClick={() => advance(action)}>Chuyển bước tiếp theo</button>}</>}{!isMockDataEnabled && !survey.archived_at && <button type="button" disabled={busy || Boolean(edit)} className="ml-2 rounded border px-3 py-1" onClick={() => openEdit(survey)}>Sửa / lưu trữ</button>}</article>; })}</section>
+    <section className="rounded border bg-white p-4"><h2 className="font-bold">Khảo sát gần đây</h2>{data.surveys.map(survey => { const action=data.actions.find(item => item.survey_id === survey.id); return <article className="border-t py-2" key={survey.id}><p>{csatChannels.find(([value]) => value === survey.channel)?.[1]} · {survey.scores.join(' / ')} {survey.archived_at && '· Đã lưu trữ'}</p>{action && <><p>Cải tiến: {csatStates[action.state-1]}</p>{action.state < 5 && <button disabled={busy} className="rounded border px-3 py-1" onClick={() => advance(action)}>Chuyển bước tiếp theo</button>}</>}{!survey.archived_at && <button type="button" disabled={busy || Boolean(edit)} className="ml-2 rounded border px-3 py-1" onClick={() => openEdit(survey)}>Sửa / lưu trữ</button>}</article>; })}</section>
     {edit && <form onSubmit={correct} className="space-y-3 rounded border bg-white p-4">
       <h2 className="font-bold">Điều chỉnh khảo sát</h2>
       <p className="text-sm">Lưu trữ mềm, không xóa lịch sử. Nếu từng có điểm 1, tiến trình cải tiến được giữ lại sau điều chỉnh.</p>

@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { newIdempotencyKey } from '../../lib/idempotency';
 import { requirePosDevice } from './posDevice.mjs';
 import { enqueuePosTransaction } from '../../services/posOutbox';
@@ -30,7 +30,6 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {  co
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['pos-dishes', isBeverage],
     queryFn: async () => {
-      if (isMockDataEnabled) return [];
       const { data, error } = await supabase.from('dishes').select('*').eq('status', 'ACTIVE').order('dish_name');
       if (error) throw error;
       return (data || []).map(dish => ({
@@ -40,7 +39,7 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {  co
         category: dish.category || ''
       }));
     },
-    enabled: !isMockDataEnabled,
+    enabled: true,
   });
 
   // Logic giỏ hàng
@@ -81,7 +80,6 @@ export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {  co
 
   // Thanh toán (Giữ nguyên logic outbox/offline của bạn)
   const handleCheckout = async () => {
-    if (isMockDataEnabled) return toast.error('POS chưa hỗ trợ thanh toán trong Mock Data.');
     if (cart.length === 0) return toast.error('Giỏ hàng đang trống!');
 
     setIsProcessing(true);

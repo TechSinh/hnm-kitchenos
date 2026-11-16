@@ -8,12 +8,11 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-// Giữ nguyên import này nếu bạn có file này, nếu không hãy xóa hoặc comment lại
 import { parseSalaryScaleRows, salaryScaleHeaders } from './salaryScaleImport.mjs';
 
 export default function PayrollManager() {
   const navigate = useNavigate();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef(null);
   
   const [activeTab, setActiveTab] = useState('payroll');
   const [loading, setLoading] = useState(true);
@@ -22,25 +21,24 @@ export default function PayrollManager() {
   const currentMonthStr = new Date().toISOString().slice(0, 7);
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
   
-  const [payrolls, setPayrolls] = useState<any[]>([]);
-  const [salaryScales, setSalaryScales] = useState<any[]>([]);
+  const [payrolls, setPayrolls] = useState([]);
+  const [salaryScales, setSalaryScales] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
 
   const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
-  const [editingScale, setEditingScale] = useState<any>(null);
-  const [scaleForm, setScaleForm] = useState<any>({ job_title: '', base_salary: 0, allowance: 0, insurance_rate: 10.5 });
+  const [editingScale, setEditingScale] = useState(null);
+  const [scaleForm, setScaleForm] = useState({ job_title: '', base_salary: 0, allowance: 0, insurance_rate: 10.5 });
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importType, setImportType] = useState('excel');
   const [isProcessingFile, setIsProcessingFile] = useState(false);
 
-  const [, setSelectedPayroll] = useState<any>(null);
+  const [, setSelectedPayroll] = useState(null);
   const [, setIsPayrollModalOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      // Lấy dữ liệu từ bảng payrolls mới, join với bảng employees
       const { data: payrollData, error: payrollErr } = await supabase
         .from('payrolls')
         .select(`
@@ -56,7 +54,6 @@ export default function PayrollManager() {
         
       if (payrollErr) throw payrollErr;
 
-      // Giữ nguyên logic lấy bảng lương cấu hình
       const { data: scalesData, error: scalesErr } = await supabase
         .from('hnm_salary_scales')
         .select('*')
@@ -66,16 +63,14 @@ export default function PayrollManager() {
         setSalaryScales(scalesData || []);
       }
 
-      // Format lại dữ liệu để khớp với UI cũ của bạn
       const mergedData = (payrollData || []).map(p => ({
         ...p,
         staffInfo: {
           full_name: p.employees?.full_name || 'N/A',
           employee_code: p.employees?.employee_code || 'N/A',
           department: p.employees?.departments?.name || 'N/A',
-          job_title: 'Nhân viên' // Tạm thời
+          job_title: 'Nhân viên'
         },
-        // 🟢 ĐÃ SỬA: Lấy số ngày công thực tế từ Database
         work_days: p.work_days || 0, 
         actual_salary: p.base_salary,
         allowance: 0, 
@@ -84,7 +79,7 @@ export default function PayrollManager() {
       }));
       
       setPayrolls(mergedData);
-    } catch (err: any) { 
+    } catch (err) { 
       toast.error("Lỗi tải dữ liệu: " + err.message); 
     } finally { 
       setLoading(false); 
@@ -93,7 +88,6 @@ export default function PayrollManager() {
 
   useEffect(() => { fetchData(); }, [selectedMonth]);
 
-  // KÍCH HOẠT: Gọi RPC tính lương tự động từ Database
   const handleAutoCalculate = async () => {
     if (!window.confirm(`Hệ thống sẽ quét Chấm công và Phiếu OT để tính lương tháng ${selectedMonth}. Tiếp tục?`)) return;
     
@@ -103,15 +97,15 @@ export default function PayrollManager() {
       if (error) throw error;
       
       toast.success("Đã tính xong lương và OT tự động!");
-      fetchData(); // Tải lại bảng
-    } catch (err: any) {
+      fetchData(); 
+    } catch (err) {
       toast.error("Lỗi tính lương: " + err.message);
     } finally {
       setIsCalculating(false);
     }
   };
 
-  const handleSaveScale = async (e: React.FormEvent) => {
+  const handleSaveScale = async (e) => {
     e.preventDefault();
     try {
       if (editingScale) {
@@ -125,13 +119,13 @@ export default function PayrollManager() {
       }
       setIsScaleModalOpen(false);
       fetchData();
-    } catch (err: any) { toast.error("Lỗi lưu bậc lương: " + err.message); }
+    } catch (err) { toast.error("Lỗi lưu bậc lương: " + err.message); }
   };
 
-  const handleDeleteScale = async (id: string) => {
+  const handleDeleteScale = async (id) => {
     if (!window.confirm("Xóa bậc lương này?")) return;
     try { await supabase.from('hnm_salary_scales').delete().eq('id', id); toast.success("Đã xóa!"); fetchData(); }
-    catch (err: any) { toast.error("Lỗi xóa: " + err.message); }
+    catch (err) { toast.error("Lỗi xóa: " + err.message); }
   };
 
   const downloadSalaryTemplate = async () => {
@@ -140,10 +134,10 @@ export default function PayrollManager() {
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([salaryScaleHeaders]), 'Bậc lương');
       XLSX.writeFile(workbook, 'Mau_bac_luong.xlsx');
-    } catch (error: any) { toast.error('Không thể tải mẫu Excel: ' + error.message); }
+    } catch (error) { toast.error('Không thể tải mẫu Excel: ' + error.message); }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
@@ -152,7 +146,7 @@ export default function PayrollManager() {
       if (!file.name.toLowerCase().endsWith('.xlsx')) return toast.error('Chỉ hỗ trợ file .xlsx.');
       setIsProcessingFile(true);
       const reader = new FileReader();
-      reader.onload = async (event: any) => {
+      reader.onload = async (event) => {
         try {
           const XLSX = await import('xlsx');
           const data = new Uint8Array(event.target.result);
@@ -168,7 +162,7 @@ export default function PayrollManager() {
             toast.success(`Import thành công ${newScales.length} bậc lương!`);
             setIsImportModalOpen(false); setActiveTab('scales'); fetchData();
           } else { toast.error("Không tìm thấy dữ liệu hợp lệ."); }
-        } catch (err: any) { toast.error("Lỗi đọc file: " + err.message); } finally { setIsProcessingFile(false); }
+        } catch (err) { toast.error("Lỗi đọc file: " + err.message); } finally { setIsProcessingFile(false); }
       };
       reader.readAsArrayBuffer(file);
     } else { toast.error('Nhập từ ảnh chưa kết nối.'); }
@@ -181,7 +175,7 @@ export default function PayrollManager() {
     totalHours: payrolls.reduce((sum, p) => sum + Number(p.ot_hours || 0), 0)
   }), [payrolls]);
 
-  const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+  const formatVND = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
   const filteredPayrolls = payrolls.filter(p => p.staffInfo?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()));
 
   return (
@@ -285,7 +279,6 @@ export default function PayrollManager() {
         </div>
       )}
 
-      {/* MODALS */}
       {isScaleModalOpen && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">

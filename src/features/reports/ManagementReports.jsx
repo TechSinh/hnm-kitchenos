@@ -5,9 +5,8 @@ import {
   FileText, ListChecks, PlusCircle,
   RefreshCw, AlertTriangle, X, CheckCircle2, History
 } from 'lucide-react';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { aiCriteria, scoreAi, otChange, portionVariance, advice } from './managementRules.mjs';
-import { listReportsMock, reportSourcesMock, saveReportMock } from './managementMock.mjs';
 import { checklistReview } from './checklistReview.mjs';
 import { weeklyPeriod, validateWeeklySources } from './weeklySources.mjs';
 
@@ -53,7 +52,6 @@ export default function ManagementReports() {
   const updateAi = patch => { setAi(current => ({ ...current, ...patch })); setKeys(current => ({ ...current, AI: crypto.randomUUID() })); };
 
   const load = async () => {
-    if (isMockDataEnabled) { setReports(listReportsMock()); return; }
     const { data, error: failure } = await supabase.from('hnm_management_reports').select('*').order('created_at', { ascending: false }).limit(100);
     if (failure) throw failure;
     setReports(data || []);
@@ -73,10 +71,6 @@ export default function ManagementReports() {
       setWeeklySources({ loading: false, data: null, error: failure.message });
       return () => { active = false; };
     }
-    if (isMockDataEnabled) {
-      setWeeklySources({ loading: false, data: null, error: 'Mock Data không có sổ hao hụt để tổng hợp báo cáo tuần.' });
-      return () => { active = false; };
-    }
     setWeeklySources({ loading: true, data: null, error: '' });
     Promise.all([
       supabase.rpc('fn_management_sources', { p_start: period.start, p_end: period.end }),
@@ -93,7 +87,6 @@ export default function ManagementReports() {
   }, [weekly.start]);
 
   const sourceData = async (start, end) => {
-    if (isMockDataEnabled) return reportSourcesMock(start, end);
     const { data, error: failure } = await supabase.rpc('fn_management_sources', { p_start: start, p_end: end });
     if (failure) throw failure;
     return data;
@@ -129,8 +122,7 @@ export default function ManagementReports() {
         if (failure) throw failure;
         result = data;
         setChange(null);
-      } else if (isMockDataEnabled) result = saveReportMock(keys[kind], kind, payload);
-      else {
+      } else {
         const { data, error: failure } = await supabase.rpc('fn_record_management_report', { p_key: keys[kind], p_kind: kind, p_payload: payload });
         if (failure) throw failure;
         result = data;
@@ -185,7 +177,6 @@ export default function ManagementReports() {
     setBusy(true); setError(''); setWasteSummary(null);
     try {
       if (!validDate(queryStart) || !validDate(queryEnd) || queryStart > queryEnd || (Date.parse(`${queryEnd}T00:00:00Z`) - Date.parse(`${queryStart}T00:00:00Z`)) / 86400000 > 30) throw new Error('Chọn khoảng ngày hợp lệ, tối đa 31 ngày.');
-      if (isMockDataEnabled) throw new Error('Sổ waste_records chưa hỗ trợ Mock Data; không có nguồn để tự tổng hợp.');
       const { data, error: failure } = await supabase.rpc('fn_management_waste_summary', { p_start: queryStart, p_end: queryEnd });
       if (failure) throw failure;
       setWasteSummary({ ...data, start: queryStart, end: queryEnd });
@@ -210,11 +201,6 @@ export default function ManagementReports() {
             </h1>
             <p className="text-sm text-slate-500 mt-1">Tổng hợp số liệu tuần, đánh giá hiệu quả và rà soát Checklist</p>
           </div>
-          {isMockDataEnabled && (
-            <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-800 font-medium">
-              Chế độ Mock Data đang bật
-            </p>
-          )}
         </div>
 
         {/* THÔNG BÁO & LỖI */}
@@ -438,7 +424,7 @@ export default function ManagementReports() {
                 </div>
 
                 {/* Các nút hành động đối với báo cáo */}
-                {!isMockDataEnabled && !selected.archived_at && (
+                {!selected.archived_at && (
                   <div className="flex gap-2">
                     <button type="button" onClick={() => startRevision(selected)} className="px-4 py-2 bg-amber-100 text-amber-700 font-semibold rounded-xl hover:bg-amber-200 transition text-sm">Điều chỉnh</button>
                     <button type="button" onClick={() => setChange({ id: selected.id, kind: selected.kind, action: 'ARCHIVE', key: crypto.randomUUID(), reason: '', locked: false })} className="px-4 py-2 bg-rose-100 text-rose-700 font-semibold rounded-xl hover:bg-rose-200 transition text-sm">Lưu trữ</button>

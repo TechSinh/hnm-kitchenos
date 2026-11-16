@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { Upload, ArrowLeft, CheckCircle, RefreshCw, AlertCircle, Save, XCircle } from 'lucide-react';
 
@@ -144,10 +144,6 @@ export default function SyncExternalData() {
 
   const handleCommit = async () => {
     if (!isAdmin) return;
-    if (isMockDataEnabled) {
-      setResult({ success: false, msg: 'Phiên Mock không được ghi dữ liệu thật. Tắt Mock và đăng nhập tài khoản Supabase ADMIN.' });
-      return;
-    }
     setSyncing(true);
     setResult(null);
 
@@ -207,7 +203,6 @@ export default function SyncExternalData() {
           <h1 className="text-2xl font-bold text-slate-800">Đồng bộ Dữ liệu Ngoại vi</h1>
           <p className="text-sm text-slate-500">Tự động cập nhật STK và Bảo hiểm từ file Kế toán</p>
         </div>
-        {isMockDataEnabled && <p role="alert" className="rounded bg-amber-50 p-3 text-amber-900">Phiên Mock không được đồng bộ dữ liệu thật. Tắt Mock và đăng nhập ADMIN Supabase.</p>}
       </div>
 
       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
@@ -268,7 +263,7 @@ export default function SyncExternalData() {
             <span>Đã tìm thấy <b>{previewData.length}</b> dòng dữ liệu. Vui lòng kiểm tra kỹ trước khi lưu.</span>
             <button 
               onClick={handleCommit}
-              disabled={syncing || !isAdmin || isMockDataEnabled}
+              disabled={syncing || !isAdmin}
               className="px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
             >
               {syncing ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}

@@ -1,4 +1,4 @@
-import { isMockDataEnabled, supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 
 export interface PosTransactionRequest {
   p_catalog_source: 'DISH' | 'MENU';
@@ -146,14 +146,6 @@ export function flushPosTransactionOutbox(): Promise<{ processed: number; remain
   flushPromise = (async () => {
     let processed = 0;
     try {
-      if (isMockDataEnabled) {
-        const remaining = await getQueuedPosTransactionCount();
-        return {
-          processed,
-          remaining,
-          error: remaining > 0 ? 'Mock Data không đồng bộ các giao dịch POS đang chờ.' : null,
-        };
-      }
       const records = await getQueuedPosTransactions();
       for (const record of records) {
         if (!navigator.onLine) break;

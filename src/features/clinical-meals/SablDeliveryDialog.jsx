@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle, Loader2, Truck, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { getHandoffBreach, validateSablAction } from './sablDeliveryRules.mjs';
-import { getMockSablDelivery, recordMockSablAction } from './sablMockStore.mjs';
 
 const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm';
 const stateLabels = {
@@ -46,11 +45,6 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
 
   const loadRecord = useCallback(async () => {
     setLoading(true);
-    if (isMockDataEnabled) {
-      setRecord(getMockSablDelivery(order.id));
-      setLoading(false);
-      return;
-    }
     const { data, error } = await supabase
       .from('sabl_delivery_records')
       .select('*')
@@ -120,19 +114,14 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
 
     setSaving(true);
     try {
-      let data;
-      if (isMockDataEnabled) {
-        data = recordMockSablAction(order.id, action, payload);
-      } else {
-        const response = await supabase.rpc('fn_record_sabl_delivery', {
-          p_order_id: order.id,
-          p_action: action,
-          p_payload: payload,
-          p_idempotency_key: crypto.randomUUID()
-        });
-        if (response.error) throw response.error;
-        data = response.data;
-      }
+      const response = await supabase.rpc('fn_record_sabl_delivery', {
+        p_order_id: order.id,
+        p_action: action,
+        p_payload: payload,
+        p_idempotency_key: crypto.randomUUID()
+      });
+      if (response.error) throw response.error;
+      const data = response.data;
       if (!data?.ok) {
         if (data?.status === 'RECALLED') {
           toast.error(data.message);

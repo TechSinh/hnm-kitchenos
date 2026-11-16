@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { canDiscardFailedBomRequest } from '../dishes/bomRequestDisposition.mjs';
 
 const pendingKey = 'hnm.visual-quiz.pending.v1';
@@ -30,7 +30,6 @@ export default function VisualQuizManager({ staff }) {
     setQuestions(data || []);
   };
   useEffect(() => {
-    if (isMockDataEnabled) return;
     load().catch(failure => setError(`Không tải được ngân hàng đề: ${failure.message}`));
   }, []);
 
@@ -89,7 +88,6 @@ export default function VisualQuizManager({ staff }) {
     } });
   };
 
-  if (isMockDataEnabled) return <section className="rounded border bg-amber-50 p-4">Đề Visual A1 trực tuyến yêu cầu kết nối cơ sở dữ liệu; không sử dụng dữ liệu Mock.</section>;
   return <section className="space-y-4 rounded border bg-white p-4">
     <h2 className="font-bold">Ngân hàng câu hỏi Visual A1</h2>
     <p className="text-sm">ADMIN/QA nhập đề và ghi bài đánh giá trực tiếp; đáp án hiển thị cho người đánh giá, chưa phải cổng thi độc lập cho nhân viên. Chọn 10 câu hoạt động đầu tiên.</p>

@@ -1,16 +1,42 @@
 import { test, expect } from '@playwright/test';
-import { login, logout, expectRoleAccess, count, countToday, sumQtyByWarehouse, setupPosDevice } from './helpers.js';
+import { login, logout, expectRoleAccess, count, countToday, sumQtyByWarehouse } from './helpers.js';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('M6.4 — 6 ca A→F', () => {
-  // DEFERRED M7: RPC fn_create_pos_transaction_device reject device không enroll DB.
-  // Cần enroll qua /pos-device-registry (ADMIN) trước khi test.
-  // Ref: 05_Issue_log.xlsx P1-POS-01.
-  test.fixme('Ca A: thungan — POS T1 bán 2 món, data còn sau logout/login', async ({ page }) => {
+  test('Ca A: thungan — POS T1 bán 2 món, data còn sau logout/login', async ({ page }) => {
+    await login(page, 'admin@hnm.vn');
+    await page.goto('/pos-device-registry', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2000);
+
+    const isLinked = await page.evaluate(() => {
+      const raw = localStorage.getItem('hnm.pos.device.v1');
+      if (!raw) return false;
+      try { return JSON.parse(raw)?.confirmed === true; } catch { return false; }
+    });
+    if (!isLinked) {
+      const deviceName = `AutoTestT2_${Date.now()}`;
+      await page.getByRole('textbox', { name: /Tên thiết bị/i }).fill(deviceName);
+      await page.getByRole('combobox', { name: /Tầng/i }).selectOption('2');
+      await page.getByRole('button', { name: /Liên kết trình duyệt này/i }).click();
+      await page.waitForTimeout(3000);
+
+      const enrollToast = await page.locator('[data-sonner-toast], [role="alert"], [role="status"]').allTextContents().catch(() => []);
+      const lsRaw = await page.evaluate(() => localStorage.getItem('hnm.pos.device.v1'));
+      console.log('[Ca A] Enroll toast:', JSON.stringify(enrollToast));
+      console.log('[Ca A] localStorage device:', lsRaw);
+
+      const enrolled = await page.evaluate(() => {
+        const raw = localStorage.getItem('hnm.pos.device.v1');
+        if (!raw) return false;
+        try { return JSON.parse(raw)?.confirmed === true; } catch { return false; }
+      });
+      expect(enrolled, `Enroll POS device phải confirmed=true | Toast: ${enrollToast.join(' | ') || '(none)'} | LS: ${lsRaw || 'null'}`).toBe(true);
+    }
+    await logout(page);
+
     const before = await count('sales_transactions');
     await login(page, 'thungan@hnm.vn');
-    await setupPosDevice(page, 2);
     await page.goto('/pos-canteen', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2500);
 
@@ -24,15 +50,19 @@ test.describe('M6.4 — 6 ca A→F', () => {
 
     await page.getByRole('button', { name: /Tiền mặt/i }).first().click();
     await page.waitForTimeout(300);
-
     await page.locator('input[type="number"]').first().fill('100000');
     await page.waitForTimeout(300);
 
     await page.getByRole('button', { name: /HOÀN TẤT/i }).first().click();
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(1500);
+
+    const toastText = await page.locator('[data-sonner-toast], [role="alert"], [role="status"]').allTextContents().catch(() => []);
+    console.log('[Ca A] Toast sau click HOÀN TẤT:', JSON.stringify(toastText));
+
+    await page.waitForTimeout(2500);
 
     const after = await count('sales_transactions');
-    expect(after, `sales_transactions phải tăng ≥1 (before=${before}, after=${after})`).toBeGreaterThan(before);
+    expect(after, `sales_transactions phải tăng ≥1 (before=${before}, after=${after})\nToast: ${toastText.join(' | ') || '(none)'}`).toBeGreaterThan(before);
 
     await logout(page);
     await login(page, 'thungan@hnm.vn');
@@ -91,7 +121,6 @@ test.describe('M6.4 — 6 ca A→F', () => {
     await page.goto('/kitchen-production', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(3000);
 
-    // Tìm option có BOM approved (label có "Đã có BOM")
     const select = page.locator('select').first();
     const optionTexts = await select.locator('option').allTextContents();
     const approvedOption = optionTexts.find((t) => t.includes('Đã có BOM'));
@@ -100,20 +129,16 @@ test.describe('M6.4 — 6 ca A→F', () => {
     await select.selectOption({ label: approvedOption });
     await page.waitForTimeout(1500);
 
-    // Set số suất = 1
     await page.locator('input[type="number"]').first().fill('1');
     await page.waitForTimeout(800);
 
-    // Fill ghi chú
     await page.locator('input[placeholder*="Ca sáng"]').fill('Test M6.4 Ca D');
 
-    // Nút chỉ enable khi calculatedItems.length > 0
     const cookBtn = page.getByRole('button', { name: /Xác nhận Xuất kho cho Bếp/i });
     await expect(cookBtn).toBeEnabled({ timeout: 5000 });
     await cookBtn.click();
     await page.waitForTimeout(4000);
 
-    // Assert phiếu xuất kho tăng (fn_record_kitchen_production ghi vào hnm_stock_issues)
     const afterIssues = await count('hnm_stock_issues');
     expect(afterIssues, `hnm_stock_issues phải tăng sau xuất kho cho Bếp (before=${beforeIssues}, after=${afterIssues})`)
       .toBeGreaterThan(beforeIssues);

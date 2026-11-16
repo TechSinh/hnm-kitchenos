@@ -9,7 +9,7 @@ import {
   PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, 
   CartesianGrid, Tooltip, ResponsiveContainer, Legend 
 } from 'recharts';
-import { isMockDataEnabled, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import OperationsAlerts from './OperationsAlerts';
 import TotalDebtWidget from './TotalDebtWidget';
 import { toast } from 'sonner';
@@ -60,7 +60,6 @@ export default function ExecutiveDashboard() {
 
   const fetchDashboardData = async () => {
     setLoading(true);
-    if (isMockDataEnabled) { setLoading(false); return; }
 
     try {
       const now = new Date();

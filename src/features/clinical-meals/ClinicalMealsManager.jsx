@@ -2,15 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Syringe, Activity, Soup, CheckCircle, Clock, Plus, Search, Edit2, Printer, X, Save, Truck, AlertTriangle, FileText, Upload, Download, Receipt, Trash2 } from 'lucide-react';
 import { RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { isMockDataEnabled } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { printThermalLabel } from '../../utils/thermalLabel.mjs';
 import SablDeliveryDialog from './SablDeliveryDialog';
-import {
-  deleteMockTherapeuticOrder,
-  listMockTherapeuticOrders,
-  saveMockTherapeuticOrder
-} from './sablMockStore.mjs';
 import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
 
@@ -138,9 +132,6 @@ export default function ClinicalMealsManager() {
 
   const fileInputRef = useRef(null);
 
-  // Dời filteredMeals LÊN TRƯỚC mọi handler dùng nó (handleSelectAll) — nguồn gốc
-  // lỗi react-hooks/preserve-manual-memoization là "dùng trước khai báo".
-  // Comparator đổi sang rank() thuần số học, bỏ early-return.
   const filteredMeals = useMemo(() => {
     const rank = (index) => (index === -1 ? Number.MAX_SAFE_INTEGER : index);
 
@@ -165,10 +156,6 @@ export default function ClinicalMealsManager() {
     setFetchError(null);
     setSelectedIds([]);
     try {
-      if (isMockDataEnabled) {
-        setMeals(listMockTherapeuticOrders().map(normalizeTherapeuticOrder));
-        return;
-      }
       const { data, error } = await supabase.from('hnm_therapeutic_orders').select('*').order('created_at', { ascending: false });
       if (error) throw error;
       setMeals((data || []).map(normalizeTherapeuticOrder));
@@ -180,7 +167,6 @@ export default function ClinicalMealsManager() {
   };
 
   const fetchRecipes = async () => {
-    if (isMockDataEnabled) return;
     const { data } = await supabase.from('hnm_dishes').select('id, dish_name');
     if (data) {
       setRecipes(data.map(d => ({ id: d.id, name: d.dish_name })));
@@ -190,7 +176,6 @@ export default function ClinicalMealsManager() {
   useEffect(() => {
     fetchMeals();
     fetchRecipes();
-    if (isMockDataEnabled) return undefined;
 
     const channel = supabase.channel('clinical-meals-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals)
@@ -363,7 +348,7 @@ export default function ClinicalMealsManager() {
 
   useEffect(() => {
     const checkAllergy = async () => {
-      if (!form.patient_pid || !form.recipe_id || isMockDataEnabled) {
+      if (!form.patient_pid || !form.recipe_id) {
         setAllergyWarning(null);
         return;
       }
@@ -443,14 +428,10 @@ export default function ClinicalMealsManager() {
     };
     
     try {
-      if (isMockDataEnabled) {
-        saveMockTherapeuticOrder(editingId, therapeuticForm);
-      } else {
-        const { error } = editingId
-          ? await supabase.from('hnm_therapeutic_orders').update(therapeuticForm).eq('id', editingId)
-          : await supabase.from('hnm_therapeutic_orders').insert([{ ...therapeuticForm, status: 'Pending' }]);
-        if (error) throw error;
-      }
+      const { error } = editingId
+        ? await supabase.from('hnm_therapeutic_orders').update(therapeuticForm).eq('id', editingId)
+        : await supabase.from('hnm_therapeutic_orders').insert([{ ...therapeuticForm, status: 'Pending' }]);
+      if (error) throw error;
       toast.success(editingId ? 'Đã cập nhật y lệnh' : 'Đã thêm y lệnh');
       setShowOrderModal(false);
       fetchMeals();
@@ -462,12 +443,8 @@ export default function ClinicalMealsManager() {
   const handleDelete = async (meal) => {
     if (!window.confirm(`Xóa y lệnh của ${meal.patient_name}?`)) return;
     try {
-      if (isMockDataEnabled) {
-        deleteMockTherapeuticOrder(meal.id);
-      } else {
-        const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
-        if (error) throw error;
-      }
+      const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
+      if (error) throw error;
       toast.success('Đã xóa y lệnh');
       setSelectedIds(prev => prev.filter(id => id !== meal.id));
       fetchMeals();
@@ -702,11 +679,6 @@ export default function ClinicalMealsManager() {
             <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý</h1>
             <p className="text-slate-500 mt-1 text-sm">Y lệnh dinh dưỡng chuyên biệt & In phiếu báo ăn</p>
           </div>
-          {isMockDataEnabled && (
-            <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <strong>MOCK DATA — chỉ lưu trong bộ nhớ trình duyệt.</strong>
-            </div>
-          )}
           <div className="flex flex-wrap gap-2">
             <input type="file" accept=".xlsx, .xls, .csv, .pdf" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
             <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-bold hover:bg-emerald-100 flex items-center gap-2">
@@ -1032,6 +1004,7 @@ export default function ClinicalMealsManager() {
         {deliveryOrder && (
           <SablDeliveryDialog
             order={deliveryOrder}
+            onClose={() => setDeliveryOrder(null)}
             onUpdated={fetchMeals}
           />
         )}
