@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ClipboardList, Lock, Unlock, Loader2, Calendar, FileSpreadsheet, AlertTriangle } from 'lucide-react';
+import { ClipboardList, Lock, Unlock, Loader2, Calendar, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 

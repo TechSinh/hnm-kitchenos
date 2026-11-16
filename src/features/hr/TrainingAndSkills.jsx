@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, AlertTriangle, ShieldCheck, 
-  Users, Award, RefreshCw, Save
+  Users, Award, RefreshCw
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';

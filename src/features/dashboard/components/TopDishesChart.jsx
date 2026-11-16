@@ -11,6 +11,20 @@ const formatMoney = (num) => {
 
 const COLORS = ['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#d1fae5']; // Gradient xanh lá từ đậm đến nhạt
 
+// Tooltip Recharts — phải ở module-level để React Compiler không tái tạo mỗi render
+const CustomTooltip = ({ active, payload }) => {
+  if (active && payload && payload.length) {
+    const item = payload[0].payload;
+    return (
+      <div className="bg-slate-900 text-white text-xs rounded-lg p-3 shadow-xl">
+        <p className="font-bold mb-1">{item.dish_name}</p>
+        <p className="text-emerald-400">Lãi gộp: {Number(item.gross_profit).toLocaleString('vi-VN')} đ</p>
+        <p className="text-slate-300">Doanh thu: {Number(item.total_revenue).toLocaleString('vi-VN')} đ</p>
+      </div>
+    );
+  }
+  return null;
+};
 export default function TopDishesChart({ data = [] }) {
   // Nếu không có dữ liệu
   if (!data || data.length === 0) {
@@ -21,22 +35,6 @@ export default function TopDishesChart({ data = [] }) {
       </div>
     );
   }
-
-  // Custom Tooltip để hiện đẹp hơn
-  const CustomTooltip = ({ active, payload }) => {
-    if (active && payload && payload.length) {
-      const item = payload[0].payload;
-      return (
-        <div className="bg-slate-900 text-white text-xs rounded-lg p-3 shadow-xl">
-          <p className="font-bold mb-1">{item.dish_name}</p>
-          <p className="text-emerald-400">Lãi gộp: {Number(item.gross_profit).toLocaleString('vi-VN')} đ</p>
-          <p className="text-slate-300">Doanh thu: {Number(item.total_revenue).toLocaleString('vi-VN')} đ</p>
-        </div>
-      );
-    }
-    return null;
-  };
-
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-[320px] flex flex-col">
       <div className="flex items-center gap-2 mb-4">

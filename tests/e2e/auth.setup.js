@@ -3,9 +3,10 @@ import fs from 'fs';
 import path from 'path';
 
 const AUTH_FILE = 'tests/e2e/.auth/state.json';
-const BASE_URL = 'http://localhost:5175';
+const BASE_URL = 'http://localhost:5174';
 const EMAIL = process.env.QA_EMAIL || 'qa@hnm.vn';
-const PASSWORD = process.env.QA_PASSWORD || 'HnmQA@2026!';
+const PASSWORD = process.env.VITE_QA_PASS;
+if (!PASSWORD) throw new Error('Thiếu VITE_QA_PASS trong .env.local');
 
 setup('Đăng nhập và lưu session Supabase', async ({ page }) => {
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });

@@ -10,10 +10,12 @@ import { usePOSShortcuts } from '../../hooks/usePOSShortcuts';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { toast } from 'sonner';
-import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Loader2, Plus, Minus, Coffee, Utensils, Printer, PauseCircle } from 'lucide-react';
+import { ShoppingCart, Search, Trash2, CreditCard, Banknote, X, CheckCircle2, Plus, Minus, Coffee, Utensils, Printer, PauseCircle } from 'lucide-react';
 
-export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {
-  const [cart, setCart] = useState([]);
+/**
+ * @param {{ floor?: number, isBeverage?: boolean, isTeaBreak?: boolean, isVegan?: boolean, isDoctorRoom?: boolean }} props
+ */
+export default function Floor2POSScreen({ floor = 2, isBeverage = false }) {  const [cart, setCart] = useState([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   

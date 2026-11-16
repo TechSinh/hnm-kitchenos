@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
-import { Wallet, Search, DollarSign, Clock, CheckCircle2 } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import { useSupplierDebts, useRecordPayment } from '../hooks/useSupplierDebts';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';

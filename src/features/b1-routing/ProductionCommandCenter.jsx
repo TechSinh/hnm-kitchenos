@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, CheckCircle, ChefHat, Clock, Loader2, PackageOpen,
+  ArrowRight, CheckCircle, ChefHat, Loader2, PackageOpen,
   RefreshCw, Truck, Users, X, BarChart3, Calculator, Save,
   Paperclip, FileSpreadsheet, Printer, Trash2, AlertTriangle, ShieldAlert,
-  LayoutDashboard, BookOpen, Inbox, Filter, Calendar, TrendingUp, TrendingDown, Plus,
-  FileDown, UploadCloud, Download
+  LayoutDashboard, BookOpen, Inbox, Filter, Calendar, TrendingUp, TrendingDown, UploadCloud
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -18,6 +17,8 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
 import ErrorState from '../../components/ErrorState';
+
+/* eslint-disable react-hooks/refs -- đọc ref.current trong event handler (onClick), không phải render */
 
 const STATUS_FLOW = {
   PENDING: { label: 'Chờ sơ chế', color: 'border-l-slate-400', bg: 'bg-slate-100', text: 'text-slate-700', next: 'PREPARING', btnLabel: 'Bắt đầu nấu', icon: ArrowRight },

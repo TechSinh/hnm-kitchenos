@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  PieChart as PieIcon, TrendingUp, TrendingDown, Banknote, 
+  PieChart as PieIcon, TrendingUp, 
   AlertTriangle, ShieldCheck, Loader2, ArrowRight 
 } from 'lucide-react';
 import { 

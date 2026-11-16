@@ -109,7 +109,7 @@ export default function KPIManager() {
 
   useEffect(() => {
     fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [month]);
 
   // ---------- MERGE ROWS ----------

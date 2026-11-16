@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { FileSpreadsheet, Search, Loader2, Download, TrendingUp, TrendingDown, Package } from 'lucide-react';
+import { FileSpreadsheet, Search, Loader2, Download, TrendingUp, TrendingDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';

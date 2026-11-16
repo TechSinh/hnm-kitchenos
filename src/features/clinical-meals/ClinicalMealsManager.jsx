@@ -122,8 +122,8 @@ export default function ClinicalMealsManager() {
   const [fetchError, setFetchError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('ALL');
-  const [filterDate, setFilterDate] = useState(''); 
-  
+  const [filterDate, setFilterDate] = useState('');
+
   const [showLabelModal, setShowLabelModal] = useState(null);
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [deliveryOrder, setDeliveryOrder] = useState(null);
@@ -137,6 +137,28 @@ export default function ClinicalMealsManager() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const fileInputRef = useRef(null);
+
+  // Dời filteredMeals LÊN TRƯỚC mọi handler dùng nó (handleSelectAll) — nguồn gốc
+  // lỗi react-hooks/preserve-manual-memoization là "dùng trước khai báo".
+  // Comparator đổi sang rank() thuần số học, bỏ early-return.
+  const filteredMeals = useMemo(() => {
+    const rank = (index) => (index === -1 ? Number.MAX_SAFE_INTEGER : index);
+
+    const filtered = meals.filter(m => {
+      const matchSearch =
+        m.patient_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        m.bed?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        m.hospital_diet_code?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchDept = filterDept === 'ALL' || m.dept === filterDept;
+      const matchDate = !filterDate || m.order_date === filterDate;
+
+      return matchSearch && matchDept && matchDate;
+    });
+
+    return [...filtered].sort((a, b) =>
+      rank(DEPARTMENT_ORDER.indexOf(a.department)) - rank(DEPARTMENT_ORDER.indexOf(b.department))
+    );
+  }, [meals, searchTerm, filterDept, filterDate]);
 
   const fetchMeals = async () => {
     setLoading(true);
@@ -186,11 +208,11 @@ export default function ClinicalMealsManager() {
     const isPDF = file.name.toLowerCase().endsWith('.pdf');
     
     try {
-      let payloads = [];
+      const payloads = [];
 
       if (isPDF) {
         const text = await extractTextFromPDF(file);
-        const regex = /(\d+)\s+(\d{8,15})\s+([A-ZÀ-Ỹ\s]{5,50})\s+(\d{2}\/\d{2}\/\d{4})\s+(.*?)\s+\[(.*?)\]\s+(HP\d+[A-Z0-9-]*|.*?)\s+(\d+)\s+([\d\.]+)/g;
+        const regex = /(\d+)\s+(\d{8,15})\s+([A-ZÀ-Ỹ\s]{5,50})\s+(\d{2}\/\d{2}\/\d{4})\s+(.*?)\s+\[(.*?)\]\s+(HP\d+[A-Z0-9-]*|.*?)\s+(\d+)\s+([\d.]+)/g;
         
         let match;
         while ((match = regex.exec(text)) !== null) {
@@ -367,27 +389,6 @@ export default function ClinicalMealsManager() {
 
     checkAllergy();
   }, [form.patient_pid, form.recipe_id]);
-
-  const filteredMeals = useMemo(() => {
-    const filtered = meals.filter(m => {
-      const matchSearch = 
-        m.patient_name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-        m.bed?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        m.hospital_diet_code?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchDept = filterDept === 'ALL' || m.dept === filterDept;
-      const matchDate = !filterDate || m.order_date === filterDate; 
-      
-      return matchSearch && matchDept && matchDate;
-    });
-
-    return filtered.sort((a, b) => {
-      const indexA = DEPARTMENT_ORDER.indexOf(a.department);
-      const indexB = DEPARTMENT_ORDER.indexOf(b.department);
-      if (indexA === -1) return 1;
-      if (indexB === -1) return -1;
-      return indexA - indexB;
-    });
-  }, [meals, searchTerm, filterDept, filterDate]);
 
   const groupedSummary = useMemo(() => {
     const map = {};
@@ -570,8 +571,10 @@ export default function ClinicalMealsManager() {
           <table class="header-table">
             <tr>
               <td class="text-left">
-                <strong>BỘ Y TẾ</strong><br>
-                <strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong><br>
+                <strong>BỘ Y TẾ</strong>
+
+                <strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong>
+
                 <strong>${deptDisplay}</strong>
               </td>
               <td class="text-right">
@@ -606,7 +609,7 @@ export default function ClinicalMealsManager() {
           </table>
           
           <div class="text-right" style="margin-bottom: 15px; font-weight: bold;">
-            Tổng suất: &nbsp; ${grandTotalQty} &nbsp;&nbsp;&nbsp; Suất
+            Tổng suất:   ${grandTotalQty}     Suất
           </div>
 
           <div class="summary-section">
@@ -640,11 +643,15 @@ export default function ClinicalMealsManager() {
           <div class="footer-signs">
             <div>
               KHOA LÂM SÀNG
-              <br><br><br><br>
+              
+
+
             </div>
             <div>
               TRUNG TÂM DINH DƯỠNG
-              <br><br><br><br>
+              
+
+
             </div>
           </div>
           
@@ -734,7 +741,6 @@ export default function ClinicalMealsManager() {
           <select value={filterDept} onChange={(e) => setFilterDept(e.target.value)} className="px-3 py-2 border rounded-lg text-sm bg-slate-50 outline-none md:w-64">
             <option value="ALL">Tất cả Khoa</option>{DEPARTMENT_ORDER.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
-          {/* 🟢 ĐÃ THÊM lang="vi" ĐỂ HIỂN THỊ ĐỊNH DẠNG dd/mm/yyyy */}
           <input 
             type="date" 
             lang="vi" 
@@ -913,7 +919,6 @@ export default function ClinicalMealsManager() {
                     <input type="text" placeholder="Họ tên bệnh nhân" className={INPUT_CLS} value={form.patient_name} onChange={e => setForm({...form, patient_name: e.target.value})} />
                  </div>
                  <div className="grid grid-cols-2 gap-4">
-                    {/* 🟢 ĐÃ THÊM lang="vi" CHO Ô NHẬP NGÀY SINH */}
                     <input 
                       type="date" 
                       lang="vi" 
@@ -949,7 +954,7 @@ export default function ClinicalMealsManager() {
                       Trạng thái do Bếp B1 quản lý
                     </div>
                  </div>
-                 
+                
                  <label className="block text-sm font-medium text-slate-700">Khung bữa ăn
                    <select className={INPUT_CLS} value={form.meal_session || MEAL_SESSIONS[2].code} onChange={e => setForm({...form, meal_session: e.target.value})}>
                      {MEAL_SESSIONS.map(session => (
@@ -957,9 +962,9 @@ export default function ClinicalMealsManager() {
                      ))}
                    </select>
                  </label>
-                 
+                
                  <input type="text" placeholder="Ghi chú (Calo, P, L, G...)" className={INPUT_CLS} value={form.notes || ''} onChange={e => setForm({...form, notes: e.target.value})} />
-                 
+                
                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-3">
                    <label className="block text-sm font-bold text-blue-800">Kiểm tra Dị ứng (Bắt buộc)</label>
                    <select 
@@ -1027,7 +1032,6 @@ export default function ClinicalMealsManager() {
         {deliveryOrder && (
           <SablDeliveryDialog
             order={deliveryOrder}
-            onClose={() => setDeliveryOrder(null)}
             onUpdated={fetchMeals}
           />
         )}

@@ -83,6 +83,9 @@ const DocumentManager = lazy(() => import('./features/documents/DocumentManager'
 const SystemSettings = lazy(() => import('./features/settings/SystemSettings'));
 const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
 
+// M6.4: thêm PosDeviceRegistry để ADMIN liên kết thiết bị POS (fix P1-2)
+const PosDeviceRegistry = lazy(() => import('./features/pos/PosDeviceRegistry'));
+
 // ===== VII. MODULE 02: TRUY XUẤT NGUỒN GỐC & MÃ LÔ NỘI BỘ =====
 const TraceabilityDashboard = lazy(() => import('./features/traceability/TraceabilityDashboard'));
 
@@ -258,6 +261,8 @@ export default function App() {
 
                       {/* 4.5 — CÀI ĐẶT CHỈ ADMIN */}
                       <Route path="/settings" element={<AdminRoute><SystemSettings /></AdminRoute>} />
+                      {/* M6.4: route đăng ký thiết bị POS — chỉ ADMIN (fix P1-2) */}
+                      <Route path="/pos-device-registry" element={<AdminRoute><PosDeviceRegistry /></AdminRoute>} />
                       <Route path="/staff/import" element={<AdminRoute><ImportStaffExcel /></AdminRoute>} />
                       <Route path="/staff/sync" element={<AdminRoute><SyncExternalData /></AdminRoute>} />
                       <Route path="/audit-logs" element={<AdminRoute><AuditLogManager /></AdminRoute>} />

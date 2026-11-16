@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, User, AlertTriangle, Loader2, Plus, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import { Calendar, User, AlertTriangle, Loader2, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';

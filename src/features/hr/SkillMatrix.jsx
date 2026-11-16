@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { GraduationCap, Plus, AlertTriangle, Loader2, Save } from 'lucide-react';
+import { GraduationCap, AlertTriangle, Loader2, Save } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 

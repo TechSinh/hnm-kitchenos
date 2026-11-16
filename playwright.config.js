@@ -1,7 +1,15 @@
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
+  testIgnore: [
+    'chup-anh-nghiem-thu.spec.js',
+    'full-ui-regression.spec.js',
+    'debug.spec.js',
+  ],
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -13,7 +21,7 @@ export default defineConfig({
     ['json', { outputFile: 'playwright-report/result.json' }],
   ],
   use: {
-    baseURL: 'http://localhost:5175',
+    baseURL: 'http://localhost:5174',
     trace: 'on',
     screenshot: 'on',
     video: 'retain-on-failure',

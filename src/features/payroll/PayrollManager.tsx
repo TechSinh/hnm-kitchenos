@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  Calculator, FileSpreadsheet, RefreshCw, Users, Clock, 
+  Calculator, RefreshCw, Users, Clock, 
   AlertTriangle, Banknote, X, 
   ChevronRight, Search, UploadCloud, 
   Settings, Plus, Trash2, Edit

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+ 
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Utensils, Plus, Search, Edit, Trash2, X, Save, 
   Calendar, List, ChevronLeft, ChevronRight,
@@ -9,37 +10,35 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
 
+
 export default function MenuManager() {
-  const fileInputRef = useRef(null);
-  
   const [activeModule, setActiveModule] = useState('THERAPEUTIC');
   const [activeTab, setActiveTab] = useState('CALENDAR');
   
-  const [loading, setLoading] = useState(true);
-  const [dishes, setDishes] = useState([]);
-  const [allBoms, setAllBoms] = useState([]);
-  const [allVersions, setAllVersions] = useState([]); // 🟢 Thêm state lưu phiên bản BOM
-  const [allIngredients, setAllIngredients] = useState([]);
+  const [dishes, setDishes] = useState<any[]>([]);
+  const [allBoms, setAllBoms] = useState<any[]>([]);
+  const [allVersions, setAllVersions] = useState<any[]>([]);
+  const [allIngredients, setAllIngredients] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   
-  const [currentWeekStart, setCurrentWeekStart] = useState(() => {
+  const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => {
     const d = new Date();
     const day = d.getDay();
     const diff = d.getDate() - day + (day === 0 ? -6 : 1);
     return new Date(d.setDate(diff));
   });
-  const [dailyMenus, setDailyMenus] = useState([]);
-  const [showAddMenuModal, setShowAddMenuModal] = useState(null);
+  const [dailyMenus, setDailyMenus] = useState<any[]>([]);
+  const [showAddMenuModal, setShowAddMenuModal] = useState<any>(null);
   const [selectedDishToAdd, setSelectedDishToAdd] = useState('');
 
   const [matrixDate, setMatrixDate] = useState(vietnamDate());
-  const [rawMatrixData, setRawMatrixData] = useState([]);
+  const [rawMatrixData, setRawMatrixData] = useState<any[]>([]);
   const [loadingMatrix, setLoadingMatrix] = useState(false);
   
-  const [canteenServings, setCanteenServings] = useState({});
+  const [canteenServings, setCanteenServings] = useState<Record<string, any>>({});
 
   const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  const [editingId, setEditingId] = useState<any>(null);
   const [form, setForm] = useState({ dish_name: '', category: 'Bệnh lý', standard_price: 0, status: 'ACTIVE' });
 
   const THERAPEUTIC_CATEGORIES = ['Bệnh lý'];
@@ -52,11 +51,10 @@ export default function MenuManager() {
 
   const currentCategories = activeModule === 'THERAPEUTIC' ? THERAPEUTIC_CATEGORIES : CANTEEN_CATEGORIES;
 
+
   // ================= FETCH DATA =================
   const fetchDishes = async () => {
-    setLoading(true);
     try {
-      // 🟢 Lấy thêm bảng hnm_bom_versions để biết phiên bản nào đã duyệt
       const [resDishes, resVersions, resBoms, resIngredients] = await Promise.all([
         supabase.from('hnm_dishes').select('*').order('dish_name', { ascending: true }),
         supabase.from('hnm_bom_versions').select('*'),
@@ -73,10 +71,8 @@ export default function MenuManager() {
       setAllVersions(resVersions.data || []);
       setAllBoms(resBoms.data || []);
       setAllIngredients(resIngredients.data || []);
-    } catch (err) {
+    } catch (err: any) {
       toast.error("Lỗi tải dữ liệu: " + (err?.message || 'Lỗi không xác định'));
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -119,17 +115,20 @@ export default function MenuManager() {
         activeModule === 'THERAPEUTIC' ? THERAPEUTIC_CATEGORIES.includes(d.category) : CANTEEN_CATEGORIES.includes(d.category)
       );
       
-      const menuDishes = menus.map(m => {
-        const dish = activeDishes.find(d => d.id === m.dish_id);
-        return dish ? { ...m, dish_name: dish.dish_name, category: dish.category } : null;
-      }).filter(Boolean);
+      const menuDishes = menus
+        .map(m => {
+          const dish = activeDishes.find(d => d.id === m.dish_id);
+          if (!dish) return null;
+          return { ...m, dish_name: dish.dish_name, category: dish.category };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
 
       if (menuDishes.length === 0) {
         setRawMatrixData([]);
         return;
       }
 
-      let orders = [];
+      let orders: any[] = [];
       if (activeModule === 'THERAPEUTIC') {
         const { data: orderData } = await supabase.from('hnm_therapeutic_orders').select('*').eq('order_date', matrixDate);
         orders = orderData || [];
@@ -138,9 +137,7 @@ export default function MenuManager() {
       const calculated = menuDishes.map(menu => {
         const dishObj = dishes.find(d => d.dish_name === menu.dish_name);
         
-        // 🟢 TÌM ĐÚNG PHIÊN BẢN BOM ĐÃ DUYỆT CỦA MÓN NÀY
         const approvedVersion = allVersions.find(v => v.dish_id === dishObj?.id && v.status === 'APPROVED');
-        // 🟢 LẤY NGUYÊN LIỆU TỪ PHIÊN BẢN ĐÓ
         const dishBoms = approvedVersion ? allBoms.filter(b => b.bom_version_id === approvedVersion.id) : [];
         
         let t2_servings = 0;
@@ -182,14 +179,14 @@ export default function MenuManager() {
       }).filter(Boolean);
 
       setRawMatrixData(calculated);
-    } catch (err) {
+    } catch (err: any) {
       toast.error('Lỗi tải dự trù: ' + (err?.message || 'Lỗi không xác định'));
     } finally {
       setLoadingMatrix(false);
     }
   };
 
-  const getCalculatedServings = (dishGroup) => {
+  const getCalculatedServings = useCallback((dishGroup: any) => {
     if (activeModule === 'THERAPEUTIC') {
       return {
         t2_guest: dishGroup.raw_t2_servings,
@@ -213,12 +210,11 @@ export default function MenuManager() {
       
       return { t2_guest, t2_yb, t4_guest, t4_yb, total: t2_guest + t2_yb + t4_guest + t4_yb };
     }
-  };
+  }, [activeModule, canteenServings]);
 
   const dishFinancials = useMemo(() => {
-    const financials = {};
+    const financials: Record<string, any> = {};
     dishes.forEach(dish => {
-      // 🟢 ÁP DỤNG LOGIC TƯƠNG TỰ ĐỂ TÍNH GIÁ VỐN CHUẨN XÁC
       const approvedVersion = allVersions.find(v => v.dish_id === dish.id && v.status === 'APPROVED');
       const dishBoms = approvedVersion ? allBoms.filter(b => b.bom_version_id === approvedVersion.id) : [];
       let totalCost = 0;
@@ -243,17 +239,20 @@ export default function MenuManager() {
     rawMatrixData.forEach(dishGroup => {
       if (dishGroup.ingredients.length === 1 && dishGroup.ingredients[0].ingredient_name === 'Chưa có định mức') return;
       const calc = getCalculatedServings(dishGroup);
-      dishGroup.ingredients.forEach((ing) => {
+      dishGroup.ingredients.forEach((ing: any) => {
         const orderQty = (ing.dinh_luong * calc.total) / 1000; 
         total += orderQty * ing.price;
       });
     });
     return total;
-  }, [rawMatrixData, canteenServings, activeModule]);
+  }, [rawMatrixData, getCalculatedServings]);
 
   useEffect(() => { fetchDishes(); }, []);
+   
   useEffect(() => { if (activeTab === 'CALENDAR') fetchWeeklyMenus(); }, [activeTab, currentWeekStart]);
+   
   useEffect(() => { if (activeTab === 'BOM_MATRIX') fetchMatrixData(); }, [activeTab, matrixDate, dishes, activeModule, allVersions]);
+
 
   // ================= CÁC HÀM XỬ LÝ KHÁC =================
   const handleAddToCalendar = async () => {
@@ -269,21 +268,23 @@ export default function MenuManager() {
       setShowAddMenuModal(null);
       setSelectedDishToAdd('');
       fetchWeeklyMenus();
-    } catch (err) {
+    } catch (err: any) {
       toast.error("Lỗi thêm thực đơn: " + (err?.message || "Lỗi không xác định"));
     }
   };
 
-  const handleRemoveFromCalendar = async (id) => {
+  const handleRemoveFromCalendar = async (id: any) => {
     if (!window.confirm("Bỏ món này khỏi thực đơn?")) return;
     try {
       await supabase.from('hnm_daily_menus').delete().eq('id', id);
       toast.success("Đã xóa khỏi lịch!");
       fetchWeeklyMenus();
-    } catch (err) { toast.error("Lỗi xóa"); }
+    } catch {
+      toast.error("Lỗi xóa");
+    }
   };
 
-  const handleSave = async (e) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.dish_name) return toast.error("Vui lòng nhập tên món ăn!");
     try {
@@ -293,27 +294,31 @@ export default function MenuManager() {
       toast.success('Lưu thành công!');
       setShowModal(false);
       fetchDishes();
-    } catch (err) { toast.error("Lỗi lưu: " + (err?.message || 'Lỗi')); }
+    } catch (err: any) {
+      toast.error("Lỗi lưu: " + (err?.message || 'Lỗi'));
+    }
   };
 
-  const handleHardDelete = async (id) => {
+  const handleHardDelete = async (id: any) => {
     if (!window.confirm("Xóa vĩnh viễn món này?")) return;
     try {
       await supabase.from('hnm_dishes').delete().eq('id', id);
       toast.success("Đã xóa món ăn!");
       fetchDishes();
-    } catch (err) { toast.error("Lỗi xóa"); }
+    } catch {
+      toast.error("Lỗi xóa");
+    }
   };
 
   const handleCreatePO = async () => {
     if (rawMatrixData.length === 0) return toast.warning("Không có dữ liệu để tạo PO!");
     
-    const itemsToPO = {};
+    const itemsToPO: Record<string, { quantity: number; price: number }> = {};
     rawMatrixData.forEach(dishGroup => {
       if (dishGroup.ingredients.length === 1 && dishGroup.ingredients[0].ingredient_name === 'Chưa có định mức') return;
       const calc = getCalculatedServings(dishGroup);
 
-      dishGroup.ingredients.forEach((ing) => {
+      dishGroup.ingredients.forEach((ing: any) => {
         const orderQty = (ing.dinh_luong * calc.total) / 1000;
         if (orderQty > 0) {
           if (!itemsToPO[ing.ingredient_name]) itemsToPO[ing.ingredient_name] = { quantity: 0, price: ing.price };
@@ -339,7 +344,9 @@ export default function MenuManager() {
       } else {
         throw new Error("Lỗi không xác định từ Database");
       }
-    } catch (err) { toast.error("Lỗi tạo PO: " + err.message); }
+    } catch (err: any) {
+      toast.error("Lỗi tạo PO: " + err.message);
+    }
   };
 
   const exportMatrixToExcel = async () => {
@@ -353,8 +360,9 @@ export default function MenuManager() {
     );
   }, [dishes, searchTerm, currentCategories]);
 
-  const formatVND = (amount) => new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
+  const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
   const weekDays = Array.from({ length: 7 }).map((_, i) => { const d = new Date(currentWeekStart); d.setDate(d.getDate() + i); return d; });
+
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -554,17 +562,17 @@ export default function MenuManager() {
 
                     const calc = getCalculatedServings(dishGroup);
 
-                    const handleCanteenChange = (field, val) => {
+                    const handleCanteenChange = (field: string, val: number) => {
                       setCanteenServings(prev => ({
                         ...prev,
                         [dishGroup.dish_name]: {
-                          ...prev[dishGroup.dish_name] || { t2_guest: 0, t2_yb: 0, t4_guest: 0, t4_yb: 0 },
+                          ...(prev[dishGroup.dish_name] || { t2_guest: 0, t2_yb: 0, t4_guest: 0, t4_yb: 0 }),
                           [field]: val
                         }
                       }));
                     };
 
-                    return dishGroup.ingredients.map((ing, iIdx) => {
+                    return dishGroup.ingredients.map((ing: any, iIdx: number) => {
                       const orderQty = (ing.dinh_luong * calc.total) / 1000;
                       const rowCost = orderQty * ing.price;
 

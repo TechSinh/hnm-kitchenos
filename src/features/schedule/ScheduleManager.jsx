@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, 
-  Plus, X, RefreshCw, Sun, Moon, Sunset, Users, UserCheck, Trash2, ShieldAlert
+  Plus, X, RefreshCw, Sun, Moon, Sunset, Users, UserCheck, ShieldAlert
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';

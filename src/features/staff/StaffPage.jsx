@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { 
   Plus, Edit, Trash2, Search, Users, X, 
-  CheckCircle, Clock, CreditCard, ChevronDown, User, RefreshCw,
+  CheckCircle, CreditCard, ChevronDown, User, RefreshCw,
   UserCircle, Wallet, Calculator, Loader2, ShieldAlert, Fingerprint
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';

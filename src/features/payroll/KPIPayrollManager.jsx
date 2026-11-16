@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calculator, Calendar, Save, Award, TrendingUp, ChefHat, Banknote, AlertTriangle } from 'lucide-react';
+import { Calendar, Save, Award, Banknote, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 

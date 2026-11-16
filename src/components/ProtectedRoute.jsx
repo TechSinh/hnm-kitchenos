@@ -3,6 +3,9 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { ShieldAlert } from 'lucide-react';
 
+/**
+ * @param {{ allowedRoles?: string[] | null }} props
+ */
 export default function ProtectedRoute({ allowedRoles = null }) {
   const { session, role: userRole, loading } = useAuth();
 
@@ -20,10 +23,10 @@ export default function ProtectedRoute({ allowedRoles = null }) {
   if (!session) {
     return <Navigate to="/login" replace />;
   }
-  
-  // ✅ FIX: Chuẩn hóa cả 2 mảng về chữ HOA để so sánh chính xác
+
+  // Chuẩn hóa cả 2 mảng về chữ HOA để so sánh chính xác
   const normalizedUserRole = userRole?.toUpperCase() || '';
-  const normalizedAllowedRoles = allowedRoles?.map(r => r.toUpperCase()) || null;
+  const normalizedAllowedRoles = allowedRoles?.map((r) => r.toUpperCase()) || null;
 
   if (normalizedAllowedRoles && !normalizedAllowedRoles.includes(normalizedUserRole)) {
     return (
@@ -33,7 +36,10 @@ export default function ProtectedRoute({ allowedRoles = null }) {
         </div>
         <h2 className="text-2xl font-bold text-slate-800 mb-2">Truy cập bị từ chối!</h2>
         <p className="text-slate-500 mb-6">Tài khoản của bạn ({userRole}) không có quyền truy cập trang này.</p>
-        <button onClick={() => window.location.href = '/'} className="px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition">
+        <button
+          onClick={() => (window.location.href = '/')}
+          className="px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition"
+        >
           Về trang chủ
         </button>
       </div>

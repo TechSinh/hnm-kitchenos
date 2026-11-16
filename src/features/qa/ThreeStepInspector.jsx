@@ -1,11 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-import SopQuickReference from '../../components/SopQuickReference';
-import { validateInspection } from './foodSafetyRules.mjs';
-import { 
-  ClipboardCheck, Plus, Search, Loader2, X, 
-  CheckCircle2, AlertTriangle, Thermometer, Scale, 
+import {
+  ClipboardCheck, Plus, Search, Loader2, X, Thermometer, Scale,
   Clock, FileSignature, Box, Printer,
   UploadCloud
 } from 'lucide-react';
@@ -28,11 +25,24 @@ const INITIAL_FORM_DATA = {
   coldTemperature: true,
   documents: true,
   expiry: true,
-  separateTools: true, 
+  separateTools: true,
   timeUnder2Hours: true,
   rejectReason: '',
   evidence_url: ''
 };
+
+// Component must live at module level — React resets state if it's recreated on every render
+function CriteriaToggle({ label, field, formData, setFormData }) {
+  return (
+    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
+      <span className="text-sm font-semibold text-slate-700">{label}</span>
+      <div className="flex gap-1">
+        <button type="button" onClick={() => setFormData({ ...formData, [field]: true })} className={`px-3 py-1 rounded text-xs font-bold transition ${formData[field] ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Đạt</button>
+        <button type="button" onClick={() => setFormData({ ...formData, [field]: false })} className={`px-3 py-1 rounded text-xs font-bold transition ${!formData[field] ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Lỗi</button>
+      </div>
+    </div>
+  );
+}
 
 export default function ThreeStepInspector() {
   const [inspections, setInspections] = useState([]);
@@ -88,13 +98,13 @@ export default function ThreeStepInspector() {
   // --- FILTER DATA ---
   const filteredInspections = useMemo(() => {
     return inspections.filter(item => {
-      const matchSearch = 
+      const matchSearch =
         (item.dish_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (item.sample_box_code && item.sample_box_code.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (item.inspector_signature || '').toLowerCase().includes(searchTerm.toLowerCase());
-      
+
       const matchStep = filterStep === 'ALL' || item.step_type.toString() === filterStep;
-      
+
       return matchSearch && matchStep;
     });
   }, [inspections, searchTerm, filterStep]);
@@ -158,9 +168,9 @@ export default function ThreeStepInspector() {
         const { error: uploadError } = await supabase.storage
           .from('qa_evidences')
           .upload(fileName, imageFile);
-          
+
         if (uploadError) throw new Error("Lỗi upload ảnh: " + uploadError.message);
-        
+
         const { data: { publicUrl } } = supabase.storage.from('qa_evidences').getPublicUrl(fileName);
         uploadedUrl = publicUrl;
       }
@@ -237,16 +247,6 @@ export default function ThreeStepInspector() {
   const checkIsExpired = (expiryTime) => new Date(expiryTime) < new Date();
   const handlePrint = () => window.print();
 
-  const CriteriaToggle = ({ label, field }) => (
-    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
-      <span className="text-sm font-semibold text-slate-700">{label}</span>
-      <div className="flex gap-1">
-        <button type="button" onClick={() => setFormData({...formData, [field]: true})} className={`px-3 py-1 rounded text-xs font-bold transition ${formData[field] ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Đạt</button>
-        <button type="button" onClick={() => setFormData({...formData, [field]: false})} className={`px-3 py-1 rounded text-xs font-bold transition ${!formData[field] ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Lỗi</button>
-      </div>
-    </div>
-  );
-
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto pb-10 relative">
       <style>{`
@@ -262,7 +262,7 @@ export default function ThreeStepInspector() {
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 no-print">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><ClipboardCheck className="text-emerald-600" /> Sổ Kiểm thực 3 Bước & Lưu mẫu</h1>
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><ClipboardCheck className="text-emerald-600" /> Sổ Kiểm thực 3 Bước &amp; Lưu mẫu</h1>
           <p className="text-sm text-slate-500 mt-1">Tuân thủ QĐ 1246/QĐ-BYT (Lưu mẫu 24h, nhiệt độ 2-8°C)</p>
         </div>
         <button onClick={handleOpenModal} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 transition"><Plus size={18} /> Ghi nhận Kiểm thực</button>
@@ -286,7 +286,7 @@ export default function ThreeStepInspector() {
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
               <tr>
-                <th className="p-4 font-semibold">Món ăn & Bước</th>
+                <th className="p-4 font-semibold">Món ăn &amp; Bước</th>
                 <th className="p-4 font-semibold">Thông tin Lưu mẫu</th>
                 <th className="p-4 font-semibold">Điều kiện bảo quản</th>
                 <th className="p-4 font-semibold">Hạn lưu mẫu</th>
@@ -360,7 +360,7 @@ export default function ThreeStepInspector() {
               <h2 className="text-lg font-bold flex items-center gap-2"><ClipboardCheck className="text-emerald-400" /> Ghi nhận Kiểm thực</h2>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white"><X size={20}/></button>
             </div>
-            
+
             <div className="p-6 space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Mẻ sản xuất Bếp B1 <span className="text-red-500">*</span></label>
@@ -386,10 +386,10 @@ export default function ThreeStepInspector() {
                 <div className="space-y-2 rounded-xl border border-slate-200 p-3 bg-white">
                   <h4 className="font-bold text-slate-700 text-sm mb-2">Kiểm tra tiếp nhận</h4>
                   <div className="grid grid-cols-2 gap-2">
-                    <CriteriaToggle label="Cảm quan" field="sensory" />
-                    <CriteriaToggle label="Nhiệt độ hàng lạnh" field="coldTemperature" />
-                    <CriteriaToggle label="Hồ sơ pháp lý" field="documents" />
-                    <CriteriaToggle label="Hạn sử dụng" field="expiry" />
+                    <CriteriaToggle label="Cảm quan" field="sensory" formData={formData} setFormData={setFormData} />
+                    <CriteriaToggle label="Nhiệt độ hàng lạnh" field="coldTemperature" formData={formData} setFormData={setFormData} />
+                    <CriteriaToggle label="Hồ sơ pháp lý" field="documents" formData={formData} setFormData={setFormData} />
+                    <CriteriaToggle label="Hạn sử dụng" field="expiry" formData={formData} setFormData={setFormData} />
                   </div>
                   {(!formData.sensory || !formData.coldTemperature || !formData.documents || !formData.expiry) && (
                     <div className="mt-3">
@@ -413,7 +413,7 @@ export default function ThreeStepInspector() {
                       <input type="number" step="0.1" className="w-full rounded-xl border p-2 mt-1 focus:ring-emerald-500" value={formData.coreTemp} onChange={e => setFormData({ ...formData, coreTemp: e.target.value })} required />
                     </label>
                   </div>
-                  <CriteriaToggle label="Dụng cụ sống/chín đã tách biệt" field="separateTools" />
+                  <CriteriaToggle label="Dụng cụ sống/chín đã tách biệt" field="separateTools" formData={formData} setFormData={setFormData} />
                 </div>
               )}
 
@@ -423,7 +423,7 @@ export default function ThreeStepInspector() {
                   <label className="block text-sm font-semibold">Nhiệt độ giữ nóng (°C) <span className="text-red-500">*</span>
                     <input type="number" step="0.1" className="w-full rounded-xl border p-2 mt-1 focus:ring-emerald-500" value={formData.holdingTemp} onChange={e => setFormData({ ...formData, holdingTemp: e.target.value })} required />
                   </label>
-                  <CriteriaToggle label="Thời gian từ nấu đến ăn < 2 giờ" field="timeUnder2Hours" />
+                  <CriteriaToggle label="Thời gian từ nấu đến ăn < 2 giờ" field="timeUnder2Hours" formData={formData} setFormData={setFormData} />
                 </div>
               )}
 
@@ -465,7 +465,7 @@ export default function ThreeStepInspector() {
                 <input type="text" value={formData.inspector_signature} onChange={(e) => setFormData({...formData, inspector_signature: e.target.value})} placeholder="VD: Nguyễn Văn A" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700" required />
               </div>
             </div>
-            
+
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3 sticky bottom-0">
               <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
               <button onClick={handleSave} disabled={submitting} className="px-6 py-2 text-sm font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2">
@@ -497,7 +497,7 @@ export default function ThreeStepInspector() {
 
             <div className="space-y-4 text-base leading-relaxed">
               <p><strong>Hôm nay, ngày {new Date(printTarget.created_at).getDate()} tháng {new Date(printTarget.created_at).getMonth() + 1} năm {new Date(printTarget.created_at).getFullYear()}</strong></p>
-              
+
               <p><strong>1. Thông tin mẻ sản xuất:</strong></p>
               <ul className="list-disc pl-6 space-y-2">
                 <li><strong>Tên món ăn:</strong> {printTarget.dish_name}</li>
@@ -528,7 +528,7 @@ export default function ThreeStepInspector() {
                     <li>Thời gian từ nấu đến ăn {'<'} 2h: {printTarget.inspection_details?.timeUnder2Hours ? 'Đạt' : 'Không đạt'}</li>
                   </ul>
                 )}
-                
+
                 {printTarget.inspection_details?.evidence_url && (
                   <div className="mt-4">
                     <p className="font-bold mb-2">Ảnh minh chứng:</p>

@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Calculator, Calendar, CheckCircle, Save, AlertTriangle, Truck } from 'lucide-react';
+import { Calculator, Calendar, CheckCircle, Save, Truck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
-import { Link } from 'react-router-dom';
 
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
@@ -11,12 +10,15 @@ import ErrorState from '../../components/ErrorState';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
+// Sinh mã PO mỗi lần gọi — đặt module-level để React Compiler không bắt lỗi purity
+const makePoCode = () => `PO-AUTO-${Date.now().toString().slice(-6)}`;
+
 export default function POAutoCalculator() {
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [data, setData] = useState([]);
-  
+
   // State cho việc tạo PO
   const [suppliers, setSuppliers] = useState([]);
   const [selectedSupplier, setSelectedSupplier] = useState('');
@@ -37,20 +39,20 @@ export default function POAutoCalculator() {
     setLoading(true);
     setError(null);
     setSelectedItems({}); // Reset lại lựa chọn
-    
+
     try {
       const { data: rpcData, error: rpcError } = await supabase.rpc('calculate_po_demand', { p_date: date });
       if (rpcError) throw rpcError;
-      
+
       setData(rpcData || []);
-      
+
       // Mặc định tick chọn tất cả các món cần mua
       const initialSelected = {};
       (rpcData || []).forEach((item, idx) => {
         initialSelected[idx] = true;
       });
       setSelectedItems(initialSelected);
-      
+
     } catch (err) {
       setError(err.message);
     } finally {
@@ -78,8 +80,8 @@ export default function POAutoCalculator() {
 
     setIsCreating(true);
     try {
-      const poCode = `PO-AUTO-${Date.now().toString().slice(-6)}`;
-      
+      const poCode = makePoCode();
+
       // 1. Tạo header PO
       const { data: poData, error: poError } = await supabase.from('purchase_orders').insert([{
         po_code: poCode,
@@ -89,7 +91,7 @@ export default function POAutoCalculator() {
         total_amount: totalAmount,
         status: 'DRAFT' // Trạng thái nháp, chờ duyệt
       }]).select().single();
-      
+
       if (poError) throw poError;
 
       // 2. Tạo chi tiết PO
@@ -107,7 +109,7 @@ export default function POAutoCalculator() {
 
       toast.success('Tạo Đơn mua hàng nháp thành công!');
       setData([]); // Xóa bảng sau khi tạo
-      
+
     } catch (err) {
       toast.error('Lỗi tạo PO: ' + err.message);
     } finally {
@@ -119,20 +121,20 @@ export default function POAutoCalculator() {
     <ErrorBoundary>
       <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
         <div className="max-w-6xl mx-auto space-y-6">
-          
+
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
                 <Calculator className="w-7 h-7 text-blue-600" /> Tự động tính Nhu cầu Mua hàng
               </h1>
-              <p className="text-slate-500 mt-1 text-sm">Dựa trên Kế hoạch nấu & Định mức BOM để đề xuất số lượng cần mua</p>
+              <p className="text-slate-500 mt-1 text-sm">Dựa trên Kế hoạch nấu &amp; Định mức BOM để đề xuất số lượng cần mua</p>
             </div>
-            
+
             <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
               <Calendar size={18} className="text-slate-400 ml-2" />
-              <input 
-                type="date" 
-                value={date} 
+              <input
+                type="date"
+                value={date}
                 onChange={(e) => setDate(e.target.value)}
                 className="font-bold text-slate-700 outline-none bg-transparent py-1"
               />
@@ -154,7 +156,7 @@ export default function POAutoCalculator() {
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-6 animate-fadeIn">
               <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
                 <h2 className="font-bold text-slate-800">Danh sách Nguyên liệu cần mua</h2>
-                <p className="text-sm text-slate-500">Đã tự động cộng hao hụt & trừ tồn kho</p>
+                <p className="text-sm text-slate-500">Đã tự động cộng hao hụt &amp; trừ tồn kho</p>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm whitespace-nowrap">
@@ -196,8 +198,8 @@ export default function POAutoCalculator() {
               <div className="p-4 border-t bg-slate-50 flex flex-col md:flex-row justify-between items-center gap-4">
                 <div className="flex items-center gap-3 w-full md:w-auto">
                   <Truck className="text-slate-400" />
-                  <select 
-                    value={selectedSupplier} 
+                  <select
+                    value={selectedSupplier}
                     onChange={(e) => setSelectedSupplier(e.target.value)}
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold bg-white outline-none focus:ring-2 focus:ring-blue-100 min-w-[250px]"
                   >
@@ -207,14 +209,14 @@ export default function POAutoCalculator() {
                     ))}
                   </select>
                 </div>
-                
+
                 <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
                   <div className="text-right">
                     <p className="text-xs text-slate-500 font-bold uppercase">Tổng tiền dự kiến</p>
                     <p className="text-2xl font-black text-blue-600">{formatMoney(totalAmount)}</p>
                   </div>
-                  <button 
-                    onClick={handleCreatePO} 
+                  <button
+                    onClick={handleCreatePO}
                     disabled={isCreating || !selectedSupplier || totalAmount === 0}
                     className="px-6 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50 transition shadow-lg shadow-blue-200 flex items-center gap-2"
                   >
@@ -227,10 +229,10 @@ export default function POAutoCalculator() {
 
           {!loading && !error && data.length === 0 && (
             <div className="mt-8">
-              <EmptyState 
-                icon={CheckCircle} 
-                title="Kho đủ nguyên liệu" 
-                description="Dựa trên kế hoạch nấu ngày hôm nay, tồn kho hiện tại đã đủ để đáp ứng. Không cần mua thêm!" 
+              <EmptyState
+                icon={CheckCircle}
+                title="Kho đủ nguyên liệu"
+                description="Dựa trên kế hoạch nấu ngày hôm nay, tồn kho hiện tại đã đủ để đáp ứng. Không cần mua thêm!"
                 action={{ label: 'Chọn ngày khác', onClick: () => document.querySelector('input[type="date"]').showPicker() }}
               />
             </div>

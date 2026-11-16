@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FileText, BarChart3, ListChecks, PlusCircle, Search,
+  FileText, ListChecks, PlusCircle,
   RefreshCw, AlertTriangle, X, CheckCircle2, History
 } from 'lucide-react';
 import { isMockDataEnabled, supabase } from '../../lib/supabase';

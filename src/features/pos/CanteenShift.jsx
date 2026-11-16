@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, Play, Square, Calculator, AlertTriangle, CheckCircle, ReceiptText, X } from 'lucide-react';
+import { Clock, Play, Square, AlertTriangle, CheckCircle, ReceiptText, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
