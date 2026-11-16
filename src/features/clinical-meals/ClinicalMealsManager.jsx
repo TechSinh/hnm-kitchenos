@@ -6,10 +6,8 @@ import { toast } from 'sonner';
 import { printThermalLabel } from '../../utils/thermalLabel.mjs';
 import SablDeliveryDialog from './SablDeliveryDialog';
 import { subscribeWithRetry } from '../../lib/realtimeRetry';
-import * as XLSX from 'xlsx';
-import * as pdfjsLib from 'pdfjs-dist';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
+import { extractTextFromPDF } from './clinicalMealsPdf.mjs';
+import { parseExcelFile, exportMealsToCSV } from './clinicalMealsExcel.mjs';
 
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
@@ -98,17 +96,7 @@ const normalizeTherapeuticOrder = (order) => {
   };
 };
 
-const extractTextFromPDF = async (file) => {
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  let fullText = '';
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const textContent = await page.getTextContent();
-    fullText += textContent.items.map(item => item.str).join(' ') + '\n';
-  }
-  return fullText;
-};
+// extractTextFromPDF đã chuyển sang ./clinicalMealsPdf.mjs (dynamic import pdfjs-dist)
 
 export default function ClinicalMealsManager() {
   const [meals, setMeals] = useState([]);
@@ -233,11 +221,7 @@ export default function ClinicalMealsManager() {
         }
         if (payloads.length === 0) throw new Error("Không đọc được dữ liệu từ PDF. Vui lòng kiểm tra lại định dạng.");
       } else {
-        const arrayBuffer = await file.arrayBuffer(); 
-        const wb = XLSX.read(arrayBuffer, { type: 'array' });
-        const wsname = wb.SheetNames[0];
-        const ws = wb.Sheets[wsname];
-        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        const rows = await parseExcelFile(file);
         
         if (rows.length === 0) throw new Error("File Excel trống!");
 
@@ -332,20 +316,8 @@ export default function ClinicalMealsManager() {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
   };
 
-  const handleExportCSV = () => {
-    const ws = XLSX.utils.json_to_sheet(meals.map(m => ({
-      'Mã điều trị': m.patient_pid,
-      'Tên Khoa / Bệnh nhân': m.patient_name,
-      'Khoa': m.dept,
-      'Buồng/Giường': m.room_bed,
-      'Mã suất ăn': m.hospital_diet_code || '',
-      'Số lượng': m.quantity,
-      'Đơn giá': m.unit_price,
-      'Trạng thái': STATUS[m.status]?.label || m.status
-    })));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'DanhSachYLe');
-    XLSX.writeFile(wb, `Bao_cao_suat_an_${new Date().toISOString().split('T')[0]}.csv`, { bookType: 'csv' });
+  const handleExportCSV = async () => {
+    await exportMealsToCSV(meals, STATUS);
     toast.success("Đã xuất file CSV. Bạn có thể mở bằng Google Sheets!");
   };
 
