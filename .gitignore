@@ -28,3 +28,21 @@ change-reports/
 .env.local
 .env.*.local
 
+
+# Playwright auth state - NEVER commit
+tests/e2e/.auth/
+
+# Test logs
+test-output.log
+*-output.log
+
+
+# Playwright auth state - NEVER commit
+tests/e2e/.auth/
+
+# Test logs
+test-output.log
+*-output.log
+_m6_5_verify.mjs
+tests/e2e/05_Issue_log.xlsx
+
