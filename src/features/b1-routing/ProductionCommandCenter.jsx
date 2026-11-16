@@ -105,7 +105,7 @@ function ProductionCommandCenterPanel({ userId }) {
     try {
       return { request: recoverStatusRequest(sessionStorage, statusStorageKey), error: '' };
     } catch (error) {
-      return { request: null, error: `Không khôi phục được yêu cầu lâm sàng: ${error.message}` };
+      return { request: null, error: `Khôi phục yêu cầu lâm sàng thất bại: ${error.message}` };
     }
   });
   const [pendingStatus, setPendingStatus] = useState(statusRecovery.request);
@@ -128,39 +128,78 @@ function ProductionCommandCenterPanel({ userId }) {
   
   const [showImportCost, setShowImportCost] = useState(false);
 
+  // M7.4: guard cho effect SAVE — chỉ save sau khi effect LOAD xong
+  const planLoadedRef = useRef(false);
+
   const getPreviousDate = (date) => {
     const value = new Date(`${date}T12:00:00`);
     value.setDate(value.getDate() - 1);
     return value.toISOString().slice(0, 10);
   };
 
+  // M7.4: Effect LOAD — Supabase trước, fallback localStorage, auto-migrate lần đầu
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(`hnm-production-plan-${selectedDate}`);
-      setProductionPlan(stored ? JSON.parse(stored) : {});
-      const storedCosts = localStorage.getItem(`hnm-production-cost-${selectedDate}`);
-      setProductionCosts(storedCosts ? JSON.parse(storedCosts) : {});
-      const storedTherapeuticPlan = localStorage.getItem(`hnm-therapeutic-plan-${selectedDate}`);
-      setTherapeuticPlan(storedTherapeuticPlan ? JSON.parse(storedTherapeuticPlan) : {});
-      const storedTherapeuticCosts = localStorage.getItem(`hnm-therapeutic-cost-${selectedDate}`);
-      setTherapeuticCosts(storedTherapeuticCosts ? JSON.parse(storedTherapeuticCosts) : {});
-      const storedAttachments = localStorage.getItem(`hnm-production-cost-files-${selectedDate}`);
-      setCostAttachments(storedAttachments ? JSON.parse(storedAttachments) : []);
-    } catch {
-      setProductionPlan({});
-      setProductionCosts({});
-      setTherapeuticPlan({});
-      setTherapeuticCosts({});
-      setCostAttachments([]);
-    }
+    planLoadedRef.current = false;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('hnm_production_plans')
+          .select('plan_type, item_id, planned_quantity, unit_cost, attachments')
+          .eq('plan_date', selectedDate);
+        if (error) throw error;
+
+        if (!cancelled && data && data.length > 0) {
+          const plan = {}, costs = {}, tplan = {}, tcosts = {};
+          let attach = [];
+          data.forEach(row => {
+            if (row.item_id === '__attachments__') attach = row.attachments || [];
+            else if (row.plan_type === 'GENERAL') { plan[row.item_id] = Number(row.planned_quantity); costs[row.item_id] = Number(row.unit_cost); }
+            else if (row.plan_type === 'THERAPEUTIC') { tplan[row.item_id] = Number(row.planned_quantity); tcosts[row.item_id] = Number(row.unit_cost); }
+          });
+          setProductionPlan(plan); setProductionCosts(costs);
+          setTherapeuticPlan(tplan); setTherapeuticCosts(tcosts);
+          setCostAttachments(attach);
+          planLoadedRef.current = true;
+          return;
+        }
+
+        const plan = JSON.parse(localStorage.getItem(`hnm-production-plan-${selectedDate}`) || '{}');
+        const costs = JSON.parse(localStorage.getItem(`hnm-production-cost-${selectedDate}`) || '{}');
+        const tplan = JSON.parse(localStorage.getItem(`hnm-therapeutic-plan-${selectedDate}`) || '{}');
+        const tcosts = JSON.parse(localStorage.getItem(`hnm-therapeutic-cost-${selectedDate}`) || '{}');
+        const attach = JSON.parse(localStorage.getItem(`hnm-production-cost-files-${selectedDate}`) || '[]');
+
+        if (!cancelled) {
+          setProductionPlan(plan); setProductionCosts(costs);
+          setTherapeuticPlan(tplan); setTherapeuticCosts(tcosts);
+          setCostAttachments(attach);
+        }
+
+        const rows = [];
+        Object.entries(plan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(costs[id]) || 0, attachments: [] }));
+        Object.entries(tplan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'THERAPEUTIC', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(tcosts[id]) || 0, attachments: [] }));
+        if (attach.length > 0) rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: '__attachments__', planned_quantity: 0, unit_cost: 0, attachments: attach });
+
+        if (!cancelled && rows.length > 0) {
+          await supabase.from('hnm_production_plans').upsert(rows, { onConflict: 'plan_date,plan_type,item_id' });
+          console.info('[M7.4] Migrated', rows.length, 'plan rows from localStorage');
+        }
+        planLoadedRef.current = true;
+      } catch (err) {
+        console.error('[M7.4] Plan load error:', err);
+        if (!cancelled) planLoadedRef.current = true;
+      }
+    })();
+
+    return () => { cancelled = true; };
   }, [selectedDate]);
 
-  // 🟢 TỰ ĐỘNG LINK DỮ LIỆU TỪ Y LỆNH VÀ ĐIỀU CHỈNH SUẤT ĂN VÀO BẢNG DỰ TRÙ
+  // TỰ ĐỘNG LINK DỮ LIỆU TỪ Y LỆNH VÀ ĐIỀU CHỈNH SUẤT ĂN VÀO BẢNG DỰ TRÙ
   useEffect(() => {
-    // 1. Tính tổng từ Y lệnh (hnm_therapeutic_orders)
     const orderTotals = {};
     orders.forEach(order => {
-      // Map từ tên món và buổi ăn sang ID của THERAPEUTIC_ITEMS
       let matchedId = null;
       const dietName = (order.diet_name || '').toLowerCase();
       const session = (order.meal_session || '').toLowerCase();
@@ -179,10 +218,8 @@ function ProductionCommandCenterPanel({ userId }) {
       }
     });
 
-    // 2. Tính tổng từ Điều chỉnh (hnm_meal_adjustments)
     const adjustTotals = {};
     departmentAdjustments.forEach(adj => {
-      // Chỉ lấy các điều chỉnh liên quan đến bệnh lý (nếu có phân loại, tạm thời cộng hết vào theo buổi)
       const mealType = (adj.meal_type || '').toLowerCase();
       let matchedId = null;
       if (mealType.includes('trưa')) matchedId = 'therapeutic_rice_lunch';
@@ -194,15 +231,12 @@ function ProductionCommandCenterPanel({ userId }) {
       }
     });
 
-    // 3. Cập nhật State (Chỉ chạy nếu tab Suất ăn bệnh lý đang có dữ liệu mới)
     setTherapeuticPlan(prev => {
       const newPlan = { ...prev };
       THERAPEUTIC_ITEMS.forEach(item => {
         const fromOrders = orderTotals[item.id] || 0;
         const fromAdjustments = adjustTotals[item.id] || 0;
         const totalCalculated = Math.max(0, fromOrders + fromAdjustments);
-        
-        // Chỉ tự động gán nếu người dùng chưa ghi đè (hoặc số cũ khác số mới)
         newPlan[item.id] = totalCalculated;
       });
       return newPlan;
@@ -216,16 +250,31 @@ function ProductionCommandCenterPanel({ userId }) {
   const updateTherapeuticPlan = (itemId, quantity) => {
     setTherapeuticPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
   };
-  const saveProductionPlan = () => {
+
+  // M7.4: Save Production Plan — vừa Supabase vừa localStorage backup
+  const saveProductionPlan = async () => {
     try {
+      const rows = [];
+      Object.entries(productionPlan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(productionCosts[id]) || 0, attachments: [] }));
+      Object.entries(therapeuticPlan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'THERAPEUTIC', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(therapeuticCosts[id]) || 0, attachments: [] }));
+      if (costAttachments.length > 0) rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: '__attachments__', planned_quantity: 0, unit_cost: 0, attachments: costAttachments });
+
+      if (rows.length > 0) {
+        const { error } = await supabase.from('hnm_production_plans')
+          .upsert(rows, { onConflict: 'plan_date,plan_type,item_id' });
+        if (error) throw error;
+      }
+
+      // Backup localStorage (transition period)
       localStorage.setItem(`hnm-production-plan-${selectedDate}`, JSON.stringify(productionPlan));
       localStorage.setItem(`hnm-production-cost-${selectedDate}`, JSON.stringify(productionCosts));
       localStorage.setItem(`hnm-therapeutic-plan-${selectedDate}`, JSON.stringify(therapeuticPlan));
       localStorage.setItem(`hnm-therapeutic-cost-${selectedDate}`, JSON.stringify(therapeuticCosts));
       localStorage.setItem(`hnm-production-cost-files-${selectedDate}`, JSON.stringify(costAttachments));
+
       toast.success(`Đã lưu kế hoạch dự trù ngày ${selectedDate}`);
     } catch (error) {
-      toast.error(`Không lưu được kế hoạch: ${error?.message || 'Trình duyệt từ chối lưu dữ liệu'}`);
+      toast.error(`Không lưu được kế hoạch: ${error?.message || 'Lỗi kết nối'}`);
     }
   };
   const updateProductionCost = (itemId, value) => {
@@ -234,6 +283,31 @@ function ProductionCommandCenterPanel({ userId }) {
   const updateTherapeuticCost = (itemId, value) => {
     setTherapeuticCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
+
+  // M7.4: Effect SAVE — auto-save Supabase + backup localStorage khi state thay đổi
+  useEffect(() => {
+    if (!planLoadedRef.current) return;
+    if (Object.keys(productionPlan).length === 0 &&
+        Object.keys(therapeuticPlan).length === 0 &&
+        costAttachments.length === 0) return;
+
+    const rows = [];
+    Object.entries(productionPlan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(productionCosts[id]) || 0, attachments: [] }));
+    Object.entries(therapeuticPlan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'THERAPEUTIC', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(therapeuticCosts[id]) || 0, attachments: [] }));
+    if (costAttachments.length > 0) rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: '__attachments__', planned_quantity: 0, unit_cost: 0, attachments: costAttachments });
+
+    if (rows.length > 0) {
+      supabase.from('hnm_production_plans')
+        .upsert(rows, { onConflict: 'plan_date,plan_type,item_id' })
+        .then(({ error }) => { if (error) console.error('[M7.4] Plan save error:', error); });
+    }
+
+    localStorage.setItem(`hnm-production-plan-${selectedDate}`, JSON.stringify(productionPlan));
+    localStorage.setItem(`hnm-production-cost-${selectedDate}`, JSON.stringify(productionCosts));
+    localStorage.setItem(`hnm-therapeutic-plan-${selectedDate}`, JSON.stringify(therapeuticPlan));
+    localStorage.setItem(`hnm-therapeutic-cost-${selectedDate}`, JSON.stringify(therapeuticCosts));
+    localStorage.setItem(`hnm-production-cost-files-${selectedDate}`, JSON.stringify(costAttachments));
+  }, [productionPlan, productionCosts, therapeuticPlan, therapeuticCosts, costAttachments, selectedDate]);
 
   const getDefaultCost = useCallback((itemId) => {
     const normalItem = PLAN_ITEMS.find((item) => item.id === itemId);
@@ -250,18 +324,15 @@ function ProductionCommandCenterPanel({ userId }) {
   const getProductionCost = useCallback((itemId) =>
     Number(productionCosts[itemId] ?? getDefaultCost(itemId)), [productionCosts, getDefaultCost]);
   
-  // 🟢 ĐỒNG BỘ GIÁ BÁN TỪ Y LỆNH HOẶC CẤU HÌNH
   const getTherapeuticPrice = useCallback((itemId) => {
     const item = THERAPEUTIC_ITEMS.find(i => i.id === itemId);
     if (!item) return 0;
     
-    // Lấy giá thực tế từ y lệnh (nếu có giá lưu trong order_price hoặc price)
     const orderWithPrice = orders.find(o => o.meal_session === item.session && o.price);
     if (orderWithPrice) {
       return Number(orderWithPrice.price);
     }
     
-    // Nếu không có, trả về giá mặc định (có thể lấy từ bảng hnm_diets)
     return item.sellingPrice;
   }, [orders]);
 
@@ -497,7 +568,7 @@ function ProductionCommandCenterPanel({ userId }) {
     }
   };
 
-    useEffect(() => {
+  useEffect(() => {
     fetchOrders();
     const unsubClinical = subscribeWithRetry(
       () => supabase.channel('clinical-production-sync')
@@ -842,7 +913,6 @@ function ProductionCommandCenterPanel({ userId }) {
     return (
       <div className="space-y-6 animate-fadeIn pb-10">
         
-        {/* THÔNG BÁO ĐIỀU CHỈNH SUẤT ĂN TỪ KHOA PHÒNG */}
         {departmentAdjustments.length > 0 && (
           <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 shadow-sm flex items-start gap-4">
             <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
@@ -861,14 +931,12 @@ function ProductionCommandCenterPanel({ userId }) {
           </section>
         )}
 
-        {/* TOGGLE CHỌN LUỒNG */}
         <div className="flex bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm max-w-md mx-auto">
           <button type="button" onClick={() => setPlanStream('GENERAL')} className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition-all ${planStream === 'GENERAL' ? 'bg-sky-100 text-sky-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}>Kinh doanh thường</button>
           <button type="button" onClick={() => setPlanStream('THERAPEUTIC')} className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition-all ${planStream === 'THERAPEUTIC' ? 'bg-sky-100 text-sky-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}>Suất ăn bệnh lý</button>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
-          {/* CỘT TRÁI: BẢNG NHẬP LIỆU */}
           <div className="xl:col-span-2 space-y-6">
             <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
@@ -907,7 +975,7 @@ function ProductionCommandCenterPanel({ userId }) {
                                 onChange={(e) => updateCurrentPlan(item.id, e.target.value)} 
                                 className={`w-full rounded-lg border-2 px-2 py-1.5 text-center font-black outline-none transition-all ${planStream === 'THERAPEUTIC' ? 'border-sky-200 bg-sky-50 text-sky-700 cursor-not-allowed' : 'border-slate-300 text-sky-700 focus:border-sky-500 focus:ring-2 focus:ring-sky-200'}`}
                                 placeholder="0"
-                                disabled={planStream === 'THERAPEUTIC'} // 🟢 Khóa tự động nhập tay ở luồng Bệnh Lý
+                                disabled={planStream === 'THERAPEUTIC'}
                               />
                               <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold pointer-events-none">{item.unit}</span>
                             </div>
@@ -937,7 +1005,6 @@ function ProductionCommandCenterPanel({ userId }) {
               </div>
             </section>
 
-            {/* BẢNG NGUYÊN LIỆU DỰ TRÙ (BOM) */}
             <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-200 bg-slate-50">
                 <h2 className="font-bold text-slate-800 flex items-center gap-2"><PackageOpen className="h-5 w-5 text-sky-600" /> Nhu cầu Nguyên vật liệu (Dựa trên BOM)</h2>
@@ -959,9 +1026,7 @@ function ProductionCommandCenterPanel({ userId }) {
             </section>
           </div>
 
-          {/* CỘT PHẢI: TỔNG KẾT & HÀNH ĐỘNG */}
           <div className="space-y-6 xl:sticky xl:top-6">
-            {/* TỔNG KẾT */}
             <section className="rounded-2xl border border-slate-200 bg-white shadow-lg overflow-hidden">
               <div className="bg-slate-800 p-4 text-white">
                 <h3 className="font-bold flex items-center gap-2"><BarChart3 className="w-5 h-5 text-sky-400"/> Tổng kết Chi phí</h3>
@@ -991,7 +1056,6 @@ function ProductionCommandCenterPanel({ userId }) {
               </div>
             </section>
 
-            {/* IMPORT FOOD COST (THU GỌN) */}
             <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
               <button 
                 onClick={() => setShowImportCost(!showImportCost)}
@@ -1050,7 +1114,6 @@ function ProductionCommandCenterPanel({ userId }) {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      {/* HEADER TINH GỌN */}
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-black text-slate-800">
@@ -1069,7 +1132,6 @@ function ProductionCommandCenterPanel({ userId }) {
         </div>
       </div>
 
-      {/* TABS */}
       <div className="mb-6 flex border-b border-slate-200">
         <button onClick={() => setActiveTab('KANBAN')} className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${activeTab === 'KANBAN' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           <LayoutDashboard size={18} /> Bảng điều phối (Kanban)
@@ -1085,7 +1147,6 @@ function ProductionCommandCenterPanel({ userId }) {
       {activeTab === 'KANBAN' && (
         <ErrorBoundary>
           <div className="animate-fadeIn space-y-6">
-            {/* TOOLBAR LỌC TINH GỌN */}
             <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
               <div className="flex flex-wrap items-center gap-1">
                 {[['ALL', 'Tất cả'], ['THERAPEUTIC', 'Bệnh lý'], ['FLOOR_2', 'Tầng 2'], ['FLOOR_4', 'Tầng 4']].map(([value, label]) => (
@@ -1108,7 +1169,6 @@ function ProductionCommandCenterPanel({ userId }) {
               </div>
             </div>
 
-            {/* CẢNH BÁO (NẾU CÓ) */}
             {(pendingStatus || statusStorageError || !statusStorageKey) && (
               <section role="alert" className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950 flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -1153,7 +1213,6 @@ function ProductionCommandCenterPanel({ userId }) {
         </ErrorBoundary>
       )}
 
-      {/* MODALS */}
       {deliveryGroup && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
