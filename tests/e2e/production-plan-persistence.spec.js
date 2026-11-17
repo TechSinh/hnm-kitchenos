@@ -7,16 +7,19 @@ test.describe('M7.4 - Production Plan Persistence', () => {
   test('Ca H: Sửa plan → xóa localStorage → data vẫn còn từ Supabase', async ({ page }) => {
     const today = new Date().toISOString().slice(0, 10);
 
-    // Cleanup trước test — tránh data cũ gây nhiễu
+    // Cleanup + seed row để fill 999 thành UPDATE (trigger log 'planned_quantity')
     await sb.from('hnm_production_plans')
       .delete()
       .eq('plan_date', today)
       .eq('plan_type', 'GENERAL')
       .eq('item_id', 'rice_lunch');
+    await sb.from('hnm_production_plans').insert({
+      plan_date: today, plan_type: 'GENERAL', item_id: 'rice_lunch',
+      planned_quantity: 100, unit_cost: 12000, attachments: []
+    });
 
     await login(page, 'bep@hnm.vn');
     await page.goto('/b1-routing', { waitUntil: 'networkidle' });
-    await page.waitForTimeout(3000);
 
     // Tab bar phải render trước khi click
     await page.waitForSelector('button:has-text("Lập kế hoạch")', { timeout: 15000 });
