@@ -9,6 +9,10 @@ const __dirname = path.dirname(__filename);
 // Load biến môi trường từ file .env.production
 dotenv.config({ path: path.resolve(__dirname, '.env.production') });
 
+// Khóa cứng tuyệt đối cổng 5173 theo ý sếp
+const PORT = '5173';
+const BASE_URL = `http://localhost:${PORT}`;
+
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 30 * 1000,
@@ -16,11 +20,11 @@ export default defineConfig({
     timeout: 5000,
   },
   fullyParallel: false, // Chạy tuần tự từng test case
-  workers: 1,          // Mở đúng 1 tab duy nhất để dễ theo dõi
+  workers: 1,           // Mở đúng 1 tab duy nhất để dễ theo dõi
   retries: 0,
   reporter: [['html', { outputFolder: 'playwright-report' }]],
   use: {
-    baseURL: process.env.VITE_BASE_URL || 'http://localhost:5177',
+    baseURL: BASE_URL,
     trace: 'on',
     video: 'on',
     screenshot: 'on',
@@ -28,6 +32,13 @@ export default defineConfig({
     launchOptions: {
       slowMo: 500, 
     },
+  },
+  // Tự động bật server ứng dụng tại cổng 5173 nếu chưa chạy
+  webServer: {
+    command: 'npm run dev',
+    url: BASE_URL,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120 * 1000,
   },
   projects: [
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
