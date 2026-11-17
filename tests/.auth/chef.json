@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kjesaymkfykdqbkvpgtp-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6ImQ5Y2ViMTM1LTY3NTAtNGVlNi1iNTM4LWRiNTc5ZWM0NmM2MCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tqZXNheW1rZnlrZHFia3ZwZ3RwLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiIzNjkzYWZkYy03N2U1LTRlMjEtYWFmYS1iMWQ0MGEzZDI2Y2EiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk0OTE1ODI2LCJpYXQiOjE3OTQ5MTIyMjYsImVtYWlsIjoiYmVwQGhubS52biIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWxfdmVyaWZpZWQiOnRydWV9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzk0OTEyMjI2fV0sInNlc3Npb25faWQiOiI1ZWRkNmY5Ny1jODU1LTRiZTEtOTUwYy1iODg3NDFjOGNjZDkiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.TMl_bLkkE003ur0Qai1ucVDkVGEwZiNty5OKNwb5FjhidIB4eDlm8LcLq6bVSJwZGbxiXnU2qWr0c64GFrMdUg\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1794915826,\"refresh_token\":\"pefob4c2rfru\",\"user\":{\"id\":\"3693afdc-77e5-4e21-aafa-b1d40a3d26ca\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"bep@hnm.vn\",\"email_confirmed_at\":\"2026-11-12T02:25:32.511757Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-12T02:25:32.511757Z\",\"last_sign_in_at\":\"2026-11-17T10:43:46.169381906Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{\"email_verified\":true},\"identities\":[{\"identity_id\":\"15fb032a-56e4-4892-a696-ef801b28fb3a\",\"id\":\"3693afdc-77e5-4e21-aafa-b1d40a3d26ca\",\"user_id\":\"3693afdc-77e5-4e21-aafa-b1d40a3d26ca\",\"identity_data\":{\"email\":\"bep@hnm.vn\",\"email_verified\":false,\"phone_verified\":false,\"sub\":\"3693afdc-77e5-4e21-aafa-b1d40a3d26ca\"},\"provider\":\"email\",\"last_sign_in_at\":\"2026-11-12T02:25:32.498008Z\",\"created_at\":\"2026-11-12T02:25:32.498061Z\",\"updated_at\":\"2026-11-12T02:25:32.498061Z\",\"email\":\"bep@hnm.vn\"}],\"created_at\":\"2026-11-12T02:25:32.471075Z\",\"updated_at\":\"2026-11-17T10:43:46.172413Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}

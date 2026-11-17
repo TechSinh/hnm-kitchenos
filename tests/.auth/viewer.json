@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kjesaymkfykdqbkvpgtp-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6ImQ5Y2ViMTM1LTY3NTAtNGVlNi1iNTM4LWRiNTc5ZWM0NmM2MCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tqZXNheW1rZnlrZHFia3ZwZ3RwLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiI4NTc4ZWEyZS01MTgwLTQxYWItOWJjZC1lN2QwMDRmZGJhMjAiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk0OTE1ODQ2LCJpYXQiOjE3OTQ5MTIyNDYsImVtYWlsIjoidmlld2VyQGhubS52biIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWxfdmVyaWZpZWQiOnRydWUsImZ1bGxfbmFtZSI6IkJhbiBsYW5oIGRhbyJ9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzk0OTEyMjQ2fV0sInNlc3Npb25faWQiOiI1YTI2MWUyNi04Y2JlLTQzYTAtOTE3My1jMzk5MzM2ZDYyNTYiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.vJti38DyEIe5j0amcAH3wMtpqlqV_vzfsn5JET4uKp6XqQHBIivgt9JDm3C6A5RkiQBTwZ8idXRXwtmSrEOHWQ\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1794915846,\"refresh_token\":\"htohntsdohny\",\"user\":{\"id\":\"8578ea2e-5180-41ab-9bcd-e7d004fdba20\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"viewer@hnm.vn\",\"email_confirmed_at\":\"2026-11-16T06:01:39.84417Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-16T06:01:39.84417Z\",\"last_sign_in_at\":\"2026-11-17T10:44:06.41792608Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{\"email_verified\":true,\"full_name\":\"Ban lanh dao\"},\"identities\":[{\"identity_id\":\"4c44571f-d453-40a6-ba5f-63ce4c3a4795\",\"id\":\"8578ea2e-5180-41ab-9bcd-e7d004fdba20\",\"user_id\":\"8578ea2e-5180-41ab-9bcd-e7d004fdba20\",\"identity_data\":{\"email\":\"viewer@hnm.vn\",\"email_verified\":false,\"phone_verified\":false,\"sub\":\"8578ea2e-5180-41ab-9bcd-e7d004fdba20\"},\"provider\":\"email\",\"last_sign_in_at\":\"2026-11-16T06:01:39.84285Z\",\"created_at\":\"2026-11-16T06:01:39.842896Z\",\"updated_at\":\"2026-11-16T06:01:39.842896Z\",\"email\":\"viewer@hnm.vn\"}],\"created_at\":\"2026-11-16T06:01:39.841839Z\",\"updated_at\":\"2026-11-17T10:44:06.444004Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}

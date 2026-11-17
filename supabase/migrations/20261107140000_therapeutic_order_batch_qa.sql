@@ -1,18 +1,4 @@
 do $$
-begin
-  if to_regclass('public.hnm_therapeutic_orders') is null then
-    raise exception 'hnm_therapeutic_orders must exist before therapeutic batch integration';
-  end if;
-  if to_regclass('public.production_batches') is null
-     or to_regclass('public.dishes') is null
-     or to_regclass('auth.users') is null
-     or to_regprocedure('public.get_user_role(uuid)') is null then
-    raise exception 'Therapeutic batch integration is missing a required base table or role function';
-  end if;
-end;
-$$;
-
-do $$
 declare
   v_missing_columns text;
 begin

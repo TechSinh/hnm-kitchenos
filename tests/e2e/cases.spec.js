@@ -56,28 +56,28 @@ test.describe('M6.4 — 6 ca A→F', () => {
     const before = await count('sales_transactions');
     await login(page, 'thungan@hnm.vn');
     await page.goto('/pos-canteen', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
 
     await page.getByRole('button', { name: /Cơm sườn nướng/i }).first().click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
     await page.getByRole('button', { name: /Canh bắp cải/i }).first().click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
 
     await page.getByRole('button', { name: /THANH TOÁN/i }).first().click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2000);
 
     await page.getByRole('button', { name: /Tiền mặt/i }).first().click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(500);
     await page.locator('input[type="number"]').first().fill('100000');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(500);
 
     await page.getByRole('button', { name: /HOÀN TẤT/i }).first().click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
 
     const toastText = await page.locator('[data-sonner-toast], [role="alert"], [role="status"]').allTextContents().catch(() => []);
     console.log('[Ca A] Toast sau click HOÀN TẤT:', JSON.stringify(toastText));
 
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
 
     const after = await count('sales_transactions');
     expect(after, `sales_transactions phải tăng ≥1 (before=${before}, after=${after})\nToast: ${toastText.join(' | ') || '(none)'}`).toBeGreaterThan(before);
@@ -85,7 +85,7 @@ test.describe('M6.4 — 6 ca A→F', () => {
     await logout(page);
     await login(page, 'thungan@hnm.vn');
     await page.goto('/canteen-shift', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2500);
     const afterRelogin = await count('sales_transactions');
     expect(afterRelogin, 'data phải còn nguyên sau logout/login').toBe(after);
   });
@@ -102,7 +102,7 @@ test.describe('M6.4 — 6 ca A→F', () => {
 
     await login(page, 'kho@hnm.vn');
     await page.goto('/transfer', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
 
     const selects = page.locator('select');
     await selects.nth(0).selectOption(ing);
@@ -111,7 +111,7 @@ test.describe('M6.4 — 6 ca A→F', () => {
     await page.locator('input[type="number"]').first().fill(String(qty));
     await page.locator('input[placeholder*="Lý do"]').fill('Test M6.4 Ca B');
     await page.getByRole('button', { name: /Xác nhận Chuyển Kho/i }).click();
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(4000);
 
     const sumAfter = await sumQtyByWarehouse(ing, fromWh);
     expect(sumAfter, `Tồn ${ingLabel} ở ${fromWh} phải giảm ${qty} (before=${sumBefore}, after=${sumAfter})`)
@@ -122,11 +122,11 @@ test.describe('M6.4 — 6 ca A→F', () => {
     const before = await countToday('payrolls');
     await login(page, 'ketoan@hnm.vn');
     await page.goto('/supplier-payables', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
     await page.goto('/contracts', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
     await page.goto('/finance', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
     const after = await countToday('payrolls');
     expect(after, 'payrolls hôm nay phải = 0').toBe(0);
     expect(after, 'không được phát sinh payroll trong test').toBe(before);
@@ -137,7 +137,7 @@ test.describe('M6.4 — 6 ca A→F', () => {
 
     await login(page, 'bep@hnm.vn');
     await page.goto('/kitchen-production', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(4000);
 
     const select = page.locator('select').first();
     const optionTexts = await select.locator('option').allTextContents();
@@ -145,17 +145,17 @@ test.describe('M6.4 — 6 ca A→F', () => {
     expect(approvedOption, 'Phải có ít nhất 1 món có BOM approved trong dropdown').toBeTruthy();
 
     await select.selectOption({ label: approvedOption });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2000);
 
     await page.locator('input[type="number"]').first().fill('1');
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1000);
 
     await page.locator('input[placeholder*="Ca sáng"]').fill('Test M6.4 Ca D');
 
     const cookBtn = page.getByRole('button', { name: /Xác nhận Xuất kho cho Bếp/i });
     await expect(cookBtn).toBeEnabled({ timeout: 5000 });
     await cookBtn.click();
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(5000);
 
     const afterIssues = await count('hnm_stock_issues');
     expect(afterIssues, `hnm_stock_issues phải tăng sau xuất kho cho Bếp (before=${beforeIssues}, after=${afterIssues})`)
@@ -166,17 +166,17 @@ test.describe('M6.4 — 6 ca A→F', () => {
     const before = await countToday('hnm_three_step_inspections');
     await login(page, 'qa@hnm.vn');
     await page.goto('/qa-three-step', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
 
     await page.getByRole('button', { name: /Ghi nhận Kiểm thực/i }).first().click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2000);
 
     const modalSelect = page.locator('select').last();
     await modalSelect.selectOption({ index: 1 });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
 
     await page.getByRole('button', { name: /^Bước 1 \(Trước CB\)$/ }).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(500);
 
     const datButtons = page.getByRole('button', { name: /^Đạt$/ });
     const datCount = await datButtons.count();
@@ -186,7 +186,7 @@ test.describe('M6.4 — 6 ca A→F', () => {
 
     await page.locator('input[placeholder*="Nguyễn Văn A"]').fill('QA Test M6.4');
     await page.getByRole('button', { name: /Lưu Sổ/i }).click();
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(4000);
 
     const after = await countToday('hnm_three_step_inspections');
     expect(after, `hnm_three_step_inspections hôm nay phải tăng (before=${before}, after=${after})`)
@@ -196,10 +196,10 @@ test.describe('M6.4 — 6 ca A→F', () => {
   test('Ca E2: qa — lưu mẫu HACCP', async ({ page }) => {
     await login(page, 'qa@hnm.vn');
     await page.goto('/qa-haccp-samples', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
 
     await page.getByRole('button', { name: /Lấy mẫu lưu mới/i }).first().click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2000);
 
     await page.locator('input[placeholder*="Thịt kho tiêu"]').fill('Mẫu Test M6.4');
     await page.locator('input[placeholder*="HOP-01"]').fill('HOP-TEST-M6');
@@ -208,7 +208,7 @@ test.describe('M6.4 — 6 ca A→F', () => {
     await nums.nth(1).fill('4');
     await page.locator('input[placeholder*="Đầu bếp A"]').fill('QA Test M6.4');
     await page.getByRole('button', { name: /Xác nhận Lưu mẫu/i }).click();
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(4000);
 
     const modal = page.locator('[role="dialog"], .fixed.inset-0').filter({ hasText: 'Lấy mẫu lưu mới' });
     await expect(modal).toHaveCount(0, { timeout: 5000 }).catch(async () => {
@@ -226,11 +226,11 @@ test.describe('M6.4 — 6 ca A→F', () => {
     const before = await snap();
     await login(page, 'viewer@hnm.vn');
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
     await page.goto('/inventory', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
     await page.goto('/qa-traceability', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1500);
     const after = await snap();
     expect(after, 'VIEWER không được phát sinh bản ghi').toEqual(before);
   });

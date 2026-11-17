@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kjesaymkfykdqbkvpgtp-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6ImQ5Y2ViMTM1LTY3NTAtNGVlNi1iNTM4LWRiNTc5ZWM0NmM2MCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tqZXNheW1rZnlrZHFia3ZwZ3RwLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiJlMWE5ZDA5MS1jN2Y4LTQ3NGMtYWY5Mi1jOTJiYWQwM2RkODgiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk0OTE1ODI5LCJpYXQiOjE3OTQ5MTIyMjksImVtYWlsIjoicWFAaG5tLnZuIiwicGhvbmUiOiIiLCJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJlbWFpbCIsInByb3ZpZGVycyI6WyJlbWFpbCJdfSwidXNlcl9tZXRhZGF0YSI6eyJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiZnVsbF9uYW1lIjoiUUEgQXV0b21hdGlvbiIsInJvbGUiOiJhZG1pbiJ9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzk0OTEyMjI5fV0sInNlc3Npb25faWQiOiI0YTg1NjRiNC03ZGFlLTRlOTItOWFjMC05NDQ0ZTA2MWU1ZmUiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.9PiAXvQJssjusoe7lLP2FhfeeLm9isbf5LXxfwQZp9s_kVH9Xf-qEeEp02zyjG2xQ7L4MgCzgxu-jsMQscHkLA\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1794915829,\"refresh_token\":\"gkwayocuemoh\",\"user\":{\"id\":\"e1a9d091-c7f8-474c-af92-c92bad03dd88\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"qa@hnm.vn\",\"email_confirmed_at\":\"2026-11-15T16:40:22.803054Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-15T16:40:22.803054Z\",\"recovery_sent_at\":\"2026-11-16T04:17:21.196154Z\",\"last_sign_in_at\":\"2026-11-17T10:43:49.077869356Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{\"email_verified\":true,\"full_name\":\"QA Automation\",\"role\":\"admin\"},\"identities\":[{\"identity_id\":\"8b8419b6-289a-4626-9ef8-0fd24c8d2759\",\"id\":\"e1a9d091-c7f8-474c-af92-c92bad03dd88\",\"user_id\":\"e1a9d091-c7f8-474c-af92-c92bad03dd88\",\"identity_data\":{\"email\":\"qa@hnm.vn\",\"email_verified\":false,\"phone_verified\":false,\"sub\":\"e1a9d091-c7f8-474c-af92-c92bad03dd88\"},\"provider\":\"email\",\"last_sign_in_at\":\"2026-11-15T16:40:22.780952Z\",\"created_at\":\"2026-11-15T16:40:22.781014Z\",\"updated_at\":\"2026-11-15T16:40:22.781014Z\",\"email\":\"qa@hnm.vn\"}],\"created_at\":\"2026-11-15T16:40:22.759917Z\",\"updated_at\":\"2026-11-17T10:43:49.081402Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}

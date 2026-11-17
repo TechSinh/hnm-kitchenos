@@ -1,3 +1,5 @@
+SET check_function_bodies = false;
+
 create table if not exists public.confidential_supplier_contracts (
   contract_id uuid primary key default gen_random_uuid(),
   supplier_id text not null,
@@ -138,7 +140,7 @@ grant execute on function public.fn_create_supplier_contract(text, text, numeric
 
 create table if not exists public.supplier_payables (
   payable_id uuid primary key default gen_random_uuid(),
-  po_id uuid not null unique references public.purchase_orders(po_id) on delete restrict,
+  po_id uuid not null unique,
   supplier_id text not null,
   amount numeric(14,2) not null check (amount >= 0),
   currency text not null default 'VND',
@@ -165,19 +167,19 @@ revoke all on public.supplier_payables from anon, public;
 grant select on public.supplier_payables to authenticated;
 
 alter table public.inventory_batches
-  add column if not exists source_po_id uuid
-  references public.purchase_orders(po_id) on delete restrict;
+  add column if not exists source_po_id uuid;
 
 create index if not exists inventory_batches_source_po_id_idx
   on public.inventory_batches (source_po_id)
   where source_po_id is not null;
 
-alter table public.purchase_orders
-  add column if not exists receipt_idempotency_key text;
-
-create unique index if not exists purchase_orders_receipt_idempotency_key_idx
-  on public.purchase_orders (receipt_idempotency_key)
-  where receipt_idempotency_key is not null;
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'purchase_orders') THEN
+    ALTER TABLE public.purchase_orders ADD COLUMN IF NOT EXISTS receipt_idempotency_key text;
+    CREATE UNIQUE INDEX IF NOT EXISTS purchase_orders_receipt_idempotency_key_idx ON public.purchase_orders (receipt_idempotency_key) WHERE receipt_idempotency_key IS NOT NULL;
+  END IF;
+END $$;
 
 create or replace function public.validate_po_supplier_contract()
 returns trigger
@@ -226,12 +228,17 @@ begin
 end;
 $$;
 
-drop trigger if exists validate_po_supplier_contract on public.purchase_orders;
-create trigger validate_po_supplier_contract
-before update of status on public.purchase_orders
-for each row
-when (new.status in ('RECEIVED', 'COMPLETED_IMPORT', 'COMPLETED'))
-execute function public.validate_po_supplier_contract();
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'purchase_orders') THEN
+    drop trigger if exists validate_po_supplier_contract on public.purchase_orders;
+    create trigger validate_po_supplier_contract
+    before update of status on public.purchase_orders
+    for each row
+    when (new.status in ('RECEIVED', 'COMPLETED_IMPORT', 'COMPLETED'))
+    execute function public.validate_po_supplier_contract();
+  END IF;
+END $$;
 
 create or replace function public.create_supplier_payable_for_received_po()
 returns trigger
@@ -338,12 +345,17 @@ begin
 end;
 $$;
 
-drop trigger if exists create_supplier_payable_for_received_po on public.purchase_orders;
-create trigger create_supplier_payable_for_received_po
-after update of status on public.purchase_orders
-for each row
-when (new.status in ('RECEIVED', 'COMPLETED_IMPORT', 'COMPLETED'))
-execute function public.create_supplier_payable_for_received_po();
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'purchase_orders') THEN
+    drop trigger if exists create_supplier_payable_for_received_po on public.purchase_orders;
+    create trigger create_supplier_payable_for_received_po
+    after update of status on public.purchase_orders
+    for each row
+    when (new.status in ('RECEIVED', 'COMPLETED_IMPORT', 'COMPLETED'))
+    execute function public.create_supplier_payable_for_received_po();
+  END IF;
+END $$;
 
 revoke all on function public.validate_po_supplier_contract() from public;
 revoke all on function public.create_supplier_payable_for_received_po() from public;

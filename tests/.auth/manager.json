@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kjesaymkfykdqbkvpgtp-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6ImQ5Y2ViMTM1LTY3NTAtNGVlNi1iNTM4LWRiNTc5ZWM0NmM2MCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tqZXNheW1rZnlrZHFia3ZwZ3RwLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiI0MTFkNjIyYi0wYWYxLTQ1MzItYTUwNS00MDYwNTdjNTBiM2MiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk0OTE1ODM1LCJpYXQiOjE3OTQ5MTIyMzUsImVtYWlsIjoibWFuYWdlckBobm0udm4iLCJwaG9uZSI6IiIsImFwcF9tZXRhZGF0YSI6eyJwcm92aWRlciI6ImVtYWlsIiwicHJvdmlkZXJzIjpbImVtYWlsIl19LCJ1c2VyX21ldGFkYXRhIjp7ImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJmdWxsX25hbWUiOiJHaWFtIGRvYyB2YW4gaGFuaCJ9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzk0OTEyMjM1fV0sInNlc3Npb25faWQiOiIxNDZlMTIzYS0zMzE0LTQ4OGQtOWRjNi04ZmFiZTZmNDBkYWMiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.pvMi4JfDNrZlqplPJyYJzL0eVrCPtudyru1CcSjsFRy3BiDA2bO0y23pTww-oInRLipZc2eG3Gtvv90vBQdaGA\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1794915835,\"refresh_token\":\"oayub6bdowwi\",\"user\":{\"id\":\"411d622b-0af1-4532-a505-406057c50b3c\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"manager@hnm.vn\",\"email_confirmed_at\":\"2026-11-16T06:01:37.605981Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-16T06:01:37.605981Z\",\"last_sign_in_at\":\"2026-11-17T10:43:55.175086404Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{\"email_verified\":true,\"full_name\":\"Giam doc van hanh\"},\"identities\":[{\"identity_id\":\"8d10e56a-7e73-4aeb-a077-55ba34f49d85\",\"id\":\"411d622b-0af1-4532-a505-406057c50b3c\",\"user_id\":\"411d622b-0af1-4532-a505-406057c50b3c\",\"identity_data\":{\"email\":\"manager@hnm.vn\",\"email_verified\":false,\"phone_verified\":false,\"sub\":\"411d622b-0af1-4532-a505-406057c50b3c\"},\"provider\":\"email\",\"last_sign_in_at\":\"2026-11-16T06:01:37.592983Z\",\"created_at\":\"2026-11-16T06:01:37.593053Z\",\"updated_at\":\"2026-11-16T06:01:37.593053Z\",\"email\":\"manager@hnm.vn\"}],\"created_at\":\"2026-11-16T06:01:37.575127Z\",\"updated_at\":\"2026-11-17T10:43:55.177526Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}

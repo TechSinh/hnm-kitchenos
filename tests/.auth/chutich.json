@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kjesaymkfykdqbkvpgtp-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6ImQ5Y2ViMTM1LTY3NTAtNGVlNi1iNTM4LWRiNTc5ZWM0NmM2MCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tqZXNheW1rZnlrZHFia3ZwZ3RwLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiJhNDU5NGRjOC1lNTM5LTRkNGMtOGU2My1jNWFjNjg4NDE0NDAiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk0OTE1ODQ5LCJpYXQiOjE3OTQ5MTIyNDksImVtYWlsIjoiY2h1dGljaEBobm0udm4iLCJwaG9uZSI6IiIsImFwcF9tZXRhZGF0YSI6eyJwcm92aWRlciI6ImVtYWlsIiwicHJvdmlkZXJzIjpbImVtYWlsIl19LCJ1c2VyX21ldGFkYXRhIjp7ImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJmdWxsX25hbWUiOiJDaHUgdGljaCJ9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzk0OTEyMjQ4fV0sInNlc3Npb25faWQiOiJmMDcwYWVmMS0yY2VkLTRmYmEtYTc3Ny1jOTg2MmRmMTg5NzEiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.5kZuv3-ng_VrIqOye6A9Gks27ixlogDwPL_1SGzkQcHWylfbgRCUgdenzsDiT5nj-WzCn5lJPaQX0or_909w0Q\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1794915849,\"refresh_token\":\"opzfjen6t6sp\",\"user\":{\"id\":\"a4594dc8-e539-4d4c-8e63-c5ac68841440\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"chutich@hnm.vn\",\"email_confirmed_at\":\"2026-11-16T06:01:40.089917Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-16T06:01:40.089917Z\",\"last_sign_in_at\":\"2026-11-17T10:44:08.973073117Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{\"email_verified\":true,\"full_name\":\"Chu tich\"},\"identities\":[{\"identity_id\":\"39b3a2c5-8213-4eb8-bd2e-a70f54895b5f\",\"id\":\"a4594dc8-e539-4d4c-8e63-c5ac68841440\",\"user_id\":\"a4594dc8-e539-4d4c-8e63-c5ac68841440\",\"identity_data\":{\"email\":\"chutich@hnm.vn\",\"email_verified\":false,\"phone_verified\":false,\"sub\":\"a4594dc8-e539-4d4c-8e63-c5ac68841440\"},\"provider\":\"email\",\"last_sign_in_at\":\"2026-11-16T06:01:40.087926Z\",\"created_at\":\"2026-11-16T06:01:40.087976Z\",\"updated_at\":\"2026-11-16T06:01:40.087976Z\",\"email\":\"chutich@hnm.vn\"}],\"created_at\":\"2026-11-16T06:01:40.085122Z\",\"updated_at\":\"2026-11-17T10:44:08.997077Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}

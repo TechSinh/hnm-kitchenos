@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kjesaymkfykdqbkvpgtp-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6ImQ5Y2ViMTM1LTY3NTAtNGVlNi1iNTM4LWRiNTc5ZWM0NmM2MCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tqZXNheW1rZnlrZHFia3ZwZ3RwLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiJkNzYzNGM2OC0xMmU1LTQ3ZmEtYjljMy0yNTQ3ZjBhN2U3Y2YiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk0OTE1ODMyLCJpYXQiOjE3OTQ5MTIyMzIsImVtYWlsIjoia2V0b2FuQGhubS52biIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWxfdmVyaWZpZWQiOnRydWV9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzk0OTEyMjMyfV0sInNlc3Npb25faWQiOiI1Mzc5NjllYS0xZmEyLTRkY2YtYTVmMi0wNDU5OThiODBhZDQiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.Qnox2ZgIgr1X5dMzM5sHTlZZQgkScOWW69Tq7BtZN5EUxZfAw8L6q6laWCcFU95wSX9y-Ootl_TcAfX4Wi3fRA\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1794915832,\"refresh_token\":\"3psgkvvewlsj\",\"user\":{\"id\":\"d7634c68-12e5-47fa-b9c3-2547f0a7e7cf\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"ketoan@hnm.vn\",\"email_confirmed_at\":\"2026-11-16T02:11:03.470183Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-16T02:11:03.470183Z\",\"last_sign_in_at\":\"2026-11-17T10:43:52.3327768Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{\"email_verified\":true},\"identities\":[{\"identity_id\":\"de44e524-f06c-4083-b4f3-248ede368c8b\",\"id\":\"d7634c68-12e5-47fa-b9c3-2547f0a7e7cf\",\"user_id\":\"d7634c68-12e5-47fa-b9c3-2547f0a7e7cf\",\"identity_data\":{\"email\":\"ketoan@hnm.vn\",\"email_verified\":false,\"phone_verified\":false,\"sub\":\"d7634c68-12e5-47fa-b9c3-2547f0a7e7cf\"},\"provider\":\"email\",\"last_sign_in_at\":\"2026-11-16T02:11:03.461452Z\",\"created_at\":\"2026-11-16T02:11:03.461507Z\",\"updated_at\":\"2026-11-16T02:11:03.461507Z\",\"email\":\"ketoan@hnm.vn\"}],\"created_at\":\"2026-11-16T02:11:03.44368Z\",\"updated_at\":\"2026-11-17T10:43:52.335223Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}
