@@ -137,11 +137,10 @@ function ProductionCommandCenterPanel({ userId }) {
     return value.toISOString().slice(0, 10);
   };
 
-  // M7.4: Effect LOAD — Supabase trước, fallback localStorage, auto-migrate lần đầu
+  // M7.4: Effect LOAD — load kế hoạch từ Supabase
   useEffect(() => {
-    planLoadedRef.current = false;
+        planLoadedRef.current = false;
     let cancelled = false;
-
     (async () => {
       try {
         const { data, error } = await supabase
@@ -149,7 +148,6 @@ function ProductionCommandCenterPanel({ userId }) {
           .select('plan_type, item_id, planned_quantity, unit_cost, attachments')
           .eq('plan_date', selectedDate);
         if (error) throw error;
-
         if (!cancelled && data && data.length > 0) {
           const plan = {}, costs = {}, tplan = {}, tcosts = {};
           let attach = [];
@@ -161,38 +159,14 @@ function ProductionCommandCenterPanel({ userId }) {
           setProductionPlan(plan); setProductionCosts(costs);
           setTherapeuticPlan(tplan); setTherapeuticCosts(tcosts);
           setCostAttachments(attach);
-          planLoadedRef.current = true;
-          return;
         }
 
-        const plan = JSON.parse(localStorage.getItem(`hnm-production-plan-${selectedDate}`) || '{}');
-        const costs = JSON.parse(localStorage.getItem(`hnm-production-cost-${selectedDate}`) || '{}');
-        const tplan = JSON.parse(localStorage.getItem(`hnm-therapeutic-plan-${selectedDate}`) || '{}');
-        const tcosts = JSON.parse(localStorage.getItem(`hnm-therapeutic-cost-${selectedDate}`) || '{}');
-        const attach = JSON.parse(localStorage.getItem(`hnm-production-cost-files-${selectedDate}`) || '[]');
-
-        if (!cancelled) {
-          setProductionPlan(plan); setProductionCosts(costs);
-          setTherapeuticPlan(tplan); setTherapeuticCosts(tcosts);
-          setCostAttachments(attach);
-        }
-
-        const rows = [];
-        Object.entries(plan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(costs[id]) || 0, attachments: [] }));
-        Object.entries(tplan).forEach(([id, q]) => rows.push({ plan_date: selectedDate, plan_type: 'THERAPEUTIC', item_id: id, planned_quantity: Number(q) || 0, unit_cost: Number(tcosts[id]) || 0, attachments: [] }));
-        if (attach.length > 0) rows.push({ plan_date: selectedDate, plan_type: 'GENERAL', item_id: '__attachments__', planned_quantity: 0, unit_cost: 0, attachments: attach });
-
-        if (!cancelled && rows.length > 0) {
-          await supabase.from('hnm_production_plans').upsert(rows, { onConflict: 'plan_date,plan_type,item_id' });
-          console.info('[M7.4] Migrated', rows.length, 'plan rows from localStorage');
-        }
-        planLoadedRef.current = true;
+        if (!cancelled) planLoadedRef.current = true;
       } catch (err) {
         console.error('[M7.4] Plan load error:', err);
         if (!cancelled) planLoadedRef.current = true;
       }
     })();
-
     return () => { cancelled = true; };
   }, [selectedDate]);
 
@@ -251,7 +225,7 @@ function ProductionCommandCenterPanel({ userId }) {
     setTherapeuticPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
   };
 
-  // M7.4: Save Production Plan — vừa Supabase vừa localStorage backup
+  // M7.4: Save Production Plan — ghi lên Supabase
   const saveProductionPlan = async () => {
     try {
       const rows = [];
@@ -265,12 +239,6 @@ function ProductionCommandCenterPanel({ userId }) {
         if (error) throw error;
       }
 
-      // Backup localStorage (transition period)
-      localStorage.setItem(`hnm-production-plan-${selectedDate}`, JSON.stringify(productionPlan));
-      localStorage.setItem(`hnm-production-cost-${selectedDate}`, JSON.stringify(productionCosts));
-      localStorage.setItem(`hnm-therapeutic-plan-${selectedDate}`, JSON.stringify(therapeuticPlan));
-      localStorage.setItem(`hnm-therapeutic-cost-${selectedDate}`, JSON.stringify(therapeuticCosts));
-      localStorage.setItem(`hnm-production-cost-files-${selectedDate}`, JSON.stringify(costAttachments));
 
       toast.success(`Đã lưu kế hoạch dự trù ngày ${selectedDate}`);
     } catch (error) {
@@ -284,7 +252,7 @@ function ProductionCommandCenterPanel({ userId }) {
     setTherapeuticCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
 
-  // M7.4: Effect SAVE — auto-save Supabase + backup localStorage khi state thay đổi
+  // M7.4: Effect SAVE — auto-save Supabase khi state thay đổi  
   useEffect(() => {
     if (!planLoadedRef.current) return;
     if (Object.keys(productionPlan).length === 0 &&
@@ -302,11 +270,6 @@ function ProductionCommandCenterPanel({ userId }) {
         .then(({ error }) => { if (error) console.error('[M7.4] Plan save error:', error); });
     }
 
-    localStorage.setItem(`hnm-production-plan-${selectedDate}`, JSON.stringify(productionPlan));
-    localStorage.setItem(`hnm-production-cost-${selectedDate}`, JSON.stringify(productionCosts));
-    localStorage.setItem(`hnm-therapeutic-plan-${selectedDate}`, JSON.stringify(therapeuticPlan));
-    localStorage.setItem(`hnm-therapeutic-cost-${selectedDate}`, JSON.stringify(therapeuticCosts));
-    localStorage.setItem(`hnm-production-cost-files-${selectedDate}`, JSON.stringify(costAttachments));
   }, [productionPlan, productionCosts, therapeuticPlan, therapeuticCosts, costAttachments, selectedDate]);
 
   const getDefaultCost = useCallback((itemId) => {
