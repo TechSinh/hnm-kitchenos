@@ -111,33 +111,42 @@ const MENU_GROUPS: MenuGroupDef[] = [
     ],
   },
   {
+    group: 'NHÂN SỰ & CHẤM CÔNG',
+    items: [
+      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users },
+      { name: 'Tuyển dụng', path: '/recruitment', icon: Users, adminOnly: true },
+      { name: 'Phân ca làm việc', path: '/hr/shift-planner', icon: Calendar, adminOnly: true },
+      { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar },
+      { name: 'Quản lý OT (Tăng ca)', path: '/hr/overtime', icon: Clock, adminOnly: true },
+    ],
+  },
+  {
+    group: 'ĐÀO TẠO & ĐÁNH GIÁ',
+    items: [
+      { name: 'Đào tạo & Kỹ năng', path: '/training-skills', icon: BookOpen },
+      { name: 'Ma trận Kỹ năng', path: '/hr/skill-matrix', icon: GraduationCap, adminOnly: true },
+      { name: 'Đánh giá KPI/SLA', path: '/hr/kpi-evaluation', icon: Award, adminOnly: true },
+    ],
+  },
+  {
+    group: 'LƯƠNG THƯỞNG & QUẢN TRỊ (C&B)',
+    items: [
+      { name: 'Đối soát Công (Chốt sổ)', path: '/hr/attendance', icon: ClipboardList, adminOnly: true },
+      { name: 'Tính lương cơ bản & OT', path: '/payroll', icon: Calculator, adminOnly: true },
+      { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true },
+    ],
+  },
+  {
     group: 'KẾ TOÁN & TÀI CHÍNH',
     items: [
       { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, adminOnly: true },
       { name: 'Đối soát Công nợ', path: '/debt', icon: Banknote, adminOnly: true },
       { name: 'Công nợ Nhà cung cấp', path: '/supplier-payables', icon: FileText, adminOnly: true },
       { name: 'Hóa đơn Bệnh viện (B2B)', path: '/hospital-invoices', icon: Landmark, adminOnly: true },
-      { name: 'Hợp đồng', path: '/contracts', icon: FileText },
+      { name: 'Hợp đồng (Kinh tế)', path: '/contracts', icon: FileText },
       { name: 'Báo cáo Chi phí Bếp', path: '/kitchen-cost-report', icon: ChefHat, adminOnly: true },
       { name: 'Kiểm soát Food Cost', path: '/food-cost', icon: PieChart, adminOnly: true },
-      { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: FileSpreadsheet, adminOnly: true, divider: true },
-      { name: 'Tính lương', path: '/payroll', icon: Calculator, adminOnly: true },
-      { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true, divider: true },
-    ],
-  },
-  {
-    group: 'NHÂN SỰ & ĐÀO TẠO',
-    items: [
-      { name: 'Quản lý Nhân sự', path: '/staff', icon: Users },
-      { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar },
-      { name: 'Phân ca làm việc', path: '/hr/shift-planner', icon: Calendar, adminOnly: true },
-      { name: 'Quản lý OT (Tăng ca)', path: '/hr/overtime', icon: Clock, adminOnly: true },
-      { name: 'Đối soát Công (Chốt sổ)', path: '/hr/attendance', icon: ClipboardList, adminOnly: true },
-      { name: 'Ma trận Kỹ năng', path: '/hr/skill-matrix', icon: GraduationCap, adminOnly: true },
-      { name: 'Đánh giá KPI/SLA', path: '/hr/kpi-evaluation', icon: Award, adminOnly: true, divider: true },
-      { name: 'Tuyển dụng', path: '/recruitment', icon: Users, adminOnly: true },
-      { name: 'Đào tạo & Kỹ năng', path: '/training-skills', icon: BookOpen },
-      { name: 'Khoa Phòng', path: '/departments', icon: Building2 },
+      { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: FileSpreadsheet, adminOnly: true },
     ],
   },
   {
@@ -154,8 +163,9 @@ const MENU_GROUPS: MenuGroupDef[] = [
     ],
   },
   {
-    group: 'HỆ THỐNG',
+    group: 'HỆ THỐNG & DANH MỤC',
     items: [
+      { name: 'Khoa Phòng (Ban hành)', path: '/departments', icon: Building2 },
       { name: 'Cài đặt Hệ thống', path: '/settings', icon: Settings, adminOnly: true },
       { name: 'Nhật ký hoạt động', path: '/audit-logs', icon: History, adminOnly: true },
     ],
@@ -220,7 +230,6 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   const displayProfile = userProfile;
 
   const [search, setSearch] = useState('');
-  // Mặc định thu gọn toàn bộ. Nhóm chứa trang hiện tại tự mở qua useEffect.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({});
 

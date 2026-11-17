@@ -1,3 +1,4 @@
+// src/features/finance/salaryScaleImport.mjs
 export const salaryScaleHeaders = ['Chức danh', 'Thu nhập thỏa thuận', 'Tổng các khoản PC, Hỗ trợ', 'Tỷ lệ bảo hiểm (%)'];
 
 export function parseSalaryScaleRows(rows) {

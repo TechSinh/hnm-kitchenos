@@ -1,8 +1,11 @@
+// src/features/staff-management/components/OTManager.jsx
 import React, { useState, useEffect } from 'react';
 import { Clock, Plus, Loader2, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+// 🟢 Sửa: lùi 3 cấp
+import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
-import { vietnamDate } from '../../utils/vietnamDate.mjs';
+// 🟢 Sửa: lùi 3 cấp
+import { vietnamDate } from '../../../utils/vietnamDate.mjs';
 
 export default function OTManager() {
   const [requests, setRequests] = useState([]);

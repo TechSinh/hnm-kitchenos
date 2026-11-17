@@ -1,9 +1,10 @@
+// src/features/inventory/PurchaseOrderManager.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { FileText, Plus, Search, X, Save, Trash2, CheckCircle2, Truck, PackagePlus, Eye, FileCheck, Clock } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { calculateMaster02 } from './master02Rules.mjs';
-import { assertSupplierPriceWriteAvailable, supplierPriceWriteBlockedMessage } from '../pricing/supplierPriceGuard.mjs';
+import { assertSupplierPriceWriteAvailable, supplierPriceWriteBlockedMessage } from './supplierPriceGuard.mjs';
 import { toast } from 'sonner';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';

@@ -1,7 +1,10 @@
+// src/features/finance/FoodCostMonitor.jsx
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+// 🟢 Sửa: lùi 3 cấp
 import { supabase } from '../../lib/supabase';
 import { calculateFoodCost } from './foodCostRules.mjs';
+// 🟢 Sửa: lùi 3 cấp
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
 
 const labels = { SAFE: 'An toàn', WARNING: 'Cảnh báo', CRITICAL_VIOLATION: 'Vi phạm nghiêm trọng — cần RCA/CAPA trình CEO' };

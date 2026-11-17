@@ -1,11 +1,12 @@
+// src/features/staff-management/components/TrainingAndSkills.jsx
 import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, AlertTriangle, ShieldCheck, 
-  Users, Award, RefreshCw
+  Users, Award, RefreshCw, CheckCircle
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
-import ErrorBoundary from '../../components/ErrorBoundary';
+import ErrorBoundary from '../../../components/ErrorBoundary';
 
 export default function TrainingAndSkills() {
   const [activeTab, setActiveTab] = useState('warnings');
@@ -14,16 +15,14 @@ export default function TrainingAndSkills() {
   const [expiringCerts, setExpiringCerts] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [skills, setSkills] = useState([]);
-  const [matrixData, setMatrixData] = useState({}); // Lưu cấp độ kỹ năng: matrixData[empId][skillId] = level
+  const [matrixData, setMatrixData] = useState({});
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      // 1. Lấy dữ liệu cảnh báo hết hạn
       const { data: certData, error: certErr } = await supabase.from('v_expiring_certificates').select('*');
       if (!certErr) setExpiringCerts(certData || []);
 
-      // 2. Lấy danh sách nhân viên
       const { data: empData, error: empErr } = await supabase
         .from('employees')
         .select('id, full_name, employee_code')
@@ -32,12 +31,10 @@ export default function TrainingAndSkills() {
       if (empErr) throw empErr;
       setEmployees(empData || []);
 
-      // 3. Lấy danh mục kỹ năng
       const { data: skillData, error: skillErr } = await supabase.from('skills').select('*').order('name');
       if (skillErr) throw skillErr;
       setSkills(skillData || []);
 
-      // 4. Lấy dữ liệu ma trận kỹ năng
       const { data: matrixDataRes, error: matrixErr } = await supabase.from('employee_skills').select('*');
       if (matrixErr) throw matrixErr;
       
@@ -57,9 +54,7 @@ export default function TrainingAndSkills() {
 
   useEffect(() => { fetchData(); }, []);
 
-  // Cập nhật cấp độ kỹ năng
   const handleLevelChange = async (employeeId, skillId, newLevel) => {
-    // Cập nhật UI ngay lập tức (Optimistic UI)
     setMatrixData(prev => ({
       ...prev,
       [employeeId]: {
@@ -80,7 +75,7 @@ export default function TrainingAndSkills() {
       toast.success("Đã cập nhật kỹ năng!", { duration: 1000 });
     } catch (err) {
       toast.error("Lỗi lưu kỹ năng: " + err.message);
-      fetchData(); // Revert nếu lỗi
+      fetchData();
     }
   };
 
@@ -91,16 +86,6 @@ export default function TrainingAndSkills() {
       case '2': return 'bg-blue-100 text-blue-700 font-bold';
       case '3': return 'bg-emerald-100 text-emerald-700 font-black';
       default: return 'bg-slate-50 text-slate-300';
-    }
-  };
-
-  const getLevelText = (level) => {
-    switch (level) {
-      case '0': return 'Cấp 0';
-      case '1': return 'Cấp 1';
-      case '2': return 'Cấp 2';
-      case '3': return 'Cấp 3';
-      default: return '--';
     }
   };
 
@@ -238,6 +223,3 @@ export default function TrainingAndSkills() {
     </ErrorBoundary>
   );
 }
-
-// Icon CheckCircle bị thiếu trong import ở trên, tôi thêm vào đây cho đủ
-import { CheckCircle } from 'lucide-react';

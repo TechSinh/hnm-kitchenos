@@ -1,5 +1,7 @@
+// src/features/staff-management/components/KPISyncToFundButton.tsx
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase';
+// 🟢 Sửa: lùi 3 cấp
+import { supabase } from '../../../lib/supabase';
 
 interface SyncPayload {
   period_id?: string;

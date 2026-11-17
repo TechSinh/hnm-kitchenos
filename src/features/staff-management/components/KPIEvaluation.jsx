@@ -1,6 +1,8 @@
+// src/features/staff-management/components/KPIEvaluation.jsx
 import React, { useState, useEffect } from 'react';
 import { Award, Plus, Loader2, AlertOctagon, CheckCircle2, RefreshCw, Link2 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+// 🟢 Sửa: lùi 3 cấp
+import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 
 export default function KPIEvaluation() {

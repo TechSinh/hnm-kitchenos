@@ -1,14 +1,17 @@
-// src/features/staff/StaffPage.jsx
-import { useState, useMemo, useEffect } from 'react';
+// src/features/staff-management/pages/StaffPage.jsx
+import { useState, useMemo } from 'react';
 import { 
   Plus, Edit, Trash2, Search, Users, X, 
   CheckCircle, CreditCard, ChevronDown, User, RefreshCw,
   UserCircle, Wallet, Calculator, Loader2, ShieldAlert, Fingerprint
 } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
-import { formatCurrency, calculatePayroll } from '../../utils/payroll';
-import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../../contexts/AuthContext';
+import { formatCurrency, calculatePayroll } from '../../../utils/payroll';
+import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
+
+// 🟢 MỚI: Import hook useStaff đã được tái cấu trúc bằng React Query
+import { useStaff } from '../hooks/useStaff'; 
 
 const DateInput = ({ value, onChange }) => {
   const parts = value ? value.split('-') : ['', '', ''];
@@ -41,8 +44,9 @@ export default function StaffPage() {
   const { role, loading: authLoading } = useAuth();
   const isAdmin = role?.toUpperCase() === 'ADMIN' || role?.toUpperCase() === 'QUẢN TRỊ VIÊN';
 
-  const [staffData, setStaffData] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // 🟢 MỚI: Sử dụng custom hook thay vì viết logic fetch + useEffect ở đây
+  const { staffList: staffData, isLoading: loading, refetch: fetchStaff } = useStaff();
+
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('all');
   const [selectedIds, setSelectedIds] = useState([]); 
@@ -50,43 +54,6 @@ export default function StaffPage() {
   const [editingStaff, setEditingStaff] = useState(null);
   const [formData, setFormData] = useState({});
   const [formTab, setFormTab] = useState('PROFILE'); 
-
-  const fetchStaff = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('employees')
-        .select(`
-          *,
-          contracts (base_salary, is_active)
-        `)
-        .order('employee_code', { ascending: true });
-
-      if (error) throw error;
-      
-      const formattedData = (data || []).map(emp => {
-        const activeContract = emp.contracts?.find(c => c.is_active);
-        return {
-          ...emp,
-          staff_code: emp.employee_code,
-          agree_income: activeContract?.base_salary || 0,
-          net_income: activeContract?.base_salary || 0,
-          department: emp.department_id || 'Chưa xếp', 
-          position: emp.role
-        };
-      });
-      
-      setStaffData(formattedData);
-    } catch (err) {
-      toast.error("Lỗi tải dữ liệu: " + err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStaff();
-  }, []);
 
   const getSortNumber = (code) => {
     if (!code) return 999999;
@@ -96,11 +63,11 @@ export default function StaffPage() {
 
   const getDepartments = () => ['all', ...new Set(staffData.map(s => s.department).filter(Boolean))];
   
-  const handleSelectAll = (e) => e.target.checked ? setSelectedIds(filteredData.map(s => s.id)) : setSelectedIds([]);
+  const handleSelectAll = (e) => e.target.checked ? setSelectedIds(filteredData.map(s => s.employee_id)) : setSelectedIds([]);
   const handleSelectOne = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
 
   const filteredData = useMemo(() => {
-    let result = staffData;
+    let result = staffData || [];
     if (filterDept !== 'all') result = result.filter(s => s.department === filterDept);
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -147,7 +114,6 @@ export default function StaffPage() {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     try {
-      // 1. Lưu vào bảng employees
       const empPayload = {
         employee_code: formData.staff_code,
         full_name: formData.full_name,
@@ -158,23 +124,20 @@ export default function StaffPage() {
         attp_cert_expiry: formData.attp_cert_expiry || null,
       };
 
-      let empId = editingStaff?.id;
+      let empId = editingStaff?.employee_id;
 
       if (editingStaff) {
-        const { error } = await supabase.from('employees').update(empPayload).eq('id', empId);
+        const { error } = await supabase.from('hnm_employees').update(empPayload).eq('employee_id', empId);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase.from('employees').insert([empPayload]).select('id').single();
+        const { data, error } = await supabase.from('hnm_employees').insert([empPayload]).select('employee_id').single();
         if (error) throw error;
-        empId = data.id;
+        empId = data.employee_id;
       }
 
-      // 2. Lưu hợp đồng (Lương cứng) - 🟢 ĐÃ SỬA LỖI TẠI ĐÂY
       if (formData.agree_income > 0) {
-        // Bước 2.1: Vô hiệu hóa các hợp đồng cũ của nhân viên này
         await supabase.from('contracts').update({ is_active: false }).eq('employee_id', empId);
         
-        // Bước 2.2: Tạo hợp đồng mới
         const { error: contractErr } = await supabase.from('contracts').insert({
           employee_id: empId,
           type: 'DEFINITE',
@@ -196,7 +159,7 @@ export default function StaffPage() {
   const deleteStaff = async (id) => {
     if (!window.confirm("Bạn có chắc muốn xóa nhân sự này?")) return;
     try {
-      const { error } = await supabase.from('employees').delete().eq('id', id);
+      const { error } = await supabase.from('hnm_employees').delete().eq('employee_id', id);
       if (error) throw error;
       toast.success("Đã xóa nhân sự!");
       fetchStaff();
@@ -225,7 +188,7 @@ export default function StaffPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <button onClick={fetchStaff} className="flex items-center gap-2 rounded-lg bg-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-300 transition"><RefreshCw size={18} /> Tải Lại</button>
+          <button onClick={() => fetchStaff()} className="flex items-center gap-2 rounded-lg bg-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-300 transition"><RefreshCw size={18} /> Tải Lại</button>
           <button onClick={handleExportBankFile} className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition"><CreditCard size={18} /> Xuất File CK</button>
           <button onClick={openCreate} disabled={!isAdmin} className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition"><Plus size={18} /> Thêm Nhân Sự</button>
         </div>
@@ -271,7 +234,8 @@ export default function StaffPage() {
                 const isAttpExpired = staff.attp_cert_expiry && new Date(staff.attp_cert_expiry) < new Date();
                 
                 return (
-                  <tr key={staff.id} className="hover:bg-slate-50 transition-colors">
+                  // 🟢 SỬA: Dùng employee_id làm unique key chuẩn xác
+                  <tr key={staff.employee_id || staff.staff_code} className="hover:bg-slate-50 transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
@@ -285,7 +249,6 @@ export default function StaffPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{staff.department || '—'}</td>
                     
-                    {/* Cột cảnh báo chứng chỉ */}
                     <td className="px-4 py-3 text-center">
                       {isKskExpired || isAttpExpired ? (
                         <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-1 text-xs font-bold text-red-700" title="Chứng chỉ đã hết hạn! Không được xếp ca.">
@@ -308,7 +271,7 @@ export default function StaffPage() {
                     <td className="px-4 py-3 text-center">
                       <div className="flex justify-center gap-2">
                         <button onClick={() => openEdit(staff)} className="p-1.5 text-amber-500 hover:bg-amber-100 rounded transition"><Edit size={18} /></button>
-                        <button onClick={() => deleteStaff(staff.id)} className="p-1.5 text-red-500 hover:bg-red-100 rounded transition"><Trash2 size={18} /></button>
+                        <button onClick={() => deleteStaff(staff.employee_id)} className="p-1.5 text-red-500 hover:bg-red-100 rounded transition"><Trash2 size={18} /></button>
                       </div>
                     </td>
                   </tr>

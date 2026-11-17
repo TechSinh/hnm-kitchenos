@@ -1,3 +1,5 @@
+// src/features/finance/foodCostRules.mjs
+// 🟢 Sửa đường dẫn lùi 3 cấp
 import { decimalFraction } from '../../utils/decimalFraction.mjs';
 
 export function calculateFoodCost(actualFoodCost, totalRevenue) {

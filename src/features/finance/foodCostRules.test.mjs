@@ -1,3 +1,4 @@
+// src/features/finance/foodCostRules.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateFoodCost } from './foodCostRules.mjs';

@@ -1,8 +1,11 @@
+// src/features/staff-management/components/ShiftPlanner.jsx
 import React, { useState, useEffect } from 'react';
 import { Calendar, User, AlertTriangle, Loader2, Plus, Trash2, CheckCircle2 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+// 🟢 Sửa: lùi 3 cấp
+import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
-import { vietnamDate } from '../../utils/vietnamDate.mjs';
+// 🟢 Sửa: lùi 3 cấp
+import { vietnamDate } from '../../../utils/vietnamDate.mjs';
 
 const SHIFT_TYPES = [
   { code: 'CA_SANG', label: 'Ca Sáng (05h30 - 14h00)' },
@@ -17,7 +20,6 @@ export default function ShiftPlanner() {
   const [selectedDate, setSelectedDate] = useState(vietnamDate());
   const [selectedShift, setSelectedShift] = useState('CA_SANG');
 
-  // Fetch data
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -40,13 +42,10 @@ export default function ShiftPlanner() {
 
   useEffect(() => { fetchData(); }, [selectedDate]);
 
-  // Lấy lịch của ca đang chọn
   const currentShiftSchedules = schedules.filter(s => s.shift_type === selectedShift);
 
-  // Hàm thêm nhân sự vào ca (Có gọi Hard Lock)
   const handleAssignShift = async (employeeId) => {
     try {
-      // 1. Kiểm tra Hard Lock
       const { error: validateError } = await supabase.rpc('fn_validate_standalone_shift', {
         p_employee_id: employeeId,
         p_work_date: selectedDate
@@ -54,7 +53,6 @@ export default function ShiftPlanner() {
 
       if (validateError) throw validateError;
 
-      // 2. Nếu ok, insert vào lịch
       const { error: insertError } = await supabase.from('hnm_shift_schedules').insert({
         employee_id: employeeId,
         work_date: selectedDate,
@@ -64,14 +62,12 @@ export default function ShiftPlanner() {
       if (insertError) throw insertError;
       
       toast.success('Đã phân ca thành công!');
-      fetchData(); // Load lại
+      fetchData();
     } catch (err) {
-      // Hiển thị lỗi Hard Lock thân thiện
       toast.error(err.message, { duration: 5000 });
     }
   };
 
-  // Hàm xóa nhân sự khỏi ca
   const handleRemoveShift = async (scheduleId) => {
     if (!window.confirm('Bạn có chắc muốn hủy phân ca này?')) return;
     try {
@@ -95,7 +91,6 @@ export default function ShiftPlanner() {
         <p className="text-sm text-slate-500 mt-1">Chốt lịch trước ngày 25 hàng tháng. Hệ thống tự động chặn nhân sự chưa đủ điều kiện.</p>
       </div>
 
-      {/* Bộ lọc ngày & ca */}
       <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-wrap gap-4 items-center">
         <div>
           <label className="text-xs font-bold text-slate-500 uppercase mr-2">Ngày làm việc:</label>
@@ -121,7 +116,6 @@ export default function ShiftPlanner() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* CỘT TRÁI: LỊCH CỦA CA ĐANG CHỌN */}
         <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-slate-800 p-4 text-white font-bold flex justify-between items-center">
             <span>Danh sách nhân sự: {SHIFT_TYPES.find(s => s.code === selectedShift)?.label}</span>
@@ -168,7 +162,6 @@ export default function ShiftPlanner() {
           )}
         </div>
 
-        {/* CỘT PHẢI: DANH SÁCH NHÂN SỰ CÓ THỂ THÊM */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-slate-100 p-4 font-bold text-slate-800 border-b flex items-center gap-2">
             <User size={18}/> Thêm nhân sự vào ca
@@ -185,12 +178,11 @@ export default function ShiftPlanner() {
                   <div>
                     <div className="font-bold text-sm text-slate-800">{emp.full_name}</div>
                     <div className="text-xs text-slate-500">{emp.position_title}</div>
-                    {/* Hiển thị lý do cảnh báo */}
                     {hasWarning && (
                       <div className="mt-1 text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded flex items-center gap-1 w-max">
                         <AlertTriangle size={10}/> 
-                        {isCertExpired && 'Hết hạn ATTP'}
-                        {isHealthExpired && 'Hết hạn Sức khỏe'}
+                        {isCertExpired && 'Hết hạn ATTP '}
+                        {isHealthExpired && 'Hết hạn Sức khỏe '}
                         {isNotApproved && 'Chưa duyệt ĐT.01'}
                       </div>
                     )}
