@@ -211,7 +211,10 @@ function ProductionCommandCenterPanel({ userId }) {
         const fromOrders = orderTotals[item.id] || 0;
         const fromAdjustments = adjustTotals[item.id] || 0;
         const totalCalculated = Math.max(0, fromOrders + fromAdjustments);
-        newPlan[item.id] = totalCalculated;
+        // Chỉ set khi có data thật HOẶC item đã tồn tại trong plan (để ghi nhận về 0)
+        if (totalCalculated > 0 || prev[item.id] !== undefined) {
+          newPlan[item.id] = totalCalculated;
+        }
       });
       return newPlan;
     });
