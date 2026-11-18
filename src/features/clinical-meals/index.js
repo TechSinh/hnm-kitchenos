@@ -14,3 +14,6 @@ export { default as SablDeliveryDialog } from './SablDeliveryDialog';
 
 // 5. Từ điển chuẩn Khoa phòng, Khung giờ & 46+ Mã chế độ ăn Bạch Mai CS2
 export * from './hospitalDietCatalog.mjs';
+
+// 6. Quy tắc quản trị Tổ SABL: Ma trận kỹ năng (>= Cấp 2), Tự động đề xuất OT & KPI (20%/15%)
+export * from './sablGovernance.mjs';

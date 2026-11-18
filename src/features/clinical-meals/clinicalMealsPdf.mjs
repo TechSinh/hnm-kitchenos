@@ -1,3 +1,4 @@
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   resolveDepartmentName,
   parseHospitalDietCode,
@@ -9,8 +10,7 @@ let cachedPdfjs = null;
 async function getPdfjs() {
   if (cachedPdfjs) return cachedPdfjs;
   const pdfjs = await import('pdfjs-dist');
-  pdfjs.GlobalWorkerOptions.workerSrc =
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   cachedPdfjs = pdfjs;
   return pdfjs;
 }

@@ -1,292 +1,538 @@
 import React, { useState, useEffect } from 'react';
-import { Calculator, Plus, Minus, Search, Save, TrendingUp, TrendingDown, RefreshCw, Utensils } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import {
+  ChefHat, RefreshCw, MessageSquareQuote, Sparkles, Plus, Trash2, CheckCircle, X, Calendar, UserCheck
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { vietnamDate } from '../../utils/vietnamDate.mjs';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   HOSPITAL_DEPARTMENTS,
   CLINICAL_MEAL_SESSIONS,
-  HOSPITAL_DIET_ITEMS,
-} from './hospitalDietCatalog.mjs';
+} from '../clinical-meals/hospitalDietCatalog.mjs';
 
 export default function MealPortionAdjustment() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [history, setHistory] = useState<any[]>([]);
+  const { user } = useAuth();
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [adjustments, setAdjustments] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  const [form, setForm] = useState({
-    date: vietnamDate(),
-    department: HOSPITAL_DEPARTMENTS[0].name,
-    sessionLabel: CLINICAL_MEAL_SESSIONS[2].label,
-    dietCode: 'HP01A-12',
-    type: 'DECREASE', // INCREASE | DECREASE
-    quantity: 1,
-    reason: '',
-  });
+  // State Modal Zalo & Tùy chỉnh thủ công
+  const [showZaloModal, setShowZaloModal] = useState(false);
+  const [zaloInputText, setZaloInputText] = useState('');
+  const [zaloManualRows, setZaloManualRows] = useState([]);
 
-  const fetchHistory = async () => {
+  const fetchAdjustments = async () => {
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('hnm_meal_adjustments')
         .select('*')
-        .order('created_at', { ascending: false })
-        .limit(30);
+        .eq('adjustment_date', selectedDate)
+        .order('created_at', { ascending: false });
       if (error) throw error;
-      setHistory(data || []);
-    } catch (err: any) {
-      toast.error('Lỗi tải lịch sử: ' + err.message);
+      setAdjustments(data || []);
+    } catch (err) {
+      toast.error('Lỗi tải dữ liệu điều chỉnh: ' + err.message);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchHistory();
-  }, []);
+    fetchAdjustments();
+  }, [selectedDate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.department.trim()) return toast.warning('Vui lòng chọn Khoa/Phòng!');
-    if (form.quantity <= 0) return toast.warning('Số lượng phải lớn hơn 0!');
+  // BÓC TÁCH THÔNG MINH ZALO SIÊU CHUẨN XÁC CHO CÁC DẠNG TIN NHẮN ĐỔI/HỦY SUẤT
+  const handleParseZaloMessage = () => {
+    if (!zaloInputText.trim()) {
+      toast.warning('Vui lòng dán nội dung tin nhắn Zalo vào ô!');
+      return;
+    }
 
-    setSaving(true);
+    const text = zaloInputText.trim();
+    const lowerText = text.toLowerCase();
+
+    // 1. Nhận diện Khoa chuẩn xác (Hồi sức - Cấp cứu - Chống độc, Nhiệt đới, Khớp,...)
+    let matchedDept = HOSPITAL_DEPARTMENTS[0].name;
+    if (/chống độc|hồi sức|cấp cứu/i.test(text)) {
+      const found = HOSPITAL_DEPARTMENTS.find(d => d.name.toLowerCase().includes('hồi sức') || d.name.toLowerCase().includes('chống độc'));
+      if (found) matchedDept = found.name;
+    } else if (/nhiệt đới/i.test(text)) {
+      const found = HOSPITAL_DEPARTMENTS.find(d => d.name.toLowerCase().includes('nhiệt đới'));
+      if (found) matchedDept = found.name;
+    } else if (/\bnhi\b/i.test(text)) {
+      const found = HOSPITAL_DEPARTMENTS.find(d => d.name.toLowerCase().includes('nhi + sơ sinh') || d.name.toLowerCase().includes('khoa nhi'));
+      if (found) matchedDept = found.name;
+    } else if (/khớp|cơ xương khớp/i.test(text)) {
+      const found = HOSPITAL_DEPARTMENTS.find(d => d.name.toLowerCase().includes('cơ xương khớp'));
+      if (found) matchedDept = found.name;
+    } else {
+      for (const dept of HOSPITAL_DEPARTMENTS) {
+        const keywords = [dept.name.toLowerCase(), dept.hisCode?.toLowerCase(), dept.name.replace('Khoa ', '').toLowerCase()].filter(Boolean);
+        if (keywords.some(kw => lowerText.includes(kw))) {
+          matchedDept = dept.name;
+          break;
+        }
+      }
+    }
+
+    // 2. Nhận diện tên bệnh nhân chuẩn xác (Bắt sau chữ "NB", "bệnh nhân", "bn", "người bệnh")
+    let patientName = '';
+    const bnMatch = text.match(/(?:nb|bệnh nhân|bn|người bệnh)\s*[:.-]?\s*([A-ZÀ-Ỹa-zà-ỹ\s]+?)(?=\s+(?:đổi|sử dụng|cả ngày|ngày|bữa|trừ|\+|\-|\d{1,2}\/\d{1,2})|$|\.)/i);
+    if (bnMatch) {
+      patientName = bnMatch[1].trim();
+    } else {
+      const words = text.split(' ');
+      const capitalizedTokens = [];
+      for (const w of words) {
+        if (/^[A-ZÀ-Ỹ][a-zà-ỹ]+$/.test(w)) {
+          capitalizedTokens.push(w);
+        } else if (capitalizedTokens.length > 0 && capitalizedTokens.length >= 2) {
+          break;
+        }
+      }
+      if (capitalizedTokens.length > 0) {
+        patientName = capitalizedTokens.join(' ');
+      }
+    }
+
+    // 3. Kiểm tra xem có "cả ngày" không
+    const isAllDay = /cả ngày|suốt ngày/i.test(text);
+
+    // 4. Bóc tách các tác vụ có dấu + hoặc - hoặc dạng "-2HP01", "1BT05", "+1BT05"
+    const taskRegex = /([+-])?\s*(\d+)?\s*([A-Z]{2}\d{2}[A-Z0-9-]*|[A-Z]{2}\d{1,2})/gi;
+    let match;
+    const rawTasks = [];
+
+    while ((match = taskRegex.exec(text)) !== null) {
+      const explicitSign = match[1];
+      const qty = match[2] ? parseInt(match[2], 10) : 1;
+      const diet = match[3].toUpperCase();
+      
+      let sign = explicitSign;
+      if (!sign) {
+        const subStr = text.slice(0, match.index);
+        if (/trừ|hủy|bớt|giảm/i.test(subStr)) sign = '-';
+        else sign = '+';
+      }
+
+      rawTasks.push({
+        type: sign === '-' ? 'DECREASE' : 'INCREASE',
+        quantity: qty,
+        dietCode: diet,
+      });
+    }
+
+    const generatedRows = [];
+    const hasLunch = /trưa/i.test(text);
+    const hasDinner = /chiều|tối/i.test(text);
+    const hasBothLunchAndDinner = hasLunch && hasDinner;
+
+    rawTasks.forEach(task => {
+      const currentPatientName = task.type === 'DECREASE' ? '' : patientName;
+
+      if (hasBothLunchAndDinner && task.type === 'INCREASE') {
+        const lunchSession = CLINICAL_MEAL_SESSIONS.find(s => s.hourCode === '11') || CLINICAL_MEAL_SESSIONS[2];
+        const dinnerSession = CLINICAL_MEAL_SESSIONS.find(s => s.hourCode === '18') || CLINICAL_MEAL_SESSIONS[4];
+
+        [lunchSession, dinnerSession].forEach(session => {
+          generatedRows.push({
+            department: matchedDept,
+            sessionCode: session.sessionCode,
+            sessionLabel: session.label,
+            dietCode: task.dietCode,
+            type: task.type,
+            quantity: task.quantity,
+            patientName: currentPatientName,
+            reason: text,
+          });
+        });
+      } else if (isAllDay && task.type === 'INCREASE') {
+        CLINICAL_MEAL_SESSIONS.forEach(session => {
+          generatedRows.push({
+            department: matchedDept,
+            sessionCode: session.sessionCode,
+            sessionLabel: session.label,
+            dietCode: task.dietCode,
+            type: task.type,
+            quantity: task.quantity,
+            patientName: currentPatientName,
+            reason: text,
+          });
+        });
+      } else {
+        let targetSession = CLINICAL_MEAL_SESSIONS[4];
+        if (hasLunch) targetSession = CLINICAL_MEAL_SESSIONS.find(s => s.hourCode === '11') || CLINICAL_MEAL_SESSIONS[2];
+        else if (hasDinner) targetSession = CLINICAL_MEAL_SESSIONS.find(s => s.hourCode === '18') || CLINICAL_MEAL_SESSIONS[4];
+
+        generatedRows.push({
+          department: matchedDept,
+          sessionCode: targetSession.sessionCode,
+          sessionLabel: targetSession.label,
+          dietCode: task.dietCode,
+          type: task.type,
+          quantity: task.quantity,
+          patientName: currentPatientName,
+          reason: text,
+        });
+      }
+    });
+
+    if (generatedRows.length === 0) {
+      toast.error('Không tìm thấy mã chế độ ăn hợp lệ trong tin nhắn!');
+      return;
+    }
+
+    setZaloManualRows(generatedRows);
+    toast.success(`Đã bóc tách thành công ${generatedRows.length} tác vụ chuẩn xác từ tin nhắn Zalo!`);
+  };
+
+  const handleAddManualRow = () => {
+    setZaloManualRows(prev => [
+      ...prev,
+      {
+        department: HOSPITAL_DEPARTMENTS[0].name,
+        sessionCode: CLINICAL_MEAL_SESSIONS[4].sessionCode,
+        sessionLabel: CLINICAL_MEAL_SESSIONS[4].label,
+        dietCode: 'BT01-11',
+        type: 'DECREASE',
+        quantity: 1,
+        patientName: '',
+        reason: 'Điều chỉnh thủ công từ QC',
+      }
+    ]);
+  };
+
+  const handleRemoveManualRow = (index) => {
+    setZaloManualRows(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleExecuteZaloActions = async () => {
+    if (zaloManualRows.length === 0) {
+      toast.warning('Không có tác vụ nào để thực thi!');
+      return;
+    }
     try {
-      const realQty = form.type === 'INCREASE' ? form.quantity : -form.quantity;
+      for (const row of zaloManualRows) {
+        const realQty = row.type === 'DECREASE' ? -Number(row.quantity) : Number(row.quantity);
+        const sessionObj = CLINICAL_MEAL_SESSIONS.find(s => s.sessionCode === row.sessionCode) || CLINICAL_MEAL_SESSIONS[4];
+        const patientInfoStr = row.patientName ? ` (BN: ${row.patientName})` : '';
+        
+        await supabase.from('hnm_meal_adjustments').insert([
+          {
+            adjustment_date: selectedDate,
+            department_name: row.department,
+            meal_type: `${sessionObj.label} [${row.dietCode}]`,
+            quantity: realQty,
+            reason: `[ZALO QC] ${row.reason || 'Điều chỉnh suất ăn'}${patientInfoStr}`,
+          },
+        ]);
+      }
+      toast.success('Đã thực thi biến động thành công xuống Bếp B1 & Kế hoạch Dự toán!');
+      setShowZaloModal(false);
+      setZaloInputText('');
+      setZaloManualRows([]);
+      await fetchAdjustments();
+    } catch (err) {
+      toast.error('Lỗi thực thi xuống hệ thống: ' + err.message);
+    }
+  };
 
-      const { error } = await supabase.from('hnm_meal_adjustments').insert([
-        {
-          adjustment_date: form.date,
-          department_name: form.department.trim(),
-          meal_type: `${form.sessionLabel} [${form.dietCode}]`,
-          quantity: realQty,
-          reason: form.reason.trim(),
-        },
-      ]);
-
+  const handleDeleteSingleAdjustment = async (id) => {
+    if (!window.confirm('Bạn có chắc muốn xóa phiếu điều chỉnh này không?')) return;
+    try {
+      const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('id', id);
       if (error) throw error;
+      toast.success('Đã xóa phiếu điều chỉnh!');
+      await fetchAdjustments();
+    } catch (err) {
+      toast.error('Lỗi xóa: ' + err.message);
+    }
+  };
 
-      toast.success(
-        `Đã ghi nhận ${form.type === 'INCREASE' ? 'tăng' : 'giảm'} ${form.quantity} suất ${form.dietCode}!`
-      );
-      setForm({ ...form, quantity: 1, reason: '' });
-      fetchHistory();
-    } catch (err: any) {
-      toast.error('Lỗi lưu điều chỉnh: ' + err.message);
-    } finally {
-      setSaving(false);
+  const handleClearAllAdjustments = async () => {
+    if (!window.confirm('Xóa toàn bộ lịch sử biến động trong ngày để đưa số liệu về mức gốc HIS?')) return;
+    try {
+      const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', selectedDate);
+      if (error) throw error;
+      toast.success('Đã làm sạch toàn bộ biến động trong ngày!');
+      await fetchAdjustments();
+    } catch (err) {
+      toast.error('Lỗi: ' + err.message);
     }
   };
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* HEADER */}
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Calculator className="w-7 h-7 text-blue-600" /> Điều Chỉnh Suất Ăn Bệnh Lý (Zalo / Khoa Phòng)
+          <h1 className="flex items-center gap-2 text-2xl font-black text-slate-800">
+            <ChefHat className="h-8 w-8 text-sky-600" /> Điều chỉnh Suất ăn (QC & Dinh dưỡng)
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">
-            Ghi nhận tăng/giảm suất ăn đột xuất theo 22 khoa, 6 khung giờ & mã chế độ ăn chuẩn Bạch Mai CS2
+          <p className="mt-1 text-sm text-slate-500 font-medium">
+            Tiếp nhận báo hủy, đổi suất từ các khoa phòng bệnh viện Bạch Mai CS2
           </p>
         </div>
-        <button
-          onClick={fetchHistory}
-          className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+            <Calendar size={16} className="text-slate-400" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="font-bold text-slate-700 text-sm outline-none bg-transparent"
+            />
+          </div>
+          <button
+            onClick={() => { setShowZaloModal(true); if(zaloManualRows.length === 0) handleAddManualRow(); }}
+            className="flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2 text-sm font-bold text-white shadow transition"
+          >
+            <MessageSquareQuote size={18} /> Nhập nhanh từ Zalo & Tùy chỉnh
+          </button>
+          <button
+            onClick={fetchAdjustments}
+            className="flex items-center gap-2 rounded-xl bg-white border px-4 py-2 text-sm font-bold text-slate-700 shadow-sm"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1">
-          <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <h2 className="font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
-              <Utensils className="w-5 h-5 text-blue-600" /> Lập phiếu điều chỉnh sát giờ
-            </h2>
-
-            <div>
-              <label className="text-sm font-semibold text-slate-700">Ngày áp dụng</label>
-              <input
-                type="date"
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="mt-1 w-full rounded-lg border p-2 text-sm"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-semibold text-slate-700">Khoa lâm sàng (22 khoa CSNB)</label>
-              <select
-                value={form.department}
-                onChange={(e) => setForm({ ...form, department: e.target.value })}
-                className="mt-1 w-full rounded-lg border p-2 text-sm"
-                required
-              >
-                {HOSPITAL_DEPARTMENTS.map((dept) => (
-                  <option key={dept.hisCode} value={dept.name}>
-                    {dept.stt}. {dept.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-sm font-semibold text-slate-700">Khung giờ ăn</label>
-                <select
-                  value={form.sessionLabel}
-                  onChange={(e) => setForm({ ...form, sessionLabel: e.target.value })}
-                  className="mt-1 w-full rounded-lg border p-2 text-sm"
-                >
-                  {CLINICAL_MEAL_SESSIONS.map((s) => (
-                    <option key={s.sessionCode} value={s.label}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-sm font-semibold text-slate-700">Mã chế độ ăn</label>
-                <input
-                  type="text"
-                  list="adjust-diet-codes"
-                  value={form.dietCode}
-                  onChange={(e) => setForm({ ...form, dietCode: e.target.value })}
-                  className="mt-1 w-full rounded-lg border p-2 text-sm font-mono font-bold"
-                  placeholder="VD: HP01A-18"
-                  required
-                />
-                <datalist id="adjust-diet-codes">
-                  {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
-                    <option key={code} value={code} />
-                  ))}
-                </datalist>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-sm font-semibold text-slate-700">Loại biến động</label>
-                <div className="flex mt-1 rounded-lg border overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setForm({ ...form, type: 'INCREASE' })}
-                    className={`flex-1 py-2 text-sm font-bold flex justify-center gap-1 ${
-                      form.type === 'INCREASE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-50 text-slate-500'
-                    }`}
-                  >
-                    <TrendingUp size={16} /> Bổ sung
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm({ ...form, type: 'DECREASE' })}
-                    className={`flex-1 py-2 text-sm font-bold flex justify-center gap-1 ${
-                      form.type === 'DECREASE' ? 'bg-rose-100 text-rose-700' : 'bg-slate-50 text-slate-500'
-                    }`}
-                  >
-                    <TrendingDown size={16} /> Báo hủy
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className="text-sm font-semibold text-slate-700">Số lượng (Suất)</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={form.quantity}
-                  onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
-                  className="mt-1 w-full rounded-lg border p-2 text-sm font-bold text-center"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-sm font-semibold text-slate-700">Tên người bệnh & Lý do (Tin nhắn Zalo)</label>
-              <textarea
-                placeholder="VD: Khoa Hô hấp xin hủy 01 HP01 bữa 18h NB Lê Thị Ngố (xuất viện)..."
-                value={form.reason}
-                onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                className="mt-1 w-full rounded-lg border p-2 text-sm h-20 resize-none"
-              />
-            </div>
-
+      {/* DANH SÁCH BIẾN ĐỘNG ĐÃ GHI NHẬN TRONG NGÀY */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+        <div className="flex justify-between items-center border-b pb-3">
+          <div>
+            <h2 className="font-bold text-slate-800 text-base">Lịch sử biến động suất ăn trong ngày ({selectedDate})</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Các thay đổi này được áp dụng trực tiếp xuống y lệnh Bếp B1 & Kế hoạch</p>
+          </div>
+          {adjustments.length > 0 && (
             <button
-              type="submit"
-              disabled={saving}
-              className="w-full rounded-lg bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
+              onClick={handleClearAllAdjustments}
+              className="flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 transition"
             >
-              <Save className="w-4 h-4" /> {saving ? 'Đang lưu...' : 'Gửi điều chỉnh xuống Bếp B1'}
+              <Trash2 size={14} /> Xóa toàn bộ biến động ngày
             </button>
-          </form>
+          )}
         </div>
 
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden h-full">
-            <div className="p-4 border-b bg-slate-800 text-white flex justify-between items-center">
-              <h2 className="font-bold flex items-center gap-2">
-                <Search className="w-5 h-5" /> Nhật ký biến động suất ăn bệnh lý gần đây
-              </h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-100 text-xs text-slate-500 uppercase">
+              <tr>
+                <th className="p-3">Khoa lâm sàng</th>
+                <th className="p-3">Loại bữa ăn / Mã chế độ</th>
+                <th className="p-3 text-center">Biến động</th>
+                <th className="p-3">Nội dung ghi nhận / Nguồn Zalo</th>
+                <th className="p-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {adjustments.map((item) => (
+                <tr key={item.id} className="hover:bg-slate-50/60">
+                  <td className="p-3 font-bold text-slate-800">{item.department_name}</td>
+                  <td className="p-3 font-semibold text-sky-700">{item.meal_type}</td>
+                  <td className="p-3 text-center">
+                    <span className={`inline-block px-2.5 py-1 rounded-lg font-black text-xs ${item.quantity < 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                      {item.quantity > 0 ? `+${item.quantity}` : item.quantity} suất
+                    </span>
+                  </td>
+                  <td className="p-3 text-xs text-slate-600 max-w-xs truncate">{item.reason}</td>
+                  <td className="p-3 text-right">
+                    <button
+                      onClick={() => handleDeleteSingleAdjustment(item.id)}
+                      className="text-rose-500 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 transition"
+                      title="Xóa dòng này"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {adjustments.length === 0 && !loading && (
+                <tr>
+                  <td colSpan={5} className="text-center py-12 text-slate-400 text-sm">
+                    Chưa có biến động nào được ghi nhận trong ngày hôm nay. Bấm <strong className="text-sky-600">"Nhập nhanh từ Zalo"</strong> để thêm mới.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL NHẬP NHANH ZALO & TÙY CHỈNH THỦ CÔNG */}
+      {showZaloModal && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl p-5 space-y-4 max-h-[90vh] flex flex-col">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="font-bold text-sky-900 text-base flex items-center gap-2">
+                <MessageSquareQuote size={20} /> Hộp thông minh Zalo & Tùy chỉnh thủ công (QC)
+              </h3>
+              <button onClick={() => setShowZaloModal(false)}><X size={20} /></button>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-100 text-slate-600">
-                  <tr>
-                    <th className="p-3">Ngày</th>
-                    <th className="p-3">Khoa / Phòng</th>
-                    <th className="p-3">Khung giờ & Mã chế độ</th>
-                    <th className="p-3 text-center">Biến động</th>
-                    <th className="p-3">Chi tiết người bệnh / Lý do</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-500">
-                        Đang tải dữ liệu...
-                      </td>
-                    </tr>
-                  ) : history.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-500">
-                        Chưa có dữ liệu điều chỉnh.
-                      </td>
-                    </tr>
-                  ) : (
-                    history.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-medium text-slate-800 whitespace-nowrap">
-                          {new Date(item.adjustment_date).toLocaleDateString('vi-VN')}
-                        </td>
-                        <td className="p-3 font-bold text-blue-600">{item.department_name}</td>
-                        <td className="p-3 font-mono text-xs font-bold text-slate-700">{item.meal_type}</td>
-                        <td className="p-3 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold ${
-                              item.quantity > 0
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : item.quantity < 0
-                                ? 'bg-rose-100 text-rose-700'
-                                : 'bg-amber-100 text-amber-700'
-                            }`}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-1 space-y-2">
+                <label className="text-xs font-bold text-slate-700 uppercase">1. Dán tin nhắn Zalo khoa phòng</label>
+                <textarea
+                  rows={6}
+                  value={zaloInputText}
+                  onChange={(e) => setZaloInputText(e.target.value)}
+                  placeholder="VD: Khoa Chống Độc có NB Hoàng Văng Thành đổi suất ăn: -2HP01 đổi sang 1BT05 cho bữa trưa và chiều ngày 18/11..."
+                  className="w-full rounded-xl border p-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none"
+                />
+                <button
+                  onClick={handleParseZaloMessage}
+                  className="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow"
+                >
+                  <Sparkles size={14} /> Tự động bóc tách vào bảng
+                </button>
+              </div>
+
+              <div className="md:col-span-2 space-y-2 flex flex-col">
+                <div className="flex justify-between items-center">
+                  <label className="text-xs font-bold text-slate-700 uppercase">2. Kiểm tra & Sửa trực tiếp kết quả trước khi thực thi</label>
+                  <button
+                    onClick={handleAddManualRow}
+                    className="flex items-center gap-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 px-2.5 py-1 rounded-lg text-xs font-bold border border-emerald-200"
+                  >
+                    <Plus size={14} /> Thêm dòng
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto max-h-80 border rounded-xl p-2 space-y-3 bg-slate-50">
+                  {zaloManualRows.map((row, index) => (
+                    <div key={index} className="bg-white p-3 rounded-xl border shadow-sm space-y-2.5 relative group">
+                      <button
+                        onClick={() => handleRemoveManualRow(index)}
+                        className="absolute top-2 right-2 text-rose-500 hover:text-rose-700 p-1"
+                        title="Xóa dòng này"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pr-6">
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-500">Khoa lâm sàng</span>
+                          <select
+                            value={row.department}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, department: val } : r));
+                            }}
+                            className="w-full rounded-lg border p-1.5 text-xs font-semibold"
                           >
-                            {item.quantity > 0 ? <Plus size={14} /> : item.quantity < 0 ? <Minus size={14} /> : null}
-                            {item.quantity === 0 ? 'Đổi mã' : `${Math.abs(item.quantity)} suất`}
+                            {HOSPITAL_DEPARTMENTS.map(d => (
+                              <option key={d.hisCode} value={d.name}>{d.name}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-500">Khung giờ ăn</span>
+                          <select
+                            value={row.sessionCode}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const sessObj = CLINICAL_MEAL_SESSIONS.find(s => s.sessionCode === val);
+                              setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, sessionCode: val, sessionLabel: sessObj ? sessObj.label : val } : r));
+                            }}
+                            className="w-full rounded-lg border p-1.5 text-xs"
+                          >
+                            {CLINICAL_MEAL_SESSIONS.map(s => (
+                              <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-500">Loại biến động</span>
+                          <div className="flex rounded-lg border overflow-hidden mt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, type: 'DECREASE' } : r))}
+                              className={`flex-1 py-1 text-xs font-bold ${row.type === 'DECREASE' ? 'bg-rose-100 text-rose-700' : 'bg-slate-50 text-slate-500'}`}
+                            >
+                              Báo hủy (-)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, type: 'INCREASE' } : r))}
+                              className={`flex-1 py-1 text-xs font-bold ${row.type === 'INCREASE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-50 text-slate-500'}`}
+                            >
+                              Bổ sung (+)
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-500">Mã chế độ</span>
+                            <input
+                              type="text"
+                              value={row.dietCode}
+                              onChange={(e) => {
+                                const val = e.target.value.toUpperCase();
+                                setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, dietCode: val } : r));
+                              }}
+                              className="w-full rounded-lg border p-1.5 text-xs font-mono font-bold text-amber-800 uppercase"
+                              placeholder="BT05"
+                            />
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-500">Số lượng</span>
+                            <input
+                              type="number"
+                              min="1"
+                              value={row.quantity}
+                              onChange={(e) => {
+                                const val = Math.max(1, Number(e.target.value));
+                                setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, quantity: val } : r));
+                              }}
+                              className="w-full rounded-lg border p-1.5 text-xs font-bold text-center"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
+                            <UserCheck size={12} className="text-sky-600" /> Tên bệnh nhân / Ghi chú cụ thể
                           </span>
-                        </td>
-                        <td className="p-3 text-slate-600 max-w-[260px] truncate" title={item.reason}>
-                          {item.reason || '-'}
-                        </td>
-                      </tr>
-                    ))
+                          <input
+                            type="text"
+                            value={row.patientName || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, patientName: val } : r));
+                            }}
+                            className="w-full rounded-lg border p-1.5 text-xs font-medium text-slate-800 placeholder:text-slate-400"
+                            placeholder="Nhập tên bệnh nhân (VD: Hoàng Văng Thành)..."
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {zaloManualRows.length === 0 && (
+                    <div className="text-center py-8 text-slate-400 text-xs">Chưa có tác vụ nào. Bấm "Thêm dòng" để nhập thủ công.</div>
                   )}
-                </tbody>
-              </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t mt-auto">
+              <button onClick={() => setShowZaloModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600">Hủy</button>
+              <button
+                onClick={handleExecuteZaloActions}
+                disabled={zaloManualRows.length === 0}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold flex items-center gap-1.5 shadow disabled:opacity-50"
+              >
+                <CheckCircle size={16} /> Thực thi xuống Bếp B1 & Kế hoạch
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
-}
+};

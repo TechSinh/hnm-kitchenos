@@ -72,7 +72,7 @@ export async function parseHisMatrixExcel(file, fallbackDate) {
   for (let r = headerRowIdx + 2; r < rows.length; r++) {
     const row = rows[r];
     const rawDept = String(row[deptColIdx] ?? '').trim();
-    if (!rawDept || rawDept.toLowerCase().includes('tổng')) continue;
+    if (!rawDept || /^tổng(\s+cộng|\s+số)?$/i.test(rawDept)) continue;
 
     const standardDept = resolveDepartmentName(rawDept);
 

@@ -57,7 +57,6 @@ export const DIET_PATHOLOGY_GROUPS = {
 
 // 4. BẢNG TRA CỨU CHI TIẾT MÃ SUẤT ĂN THEO KHUNG GIỜ, ĐƠN GIÁ VÀ THÔNG SỐ E-P-L-G
 export const HOSPITAL_DIET_ITEMS = {
-  // Nhóm BT (Bình thường: BT01 Cơm, BT05 Cháo)
   'BT01-06': { baseCode: 'BT01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 360-380kcal, P: 14-16g, L: 11-13g, G: 48-52g' },
   'BT01-11': { baseCode: 'BT01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Trưa - E: 880-900kcal, P: 45-50g, L: 23-25g, G: 120-125g' },
   'BT01-17': { baseCode: 'BT01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 880-900kcal, P: 45-50g, L: 23-25g, G: 120-125g' },
@@ -66,7 +65,6 @@ export const HOSPITAL_DIET_ITEMS = {
   'BT05-15': { baseCode: 'BT05', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 10200, nutrition: 'Phụ chiều - E: 200-210 kcal, P: 4-5g, L: 8-10g, G: 24-28g' },
   'BT05-17': { baseCode: 'BT05', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Chiều - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g' },
 
-  // Nhóm DD (Đái tháo đường: DD01 Cơm, DD05 Cháo, DD06A Súp Sonde)
   'DD01-06': { baseCode: 'DD01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Sáng - E: 350-370 kcal, P: 15-17g, L: 8-10g, G: 50-55g, chất xơ: 2-3g' },
   'DD01-11': { baseCode: 'DD01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 620-640 kcal, P: 33-35g, L: 18-20g, G: 78-82g, chất xơ: 5-6g' },
   'DD01-17': { baseCode: 'DD01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 580-600 kcal, P: 32-34g, L: 14-16g, G: 78-82g, chất xơ: 5-6g' },
@@ -80,7 +78,6 @@ export const HOSPITAL_DIET_ITEMS = {
   'DD06A-18': { baseCode: 'DD06A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
   'DD06A-21': { baseCode: 'DD06A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ tối - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
 
-  // Nhóm HP (Hậu phẫu / Súp Sonde 6 bữa)
   'HP01A-06': { baseCode: 'HP01A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Sáng - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
   'HP01A-09': { baseCode: 'HP01A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ sáng - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
   'HP01A-12': { baseCode: 'HP01A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Trưa - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
@@ -88,7 +85,6 @@ export const HOSPITAL_DIET_ITEMS = {
   'HP01A-18': { baseCode: 'HP01A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Chiều - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
   'HP01A-21': { baseCode: 'HP01A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ tối - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
 
-  // Nhóm GM (Gan mật), GO (Gout), TM (Tim mạch), NK (Nước cháo)
   'GM01-06': { baseCode: 'GM01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30000, nutrition: 'Sáng - E: 230-310kcal, P: 12g, L: 5g, G: 35-50g' },
   'GM01-11': { baseCode: 'GM01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 600-750kcal, P: 35g, L: 16g, G: 99-102g' },
   'GM01-17': { baseCode: 'GM01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 600-720kcal, P: 37g, L: 15g, G: 96-100g' },
@@ -102,7 +98,6 @@ export const HOSPITAL_DIET_ITEMS = {
   'NK01-11': { baseCode: 'NK01', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Trưa - E: 18-20kcal, P: 0.4-0.6g, G: 4-5g, L: 0g' },
   'NK01-17': { baseCode: 'NK01', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Chiều - E: 18-20kcal, P: 0.4-0.6g, G: 4-5g, L: 0g' },
 
-  // Nhóm TN (Thận tiết niệu)
   'TN02-06': { baseCode: 'TN02', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 31800, nutrition: 'Sáng - E: 300-330kcal; P: 12-14g; L: 16-18g; G: 42-47g' },
   'TN04-06': { baseCode: 'TN04', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 28000, nutrition: 'Sáng - E: 320-330kcal; P: 11-13g; L: 9-11g; G: 175-180g' },
   'TN04-15': { baseCode: 'TN04', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 8200, nutrition: 'Phụ chiều - E: 150-160kcal; P: 3-5g; L: 0.2g; G: 16-18g' },
@@ -114,9 +109,6 @@ export const HOSPITAL_DIET_ITEMS = {
   'TN05A-21': { baseCode: 'TN05A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Phụ tối - E: 330-360 kcal, P: 9-12g, L: 12-15g, G: 45-50g' },
 };
 
-/**
- * Chuẩn hóa tên buổi / khung giờ ăn về mã chuẩn SESSION_01 .. SESSION_06
- */
 export function normalizeMealSession(rawSession) {
   const clean = String(rawSession ?? '').trim().toLowerCase();
   if (!clean) return 'SESSION_03';
@@ -131,9 +123,6 @@ export function normalizeMealSession(rawSession) {
   return byAlias ? byAlias.sessionCode : 'SESSION_03';
 }
 
-/**
- * Chuẩn hóa tên Khoa lâm sàng từ file PDF, Excel HIS hoặc tin nhắn Zalo về tên chuẩn
- */
 export function resolveDepartmentName(rawDept) {
   const clean = String(rawDept ?? '').trim();
   if (!clean) return 'Khoa Lâm sàng (CSNB)';
@@ -150,10 +139,6 @@ export function resolveDepartmentName(rawDept) {
   return matched ? matched.name : clean;
 }
 
-/**
- * Phân tích mã cột trong Excel HIS (VD: "01 - BT01-", "03 - DD06A") hoặc mã trên PDF ("HP01A-12")
- * Trả về đầy đủ thông tin dinh dưỡng, đơn giá và tổ bếp B1 phụ trách
- */
 export function parseHospitalDietCode(rawCode) {
   const clean = String(rawCode ?? '').trim().toUpperCase();
   if (!clean) {
@@ -170,7 +155,6 @@ export function parseHospitalDietCode(rawCode) {
     };
   }
 
-  // Dạng cột Excel HIS: "01 - BT01-" hoặc "03 - DD06A"
   const excelMatrixMatch = /^(\d{2})\s*-\s*([A-Z0-9-]+?)-?$/.exec(clean);
   let sessionCode = 'SESSION_03';
   let baseCode = clean;
@@ -200,7 +184,6 @@ export function parseHospitalDietCode(rawCode) {
     }
   }
 
-  // Dạng mã PDF: "HP01A-12" hoặc "DD01-06"
   const pdfCodeMatch = /^([A-Z0-9]+)-(\d{2})/.exec(clean);
   if (pdfCodeMatch) {
     baseCode = pdfCodeMatch[1];
@@ -225,7 +208,6 @@ export function parseHospitalDietCode(rawCode) {
     }
   }
 
-  // Fallback tự động nhận diện theo tiền tố nhóm bệnh lý
   const groupPrefix = Object.keys(DIET_PATHOLOGY_GROUPS).find((k) => baseCode.startsWith(k)) || 'BT';
   const groupInfo = DIET_PATHOLOGY_GROUPS[groupPrefix];
   const isLiquidOrSonde = ['HP', 'NK', 'DN'].includes(groupPrefix) || baseCode.includes('05') || baseCode.includes('06');
@@ -241,4 +223,145 @@ export function parseHospitalDietCode(rawCode) {
     unitPrice: groupPrefix === 'NK' ? 5000 : 30700,
     nutrition: '',
   };
+}
+
+export function parseZaloClinicalMessage(rawText) {
+  const text = String(rawText ?? '').trim();
+  if (!text) return null;
+
+  const lower = text.toLowerCase();
+  const isCancel =
+    /huỷ|hủy|giảm|ngừng|cắt|ra viện|xuất viện|nhịn|-\s*\d+/.test(lower) &&
+    !/thêm|bổ sung|tăng|\+\s*\d+/.test(lower);
+  const type = isCancel ? 'DECREASE' : 'INCREASE';
+
+  let detectedDept = HOSPITAL_DEPARTMENTS[0].name;
+  let bestAliasLen = 0;
+  for (const dept of HOSPITAL_DEPARTMENTS) {
+    for (const alias of dept.aliases) {
+      const regex = new RegExp(`(?:^|[^a-zà-ỹ0-9])${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-zà-ỹ0-9])`, 'i');
+      if (regex.test(lower) && alias.length > bestAliasLen) {
+        bestAliasLen = alias.length;
+        detectedDept = dept.name;
+      }
+    }
+  }
+
+  let detectedSession = CLINICAL_MEAL_SESSIONS[4];
+  for (const session of CLINICAL_MEAL_SESSIONS) {
+    if (session.aliases.some((alias) => new RegExp(`(?:^|[^a-zà-ỹ0-9])${alias}(?:$|[^a-zà-ỹ0-9])`, 'i').test(lower))) {
+      detectedSession = session;
+      break;
+    }
+  }
+
+  const dietMatch = /\b((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)[0-9]{1,2}[A-Z]?(?:-[0-9]{2})?)\b/i.exec(text);
+  let baseDiet = dietMatch ? dietMatch[1].toUpperCase() : 'BT01';
+  if (baseDiet === 'HP01') baseDiet = 'HP01A';
+  if (baseDiet === 'DD06') baseDiet = 'DD06A';
+  if (baseDiet === 'TN05') baseDiet = 'TN05A';
+
+  const fullDietCode = baseDiet.includes('-')
+    ? baseDiet
+    : `${baseDiet}-${detectedSession.hourCode === '18' ? '17' : detectedSession.hourCode}`;
+  const dietMeta = parseHospitalDietCode(fullDietCode);
+
+  let patientNames = [];
+  const patientSectionMatch = /(?:của\s+các\s+)?(?:bệnh\s+nhân|người\s+bệnh|bn|nb)\s*:?\s*(.+)$/i.exec(text);
+  if (patientSectionMatch) {
+    patientNames = patientSectionMatch[1]
+      .split(/[,;\n]+|\s+và\s+/i)
+      .map((name) => name.replace(/\(.*?\)/g, '').replace(/[.]+$/, '').trim())
+      .filter((name) => name.length >= 4 && !/^(bữa|suất|khoa|xin|huỷ|hủy)/i.test(name));
+  }
+
+  const signedQtyMatch = /([+-]\s*\d+)\s*(?:suất)?\s*(?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)/i.exec(text)
+    || /([+-]\s*\d+)/.exec(text)
+    || /(?:huỷ|hủy|thêm|bổ sung|giảm)\s*0?(\d+)/i.exec(text);
+
+  let quantity = signedQtyMatch ? Math.abs(parseInt(signedQtyMatch[1].replace(/\s+/g, ''), 10)) : 0;
+  if (!quantity && patientNames.length > 0) quantity = patientNames.length;
+  if (!quantity) quantity = 1;
+
+  return {
+    type,
+    department: detectedDept,
+    sessionCode: detectedSession.sessionCode,
+    sessionLabel: detectedSession.label,
+    dietCode: dietMeta.fullCode,
+    quantity,
+    patientNames,
+    rawText: text,
+  };
+}
+
+/**
+ * HÀM BÓC TÁCH MULTI-ZALO THÔNG MINH, KHÔNG BỊ NHÂN ĐÔI DÒNG
+ */
+export function parseMultiZaloClinicalMessages(rawText) {
+  const text = String(rawText ?? '').trim();
+  if (!text) return [];
+
+  const lowerText = text.toLowerCase();
+
+  // 1. Nhận diện chuẩn tên Khoa từ toàn bộ chuỗi
+  let detectedDept = HOSPITAL_DEPARTMENTS[0].name;
+  let maxAliasLen = 0;
+  for (const dept of HOSPITAL_DEPARTMENTS) {
+    for (const alias of dept.aliases) {
+      const regex = new RegExp(`(?:^|[^a-zà-ỹ0-9])${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-zà-ỹ0-9])`, 'i');
+      if (regex.test(lowerText) && alias.length > maxAliasLen) {
+        maxAliasLen = alias.length;
+        detectedDept = dept.name;
+      }
+    }
+  }
+
+  // 2. Nhận diện khung giờ ăn
+  let detectedSession = CLINICAL_MEAL_SESSIONS[4]; // Mặc định chiều
+  for (const s of CLINICAL_MEAL_SESSIONS) {
+    if (s.aliases.some((alias) => new RegExp(`(?:^|[^a-zà-ỹ0-9])${alias}(?:$|[^a-zà-ỹ0-9])`, 'i').test(lowerText))) {
+      detectedSession = s;
+      break;
+    }
+  }
+
+  // 3. Nhận diện tên bệnh nhân
+  let patientNames = [];
+  const patientMatch = /(?:của\s+bn|của\s+các\s+bn|của\s+bệnh\s+nhân|của\s+người\s+bệnh|bn|bệnh\s+nhân|người\s+bệnh)\s*:?\s*(.+)$/i.exec(text);
+  if (patientMatch) {
+    patientNames = patientMatch[1]
+      .split(/[,;\n]+|\s+và\s+/i)
+      .map((n) => n.replace(/\(.*?\)/g, '').replace(/[.]+$/, '').trim())
+      .filter((n) => n.length >= 2);
+  }
+  if (patientNames.length === 0) patientNames = ['Bệnh nhân theo chỉ định'];
+
+  // 4. Quét chính xác số lượng và mã chế độ (VD: -2BT01 hoặc -1BT01)
+  const parsedActions = [];
+  const regex = /([+-]?\s*\d+)\s*((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)[0-9]{1,2}[A-Z]?(?:-[0-9]{2})?)/gi;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    const rawSignQty = match[1].replace(/\s+/g, '');
+    const qtyNum = parseInt(rawSignQty, 10);
+    const rawDiet = match[2].toUpperCase();
+    const isNegative = rawSignQty.startsWith('-') || lowerText.includes('huỷ') || lowerText.includes('hủy') || lowerText.includes('giảm');
+
+    const fullCode = rawDiet.includes('-') ? rawDiet : `${rawDiet}-${detectedSession.hourCode === '18' ? '17' : detectedSession.hourCode}`;
+    const dietMeta = parseHospitalDietCode(fullCode);
+
+    parsedActions.push({
+      department: detectedDept,
+      sessionCode: detectedSession.sessionCode,
+      sessionLabel: detectedSession.label,
+      dietCode: dietMeta.fullCode,
+      type: isNegative ? 'DECREASE' : 'INCREASE',
+      quantity: Math.abs(qtyNum) || 1,
+      patientNames,
+      rawText: text,
+    });
+  }
+
+  return parsedActions;
 }
