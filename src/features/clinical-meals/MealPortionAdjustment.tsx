@@ -42,7 +42,39 @@ export default function MealPortionAdjustment() {
     fetchAdjustments();
   }, [selectedDate]);
 
-  // BÓC TÁCH THÔNG MINH ZALO SIÊU CHUẨN XÁC CHO CÁC DẠNG TIN NHẮN ĐỔI/HỦY SUẤT
+  // HÀM GỬI TELEGRAM TRỰC TIẾP (Fix cứng Token & Chat ID để chạy ngay lập tức)
+  const sendTelegramToKitchen = async (row, realQty) => {
+    try {
+      const BOT_TOKEN = '9206754591:AAGmpzpvMWEbTErWF9Eu4By7Y-3AMVF2dak';
+      const CHAT_ID = '-5454686912';
+
+      const sessionObj = CLINICAL_MEAL_SESSIONS.find(s => s.sessionCode === row.sessionCode) || CLINICAL_MEAL_SESSIONS[4];
+      const message = `🚨 *BIẾN ĐỘNG SUẤT ĂN SÁT GIỜ (QC)*\n` +
+                      `🏥 *Khoa:* ${row.department}\n` +
+                      `👤 *Bệnh nhân:* ${row.patientName || 'Không nêu tên'}\n` +
+                      `📋 *Mã chế độ:* \`${row.dietCode}\`\n` +
+                      `🔄 *Biến động:* *${realQty > 0 ? '+' + realQty : realQty} suất* (${sessionObj.label})\n` +
+                      `💬 *Nội dung:* ${row.reason}\n` +
+                      `⚡ *Yêu cầu Tổ bếp B1 kiểm tra & xử lý ngay!*`;
+
+      const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: CHAT_ID,
+          text: message,
+          parse_mode: 'Markdown'
+        })
+      });
+
+      const jsonRes = await res.json();
+      console.log('Telegram Push Result:', jsonRes);
+    } catch (err) {
+      console.error('Lỗi gửi Telegram:', err);
+    }
+  };
+
+  // BÓC TÁCH THÔNG MINH ZALO SIÊU CHUẨN XÁC (Hỗ trợ cả bn, nb, bệnh nhân, đổi/hủy suất)
   const handleParseZaloMessage = () => {
     if (!zaloInputText.trim()) {
       toast.warning('Vui lòng dán nội dung tin nhắn Zalo vào ô!');
@@ -52,7 +84,7 @@ export default function MealPortionAdjustment() {
     const text = zaloInputText.trim();
     const lowerText = text.toLowerCase();
 
-    // 1. Nhận diện Khoa chuẩn xác (Hồi sức - Cấp cứu - Chống độc, Nhiệt đới, Khớp,...)
+    // 1. Nhận diện Khoa chuẩn xác
     let matchedDept = HOSPITAL_DEPARTMENTS[0].name;
     if (/chống độc|hồi sức|cấp cứu/i.test(text)) {
       const found = HOSPITAL_DEPARTMENTS.find(d => d.name.toLowerCase().includes('hồi sức') || d.name.toLowerCase().includes('chống độc'));
@@ -76,9 +108,9 @@ export default function MealPortionAdjustment() {
       }
     }
 
-    // 2. Nhận diện tên bệnh nhân chuẩn xác (Bắt sau chữ "NB", "bệnh nhân", "bn", "người bệnh")
+    // 2. Nhận diện tên bệnh nhân chuẩn xác (Bắt chuẩn các từ khóa: bn, nb, bệnh nhân, người bệnh)
     let patientName = '';
-    const bnMatch = text.match(/(?:nb|bệnh nhân|bn|người bệnh)\s*[:.-]?\s*([A-ZÀ-Ỹa-zà-ỹ\s]+?)(?=\s+(?:đổi|sử dụng|cả ngày|ngày|bữa|trừ|\+|\-|\d{1,2}\/\d{1,2})|$|\.)/i);
+    const bnMatch = text.match(/(?:bn|nb|bệnh nhân|người bệnh)\s*[:.-]?\s*([A-ZÀ-Ỹa-zà-ỹ\s]+?)(?=\s+(?:bữa|trưa|chiều|tối|sáng|đổi|sử dụng|cả ngày|ngày|trừ|\+|\-|\d{1,2}\/\d{1,2})|$|\.)/i);
     if (bnMatch) {
       patientName = bnMatch[1].trim();
     } else {
@@ -99,7 +131,7 @@ export default function MealPortionAdjustment() {
     // 3. Kiểm tra xem có "cả ngày" không
     const isAllDay = /cả ngày|suốt ngày/i.test(text);
 
-    // 4. Bóc tách các tác vụ có dấu + hoặc - hoặc dạng "-2HP01", "1BT05", "+1BT05"
+    // 4. Bóc tách các tác vụ có dấu + hoặc - hoặc mã chế độ
     const taskRegex = /([+-])?\s*(\d+)?\s*([A-Z]{2}\d{2}[A-Z0-9-]*|[A-Z]{2}\d{1,2})/gi;
     let match;
     const rawTasks = [];
@@ -129,26 +161,13 @@ export default function MealPortionAdjustment() {
     const hasBothLunchAndDinner = hasLunch && hasDinner;
 
     rawTasks.forEach(task => {
-      const currentPatientName = task.type === 'DECREASE' ? '' : patientName;
+      const currentPatientName = patientName;
 
       if (hasBothLunchAndDinner && task.type === 'INCREASE') {
         const lunchSession = CLINICAL_MEAL_SESSIONS.find(s => s.hourCode === '11') || CLINICAL_MEAL_SESSIONS[2];
         const dinnerSession = CLINICAL_MEAL_SESSIONS.find(s => s.hourCode === '18') || CLINICAL_MEAL_SESSIONS[4];
 
         [lunchSession, dinnerSession].forEach(session => {
-          generatedRows.push({
-            department: matchedDept,
-            sessionCode: session.sessionCode,
-            sessionLabel: session.label,
-            dietCode: task.dietCode,
-            type: task.type,
-            quantity: task.quantity,
-            patientName: currentPatientName,
-            reason: text,
-          });
-        });
-      } else if (isAllDay && task.type === 'INCREASE') {
-        CLINICAL_MEAL_SESSIONS.forEach(session => {
           generatedRows.push({
             department: matchedDept,
             sessionCode: session.sessionCode,
@@ -218,6 +237,7 @@ export default function MealPortionAdjustment() {
         const sessionObj = CLINICAL_MEAL_SESSIONS.find(s => s.sessionCode === row.sessionCode) || CLINICAL_MEAL_SESSIONS[4];
         const patientInfoStr = row.patientName ? ` (BN: ${row.patientName})` : '';
         
+        // 1. Lưu vào bảng biến động Supabase
         await supabase.from('hnm_meal_adjustments').insert([
           {
             adjustment_date: selectedDate,
@@ -227,8 +247,12 @@ export default function MealPortionAdjustment() {
             reason: `[ZALO QC] ${row.reason || 'Điều chỉnh suất ăn'}${patientInfoStr}`,
           },
         ]);
+
+        // 2. Bắn tin nhắn thông báo tự động sang Telegram nhóm Bếp B1
+        await sendTelegramToKitchen(row, realQty);
       }
-      toast.success('Đã thực thi biến động thành công xuống Bếp B1 & Kế hoạch Dự toán!');
+
+      toast.success('Đã thực thi biến động thành công & Đã gửi thông báo đến Bếp B1 qua Telegram!');
       setShowZaloModal(false);
       setZaloInputText('');
       setZaloManualRows([]);
@@ -379,7 +403,7 @@ export default function MealPortionAdjustment() {
                   rows={6}
                   value={zaloInputText}
                   onChange={(e) => setZaloInputText(e.target.value)}
-                  placeholder="VD: Khoa Chống Độc có NB Hoàng Văng Thành đổi suất ăn: -2HP01 đổi sang 1BT05 cho bữa trưa và chiều ngày 18/11..."
+                  placeholder="VD: Khoa cơ xương khớp xin hủy bn Trịnh Viết Điền bữa chiều nay -1GO01..."
                   className="w-full rounded-xl border p-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none"
                 />
                 <button
@@ -477,7 +501,7 @@ export default function MealPortionAdjustment() {
                                 setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, dietCode: val } : r));
                               }}
                               className="w-full rounded-lg border p-1.5 text-xs font-mono font-bold text-amber-800 uppercase"
-                              placeholder="BT05"
+                              placeholder="GO01"
                             />
                           </div>
                           <div>
@@ -507,7 +531,7 @@ export default function MealPortionAdjustment() {
                               setZaloManualRows(prev => prev.map((r, i) => i === index ? { ...r, patientName: val } : r));
                             }}
                             className="w-full rounded-lg border p-1.5 text-xs font-medium text-slate-800 placeholder:text-slate-400"
-                            placeholder="Nhập tên bệnh nhân (VD: Hoàng Văng Thành)..."
+                            placeholder="Nhập tên bệnh nhân (VD: Trịnh Viết Điền)..."
                           />
                         </div>
                       </div>
