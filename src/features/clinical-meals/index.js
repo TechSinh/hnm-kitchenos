@@ -11,3 +11,6 @@ export { default as MealPortionAdjustment } from './MealPortionAdjustment';
 
 // 4. Giao nhận suất ăn theo chế độ bệnh lý (SABL)
 export { default as SablDeliveryDialog } from './SablDeliveryDialog';
+
+// 5. Từ điển chuẩn Khoa phòng, Khung giờ & 46+ Mã chế độ ăn Bạch Mai CS2
+export * from './hospitalDietCatalog.mjs';

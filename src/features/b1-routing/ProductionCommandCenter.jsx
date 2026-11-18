@@ -3,7 +3,7 @@ import {
   ArrowRight, CheckCircle, ChefHat, Loader2, PackageOpen,
   RefreshCw, Truck, Users, X, BarChart3, Calculator, Save,
   Paperclip, FileSpreadsheet, Printer, Trash2, AlertTriangle, ShieldAlert,
-  LayoutDashboard, BookOpen, Inbox, Filter, Calendar, TrendingUp, TrendingDown, UploadCloud
+  LayoutDashboard, BookOpen, Inbox, Filter, Calendar, TrendingUp, TrendingDown, UploadCloud, BookMarked
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -28,7 +28,6 @@ const STATUS_FLOW = {
   DELIVERED: { label: 'Đã bàn giao', color: 'border-l-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700', next: null, btnLabel: '', icon: CheckCircle },
 };
 
-const sessionLabel = (session) => session || 'Chưa phân buổi';
 const STANDARD_MEALS = ['Cơm', 'Cháo', 'Bún/Phở', 'Bún chả', 'Bánh bao'];
 const THREE_STEP_PASS_STATUSES = ['PASS', 'PASSED', 'ĐẠT'];
 
@@ -100,6 +99,7 @@ function ProductionCommandCenterPanel({ userId }) {
   const statusStorageKey = userId ? `hnm.therapeutic-status.pending.${userId}` : '';
 
   const [ccpGroup, setCcpGroup] = useState(null);
+  const [showSopModal, setShowSopModal] = useState(false);
 
   const [statusRecovery] = useState(() => {
     try {
@@ -125,10 +125,8 @@ function ProductionCommandCenterPanel({ userId }) {
   const [planStream, setPlanStream] = useState('GENERAL');
   const [costImportStream, setCostImportStream] = useState('GENERAL');
   const [costImportItemId, setCostImportItemId] = useState(PLAN_ITEMS[0].id);
-  
   const [showImportCost, setShowImportCost] = useState(false);
 
-  // M7.4: guard cho effect SAVE — chỉ save sau khi effect LOAD xong
   const planLoadedRef = useRef(false);
 
   const getPreviousDate = (date) => {
@@ -137,9 +135,8 @@ function ProductionCommandCenterPanel({ userId }) {
     return value.toISOString().slice(0, 10);
   };
 
-  // M7.4: Effect LOAD — load kế hoạch từ Supabase
   useEffect(() => {
-        planLoadedRef.current = false;
+    planLoadedRef.current = false;
     let cancelled = false;
     (async () => {
       try {
@@ -160,7 +157,6 @@ function ProductionCommandCenterPanel({ userId }) {
           setTherapeuticPlan(tplan); setTherapeuticCosts(tcosts);
           setCostAttachments(attach);
         }
-
         if (!cancelled) planLoadedRef.current = true;
       } catch (err) {
         console.error('[M7.4] Plan load error:', err);
@@ -170,7 +166,6 @@ function ProductionCommandCenterPanel({ userId }) {
     return () => { cancelled = true; };
   }, [selectedDate]);
 
-  // TỰ ĐỘNG LINK DỮ LIỆU TỪ Y LỆNH VÀ ĐIỀU CHỈNH SUẤT ĂN VÀO BẢNG DỰ TRÙ
   useEffect(() => {
     const orderTotals = {};
     orders.forEach(order => {
@@ -211,14 +206,12 @@ function ProductionCommandCenterPanel({ userId }) {
         const fromOrders = orderTotals[item.id] || 0;
         const fromAdjustments = adjustTotals[item.id] || 0;
         const totalCalculated = Math.max(0, fromOrders + fromAdjustments);
-        // Chỉ set khi có data thật HOẶC item đã tồn tại trong plan (để ghi nhận về 0)
         if (totalCalculated > 0 || prev[item.id] !== undefined) {
           newPlan[item.id] = totalCalculated;
         }
       });
       return newPlan;
     });
-
   }, [orders, departmentAdjustments]);
 
   const updatePlan = (itemId, quantity) => {
@@ -228,7 +221,6 @@ function ProductionCommandCenterPanel({ userId }) {
     setTherapeuticPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
   };
 
-  // M7.4: Save Production Plan — ghi lên Supabase
   const saveProductionPlan = async () => {
     try {
       const rows = [];
@@ -241,13 +233,12 @@ function ProductionCommandCenterPanel({ userId }) {
           .upsert(rows, { onConflict: 'plan_date,plan_type,item_id' });
         if (error) throw error;
       }
-
-
       toast.success(`Đã lưu kế hoạch dự trù ngày ${selectedDate}`);
     } catch (error) {
       toast.error(`Không lưu được kế hoạch: ${error?.message || 'Lỗi kết nối'}`);
     }
   };
+
   const updateProductionCost = (itemId, value) => {
     setProductionCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
@@ -255,7 +246,6 @@ function ProductionCommandCenterPanel({ userId }) {
     setTherapeuticCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
   };
 
-  // M7.4: Effect SAVE — auto-save Supabase khi state thay đổi  
   useEffect(() => {
     if (!planLoadedRef.current) return;
     if (Object.keys(productionPlan).length === 0 &&
@@ -272,13 +262,11 @@ function ProductionCommandCenterPanel({ userId }) {
         .upsert(rows, { onConflict: 'plan_date,plan_type,item_id' })
         .then(({ error }) => { if (error) console.error('[M7.4] Plan save error:', error); });
     }
-
   }, [productionPlan, productionCosts, therapeuticPlan, therapeuticCosts, costAttachments, selectedDate]);
 
   const getDefaultCost = useCallback((itemId) => {
     const normalItem = PLAN_ITEMS.find((item) => item.id === itemId);
     if (normalItem) return normalItem.defaultCost;
-
     const therItem = THERAPEUTIC_ITEMS.find((item) => item.id === itemId);
     if (therItem) {
       const sourceBom = PLAN_BOM[therItem.sourceItem] || [];
@@ -293,12 +281,8 @@ function ProductionCommandCenterPanel({ userId }) {
   const getTherapeuticPrice = useCallback((itemId) => {
     const item = THERAPEUTIC_ITEMS.find(i => i.id === itemId);
     if (!item) return 0;
-    
     const orderWithPrice = orders.find(o => o.meal_session === item.session && o.price);
-    if (orderWithPrice) {
-      return Number(orderWithPrice.price);
-    }
-    
+    if (orderWithPrice) return Number(orderWithPrice.price);
     return item.sellingPrice;
   }, [orders]);
 
@@ -330,7 +314,6 @@ function ProductionCommandCenterPanel({ userId }) {
       const costPerUnit = getTherapeuticCost(item.id);
       totalCost += quantity * costPerUnit;
       totalRevenue += quantity * getTherapeuticPrice(item.id);
-      
       const sourceBom = PLAN_BOM[item.sourceItem] || [];
       sourceBom.forEach((ingredient) => {
         ingredients[ingredient.name] = (ingredients[ingredient.name] || 0) + quantity * ingredient.quantityPerUnit;
@@ -465,23 +448,6 @@ function ProductionCommandCenterPanel({ userId }) {
       { Chỉ_tiêu: 'Tổng doanh thu kỳ vọng', 'Giá trị (đ)': planTotals.totalRevenue + therapeuticTotals.totalRevenue },
     ]), 'Tổng hợp tài chính');
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([...ingredientRows, ...therapeuticIngredientRows]), 'Nguyên vật liệu');
-    STATIONS.forEach((station) => {
-      const stationItems = [...generalRows, ...therapeuticRows].filter((row) => row['Tổ bếp'] === station);
-      if (stationItems.length === 0) return;
-      const stationIngredients = [];
-      const stationPlanItems = [...PLAN_ITEMS, ...THERAPEUTIC_ITEMS].filter((item) => item.station === station);
-      stationPlanItems.forEach((item) => {
-        const streamPlan = item.id.startsWith('therapeutic_') ? therapeuticPlan : productionPlan;
-        const sourceBom = PLAN_BOM[item.sourceItem || item.id] || [];
-        sourceBom.forEach((ingredient) => {
-          const row = stationIngredients.find((value) => value['Nguyên liệu'] === ingredient.name);
-          const quantity = Number(streamPlan[item.id] || 0) * ingredient.quantityPerUnit;
-          if (row) row['Khối lượng (kg)'] += quantity;
-          else stationIngredients.push({ 'Nguyên liệu': ingredient.name, 'Khối lượng (kg)': quantity });
-        });
-      });
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([...stationItems, {}, { 'Tên món': 'NGUYÊN VẬT LIỆU CỦA TỔ' }, ...stationIngredients]), station.replace(/[\\/*?:[\]]/g, '').slice(0, 31));
-    });
     XLSX.writeFile(workbook, `Ke_hoach_Bep_B1_${selectedDate}.xlsx`);
   };
 
@@ -505,25 +471,6 @@ function ProductionCommandCenterPanel({ userId }) {
       
       if (!adjError && adjData) {
         setDepartmentAdjustments(adjData);
-      }
-
-      const previousDate = getPreviousDate(selectedDate);
-      const { data: salesData, error: salesError } = await supabase.from('sales_transactions').select('items_json, customer_type, created_at').gte('created_at', `${previousDate}T00:00:00`).lt('created_at', `${selectedDate}T00:00:00`);
-      if (!salesError && salesData) {
-        const totals = Object.fromEntries(STANDARD_MEALS.map((meal) => [meal, 0]));
-        salesData.forEach((sale) => {
-          (Array.isArray(sale.items_json) ? sale.items_json : []).forEach((item) => {
-            const name = String(item.product_name || item.item_name || '').toLowerCase();
-            let category = '';
-            if (name.includes('bánh bao')) category = 'Bánh bao';
-            else if (name.includes('bún chả')) category = 'Bún chả';
-            else if (name.includes('bún') || name.includes('phở')) category = 'Bún/Phở';
-            else if (name.includes('cháo')) category = 'Cháo';
-            else if (name.includes('cơm')) category = 'Cơm';
-            if (category) totals[category] += Number(item.quantity || 0);
-          });
-        });
-        setPreviousSales(totals);
       }
     } catch (error) {
       setFetchError(error.message || 'Lỗi không xác định');
@@ -586,14 +533,6 @@ function ProductionCommandCenterPanel({ userId }) {
     if (productionScope.startsWith('SERVICE_')) return generalGroups.filter((group) => group.serviceType === productionScope.replace('SERVICE_', ''));
     return combinedGroups;
   }, [combinedGroups, generalGroups, groups, productionScope]);
-
-  const summary = useMemo(() => ({
-    total: (groups || []).reduce((count, group) => count + group.orders.length, 0),
-    pending: (groups || []).filter((group) => group.status === 'PENDING').length,
-    cooking: (groups || []).filter((group) => group.status === 'PREPARING').length,
-    packaged: (groups || []).filter((group) => group.status === 'PACKAGED').length,
-    delivered: (orders || []).filter((order) => normalizeStatus(order.status) === 'DELIVERED').length,
-  }), [groups, orders]);
 
   const sendTherapeuticStatus = async (request, isRetry) => {
     if (statusInFlight.current || !statusStorageKey || statusStorageError) return;
@@ -795,8 +734,8 @@ function ProductionCommandCenterPanel({ userId }) {
         const StatusIcon = status.icon;
 
         return (
-          <div key={statusKey} className={`flex flex-col rounded-2xl bg-slate-100/50 border border-slate-200 p-3`}>
-            <div className={`flex items-center justify-between px-2 py-3 border-b-2 border-slate-200/60 mb-3`}>
+          <div key={statusKey} className="flex flex-col rounded-2xl bg-slate-100/50 border border-slate-200 p-3">
+            <div className="flex items-center justify-between px-2 py-3 border-b-2 border-slate-200/60 mb-3">
               <h2 className={`text-sm font-black uppercase tracking-wider ${status.text} flex items-center gap-2`}>
                 <StatusIcon size={16} />
                 {status.label}
@@ -878,7 +817,6 @@ function ProductionCommandCenterPanel({ userId }) {
 
     return (
       <div className="space-y-6 animate-fadeIn pb-10">
-        
         {departmentAdjustments.length > 0 && (
           <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 shadow-sm flex items-start gap-4">
             <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
@@ -908,7 +846,6 @@ function ProductionCommandCenterPanel({ userId }) {
               <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
                 <h2 className="font-bold text-slate-800 flex items-center gap-2"><Calculator className="h-5 w-5 text-sky-600" /> Bảng dự trù & Định mức</h2>
               </div>
-              
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-100 text-xs uppercase text-slate-500 border-b border-slate-200">
@@ -939,9 +876,8 @@ function ProductionCommandCenterPanel({ userId }) {
                                 type="number" min="0" step="1" 
                                 value={currentPlan[item.id] || ''} 
                                 onChange={(e) => updateCurrentPlan(item.id, e.target.value)} 
-                                className={`w-full rounded-lg border-2 px-2 py-1.5 text-center font-black outline-none transition-all ${planStream === 'THERAPEUTIC' ? 'border-sky-200 bg-sky-50 text-sky-700 cursor-not-allowed' : 'border-slate-300 text-sky-700 focus:border-sky-500 focus:ring-2 focus:ring-sky-200'}`}
+                                className={`w-full rounded-lg border-2 px-2 py-1.5 text-center font-black outline-none transition-all ${planStream === 'THERAPEUTIC' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-slate-300 text-sky-700 focus:border-sky-500 focus:ring-2 focus:ring-sky-200'}`}
                                 placeholder="0"
-                                disabled={planStream === 'THERAPEUTIC'}
                               />
                               <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold pointer-events-none">{item.unit}</span>
                             </div>
@@ -1085,13 +1021,16 @@ function ProductionCommandCenterPanel({ userId }) {
           <h1 className="flex items-center gap-2 text-2xl font-black text-slate-800">
             <ChefHat className="h-8 w-8 text-sky-600" /> Điều hành Bếp B1
           </h1>
-          <p className="mt-1 text-sm text-slate-500 font-medium">Điều phối suất ăn thường & bệnh lý cho Tầng 2 và Tầng 4</p>
+          <p className="mt-1 text-sm text-slate-500 font-medium">Điều phối suất ăn thường & bệnh lý thời gian thực cho Bệnh viện Bạch Mai CS2</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
             <Calendar size={16} className="text-slate-400" />
             <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="font-bold text-slate-700 text-sm outline-none bg-transparent" />
           </div>
+          <button onClick={() => setShowSopModal(true)} className="flex items-center gap-2 rounded-xl bg-sky-50 border border-sky-200 px-4 py-2 text-sm font-bold text-sky-700 hover:bg-sky-100 shadow-sm transition-colors">
+            <BookMarked size={16} /> Tra cứu SOP nhanh
+          </button>
           <button onClick={fetchOrders} disabled={loading} className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 shadow-sm disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
@@ -1104,9 +1043,6 @@ function ProductionCommandCenterPanel({ userId }) {
         </button>
         <button onClick={() => setActiveTab('PLANNING')} className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${activeTab === 'PLANNING' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           <Calculator size={18} /> Lập kế hoạch & Dự toán
-        </button>
-        <button onClick={() => setActiveTab('DOCUMENTS')} className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${activeTab === 'DOCUMENTS' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-          <BookOpen size={18} /> Tài liệu QT/HD
         </button>
       </div>
 
@@ -1173,10 +1109,21 @@ function ProductionCommandCenterPanel({ userId }) {
         </ErrorBoundary>
       )}
 
-      {activeTab === 'DOCUMENTS' && (
-        <ErrorBoundary>
-          <div className="animate-fadeIn"><SopQuickReference context="Điều hành nấu Bếp B1" /></div>
-        </ErrorBoundary>
+      {showSopModal && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
+              <h3 className="flex items-center gap-2 font-bold"><BookOpen className="h-5 w-5 text-sky-400" /> Tra cứu Quy chuẩn SOP / Hướng dẫn Bếp B1</h3>
+              <button onClick={() => setShowSopModal(false)} aria-label="Đóng"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="p-5 overflow-y-auto flex-1">
+              <SopQuickReference context="Điều hành nấu Bếp B1" />
+            </div>
+            <div className="border-t bg-slate-50 p-4 flex justify-end">
+              <button onClick={() => setShowSopModal(false)} className="rounded-lg bg-slate-800 px-5 py-2 text-sm font-bold text-white hover:bg-slate-900">Đóng</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {deliveryGroup && (

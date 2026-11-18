@@ -1,10 +1,13 @@
- 
-// TODO(M6): thay `any` bằng interface MealAdjustment sau khi chốt schema hnm_meal_adjustments
 import React, { useState, useEffect } from 'react';
 import { Calculator, Plus, Minus, Search, Save, TrendingUp, TrendingDown, RefreshCw, Utensils } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
+import {
+  HOSPITAL_DEPARTMENTS,
+  CLINICAL_MEAL_SESSIONS,
+  HOSPITAL_DIET_ITEMS,
+} from './hospitalDietCatalog.mjs';
 
 export default function MealPortionAdjustment() {
   const [loading, setLoading] = useState(true);
@@ -13,9 +16,10 @@ export default function MealPortionAdjustment() {
 
   const [form, setForm] = useState({
     date: vietnamDate(),
-    department: '',
-    mealType: 'Trưa',
-    type: 'INCREASE', // INCREASE | DECREASE
+    department: HOSPITAL_DEPARTMENTS[0].name,
+    sessionLabel: CLINICAL_MEAL_SESSIONS[2].label,
+    dietCode: 'HP01A-12',
+    type: 'DECREASE', // INCREASE | DECREASE
     quantity: 1,
     reason: '',
   });
@@ -43,7 +47,7 @@ export default function MealPortionAdjustment() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.department.trim()) return toast.warning('Vui lòng nhập tên Khoa/Phòng!');
+    if (!form.department.trim()) return toast.warning('Vui lòng chọn Khoa/Phòng!');
     if (form.quantity <= 0) return toast.warning('Số lượng phải lớn hơn 0!');
 
     setSaving(true);
@@ -54,7 +58,7 @@ export default function MealPortionAdjustment() {
         {
           adjustment_date: form.date,
           department_name: form.department.trim(),
-          meal_type: form.mealType,
+          meal_type: `${form.sessionLabel} [${form.dietCode}]`,
           quantity: realQty,
           reason: form.reason.trim(),
         },
@@ -63,7 +67,7 @@ export default function MealPortionAdjustment() {
       if (error) throw error;
 
       toast.success(
-        `Đã gửi điều chỉnh ${form.type === 'INCREASE' ? 'tăng' : 'giảm'} ${form.quantity} suất ăn!`
+        `Đã ghi nhận ${form.type === 'INCREASE' ? 'tăng' : 'giảm'} ${form.quantity} suất ${form.dietCode}!`
       );
       setForm({ ...form, quantity: 1, reason: '' });
       fetchHistory();
@@ -79,9 +83,11 @@ export default function MealPortionAdjustment() {
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Calculator className="w-7 h-7 text-blue-600" /> Điều Chỉnh Suất Ăn
+            <Calculator className="w-7 h-7 text-blue-600" /> Điều Chỉnh Suất Ăn Bệnh Lý (Zalo / Khoa Phòng)
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Ghi nhận tăng/giảm suất ăn từ các Khoa phòng xuống Bếp</p>
+          <p className="text-slate-500 mt-1 text-sm">
+            Ghi nhận tăng/giảm suất ăn đột xuất theo 22 khoa, 6 khung giờ & mã chế độ ăn chuẩn Bạch Mai CS2
+          </p>
         </div>
         <button
           onClick={fetchHistory}
@@ -95,7 +101,7 @@ export default function MealPortionAdjustment() {
         <div className="lg:col-span-1">
           <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h2 className="font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
-              <Utensils className="w-5 h-5 text-blue-600" /> Lập phiếu điều chỉnh
+              <Utensils className="w-5 h-5 text-blue-600" /> Lập phiếu điều chỉnh sát giờ
             </h2>
 
             <div>
@@ -110,33 +116,58 @@ export default function MealPortionAdjustment() {
             </div>
 
             <div>
-              <label className="text-sm font-semibold text-slate-700">Khoa / Phòng ban</label>
-              <input
-                type="text"
-                placeholder="VD: Khoa Nội, Khoa Ngoại..."
+              <label className="text-sm font-semibold text-slate-700">Khoa lâm sàng (22 khoa CSNB)</label>
+              <select
                 value={form.department}
                 onChange={(e) => setForm({ ...form, department: e.target.value })}
                 className="mt-1 w-full rounded-lg border p-2 text-sm"
                 required
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-semibold text-slate-700">Bữa ăn</label>
-              <select
-                value={form.mealType}
-                onChange={(e) => setForm({ ...form, mealType: e.target.value })}
-                className="mt-1 w-full rounded-lg border p-2 text-sm"
               >
-                <option value="Sáng">Bữa Sáng</option>
-                <option value="Trưa">Bữa Trưa</option>
-                <option value="Chiều">Bữa Chiều</option>
+                {HOSPITAL_DEPARTMENTS.map((dept) => (
+                  <option key={dept.hisCode} value={dept.name}>
+                    {dept.stt}. {dept.name}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-semibold text-slate-700">Loại</label>
+                <label className="text-sm font-semibold text-slate-700">Khung giờ ăn</label>
+                <select
+                  value={form.sessionLabel}
+                  onChange={(e) => setForm({ ...form, sessionLabel: e.target.value })}
+                  className="mt-1 w-full rounded-lg border p-2 text-sm"
+                >
+                  {CLINICAL_MEAL_SESSIONS.map((s) => (
+                    <option key={s.sessionCode} value={s.label}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-semibold text-slate-700">Mã chế độ ăn</label>
+                <input
+                  type="text"
+                  list="adjust-diet-codes"
+                  value={form.dietCode}
+                  onChange={(e) => setForm({ ...form, dietCode: e.target.value })}
+                  className="mt-1 w-full rounded-lg border p-2 text-sm font-mono font-bold"
+                  placeholder="VD: HP01A-18"
+                  required
+                />
+                <datalist id="adjust-diet-codes">
+                  {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
+                    <option key={code} value={code} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm font-semibold text-slate-700">Loại biến động</label>
                 <div className="flex mt-1 rounded-lg border overflow-hidden">
                   <button
                     type="button"
@@ -145,7 +176,7 @@ export default function MealPortionAdjustment() {
                       form.type === 'INCREASE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-50 text-slate-500'
                     }`}
                   >
-                    <TrendingUp size={16} /> Tăng
+                    <TrendingUp size={16} /> Bổ sung
                   </button>
                   <button
                     type="button"
@@ -154,7 +185,7 @@ export default function MealPortionAdjustment() {
                       form.type === 'DECREASE' ? 'bg-rose-100 text-rose-700' : 'bg-slate-50 text-slate-500'
                     }`}
                   >
-                    <TrendingDown size={16} /> Giảm
+                    <TrendingDown size={16} /> Báo hủy
                   </button>
                 </div>
               </div>
@@ -172,9 +203,9 @@ export default function MealPortionAdjustment() {
             </div>
 
             <div>
-              <label className="text-sm font-semibold text-slate-700">Lý do (Không bắt buộc)</label>
+              <label className="text-sm font-semibold text-slate-700">Tên người bệnh & Lý do (Tin nhắn Zalo)</label>
               <textarea
-                placeholder="VD: Bệnh nhân xuất viện, chuyển khoa..."
+                placeholder="VD: Khoa Hô hấp xin hủy 01 HP01 bữa 18h NB Lê Thị Ngố (xuất viện)..."
                 value={form.reason}
                 onChange={(e) => setForm({ ...form, reason: e.target.value })}
                 className="mt-1 w-full rounded-lg border p-2 text-sm h-20 resize-none"
@@ -186,7 +217,7 @@ export default function MealPortionAdjustment() {
               disabled={saving}
               className="w-full rounded-lg bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              <Save className="w-4 h-4" /> {saving ? 'Đang lưu...' : 'Gửi xuống Bếp'}
+              <Save className="w-4 h-4" /> {saving ? 'Đang lưu...' : 'Gửi điều chỉnh xuống Bếp B1'}
             </button>
           </form>
         </div>
@@ -195,7 +226,7 @@ export default function MealPortionAdjustment() {
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden h-full">
             <div className="p-4 border-b bg-slate-800 text-white flex justify-between items-center">
               <h2 className="font-bold flex items-center gap-2">
-                <Search className="w-5 h-5" /> Lịch sử điều chỉnh gần đây
+                <Search className="w-5 h-5" /> Nhật ký biến động suất ăn bệnh lý gần đây
               </h2>
             </div>
             <div className="overflow-x-auto">
@@ -204,9 +235,9 @@ export default function MealPortionAdjustment() {
                   <tr>
                     <th className="p-3">Ngày</th>
                     <th className="p-3">Khoa / Phòng</th>
-                    <th className="p-3">Bữa</th>
-                    <th className="p-3 text-center">Thay đổi</th>
-                    <th className="p-3">Lý do</th>
+                    <th className="p-3">Khung giờ & Mã chế độ</th>
+                    <th className="p-3 text-center">Biến động</th>
+                    <th className="p-3">Chi tiết người bệnh / Lý do</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -225,22 +256,28 @@ export default function MealPortionAdjustment() {
                   ) : (
                     history.map((item) => (
                       <tr key={item.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-medium text-slate-800">
+                        <td className="p-3 font-medium text-slate-800 whitespace-nowrap">
                           {new Date(item.adjustment_date).toLocaleDateString('vi-VN')}
                         </td>
                         <td className="p-3 font-bold text-blue-600">{item.department_name}</td>
-                        <td className="p-3">{item.meal_type}</td>
+                        <td className="p-3 font-mono text-xs font-bold text-slate-700">{item.meal_type}</td>
                         <td className="p-3 text-center">
                           <span
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold ${
-                              item.quantity > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                              item.quantity > 0
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : item.quantity < 0
+                                ? 'bg-rose-100 text-rose-700'
+                                : 'bg-amber-100 text-amber-700'
                             }`}
                           >
-                            {item.quantity > 0 ? <Plus size={14} /> : <Minus size={14} />}
-                            {Math.abs(item.quantity)} suất
+                            {item.quantity > 0 ? <Plus size={14} /> : item.quantity < 0 ? <Minus size={14} /> : null}
+                            {item.quantity === 0 ? 'Đổi mã' : `${Math.abs(item.quantity)} suất`}
                           </span>
                         </td>
-                        <td className="p-3 text-slate-500 max-w-[200px] truncate">{item.reason || '-'}</td>
+                        <td className="p-3 text-slate-600 max-w-[260px] truncate" title={item.reason}>
+                          {item.reason || '-'}
+                        </td>
                       </tr>
                     ))
                   )}
