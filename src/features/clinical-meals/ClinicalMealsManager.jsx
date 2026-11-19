@@ -127,6 +127,8 @@ export default function ClinicalMealsManager() {
   const [recipes, setRecipes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
+  const [reconciliation, setReconciliation] = useState(null);
+  const [qcAdjustments, setQcAdjustments] = useState([]);
   const [fetchError, setFetchError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('ALL');
@@ -138,6 +140,18 @@ export default function ClinicalMealsManager() {
   const [deliveryOrder, setDeliveryOrder] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [modalMode, setModalMode] = useState('SINGLE'); // 'SINGLE' | 'PDF_ADD' | 'NUTRITION_MSG'
+  const [modalPdfFile, setModalPdfFile] = useState(null);
+  const [modalPdfBusy, setModalPdfBusy] = useState(false);
+  const [nutritionRawText, setNutritionRawText] = useState('');
+  const [parsedNutritionRows, setParsedNutritionRows] = useState([]);
+  const [nutritionSaving, setNutritionSaving] = useState(false);
+  const [lastPdfBatch, setLastPdfBatch] = useState(null);
+  const [deletingPdfBatch, setDeletingPdfBatch] = useState(false);
+  const [telegramPreviewText, setTelegramPreviewText] = useState('');
+  const [lastNutritionSnapshot, setLastNutritionSnapshot] = useState(null);
+  const [restoringSnapshot, setRestoringSnapshot] = useState(false);
+  const [editingNutritionIndex, setEditingNutritionIndex] = useState(null);
 
   // State cho Báo hủy / Đổi suất nhanh Zalo (Đã fix múi giờ địa phương chính xác)
   const [quickAdjustMeal, setQuickAdjustMeal] = useState(null);
@@ -194,6 +208,7 @@ export default function ClinicalMealsManager() {
         .order('created_at', { ascending: false });
       if (error) throw error;
       setMeals((data || []).map(normalizeTherapeuticOrder));
+      await fetchQcAdjustments(filterDate);
     } catch (error) {
       setFetchError(error.message);
     } finally {
@@ -208,9 +223,24 @@ export default function ClinicalMealsManager() {
     }
   };
 
+  const fetchQcAdjustments = async (targetDate = filterDate) => {
+    try {
+      let query = supabase.from('hnm_meal_adjustments').select('*');
+      if (targetDate) {
+        query = query.eq('adjustment_date', targetDate);
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      setQcAdjustments(data || []);
+    } catch (err) {
+      console.error('Lỗi tải biến động QC:', err);
+    }
+  };
+
   useEffect(() => {
     fetchMeals();
     fetchRecipes();
+    fetchQcAdjustments(filterDate);
 
     const unsubscribe = subscribeWithRetry(
       () =>
@@ -237,27 +267,52 @@ export default function ClinicalMealsManager() {
       let recordsToInsert = [];
       let detectedOrderDate = filterDate;
       let summaryBanner = '';
+      let sourceLabel = '';
+      let fileCount = files.length;
 
       if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
         const parsed = await parseHisMatrixExcel(firstFile, filterDate);
-        recordsToInsert = parsed.records;
-        detectedOrderDate = parsed.orderDate;
-        summaryBanner = `Excel HIS ngày ${formatDate(parsed.orderDate)}: ${parsed.totalMeals} suất (${parsed.records.length} dòng chế độ)`;
+        recordsToInsert = parsed.records || [];
+        detectedOrderDate = parsed.orderDate || filterDate;
+        sourceLabel = 'Excel HIS';
+        const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+        summaryBanner = `Excel HIS ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng chế độ)`;
       } else if (lowerName.endsWith('.zip') || lowerName.endsWith('.pdf')) {
         const parsed = await parseClinicalPdfOrZipFiles(files);
-        recordsToInsert = parsed.records;
-        detectedOrderDate = parsed.records[0]?.order_date || filterDate;
-        summaryBanner = `${parsed.processedPdfCount} phiếu PDF ngày ${formatDate(detectedOrderDate)}: ${parsed.totalMeals} suất (${parsed.records.length} bệnh nhân)`;
+        recordsToInsert = parsed.records || [];
+        detectedOrderDate = recordsToInsert[0]?.order_date || filterDate;
+        sourceLabel = lowerName.endsWith('.zip') ? 'ZIP/PDF' : 'PDF';
+        fileCount = parsed.processedPdfCount || files.length;
+        const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+        summaryBanner = `${fileCount} phiếu PDF ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng bệnh nhân)`;
       } else {
         throw new Error('Định dạng chưa hỗ trợ. Vui lòng chọn file .xlsx (HIS), .zip hoặc .pdf.');
       }
 
+      if (!recordsToInsert.length) {
+        throw new Error('Không có dòng y lệnh hợp lệ để nhập.');
+      }
+
+      // ĐÃ KHÓA CHẶT CHẾ ĐỘ CHÈN NỐI THÊM (APPEND): Không xóa dữ liệu cũ của ngày để giữ nguyên 58 phiếu gốc khi thêm PDF lẻ
       const chunkSize = 200;
       for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
         const chunk = recordsToInsert.slice(i, i + chunkSize);
         const { error } = await supabase.from('hnm_therapeutic_orders').insert(chunk);
         if (error) throw error;
       }
+
+      const totalMealsImported = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+      const deptSet = new Set(recordsToInsert.map((r) => r.department || r.dept).filter(Boolean));
+      setReconciliation({
+        sourceLabel,
+        fileCount,
+        orderDate: detectedOrderDate,
+        rowCount: recordsToInsert.length,
+        totalMeals: totalMealsImported,
+        deptCount: deptSet.size,
+        mode: 'Chèn nối thêm (Append — giữ nguyên dữ liệu cũ)',
+        importedAt: new Date().toLocaleTimeString('vi-VN'),
+      });
 
       if (detectedOrderDate) {
         setFilterDate(detectedOrderDate);
@@ -407,6 +462,599 @@ export default function ClinicalMealsManager() {
     return { rows: Object.values(map), totalQty, totalPrice, cancelledQty };
   }, [filteredMeals]);
 
+  const NUTRITION_FORM_TEMPLATE = `KHOA: Khoa Thần kinh (CSNB)
+NGAY_AN: 19/11/2026
+SO_PHIEU: 478710
+KHUNG_GIO: 15h
+- PID: 000007693684 | TEN: PHẠM ĐỨC DỤC | NS: 01/04/1962 | BUONG_GIUONG: BB 4E-12 (TK) - Cáng số 14 [Thần kinh 2] | MA_CD: HP01A-15 | SL: 1 | DONGIA: 27700 | GHI_CHU: Phụ chiều -E: 320-340 kcal, P:17-19g, L: 10-12g, G: 40-42g
+- PID: 000007668185 | TEN: VŨ HỮU NAM | NS: 27/10/1955 | BUONG_GIUONG: BB 4E-35 (TK) - Giường số 28 [Thần kinh 2] | MA_CD: DD06A-15 | SL: 1 | DONGIA: 30700 | GHI_CHU: Phụ chiều -E: 270-300 kcal`;
+
+  const buildDefaultTelegramSummary = ({ modeTitle, dept, sessionLabel, orderDate, ticketNumber, totalMeals, detailSummary }) => {
+    return (
+      `📌 *BIẾN ĐỘNG / BỔ SUNG SUẤT ĂN (${modeTitle})*\n` +
+      `🏥 *Khoa:* ${dept || 'Theo danh sách BN'}\n` +
+      `📅 *Ngày ăn:* ${formatDate(orderDate)} · *Khung:* ${sessionLabel || 'Chuẩn HIS'}\n` +
+      `🧾 *Số phiếu:* \`${ticketNumber || 'ZALO-DD'}\`\n` +
+      `🍽️ *Biến động ròng:* *${totalMeals > 0 ? `+${totalMeals}` : totalMeals} suất*\n` +
+      `📝 *Chi tiết:* ${detailSummary || 'Cập nhật trực tiếp vào bảng y lệnh & Bếp B1'}`
+    );
+  };
+
+  const sendTelegramRawMessage = async (customText) => {
+    try {
+      const BOT_TOKEN = '9206754591:AAGmpzpvMWEbTErWF9Eu4By7Y-3AMVF2dak';
+      const CHAT_ID = '-5454686912';
+      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: CHAT_ID,
+          text: customText,
+          parse_mode: 'Markdown',
+        }),
+      });
+    } catch (err) {
+      console.error('Lỗi gửi Telegram:', err);
+    }
+  };
+
+  const sendTelegramOrderAlert = async (payload) => {
+    const msg = buildDefaultTelegramSummary(payload);
+    await sendTelegramRawMessage(msg);
+  };
+
+  const normalizeVietnameseName = (str) =>
+    String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const matchHospitalDepartment = (rawDept) => {
+    if (!rawDept) return filterDept !== 'ALL' ? filterDept : DEPARTMENT_ORDER[0];
+    const clean = String(rawDept).trim().toLowerCase();
+    const exact = HOSPITAL_DEPARTMENTS.find((d) => d.name.toLowerCase() === clean);
+    if (exact) return exact.name;
+    const partial = HOSPITAL_DEPARTMENTS.find(
+      (d) => d.name.toLowerCase().includes(clean) || clean.includes(d.name.replace(' (CSNB)', '').toLowerCase())
+    );
+    return partial ? partial.name : String(rawDept).trim();
+  };
+
+  const inferSessionCodeFromText = (str, fallback = 'SESSION_05') => {
+    const s = String(str || '').toLowerCase();
+    const hourMatch = s.match(/(\d{1,2})\s*(?:h|giờ)/);
+    if (hourMatch) {
+      const h = parseInt(hourMatch[1], 10);
+      if (h <= 7) return 'SESSION_01';
+      if (h <= 10) return 'SESSION_02';
+      if (h <= 13) return 'SESSION_03';
+      if (h <= 16) return 'SESSION_04';
+      if (h <= 19) return 'SESSION_05';
+      return 'SESSION_06';
+    }
+    if (/sáng/i.test(s)) return 'SESSION_01';
+    if (/trưa/i.test(s)) return 'SESSION_03';
+    if (/chiều|15h|17h|18h/i.test(s)) return 'SESSION_05';
+    if (/tối|21h/i.test(s)) return 'SESSION_06';
+    return fallback;
+  };
+
+  const inferDepartmentFromText = (str, fallback = '') => {
+    const raw = String(str || '').trim();
+    if (!raw) return fallback;
+    const lower = raw.toLowerCase();
+
+    if (/hstc|hồi sức|chống độc|cấp cứu/i.test(lower)) {
+      const f = HOSPITAL_DEPARTMENTS.find((d) => /hồi sức|chống độc/i.test(d.name));
+      if (f) return f.name;
+    }
+    if (/nội tiết/i.test(lower)) {
+      const f = HOSPITAL_DEPARTMENTS.find((d) => /nội tiết/i.test(d.name));
+      if (f) return f.name;
+    }
+    if (/tim mạch/i.test(lower)) {
+      const f = HOSPITAL_DEPARTMENTS.find((d) => /tim mạch/i.test(d.name));
+      if (f) return f.name;
+    }
+    if (/thần kinh/i.test(lower)) {
+      const f = HOSPITAL_DEPARTMENTS.find((d) => /thần kinh/i.test(d.name));
+      if (f) return f.name;
+    }
+    if (/\bmắt\b/i.test(lower)) {
+      const f = HOSPITAL_DEPARTMENTS.find((d) => /mắt/i.test(d.name));
+      if (f) return f.name;
+    }
+    for (const d of HOSPITAL_DEPARTMENTS) {
+      const shortName = d.name.replace(/\s*\(CSNB\)/i, '').replace(/^Khoa\s+/i, '').trim().toLowerCase();
+      if (shortName && lower.includes(shortName)) {
+        return d.name;
+      }
+    }
+    return fallback;
+  };
+
+  // Tìm dòng y lệnh khớp nhất trong bảng ngày hiện tại (`dateMeals`) theo Tên bệnh nhân + Khung giờ + Mã chế độ
+  // Đồng thời trả về vị trí khớp / tổng số dòng của bệnh nhân đó trong ngày (ví dụ 1/3)
+  const findMatchingOrderForPatient = (patientName, sessionCode, dietPrefix, hintDept) => {
+    const normTarget = normalizeVietnameseName(patientName);
+    if (!normTarget) return { order: null, matchCount: 0, totalPatientRows: 0, totalPatientQty: 0 };
+
+    const allPatientRows = dateMeals.filter((m) => {
+      if (m.isAggregated) return false;
+      const normRowName = normalizeVietnameseName(m.patient_name);
+      return normRowName === normTarget || normRowName.includes(normTarget) || normTarget.includes(normRowName);
+    });
+
+    if (!allPatientRows.length) return { order: null, matchCount: 0, totalPatientRows: 0, totalPatientQty: 0 };
+
+    const totalPatientRows = allPatientRows.length;
+    const totalPatientQty = allPatientRows.reduce((s, x) => s + (Number(x.quantity) || 0), 0);
+
+    const scoreCandidate = (m) => {
+      let score = 0;
+      if (normalizeVietnameseName(m.patient_name) === normTarget) score += 50;
+      if (Number(m.quantity) > 0) score += 30;
+      if (m.meal_session === sessionCode) score += 25;
+      const rowCode = String(m.hospital_diet_code || '').toUpperCase();
+      if (dietPrefix && rowCode.startsWith(dietPrefix.replace(/-.*/, ''))) score += 20;
+      if (hintDept && m.dept === hintDept) score += 10;
+      return score;
+    };
+
+    const sorted = [...allPatientRows].sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
+    const best = sorted[0];
+    const matchIndex = sorted.findIndex((x) => x.id === best.id);
+
+    return {
+      order: best,
+      matchCount: matchIndex >= 0 ? matchIndex + 1 : 1,
+      totalPatientRows,
+      totalPatientQty,
+    };
+  };
+
+  const handleParseNutritionMessage = () => {
+    const raw = (nutritionRawText || '').trim();
+    if (!raw) {
+      toast.warning('Vui lòng dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng.');
+      return;
+    }
+
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const globalDeptHint = inferDepartmentFromText(
+      raw,
+      filterDept !== 'ALL' ? filterDept : ''
+    );
+    const defaultSession = inferSessionCodeFromText(raw, filterSession !== 'ALL' ? filterSession : 'SESSION_05');
+    const orderDate = filterDate || new Date().toISOString().split('T')[0];
+
+    // Gom các mệnh đề theo dấu chấm phẩy hoặc ngắt dòng (tránh tách nhầm dấu phẩy trong "3 bữa sáng, trưa, chiều")
+    const segments = [];
+    for (const line of lines) {
+      const cleanLine = line.replace(/^[-•*]\s*/, '').trim();
+      if (!cleanLine) continue;
+      // Tách theo dấu ";" hoặc dấu "," chỉ khi phía sau dấu "," không phải là từ khóa bữa ăn đơn lẻ ("trưa", "chiều", "tối", "sáng")
+      const rawCommaParts = cleanLine.split(/;/);
+      for (const semiPart of rawCommaParts) {
+        const commaTokens = semiPart.split(',');
+        let acc = '';
+        for (let k = 0; k < commaTokens.length; k++) {
+          const tk = commaTokens[k].trim();
+          if (!tk) continue;
+          const isMealOnlyToken = /^(?:sáng|trưa|chiều|tối)(?:\s*(?:sáng|trưa|chiều|tối))?$/i.test(tk);
+          if (acc && isMealOnlyToken) {
+            acc = `${acc}, ${tk}`;
+          } else {
+            if (acc) segments.push(acc.trim());
+            acc = tk;
+          }
+        }
+        if (acc) segments.push(acc.trim());
+      }
+    }
+
+    // Lưu tên bệnh nhân gần nhất trong câu để nếu dòng tiếp theo có nhiều bữa hoặc thiếu tên thì vẫn giữ đúng tên
+    let lastKnownPatientName = '';
+    let lastKnownBirthYear = '';
+    const rows = [];
+
+    for (let i = 0; i < segments.length; i++) {
+      let seg = segments[i];
+      const colonIdx = seg.indexOf(':');
+      if (colonIdx !== -1 && /khoa|bữa|hủy|bổ sung/i.test(seg.slice(0, colonIdx))) {
+        seg = seg.slice(colonIdx + 1).trim();
+      }
+
+      const segDeptHint = inferDepartmentFromText(seg, globalDeptHint);
+      const segSession = inferSessionCodeFromText(seg, defaultSession);
+      const isIncrease = /bổ sung|thêm|\+/i.test(seg);
+      const actionType = isIncrease ? 'INCREASE' : 'DECREASE';
+
+      let birthYear = '';
+      const dobFullMatch = seg.match(/(?:\b|ns\s*|sinh\s*)(19\d{2}|20\d{2})(?:\b|\))/i);
+      if (dobFullMatch) {
+        birthYear = dobFullMatch[1];
+        lastKnownBirthYear = birthYear;
+      } else if (lastKnownBirthYear && !/bn|bệnh nhân/i.test(seg)) {
+        birthYear = lastKnownBirthYear;
+      }
+
+      const codePairs = [];
+      const pairRegex = /(?:0?(\d+)\s*)?([A-Z]{2}\s*\d{2}(?:A)?(?:-\d{2})?)/gi;
+      let mPair;
+      let lastMatchEnd = 0;
+      while ((mPair = pairRegex.exec(seg)) !== null) {
+        const qVal = mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1;
+        const cVal = mPair[2].replace(/\s+/g, '').toUpperCase();
+        codePairs.push({ qty: qVal, code: cVal });
+        lastMatchEnd = mPair.index + mPair[0].length;
+      }
+
+      if (codePairs.length === 0) {
+        codePairs.push({ qty: 1, code: 'BT01' });
+      }
+
+      let nameCandidate = lastMatchEnd > 0 ? seg.slice(lastMatchEnd) : seg;
+      const explicitBnMatch = seg.match(/(?:của\s*)?(?:bn|bệnh nhân|người bệnh)\s*[:.-]?\s*([A-ZÀ-Ỹa-zà-ỹ\s]+?)(?=\s*(?:\(|bữa|ns|sinh|19\d{2}|20\d{2}|$))/i);
+      if (explicitBnMatch && explicitBnMatch[1].trim().length >= 2) {
+        nameCandidate = explicitBnMatch[1];
+      }
+
+      nameCandidate = nameCandidate
+        .replace(/\(\s*\d+\s*suất\s*\)/gi, '')
+        .replace(/\d+\s*bữa\s*(?:sáng|trưa|chiều|tối)(?:\s*,\s*(?:sáng|trưa|chiều|tối))*/gi, '')
+        .replace(/bữa\s*(?:sáng|trưa|chiều|tối|\d{1,2}h?)/gi, '')
+        .replace(/^(?:của\s*)?(?:bn|bệnh nhân|người bệnh)\s*[:.-]?/i, '')
+        .replace(/(?:ns|sinh|năm sinh)\s*:?\s*(19\d{2}|20\d{2})/gi, '')
+        .replace(/\(\s*(19\d{2}|20\d{2})\s*\)/g, '')
+        .replace(/^(?:sáng|trưa|chiều|tối|[\s,.-])+/i, '')
+        .trim();
+
+      // Nếu đoạn hiện tại chỉ là tên bữa (VD "trưa", "chiều") mà không có tên riêng, dùng lại tên bệnh nhân gần nhất
+      const isMealOnlyLabel = /^(?:sáng|trưa|chiều|tối)$/i.test(nameCandidate);
+      let patientName = '';
+      if (nameCandidate && !isMealOnlyLabel) {
+        patientName = nameCandidate.toUpperCase();
+        lastKnownPatientName = patientName;
+      } else if (lastKnownPatientName) {
+        patientName = lastKnownPatientName;
+      } else {
+        continue;
+      }
+
+      const multiSessions = [];
+      if (/sáng/i.test(seg)) multiSessions.push('SESSION_01');
+      if (/trưa/i.test(seg)) multiSessions.push('SESSION_03');
+      if (/chiều/i.test(seg)) multiSessions.push('SESSION_05');
+      if (/tối/i.test(seg)) multiSessions.push('SESSION_06');
+      const targetSessions = multiSessions.length > 1 ? multiSessions : [segSession];
+
+      for (const pair of codePairs) {
+        const dietMeta = parseHospitalDietCode(pair.code);
+        for (const sessItem of targetSessions) {
+          const matchResult = findMatchingOrderForPatient(patientName, sessItem, pair.code, segDeptHint);
+          const matchedOrder = matchResult.order;
+          const resolvedDept = matchedOrder?.dept || (segDeptHint ? matchHospitalDepartment(segDeptHint) : DEPARTMENT_ORDER[0]);
+          const resolvedSessionCode = sessItem || matchedOrder?.meal_session || segSession;
+          const resolvedSessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === resolvedSessionCode);
+          const resolvedDietCode = pair.code || dietMeta.fullCode || matchedOrder?.hospital_diet_code || 'BT01';
+          const signedQty = actionType === 'DECREASE' ? -pair.qty : pair.qty;
+
+          rows.push({
+            adjustment_date: orderDate,
+            department_name: resolvedDept,
+            meal_type: `${resolvedSessionObj?.label || resolvedSessionCode} [${resolvedDietCode}]`,
+            quantity: signedQty,
+            reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${patientName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Gốc: ${seg}`,
+            _meta: {
+              dept: resolvedDept,
+              actionType,
+              dietCode: resolvedDietCode,
+              sessionCode: resolvedSessionCode,
+              sessionLabel: resolvedSessionObj?.label || resolvedSessionCode,
+              patientName,
+              birthYear,
+              qty: pair.qty,
+              signedQty,
+              orderDate,
+              matchedOrderId: matchedOrder?.id || null,
+              matchedOrderCurrentQty: matchedOrder ? Number(matchedOrder.quantity) || 0 : null,
+              matchedOrderNotes: matchedOrder?.notes || '',
+              matchedOrderBed: matchedOrder?.room_bed || '',
+              matchCount: matchResult.matchCount,
+              totalPatientRows: matchResult.totalPatientRows,
+              totalPatientQty: matchResult.totalPatientQty,
+            },
+          });
+        }
+      }
+    }
+
+    if (rows.length === 0) {
+      toast.error('Chưa bóc tách được dòng nào. Ví dụ: "01 DD01 Trần Thị Nhiên" hoặc "-1BT01 bữa chiều của BN Tống Xuân Nghi"');
+      return;
+    }
+
+    setParsedNutritionRows(rows);
+    setEditingNutritionIndex(null);
+
+    const totalNet = rows.reduce((s, r) => s + (Number(r.quantity) || 0), 0);
+    const deptSet = Array.from(new Set(rows.map((r) => r._meta?.dept).filter(Boolean)));
+    const sessionSet = Array.from(new Set(rows.map((r) => r._meta?.sessionLabel).filter(Boolean)));
+    const detailLines = rows
+      .map((r, idx) => {
+        const m = r._meta || {};
+        return `${idx + 1}. ${m.patientName}${m.birthYear ? ` (${m.birthYear})` : ''} - ${m.dept} - ${m.dietCode} (${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất)`;
+      })
+      .join('\n');
+
+    setTelegramPreviewText(
+      buildDefaultTelegramSummary({
+        modeTitle: 'TIN NHẮN DINH DƯỠNG',
+        dept: deptSet.join(', '),
+        sessionLabel: sessionSet.join(', '),
+        orderDate,
+        ticketNumber: 'ZALO-DD',
+        totalMeals: totalNet,
+        detailSummary: '\n' + detailLines,
+      })
+    );
+
+    const matchedCount = rows.filter((r) => r._meta?.matchedOrderId).length;
+    toast.success(`Đã bóc tách ${rows.length} mục (khớp trực tiếp ${matchedCount}/${rows.length} dòng trên bảng y lệnh).`);
+  };
+
+  const handleConfirmNutritionInsert = async () => {
+    if (!parsedNutritionRows.length) return;
+    setNutritionSaving(true);
+    try {
+      const orderBackups = [];
+      const newOrdersToInsert = [];
+      const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
+      for (const row of parsedNutritionRows) {
+        const m = row._meta || {};
+        if (m.matchedOrderId) {
+          const prevQty = Number(m.matchedOrderCurrentQty) || 0;
+          const nextQty = Math.max(0, prevQty + (Number(m.signedQty) || 0));
+          const updatedNotes = `[DD ${nowStr}: ${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất] ${m.matchedOrderNotes || ''}`.trim();
+
+          const { data: fullRowData } = await supabase
+            .from('hnm_therapeutic_orders')
+            .select('*')
+            .eq('id', m.matchedOrderId)
+            .single();
+
+          orderBackups.push({
+            id: m.matchedOrderId,
+            quantity: prevQty,
+            notes: m.matchedOrderNotes || '',
+            fullRow: fullRowData || null,
+            wasDeleted: m.actionType === 'DECREASE' || nextQty <= 0,
+          });
+
+          if (m.actionType === 'DECREASE' || nextQty <= 0) {
+            const { error: delRowErr } = await supabase
+              .from('hnm_therapeutic_orders')
+              .delete()
+              .eq('id', m.matchedOrderId);
+            if (delRowErr) throw delRowErr;
+          } else {
+            const { error: updErr } = await supabase
+              .from('hnm_therapeutic_orders')
+              .update({
+                quantity: nextQty,
+                notes: updatedNotes,
+              })
+              .eq('id', m.matchedOrderId);
+            if (updErr) throw updErr;
+          }
+        } else if (m.actionType === 'INCREASE' && Number(m.qty) > 0) {
+          const dietMeta = parseHospitalDietCode(m.dietCode);
+          newOrdersToInsert.push({
+            patient_pid: `DD-${Date.now().toString().slice(-6)}`,
+            patient_name: m.patientName,
+            department: m.dept,
+            room_bed: 'Bổ sung Dinh Dưỡng',
+            hospital_diet_code: dietMeta.fullCode || m.dietCode,
+            diet_code: `${dietMeta.fullCode || m.dietCode} (${dietMeta.groupName})`,
+            quantity: Number(m.qty) || 1,
+            unit_price: dietMeta.unitPrice || 30700,
+            notes: `[BỔ SUNG DD ${nowStr}] ${dietMeta.nutrition || ''}`.trim(),
+            ticket_number: `DD-${Date.now().toString().slice(-6)}`,
+            meal_session: m.sessionCode || 'SESSION_05',
+            order_date: m.orderDate || filterDate,
+            status: 'Pending',
+          });
+        }
+      }
+
+      let insertedOrderIds = [];
+      if (newOrdersToInsert.length > 0) {
+        const { data: insOrders, error: insOrdErr } = await supabase
+          .from('hnm_therapeutic_orders')
+          .insert(newOrdersToInsert)
+          .select('id');
+        if (insOrdErr) throw insOrdErr;
+        insertedOrderIds = (insOrders || []).map((x) => x.id).filter(Boolean);
+      }
+
+      const dbPayload = parsedNutritionRows.map(({ _meta, ...rest }) => rest);
+      const { data: insAdj, error: adjErr } = await supabase
+        .from('hnm_meal_adjustments')
+        .insert(dbPayload)
+        .select('id');
+      if (adjErr) throw adjErr;
+
+      const adjustmentIds = (insAdj || []).map((x) => x.id).filter(Boolean);
+
+      setLastNutritionSnapshot({
+        orderBackups,
+        insertedOrderIds,
+        adjustmentIds,
+        label: `${parsedNutritionRows.length} mục (${parsedNutritionRows.map((r) => r._meta?.patientName).join(', ')})`,
+      });
+
+      if (telegramPreviewText && telegramPreviewText.trim()) {
+        await sendTelegramRawMessage(telegramPreviewText.trim());
+      }
+
+      toast.success(`Đã cập nhật thẳng vào bảng y lệnh & Bếp B1, đồng thời gửi Telegram!`);
+      setParsedNutritionRows([]);
+      setNutritionRawText('');
+      setTelegramPreviewText('');
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi lưu biến động Dinh Dưỡng: ' + err.message);
+    } finally {
+      setNutritionSaving(false);
+    }
+  };
+
+  const handleRestoreLastNutritionSnapshot = async () => {
+    if (!lastNutritionSnapshot) return;
+    setRestoringSnapshot(true);
+    try {
+      for (const item of lastNutritionSnapshot.orderBackups || []) {
+        if (item.wasDeleted && item.fullRow) {
+          const { error: reInsErr } = await supabase
+            .from('hnm_therapeutic_orders')
+            .insert([item.fullRow]);
+          if (reInsErr) throw reInsErr;
+        } else {
+          const { error } = await supabase
+            .from('hnm_therapeutic_orders')
+            .update({
+              quantity: item.quantity,
+              notes: item.notes,
+            })
+            .eq('id', item.id);
+          if (error) throw error;
+        }
+      }
+
+      if (lastNutritionSnapshot.insertedOrderIds?.length > 0) {
+        const { error } = await supabase
+          .from('hnm_therapeutic_orders')
+          .delete()
+          .in('id', lastNutritionSnapshot.insertedOrderIds);
+        if (error) throw error;
+      }
+
+      if (lastNutritionSnapshot.adjustmentIds?.length > 0) {
+        const { error } = await supabase
+          .from('hnm_meal_adjustments')
+          .delete()
+          .in('id', lastNutritionSnapshot.adjustmentIds);
+        if (error) throw error;
+      }
+
+      toast.success(`Đã phục hồi nguyên trạng lệnh trước đó: ${lastNutritionSnapshot.label}`);
+      setLastNutritionSnapshot(null);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi phục hồi lệnh: ' + err.message);
+    } finally {
+      setRestoringSnapshot(false);
+    }
+  };
+
+  const handleImportSinglePdfInModal = async () => {
+    if (!modalPdfFile) {
+      toast.warning('Vui lòng chọn 1 file PDF phiếu báo thêm (tối đa khoảng 30 suất).');
+      return;
+    }
+    setModalPdfBusy(true);
+    try {
+      const parsed = await parseClinicalPdfOrZipFiles([modalPdfFile]);
+      const records = parsed.records || [];
+      if (!records.length) {
+        throw new Error('Không đọc được dòng y lệnh hợp lệ từ file PDF.');
+      }
+
+      const totalMeals = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
+      if (totalMeals > 30) {
+        toast.warning(`Phiếu có ${totalMeals} suất (>30 suất), vẫn tiến hành chèn nối thêm an toàn không xóa phiếu cũ.`);
+      }
+
+      const { data: insertedRows, error } = await supabase
+        .from('hnm_therapeutic_orders')
+        .insert(records)
+        .select('id');
+      if (error) throw error;
+
+      const insertedIds = (insertedRows || []).map((x) => x.id).filter(Boolean);
+      setLastPdfBatch({
+        ids: insertedIds,
+        label: `${modalPdfFile.name} (${records.length} dòng / ${totalMeals} suất)`,
+      });
+
+      const first = records[0];
+      const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === first.meal_session);
+      await sendTelegramOrderAlert({
+        modeTitle: 'PDF PHIẾU BÁO THÊM',
+        dept: first.department || (filterDept !== 'ALL' ? filterDept : 'Khoa lâm sàng'),
+        sessionLabel: sessionObj?.label || first.meal_session,
+        orderDate: first.order_date || filterDate,
+        ticketNumber: first.ticket_number || modalPdfFile.name,
+        totalMeals,
+        detailSummary: `Tệp ${modalPdfFile.name} (${records.length} dòng BN)`,
+      });
+
+      toast.success(`Đã chèn nối tiếp ${records.length} dòng (${totalMeals} suất) từ ${modalPdfFile.name} & báo Telegram!`);
+      if (first.order_date) setFilterDate(first.order_date);
+      setModalPdfFile(null);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi nhập PDF phiếu thêm: ' + err.message);
+    } finally {
+      setModalPdfBusy(false);
+    }
+  };
+
+  const handleDeleteLastPdfBatch = async () => {
+    if (!lastPdfBatch || !lastPdfBatch.ids || lastPdfBatch.ids.length === 0) return;
+    setDeletingPdfBatch(true);
+    try {
+      const { error } = await supabase
+        .from('hnm_therapeutic_orders')
+        .delete()
+        .in('id', lastPdfBatch.ids);
+      if (error) throw error;
+      toast.success(`Đã xóa lô import nhầm: ${lastPdfBatch.label}`);
+      setLastPdfBatch(null);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi xóa lô PDF vừa nhập: ' + err.message);
+    } finally {
+      setDeletingPdfBatch(false);
+    }
+  };
+
+  const handleDeleteCurrentSingleOrder = async () => {
+    if (editingId) {
+      if (!window.confirm('Xóa y lệnh này khỏi hệ thống?')) return;
+      try {
+        const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', editingId);
+        if (error) throw error;
+        toast.success('Đã xóa y lệnh!');
+        setShowOrderModal(false);
+        setEditingId(null);
+        await fetchMeals();
+      } catch (err) {
+        toast.error('Lỗi xóa y lệnh: ' + err.message);
+      }
+      return;
+    }
+    setForm({ ...EMPTY_FORM, order_date: filterDate || EMPTY_FORM.order_date });
+    toast.info('Đã xóa trắng biểu mẫu 1 suất lẻ.');
+  };
+
   const handleSave = async () => {
     if (!form.patient_name || !form.bed) {
       toast.error('Nhập tên bệnh nhân và giường');
@@ -436,7 +1084,19 @@ export default function ClinicalMealsManager() {
         ? await supabase.from('hnm_therapeutic_orders').update(therapeuticForm).eq('id', editingId)
         : await supabase.from('hnm_therapeutic_orders').insert([{ ...therapeuticForm, status: 'Pending' }]);
       if (error) throw error;
-      toast.success(editingId ? 'Đã cập nhật y lệnh' : 'Đã thêm y lệnh');
+      if (!editingId) {
+        const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === therapeuticForm.meal_session);
+        await sendTelegramOrderAlert({
+          modeTitle: 'THÊM 1 SUẤT LẺ',
+          dept: therapeuticForm.department,
+          sessionLabel: sessionObj?.label || therapeuticForm.meal_session,
+          orderDate: therapeuticForm.order_date,
+          ticketNumber: therapeuticForm.ticket_number,
+          totalMeals: therapeuticForm.quantity,
+          detailSummary: `${therapeuticForm.patient_name} (${therapeuticForm.hospital_diet_code} x${therapeuticForm.quantity}) - ${therapeuticForm.room_bed}`,
+        });
+      }
+      toast.success(editingId ? 'Đã cập nhật y lệnh' : 'Đã thêm y lệnh & gửi Telegram');
       setShowOrderModal(false);
       fetchMeals();
     } catch (error) {
@@ -669,6 +1329,26 @@ export default function ClinicalMealsManager() {
     setShowOrderModal(true);
   };
 
+  const dateMeals = useMemo(
+    () => meals.filter((m) => !filterDate || m.order_date === filterDate),
+    [meals, filterDate]
+  );
+
+  const totalRawMeals = useMemo(
+    () => dateMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
+    [dateMeals]
+  );
+
+  const qcDeltaQty = useMemo(
+    () =>
+      qcAdjustments
+        .filter((a) => !filterDate || a.adjustment_date === filterDate)
+        .reduce((sum, a) => sum + (Number(a.quantity) || 0), 0),
+    [qcAdjustments, filterDate]
+  );
+
+  const netAdjustedMeals = totalRawMeals + qcDeltaQty;
+
   const allSelected = filteredMeals.length > 0 && selectedIds.length === filteredMeals.length;
 
   return (
@@ -680,7 +1360,6 @@ export default function ClinicalMealsManager() {
               <Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý (Bạch Mai CS2)
             </h1>
             <p className="text-slate-500 mt-1 text-sm">
-              Tiếp nhận ma trận Excel HIS 144 cột, gói PDF/ZIP 6 khung giờ & xử lý biến động Zalo
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -734,11 +1413,11 @@ export default function ClinicalMealsManager() {
           <button
             type="button"
             onClick={() => setFilterSession('ALL')}
-            className={`rounded-xl px-4 py-2 text-xs font-black transition ${
+            className={`rounded-xl px-4 py-2 text-xs font-black whitespace-nowrap transition ${
               filterSession === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
             }`}
           >
-            Tất cả 6 bữa ({meals.filter((m) => !filterDate || m.order_date === filterDate).length})
+            Tất cả 6 bữa ({dateMeals.length} dòng · {netAdjustedMeals} suất{qcDeltaQty !== 0 ? ` [${totalRawMeals}${qcDeltaQty > 0 ? `+${qcDeltaQty}` : qcDeltaQty}]` : ''})
           </button>
           {CLINICAL_MEAL_SESSIONS.map((session) => (
             <button
@@ -753,6 +1432,45 @@ export default function ClinicalMealsManager() {
             </button>
           ))}
         </div>
+
+        {reconciliation && (
+          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                <CheckCircle className="w-3.5 h-3.5" /> Đối soát Import ({reconciliation.sourceLabel})
+              </span>
+              <span>
+                Ngày ăn: <strong>{formatDate(reconciliation.orderDate)}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                Số phiếu/tệp: <strong>{reconciliation.fileCount}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                Số khoa: <strong>{reconciliation.deptCount}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                Số dòng y lệnh: <strong>{reconciliation.rowCount}</strong> dòng
+              </span>
+              <span>·</span>
+              <span>
+                Tổng suất ăn: <strong className="text-sm text-emerald-800">{reconciliation.totalMeals}</strong> suất
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-emerald-800">
+              <span>Cập nhật lúc {reconciliation.importedAt}</span>
+              <button
+                type="button"
+                onClick={() => setReconciliation(null)}
+                className="font-bold underline hover:text-emerald-950"
+              >
+                Ẩn
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-4">
           <select
@@ -868,24 +1586,7 @@ export default function ClinicalMealsManager() {
                           </td>
                           <td className="px-3 py-3 text-right sticky right-0 z-10 border-l bg-white group-hover:bg-slate-50">
                             <div className="flex items-center justify-end gap-1">
-                              {!isCancelled && (
-                                <button
-                                  onClick={() => {
-                                    setQuickAdjustMeal(meal);
-                                    setAdjustAction('CANCEL');
-                                    setAdjustNewDietCode(meal.hospital_diet_code || 'BT05-11');
-                                    setCancelQuantity(1);
-                                    const now = new Date();
-                                    const tzOffset = now.getTimezoneOffset() * 60000;
-                                    setAdjustTimestamp(new Date(now - tzOffset).toISOString().slice(0, 16));
-                                    setAdjustReason('');
-                                  }}
-                                  className="p-1.5 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50"
-                                  title="QC Báo hủy / Đổi suất nhanh (Zalo)"
-                                >
-                                  <Ban className="w-4 h-4" />
-                                </button>
-                              )}
+
                               {!meal.isAggregated && (
                                 <>
                                   <button onClick={() => handlePrintTicket(meal)} className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50" title="In Phiếu">
@@ -968,129 +1669,640 @@ export default function ClinicalMealsManager() {
           </div>
         )}
 
-        {/* Modal Báo hủy / Đổi chế độ Zalo (Có chọn số lượng & Thời gian chuẩn giờ VN) */}
-        {quickAdjustMeal && (
-          <div className="fixed inset-0 bg-black/60 z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
-              <div className="bg-amber-600 px-5 py-4 flex justify-between items-center text-white">
-                <h3 className="font-bold flex items-center gap-2">
-                  <Ban className="w-5 h-5" /> QC Xử lý Biến động Sát giờ (Zalo)
-                </h3>
-                <button onClick={() => setQuickAdjustMeal(null)}><X className="w-5 h-5" /></button>
-              </div>
-              <div className="p-5 space-y-4">
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm">
-                  <p className="font-bold text-slate-800">NB: {quickAdjustMeal.patient_name} ({quickAdjustMeal.patient_pid})</p>
-                  <p className="text-xs text-slate-600 mt-1">{quickAdjustMeal.dept} · {quickAdjustMeal.room_bed}</p>
-                  <p className="text-xs font-mono font-bold text-amber-800 mt-1">Suất hiện tại: {quickAdjustMeal.hospital_diet_code} (Tổng SL: {quickAdjustMeal.quantity})</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAdjustAction('CANCEL')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border ${adjustAction === 'CANCEL' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-300'}`}
-                  >
-                    QC Duyệt Hủy Suất
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdjustAction('SWITCH_DIET')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border ${adjustAction === 'SWITCH_DIET' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300'}`}
-                  >
-                    Đổi mã chế độ ăn
-                  </button>
-                </div>
-
-                {adjustAction === 'CANCEL' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng hủy</label>
-                      <input
-                        type="number"
-                        min="1"
-                        max={quickAdjustMeal.quantity}
-                        className={INPUT_CLS + ' font-bold text-rose-700'}
-                        value={cancelQuantity}
-                        onChange={(e) => setCancelQuantity(Number(e.target.value))}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Thời gian (Ngày, Giờ, Phút)</label>
-                      <input
-                        type="datetime-local"
-                        className={INPUT_CLS + ' text-xs font-bold'}
-                        value={adjustTimestamp}
-                        onChange={(e) => setAdjustTimestamp(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {adjustAction === 'SWITCH_DIET' && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Chọn mã chế độ ăn mới</label>
-                    <select className={INPUT_CLS} value={adjustNewDietCode} onChange={(e) => setAdjustNewDietCode(e.target.value)}>
-                      {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
-                        <option key={code} value={code}>
-                          {code} — {HOSPITAL_DIET_ITEMS[code].unitPrice.toLocaleString('vi-VN')}đ
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Lý do báo hủy / đổi từ khoa phòng (Zalo)</label>
-                  <input
-                    type="text"
-                    placeholder="VD: Bệnh nhân ra viện, xin hủy 1 suất..."
-                    className={INPUT_CLS}
-                    value={adjustReason}
-                    onChange={(e) => setAdjustReason(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
-                <button onClick={() => setQuickAdjustMeal(null)} className="px-4 py-2 border rounded-xl text-sm">Đóng</button>
-                <button
-                  onClick={handleQuickAdjustSubmit}
-                  disabled={adjustSaving}
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm disabled:opacity-50 shadow"
-                >
-                  {adjustSaving ? 'Đang lưu...' : 'Xác nhận QC duyệt'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Modal Thêm / Sửa Y lệnh */}
+        {/* Modal Thêm / Sửa Y lệnh (Tích hợp 1 suất lẻ + Nhập PDF phiếu thêm + Bóc tách tin nhắn Dinh Dưỡng) */}
         {showOrderModal && (
           <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden animate-fadeIn">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-fadeIn">
               <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white">
-                <h3 className="font-bold">{editingId ? 'Sửa' : 'Thêm'} Y lệnh Bệnh lý</h3>
-                <button onClick={() => setShowOrderModal(false)}><X className="w-5 h-5" /></button>
-              </div>
-              <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-                <div className="grid grid-cols-2 gap-4">
-                  <input type="text" placeholder="Mã điều trị (PID)" className={INPUT_CLS} value={form.patient_pid || ''} onChange={(e) => setForm({ ...form, patient_pid: e.target.value })} />
-                  <input type="text" placeholder="Họ tên bệnh nhân" className={INPUT_CLS} value={form.patient_name} onChange={(e) => setForm({ ...form, patient_name: e.target.value })} />
+                <div>
+                  <h3 className="font-bold text-base">
+                    {editingId ? 'Cập nhật Y lệnh Bệnh lý' : 'Bổ sung Y lệnh / Phiếu thêm / Tin nhắn Dinh Dưỡng'}
+                  </h3>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Chế độ chèn nối thêm (Append) — Không xóa dữ liệu cũ · Tự động gửi thông báo Telegram cho Bếp
+                  </p>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <input type="date" className={INPUT_CLS} value={form.date_of_birth || ''} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
-                  <input type="text" placeholder="Buồng/Giường" className={INPUT_CLS} value={form.bed} onChange={(e) => setForm({ ...form, bed: e.target.value })} />
-                </div>
-                <select className={INPUT_CLS} value={form.dept} onChange={(e) => setForm({ ...form, dept: e.target.value })}>
-                  {DEPARTMENT_ORDER.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </div>
-              <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
-                <button onClick={() => setShowOrderModal(false)} className="px-4 py-2 border rounded-xl">Hủy</button>
-                <button onClick={handleSave} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl flex items-center gap-1 shadow">
-                  <Save className="w-4 h-4" /> Lưu Y Lệnh
+                <button
+                  onClick={() => {
+                    setShowOrderModal(false);
+                    setParsedNutritionRows([]);
+                    setModalPdfFile(null);
+                  }}
+                  className="text-slate-300 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
                 </button>
+              </div>
+
+              {!editingId && (
+                <div className="bg-slate-100 px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('SINGLE')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                      modalMode === 'SINGLE'
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    1. Thêm 1 suất
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('PDF_ADD')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                      modalMode === 'PDF_ADD'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    2. Nhập PDF phiếu thêm từ khoa Dinh Dưỡng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('NUTRITION_MSG')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                      modalMode === 'NUTRITION_MSG'
+                        ? 'bg-amber-600 text-white shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    3. Bóc tách tin nhắn Zalo từ khoa Dinh Dưỡng
+                  </button>
+                </div>
+              )}
+
+              <div className="p-5 space-y-4 max-h-[76vh] overflow-y-auto">
+                {(editingId || modalMode === 'SINGLE') && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                      <div className="text-xs font-black uppercase tracking-wide text-slate-600">
+                        Thông tin Phiếu & Khoa lâm sàng
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Số phiếu</label>
+                          <input
+                            type="text"
+                            placeholder="VD: 478710"
+                            className={INPUT_CLS + ' bg-white font-mono'}
+                            value={form.ticket_number || ''}
+                            onChange={(e) => setForm({ ...form, ticket_number: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Ngày ăn *</label>
+                          <input
+                            type="date"
+                            className={INPUT_CLS + ' bg-white font-bold'}
+                            value={form.order_date || ''}
+                            onChange={(e) => setForm({ ...form, order_date: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Khung giờ ăn *</label>
+                          <select
+                            className={INPUT_CLS + ' bg-white font-semibold'}
+                            value={form.meal_session || 'SESSION_03'}
+                            onChange={(e) => {
+                              const sessCode = e.target.value;
+                              const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
+                              setForm({
+                                ...form,
+                                meal_session: sessCode,
+                                time: sessObj?.defaultTime || form.time,
+                              });
+                            }}
+                          >
+                            {CLINICAL_MEAL_SESSIONS.map((s) => (
+                              <option key={s.sessionCode} value={s.sessionCode}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Khoa lâm sàng *</label>
+                        <select
+                          className={INPUT_CLS + ' bg-white font-semibold'}
+                          value={form.dept}
+                          onChange={(e) => setForm({ ...form, dept: e.target.value })}
+                        >
+                          {DEPARTMENT_ORDER.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+                      <div className="text-xs font-black uppercase tracking-wide text-sky-700">
+                        Thông tin Bệnh nhân & Buồng / Giường
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Mã điều trị (12 số)</label>
+                          <input
+                            type="text"
+                            placeholder="VD: 000007693684"
+                            className={INPUT_CLS + ' font-mono'}
+                            value={form.patient_pid || ''}
+                            onChange={(e) => setForm({ ...form, patient_pid: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Họ tên bệnh nhân *</label>
+                          <input
+                            type="text"
+                            placeholder="VD: PHẠM ĐỨC DỤC"
+                            className={INPUT_CLS + ' font-bold uppercase'}
+                            value={form.patient_name}
+                            onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Sinh ngày</label>
+                          <input
+                            type="date"
+                            className={INPUT_CLS}
+                            value={form.date_of_birth || ''}
+                            onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Buồng / Giường *</label>
+                          <input
+                            type="text"
+                            placeholder="VD: BB 4E-12 (TK) - Cáng số 14 [Thần kinh 2]"
+                            className={INPUT_CLS}
+                            value={form.bed}
+                            onChange={(e) => setForm({ ...form, bed: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-3">
+                      <div className="text-xs font-black uppercase tracking-wide text-amber-900">
+                        Chế độ ăn, Số lượng, Đơn giá & Dinh dưỡng / Ghi chú
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Mã chế độ ăn</label>
+                          <select
+                            className={INPUT_CLS + ' bg-white font-mono font-bold text-amber-900'}
+                            value={form.hospital_diet_code || 'BT01-11'}
+                            onChange={(e) => {
+                              const code = e.target.value;
+                              const meta = parseHospitalDietCode(code);
+                              setForm({
+                                ...form,
+                                hospital_diet_code: code,
+                                diet_code: `${code} (${meta.groupName})`,
+                                unit_price: meta.unitPrice || form.unit_price,
+                                notes: form.notes || meta.nutrition || '',
+                              });
+                            }}
+                          >
+                            {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
+                              <option key={code} value={code}>
+                                {code} — {Number(HOSPITAL_DIET_ITEMS[code]?.unitPrice || 0).toLocaleString('vi-VN')}đ
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng (SL)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            className={INPUT_CLS + ' bg-white font-black text-center text-blue-800'}
+                            value={form.quantity ?? 1}
+                            onChange={(e) => setForm({ ...form, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Đơn giá (đ)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="100"
+                            className={INPUT_CLS + ' bg-white font-bold text-right text-emerald-700'}
+                            value={form.unit_price ?? 0}
+                            onChange={(e) => setForm({ ...form, unit_price: Math.max(0, Number(e.target.value) || 0) })}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Tên suất ăn / Định mức dinh dưỡng (Kcal, P, L, G) & Ghi chú
+                        </label>
+                        <textarea
+                          rows={2}
+                          placeholder="VD: HP01A-15- Phụ chiều -E: 320-340 kcal, P:17-19g, L: 10-12g, G: 40-42g"
+                          className={INPUT_CLS + ' bg-white text-xs'}
+                          value={form.notes || ''}
+                          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1 text-xs font-semibold text-slate-600">
+                        <span>Thành tiền dự tính:</span>
+                        <span className="text-sm font-black text-emerald-700">
+                          {formatMoney((Number(form.quantity) || 1) * (Number(form.unit_price) || 0))} đ
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {!editingId && modalMode === 'PDF_ADD' && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4">
+                    <div>
+                      <div className="text-sm font-bold text-emerald-950">
+                        Nhập 1 file PDF phiếu báo ăn thêm (khoảng ≤ 30 suất)
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">
+                        Bóc tách từng dòng bệnh nhân từ file PDF, chèn nối thêm không xóa 58 phiếu cũ và báo Telegram.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border-2 border-dashed border-emerald-300 bg-white p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                      <div className="text-xs text-slate-700">
+                        {modalPdfFile ? (
+                          <span>
+                            Đã chọn tệp: <strong className="text-emerald-800">{modalPdfFile.name}</strong>
+                          </span>
+                        ) : (
+                          <span>Chưa chọn tệp PDF phiếu báo thêm nào.</span>
+                        )}
+                      </div>
+                      <label className="cursor-pointer px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                        Chọn file .pdf
+                        <input
+                          type="file"
+                          accept=".pdf"
+                          className="hidden"
+                          onChange={(e) => setModalPdfFile((e.target.files && e.target.files[0]) || null)}
+                        />
+                      </label>
+                    </div>
+
+                    {lastPdfBatch && lastPdfBatch.ids && lastPdfBatch.ids.length > 0 && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="text-xs text-rose-900">
+                          <div className="font-bold">Vừa nhập: {lastPdfBatch.label}</div>
+                          <div className="text-[11px] text-rose-700 mt-0.5">
+                            Nếu nhập nhầm file PDF này, bấm nút bên cạnh để xóa ngay lô vừa chèn.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleDeleteLastPdfBatch}
+                          disabled={deletingPdfBatch}
+                          className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {deletingPdfBatch ? 'Đang xóa...' : 'Xóa lô vừa nhập'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!editingId && modalMode === 'NUTRITION_MSG' && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950 space-y-1.5">
+                      <div className="font-bold">
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNutritionRawText(
+                              'Khoa Nội tiết xin hủy suất ăn bữa 17h: 01 DD01 Trần Thị Nhiên, 01 DD01 và 01BT 01Phạm Văn Cường (2 suất), 01 DD01Hoàng Thị Triệu'
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition"
+                        >
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNutritionRawText('Mắt -1BT01 bữa chiều của BN Tống Xuân Nghi\n-1TN02 bữa chiều của BN Cao Thị Thắm')
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition"
+                        >
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Dán tin nhắn ngắn gọn từ phòng Dinh Dưỡng:
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="VD: -1BT01 bữa chiều của BN Tống Xuân Nghi, -1TN02 bữa chiều của BN Cao Thị Thắm..."
+                        className={INPUT_CLS + ' text-xs'}
+                        value={nutritionRawText}
+                        onChange={(e) => setNutritionRawText(e.target.value)}
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleParseNutritionMessage}
+                          className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition"
+                        >
+                          Bóc tách & Đối khớp bảng y lệnh
+                        </button>
+                      </div>
+                    </div>
+
+                    {parsedNutritionRows.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                          <div className="bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 flex justify-between items-center">
+                            <span>Kết quả bóc tách ({parsedNutritionRows.length} mục)</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setParsedNutritionRows([]);
+                                setEditingNutritionIndex(null);
+                                setTelegramPreviewText('');
+                              }}
+                              className="text-rose-600 hover:underline font-bold"
+                            >
+                              Xóa bảng nháp
+                            </button>
+                          </div>
+                          <div className="max-h-64 overflow-y-auto divide-y text-xs">
+                            {parsedNutritionRows.map((r, i) => {
+                              const m = r._meta || {};
+                              const isEditingThis = editingNutritionIndex === i;
+                              return (
+                                <div key={i} className="px-3 py-2.5 space-y-2 hover:bg-slate-50/70">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextRows = parsedNutritionRows.filter((_, idx) => idx !== i);
+                                          setParsedNutritionRows(nextRows);
+                                          if (editingNutritionIndex === i) setEditingNutritionIndex(null);
+                                        }}
+                                        className="mt-0.5 p-1 rounded-md text-rose-600 hover:bg-rose-50 border border-rose-200 shrink-0"
+                                        title="Xóa dòng này"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className="font-bold text-slate-800">
+                                            #{i + 1} · {m.patientName || 'BN'}
+                                          </span>
+                                          {m.birthYear && (
+                                            <span className="text-slate-500 font-semibold">(NS: {m.birthYear})</span>
+                                          )}
+                                          {m.matchedOrderId ? (
+                                            <span className="rounded bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[10px] font-bold">
+                                              Khớp {m.matchCount || 1}/{m.totalPatientRows || 1}
+                                            </span>
+                                          ) : (
+                                            <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                                              Ghi nhận điều chỉnh
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5">
+                                          {m.dept} · {m.sessionLabel} · {m.actionType === 'DECREASE' ? 'Hủy' : 'Bổ sung'}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <div className="text-right font-mono">
+                                        <span className="font-bold text-amber-800">{m.dietCode}</span>{' '}
+                                        <span
+                                          className={`font-black ${
+                                            (m.signedQty || 0) < 0 ? 'text-rose-600' : 'text-emerald-700'
+                                          }`}
+                                        >
+                                          {(m.signedQty || 0) > 0 ? `+${m.signedQty}` : m.signedQty}
+                                        </span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingNutritionIndex(isEditingThis ? null : i)}
+                                        className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700"
+                                      >
+                                        {isEditingThis ? 'Xong' : 'Sửa'}
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {isEditingThis && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 pl-7">
+                                      <input
+                                        type="text"
+                                        placeholder="Tên bệnh nhân"
+                                        className="px-2 py-1 border rounded text-xs font-bold"
+                                        value={m.patientName || ''}
+                                        onChange={(e) => {
+                                          const newName = e.target.value.toUpperCase();
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) =>
+                                              idx === i
+                                                ? {
+                                                    ...item,
+                                                    _meta: { ...item._meta, patientName: newName },
+                                                  }
+                                                : item
+                                            )
+                                          );
+                                        }}
+                                      />
+                                      <input
+                                        type="text"
+                                        placeholder="Mã suất"
+                                        className="px-2 py-1 border rounded text-xs font-mono font-bold"
+                                        value={m.dietCode || ''}
+                                        onChange={(e) => {
+                                          const newCode = e.target.value.toUpperCase();
+                                          const sObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.sessionCode);
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) =>
+                                              idx === i
+                                                ? {
+                                                    ...item,
+                                                    meal_type: `${sObj?.label || m.sessionCode} [${newCode}]`,
+                                                    _meta: { ...item._meta, dietCode: newCode },
+                                                  }
+                                                : item
+                                            )
+                                          );
+                                        }}
+                                      />
+                                      <select
+                                        className="px-2 py-1 border rounded text-xs"
+                                        value={m.sessionCode || 'SESSION_05'}
+                                        onChange={(e) => {
+                                          const newSess = e.target.value;
+                                          const sObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === newSess);
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) =>
+                                              idx === i
+                                                ? {
+                                                    ...item,
+                                                    meal_type: `${sObj?.label || newSess} [${m.dietCode}]`,
+                                                    _meta: {
+                                                      ...item._meta,
+                                                      sessionCode: newSess,
+                                                      sessionLabel: sObj?.label || newSess,
+                                                    },
+                                                  }
+                                                : item
+                                            )
+                                          );
+                                        }}
+                                      >
+                                        {CLINICAL_MEAL_SESSIONS.map((s) => (
+                                          <option key={s.sessionCode} value={s.sessionCode}>
+                                            {s.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <input
+                                        type="number"
+                                        className="px-2 py-1 border rounded text-xs font-bold text-center"
+                                        value={m.signedQty ?? -1}
+                                        onChange={(e) => {
+                                          const val = Number(e.target.value) || 0;
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) =>
+                                              idx === i
+                                                ? {
+                                                    ...item,
+                                                    quantity: val,
+                                                    _meta: {
+                                                      ...item._meta,
+                                                      signedQty: val,
+                                                      qty: Math.abs(val) || 1,
+                                                      actionType: val >= 0 ? 'INCREASE' : 'DECREASE',
+                                                    },
+                                                  }
+                                                : item
+                                            )
+                                          );
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3 space-y-1.5">
+                          <label className="block text-xs font-bold text-sky-900">
+                            Chỉnh sửa nội dung tin nhắn trước khi gửi Telegram cho Bếp:
+                          </label>
+                          <textarea
+                            rows={5}
+                            className={INPUT_CLS + ' bg-white font-mono text-xs'}
+                            value={telegramPreviewText}
+                            onChange={(e) => setTelegramPreviewText(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {lastNutritionSnapshot && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="text-xs text-rose-900">
+                          <div className="font-bold">Đã thực thi: {lastNutritionSnapshot.label}</div>
+                          <div className="text-[11px] text-rose-700 mt-0.5">
+                            Nếu nhập nhầm rồi lỡ nhấn gửi, bấm nút bên cạnh để hoàn tác lại số suất cũ trên bảng ngay lập tức.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleRestoreLastNutritionSnapshot}
+                          disabled={restoringSnapshot}
+                          className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${restoringSnapshot ? 'animate-spin' : ''}`} />
+                          {restoringSnapshot ? 'Đang phục hồi...' : 'Phục hồi lại lệnh vừa gửi'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 border-t bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  {(editingId || modalMode === 'SINGLE') && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteCurrentSingleOrder}
+                      className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {editingId ? 'Xóa y lệnh này' : 'Xóa trắng form'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setShowOrderModal(false);
+                      setParsedNutritionRows([]);
+                      setModalPdfFile(null);
+                    }}
+                    className="px-4 py-2 border rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Hủy
+                  </button>
+
+                  {(editingId || modalMode === 'SINGLE') && (
+                    <button
+                      onClick={handleSave}
+                      className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 shadow"
+                    >
+                      <Save className="w-4 h-4" /> Lưu & Báo Telegram
+                    </button>
+                  )}
+
+                  {!editingId && modalMode === 'PDF_ADD' && (
+                    <button
+                      onClick={handleImportSinglePdfInModal}
+                      disabled={!modalPdfFile || modalPdfBusy}
+                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 shadow disabled:opacity-50"
+                    >
+                      <Upload className="w-4 h-4" /> {modalPdfBusy ? 'Đang nhập...' : 'Chèn nối thêm PDF & Báo Telegram'}
+                    </button>
+                  )}
+
+                  {!editingId && modalMode === 'NUTRITION_MSG' && (
+                    <button
+                      onClick={handleConfirmNutritionInsert}
+                      disabled={parsedNutritionRows.length === 0 || nutritionSaving}
+                      className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 shadow disabled:opacity-50"
+                    >
+                      <CheckCircle className="w-4 h-4" /> {nutritionSaving ? 'Đang lưu...' : 'Lưu tin nhắn & Báo Telegram'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

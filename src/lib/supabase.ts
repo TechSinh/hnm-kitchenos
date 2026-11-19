@@ -1,20 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Lấy thông tin từ file .env.local
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+const supabaseUrl = 'https://kbdiptqwriexfdmepofr.supabase.co';
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtiZGlwdHF3cmlleGZkbWVwb2ZyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4ODM3MTYsImV4cCI6MjExMDQ1OTcxNn0.ymP_RIgNulZ31_Ss7BMZUtpwRVofedFaBzudF_lO_2g';
 
-// Kiểm tra nếu thiếu cấu hình thì cảnh báo rõ ràng (Tránh lỗi trắng trang khó hiểu)
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error(
-    "LỖI CẤU HÌNH: Không tìm thấy VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY.\n" +
-    "Vui lòng kiểm tra lại file .env.local ở thư mục gốc của dự án."
-  );
-}
+export const isSupabaseConfigured = true;
 
-// Khởi tạo Supabase Client
-export const supabase = createClient(
-  supabaseUrl || 'https://placeholder.supabase.co', 
-  supabaseAnonKey || 'placeholder-key'
-);
+// Khởi tạo client cực kỳ cơ bản, không kích hoạt schema introspection
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false
+  }
+});

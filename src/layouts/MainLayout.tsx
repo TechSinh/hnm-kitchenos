@@ -57,7 +57,7 @@ export default function MainLayout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#f4f7fb] font-sans text-slate-900">
-      <Sidebar isOpen="{isSidebarOpen}" setIsOpen="{setIsSidebarOpen}"/>
+      <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
       <div className="flex-1 flex flex-col min-w-0">
         
@@ -69,20 +69,20 @@ export default function MainLayout() {
           </div>
           <div className="flex items-center gap-3">
             {/* 🟢 QUẢ CHUÔNG TRÊN MOBILE */}
-            <ExpiryAlertBell/>
+            <ExpiryAlertBell />
             
             <button 
               onClick={() => setIsSidebarOpen(true)} 
               className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
             >
-              <Menu size="{24}"/>
+              <Menu size={24} />
             </button>
           </div>
         </div>
 
         {/* Topbar dành cho Desktop */}
         <div className="hidden md:block">
-          <Topbar/>
+          <Topbar />
           {/* Lưu ý: Nếu muốn quả chuông hiện trên Desktop cạnh Avatar, hãy mở file Topbar.tsx và chèn <ExpiryAlertBell/> vào đó. */}
         </div>
         
@@ -97,13 +97,13 @@ export default function MainLayout() {
           )}
 
           <main className="flex-1 overflow-y-auto px-3 py-4 md:px-7 md:py-6">
-            <ErrorBoundary key="{location.pathname}">
+            <ErrorBoundary key={location.pathname}>
               {!isOnline && (
                 <div role="alert" className="mb-4 rounded-lg border border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-sm font-bold text-[#DC2626]">
                   Mất kết nối mạng. Dữ liệu chưa được đồng bộ với máy chủ.
                 </div>
               )}
-              <Outlet/>
+              <Outlet />
             </ErrorBoundary>
           </main>
         </div>
