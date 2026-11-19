@@ -191,6 +191,8 @@ function ProductionCommandCenterPanel({ userId }) {
   const [ccpGroup, setCcpGroup] = useState(null);
   const [showSopModal, setShowSopModal] = useState(false);
   const [planSession, setPlanSession] = useState('ALL');
+  const [ackedAlertIds, setAckedAlertIds] = useState([]);
+  const [alertDirectionFilter, setAlertDirectionFilter] = useState('ALL'); // 'ALL' | 'CANCEL' | 'ADD'
 
   const [statusRecovery] = useState(() => {
     try {
@@ -1459,6 +1461,153 @@ function ProductionCommandCenterPanel({ userId }) {
                 )}
               </div>
             </div>
+
+            {/* BẢNG THÔNG BÁO BIẾN ĐỘNG TỐI ƯU CHO MÀN HÌNH ĐIỆN THOẠI CỦA BẾP B1 */}
+            <section
+              aria-label="Thông báo biến động suất ăn cho Bếp B1"
+              className="rounded-2xl border-2 border-amber-300 bg-white shadow-sm overflow-hidden"
+            >
+              <div className="bg-amber-50/90 px-3.5 py-3 border-b border-amber-200 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start sm:items-center gap-2.5">
+                  <div className="mt-0.5 sm:mt-0 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm">
+                    <AlertTriangle className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="text-sm sm:text-base font-black text-slate-900">
+                        Thông báo biến động Bếp B1 ({selectedDate})
+                      </h2>
+                      <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        Thực nấu: {totalActiveClinicalQty} suất
+                      </span>
+                      <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                        {adjustmentsLog.filter((a, i) => !ackedAlertIds.includes(a.id || `row-${i}`)).length} chưa xác nhận
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Hiển thị rõ HỦY (-) / BỔ SUNG (+), Khoa, Bữa ăn &amp; Giờ cập nhật — bấm &ldquo;Bếp đã nắm&rdquo; khi đã xử lý.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    ['ALL', 'Tất cả'],
+                    ['CANCEL', 'Chỉ báo HỦY (-)'],
+                    ['ADD', 'Chỉ báo BỔ SUNG (+)'],
+                  ].map(([modeVal, modeLabel]) => (
+                    <button
+                      key={modeVal}
+                      type="button"
+                      onClick={() => setAlertDirectionFilter(modeVal)}
+                      className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                        alertDirectionFilter === modeVal
+                          ? 'bg-slate-900 text-white shadow-sm'
+                          : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {modeLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3 sm:p-4 space-y-2.5">
+                {(() => {
+                  const visibleAlerts = adjustmentsLog.filter((adj) => {
+                    const q = Number(adj.quantity) || 0;
+                    if (alertDirectionFilter === 'CANCEL') return q < 0;
+                    if (alertDirectionFilter === 'ADD') return q > 0;
+                    return true;
+                  });
+
+                  if (visibleAlerts.length === 0) {
+                    return (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-900">
+                        Không có thông báo biến động nào thuộc bộ lọc hiện tại. Bếp nấu đúng theo y lệnh chốt.
+                      </div>
+                    );
+                  }
+
+                  return visibleAlerts.map((adj, idx) => {
+                    const rowKey = adj.id || `alert-${idx}`;
+                    const q = Number(adj.quantity) || 0;
+                    const isCancel = q < 0;
+                    const isAdd = q > 0;
+                    const isAcked = ackedAlertIds.includes(rowKey);
+                    const timeFormatted = new Date(adj.created_at || Date.now()).toLocaleTimeString('vi-VN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+
+                    return (
+                      <div
+                        key={rowKey}
+                        className={`rounded-xl border-2 p-3 transition ${
+                          isAcked
+                            ? 'border-slate-200 bg-slate-50/70 opacity-75'
+                            : isCancel
+                              ? 'border-rose-300 bg-rose-50/60'
+                              : isAdd
+                                ? 'border-emerald-300 bg-emerald-50/60'
+                                : 'border-amber-200 bg-amber-50/40'
+                        }`}
+                      >
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-black ${
+                                  isCancel
+                                    ? 'bg-rose-600 text-white'
+                                    : isAdd
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-amber-600 text-white'
+                                }`}
+                              >
+                                {q > 0 ? `BỔ SUNG +${q} SUẤT` : q < 0 ? `HỦY ${q} SUẤT` : 'ĐỔI CHẾ ĐỘ'}
+                              </span>
+                              <span className="text-sm font-black text-slate-900">
+                                {adj.department_name || 'Khoa lâm sàng'}
+                              </span>
+                              <span className="inline-flex items-center rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-600">
+                                {timeFormatted}
+                              </span>
+                            </div>
+                            <div className="text-xs sm:text-sm font-bold text-sky-900">
+                              {adj.meal_type || 'Khung bữa'}
+                            </div>
+                            {adj.reason && (
+                              <div className="text-xs text-slate-700 leading-relaxed break-words">
+                                {adj.reason}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-end shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAckedAlertIds((prev) =>
+                                  prev.includes(rowKey) ? prev.filter((x) => x !== rowKey) : [...prev, rowKey]
+                                )
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                                isAcked
+                                  ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                  : 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm'
+                              }`}
+                            >
+                              <CheckCircle className="h-4 w-4" />
+                              {isAcked ? 'Đã xác nhận' : 'Bếp đã nắm'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            </section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
               <div className="flex flex-wrap items-center gap-1">
