@@ -156,7 +156,7 @@ export default function App() {
                       <Route path="/products" element={<ProductManager />} />
 
                       {/* 2. NHÓM SẢN XUẤT & BẾP */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'BEP']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'BEP', 'QA']} />}>
                         <Route path="/kitchen-production" element={<KitchenProduction />} />
                         <Route path="/dishes-bom" element={<DishBomManager />} />
                         <Route path="/waste" element={<WasteManager />} />
