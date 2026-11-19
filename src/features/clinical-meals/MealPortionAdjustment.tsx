@@ -171,20 +171,28 @@ export default function MealPortionAdjustment() {
     return liveOrders.reduce((sum, o) => sum + (Number(o.quantity) || 0), 0);
   }, [liveOrders]);
 
-  // Thống kê KPI tổng hợp trong ngày
+  // Thống kê KPI tổng hợp trong ngày (không trừ lần 2 đối với các dòng đã trừ trực tiếp vào bảng Y lệnh)
   const kpiStats = useMemo(() => {
     let decreaseQty = 0;
     let increaseQty = 0;
     let netDelta = 0;
+    let unappliedDelta = 0;
 
     adjustments.forEach((item) => {
       const q = Number(item.quantity) || 0;
+      const alreadyAppliedToOrders =
+        String(item.reason || '').includes('[ĐÃ TRỪ Y LỆNH]') ||
+        String(item.reason || '').includes('[ĐÃ ĐỒNG BỘ Y LỆNH]') ||
+        q < 0;
       netDelta += q;
       if (q < 0) decreaseQty += Math.abs(q);
       if (q > 0) increaseQty += q;
+      if (!alreadyAppliedToOrders) {
+        unappliedDelta += q;
+      }
     });
 
-    const effectiveOrdersMeals = totalOrderMealsInDay + netDelta;
+    const effectiveOrdersMeals = totalOrderMealsInDay + unappliedDelta;
     return {
       totalRows: adjustments.length,
       decreaseQty,

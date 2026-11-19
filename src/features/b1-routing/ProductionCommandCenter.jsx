@@ -193,6 +193,7 @@ function ProductionCommandCenterPanel({ userId }) {
   const [planSession, setPlanSession] = useState('ALL');
   const [ackedAlertIds, setAckedAlertIds] = useState([]);
   const [alertDirectionFilter, setAlertDirectionFilter] = useState('ALL'); // 'ALL' | 'CANCEL' | 'ADD'
+  const [alertMealFilter, setAlertMealFilter] = useState('ALL');
 
   const [statusRecovery] = useState(() => {
     try {
@@ -294,6 +295,8 @@ function ProductionCommandCenterPanel({ userId }) {
     });
 
     departmentAdjustments.forEach((adj) => {
+      // Bỏ qua các bản ghi đã trừ/xóa trực tiếp trên bảng hnm_therapeutic_orders để tránh trừ 2 lần
+      if (String(adj.reason || '').includes('[ĐÃ TRỪ Y LỆNH]') || Number(adj.quantity) < 0) return;
       const matchCode = /\[([A-Z0-9-]+)\]/.exec(adj.meal_type || '');
       const meta = parseHospitalDietCode(matchCode ? matchCode[1] : 'BT01');
       const grpCode = map[meta.groupCode] ? meta.groupCode : 'BT';
@@ -1051,7 +1054,7 @@ function ProductionCommandCenterPanel({ userId }) {
                             statusStorageError ||
                             !statusStorageKey))
                       }
-                      className="mt-3 w-full flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-50 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+                      className="mt-3 min-h-[44px] w-full flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs sm:text-sm font-black text-slate-800 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-50 transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
                     >
                       {updatingKey === group.key ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}
                       {status.btnLabel}
@@ -1490,25 +1493,49 @@ function ProductionCommandCenterPanel({ userId }) {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    ['ALL', 'Tất cả'],
-                    ['CANCEL', 'Chỉ báo HỦY (-)'],
-                    ['ADD', 'Chỉ báo BỔ SUNG (+)'],
-                  ].map(([modeVal, modeLabel]) => (
-                    <button
-                      key={modeVal}
-                      type="button"
-                      onClick={() => setAlertDirectionFilter(modeVal)}
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                        alertDirectionFilter === modeVal
-                          ? 'bg-slate-900 text-white shadow-sm'
-                          : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      {modeLabel}
-                    </button>
-                  ))}
+                <div className="flex flex-col gap-2 items-stretch sm:items-end">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      ['ALL', 'Tất cả'],
+                      ['CANCEL', 'Chỉ báo HỦY (-)'],
+                      ['ADD', 'Chỉ báo BỔ SUNG (+)'],
+                    ].map(([modeVal, modeLabel]) => (
+                      <button
+                        key={modeVal}
+                        type="button"
+                        onClick={() => setAlertDirectionFilter(modeVal)}
+                        className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                          alertDirectionFilter === modeVal
+                            ? 'bg-slate-900 text-white shadow-sm'
+                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {modeLabel}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                    {[
+                      ['ALL', 'Mọi bữa'],
+                      ['SÁNG', 'Sáng'],
+                      ['TRƯA', 'Trưa'],
+                      ['CHIỀU', 'Chiều / 17h'],
+                      ['TỐI', 'Tối'],
+                    ].map(([mealKey, mealText]) => (
+                      <button
+                        key={mealKey}
+                        type="button"
+                        onClick={() => setAlertMealFilter(mealKey)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ${
+                          alertMealFilter === mealKey
+                            ? 'bg-sky-600 text-white shadow-sm'
+                            : 'bg-white/80 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {mealText}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1516,8 +1543,17 @@ function ProductionCommandCenterPanel({ userId }) {
                 {(() => {
                   const visibleAlerts = adjustmentsLog.filter((adj) => {
                     const q = Number(adj.quantity) || 0;
-                    if (alertDirectionFilter === 'CANCEL') return q < 0;
-                    if (alertDirectionFilter === 'ADD') return q > 0;
+                    if (alertDirectionFilter === 'CANCEL' && q >= 0) return false;
+                    if (alertDirectionFilter === 'ADD' && q <= 0) return false;
+                    if (alertMealFilter !== 'ALL') {
+                      const hay = `${adj.meal_type || ''} ${adj.reason || ''}`.toUpperCase();
+                      if (alertMealFilter === 'CHIỀU' && !hay.includes('CHIỀU') && !hay.includes('17H') && !hay.includes('18H')) {
+                        return false;
+                      }
+                      if (alertMealFilter !== 'CHIỀU' && !hay.includes(alertMealFilter)) {
+                        return false;
+                      }
+                    }
                     return true;
                   });
 

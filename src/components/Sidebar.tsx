@@ -83,7 +83,8 @@ const MENU_GROUPS: MenuGroupDef[] = [
       { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: User },
       { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple },
       { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator },
-      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils, divider: true },
+      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils },
+      { name: 'Giao nhận 6 khung giờ', path: '/ward-delivery', icon: Truck, divider: true },
     ],
   },
   {

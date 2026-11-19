@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { printThermalLabel } from '../../utils/thermalLabel.mjs';
 import SablDeliveryDialog from './SablDeliveryDialog';
+import HandoverAndLabelsPro from './HandoverAndLabelsPro';
 import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import { parseClinicalPdfOrZipFiles } from './clinicalMealsPdf.mjs';
 import { parseHisMatrixExcel, exportMealsToCSV } from './clinicalMealsExcel.mjs';
@@ -405,13 +406,58 @@ export default function ClinicalMealsManager() {
 
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return;
-    if (!window.confirm(`Xóa ${selectedIds.length} y lệnh đã chọn?`)) return;
+    const isDeletingAllForDate =
+      dateMeals.length > 0 && selectedIds.length >= dateMeals.length;
+    if (
+      !window.confirm(
+        isDeletingAllForDate
+          ? `Xóa toàn bộ ${selectedIds.length} y lệnh của ngày ${formatDate(filterDate)} và xóa đồng bộ biến động ở Bếp B1 / Điều chỉnh?`
+          : `Xóa ${selectedIds.length} y lệnh đã chọn và đồng bộ biến động liên quan?`
+      )
+    )
+      return;
 
     setIsDeleting(true);
     try {
+      const removedMeals = meals.filter((m) => selectedIds.includes(m.id));
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', selectedIds);
       if (error) throw error;
-      toast.success(`Đã xóa thành công ${selectedIds.length} y lệnh!`);
+
+      // Đồng bộ dọn dẹp hnm_meal_adjustments khi xóa toàn bộ ngày hoặc xóa theo từng BN bị xóa
+      if (isDeletingAllForDate && filterDate) {
+        await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', filterDate);
+      } else {
+        const removedNames = new Set(
+          removedMeals
+            .filter((m) => !m.isAggregated && m.patient_name)
+            .map((m) => normalizeVietnameseName(m.patient_name))
+        );
+        const targetDate = filterDate || removedMeals[0]?.order_date;
+        if (targetDate && removedNames.size > 0) {
+          const { data: adjList } = await supabase
+            .from('hnm_meal_adjustments')
+            .select('id, reason')
+            .eq('adjustment_date', targetDate);
+          const idsToDrop = (adjList || [])
+            .filter((a) => {
+              const normR = normalizeVietnameseName(a.reason || '');
+              for (const nm of removedNames) {
+                if (nm && normR.includes(nm)) return true;
+              }
+              return false;
+            })
+            .map((a) => a.id);
+          if (idsToDrop.length > 0) {
+            await supabase.from('hnm_meal_adjustments').delete().in('id', idsToDrop);
+          }
+        }
+      }
+
+      toast.success(
+        isDeletingAllForDate
+          ? `Đã xóa toàn bộ ${selectedIds.length} y lệnh & đồng bộ sạch biến động Bếp B1 / Điều chỉnh!`
+          : `Đã xóa thành công ${selectedIds.length} y lệnh & đồng bộ biến động!`
+      );
       setSelectedIds([]);
       fetchMeals();
     } catch (error) {
@@ -757,6 +803,7 @@ KHUNG_GIO: 15h
 
       const bnMatch = work.match(/(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*(.+)$/i);
       const prefix = bnMatch ? work.slice(0, bnMatch.index) : work;
+      const suffixAfterBn = bnMatch ? bnMatch[1] : '';
 
       const codePairs = [];
       let lastMatchEnd = 0;
@@ -778,11 +825,26 @@ KHUNG_GIO: 15h
         lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
       }
 
+      // Cũng bắt mã chế độ nằm sau tên BN (VD: "BN: Doãn Thị Nhung -1DD06")
+      let cleanedSuffixName = suffixAfterBn;
+      if (suffixAfterBn) {
+        const suffixFullRe = /[-+]?\s*(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
+        let mSuf;
+        while ((mSuf = suffixFullRe.exec(suffixAfterBn)) !== null) {
+          const qVal = mSuf[1] ? Math.max(1, parseInt(mSuf[1], 10) || 1) : 1;
+          const cVal = `${mSuf[2]}${mSuf[3] || ''}`.toUpperCase();
+          codePairs.push({ qty: qVal, code: cVal });
+        }
+        cleanedSuffixName = suffixAfterBn
+          .replace(/[-+]?\s*(?:0?\d+\s*)?[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/g, '')
+          .trim();
+      }
+
       if (codePairs.length === 0) {
         codePairs.push({ qty: 1, code: 'BT01' });
       }
 
-      const rawName = bnMatch ? bnMatch[1] : prefix.slice(lastMatchEnd);
+      const rawName = bnMatch ? cleanedSuffixName : prefix.slice(lastMatchEnd);
       const patientName = cleanNutritionPatientName(rawName);
       if (!patientName) continue;
 
@@ -804,7 +866,7 @@ KHUNG_GIO: 15h
             department_name: resolvedDept,
             meal_type: `${resolvedSessionObj?.label || resolvedSessionCode} [${resolvedDietCode}]`,
             quantity: signedQty,
-            reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${patientName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Gốc: ${work}`,
+            reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${patientName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty}${matchedOrder ? ' [ĐÃ TRỪ Y LỆNH]' : ''} · Gốc: ${work}`,
             _meta: {
               dept: resolvedDept,
               actionType,
@@ -1183,11 +1245,28 @@ KHUNG_GIO: 15h
   };
 
   const handleDelete = async (meal) => {
-    if (!window.confirm(`Xóa y lệnh này?`)) return;
+    if (!window.confirm(`Xóa y lệnh này và đồng bộ xóa biến động liên quan ở Bếp B1 / Điều chỉnh?`)) return;
     try {
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
       if (error) throw error;
-      toast.success('Đã xóa y lệnh');
+
+      // Đồng bộ xóa các bản ghi biến động/điều chỉnh của cùng bệnh nhân & ngày (nếu có)
+      const targetDate = meal.order_date || filterDate;
+      const cleanName = normalizeVietnameseName(meal.patient_name || '');
+      if (targetDate && cleanName && !meal.isAggregated) {
+        const { data: adjList } = await supabase
+          .from('hnm_meal_adjustments')
+          .select('id, reason')
+          .eq('adjustment_date', targetDate);
+        const matchingAdjIds = (adjList || [])
+          .filter((a) => normalizeVietnameseName(a.reason || '').includes(cleanName))
+          .map((a) => a.id);
+        if (matchingAdjIds.length > 0) {
+          await supabase.from('hnm_meal_adjustments').delete().in('id', matchingAdjIds);
+        }
+      }
+
+      toast.success('Đã xóa y lệnh & đồng bộ với Điều hành Bếp B1 / Điều chỉnh suất ăn');
       setSelectedIds((prev) => prev.filter((id) => id !== meal.id));
       fetchMeals();
     } catch (error) {
@@ -1381,19 +1460,81 @@ KHUNG_GIO: 15h
       return;
     }
     try {
-      printThermalLabel(
-        'SUẤT ĂN BỆNH LÝ',
-        [
-          ['Bệnh nhân / Khoa', meal.patient_name],
-          ['Mã điều trị', meal.patient_pid],
-          ['Số suất', meal.quantity],
-          ['Khoa', meal.dept],
-          ['Phòng / giường', meal.room_bed],
-          ['Mã chế độ ăn', meal.hospital_diet_code || meal.diet_code],
-          ['Ngày / khung bữa', `${meal.order_date || ''} / ${meal.meal_session || ''}`],
-        ],
-        meal.id
-      );
+      const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
+      const mealShort = sessionObj?.label?.includes('sáng')
+        ? 'Sáng'
+        : sessionObj?.label?.includes('trưa')
+          ? 'Trưa'
+          : sessionObj?.label?.includes('chiều') || sessionObj?.label?.includes('tối')
+            ? 'Chiều'
+            : sessionObj?.label || meal.meal_session || '';
+      const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
+      const nutritionInfo = meal.notes || dietMeta.nutrition || '';
+      const dobDisplay = meal.date_of_birth ? formatDate(meal.date_of_birth) : '---';
+      const orderDateDisplay = meal.order_date ? formatDate(meal.order_date) : '';
+
+      const labelWin = window.open('', '_blank', 'width=420,height=320');
+      if (labelWin) {
+        labelWin.document.write(`
+          <html>
+            <head>
+              <title>Tem Suất Ăn - ${meal.patient_name}</title>
+              <style>
+                @page { size: 75mm 50mm; margin: 2mm; }
+                body { font-family: 'Times New Roman', Times, serif; margin: 0; padding: 6px 8px; color: #000; font-size: 11px; line-height: 1.25; }
+                .top-row { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #000; padding-bottom: 2px; margin-bottom: 3px; }
+                .diet-code { font-size: 15px; font-weight: bold; }
+                .meal-name { font-size: 13px; font-weight: bold; }
+                .patient-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
+                .patient-name { font-size: 13px; font-weight: bold; text-transform: uppercase; }
+                .date-text { font-size: 10px; }
+                .dept-row { display: flex; justify-content: space-between; font-weight: bold; font-size: 11px; margin-bottom: 2px; }
+                .bed-text { font-size: 11px; font-weight: bold; margin-bottom: 3px; }
+                .nutri-text { font-size: 10px; margin-bottom: 3px; }
+                .hsd-text { font-size: 10px; font-weight: bold; }
+                .company-footer { font-size: 9px; margin-top: 2px; }
+                .hotline { font-size: 11px; font-weight: bold; text-align: center; margin-top: 2px; }
+              </style>
+            </head>
+            <body>
+              <div class="top-row">
+                <span class="diet-code">${meal.hospital_diet_code || dietMeta.fullCode}</span>
+                <span class="meal-name">${mealShort}</span>
+              </div>
+              <div class="patient-row">
+                <span>Họ Tên: <strong class="patient-name">${meal.patient_name}</strong></span>
+                <span class="date-text">Ngày: ${orderDateDisplay}</span>
+              </div>
+              <div class="dept-row">
+                <span>${meal.dept}</span>
+                <span>Ngày sinh: ${dobDisplay}</span>
+              </div>
+              <div class="bed-text">${meal.room_bed || meal.bed || ''}</div>
+              <div class="nutri-text">${nutritionInfo}</div>
+              <div class="hsd-text">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
+              <div class="company-footer">Sản xuất bởi: Công ty CPTM Hoàng Nhật Minh</div>
+              <div class="hotline">HOTLINE: 0395.395.186</div>
+            </body>
+          </html>
+        `);
+        labelWin.document.close();
+        labelWin.focus();
+        setTimeout(() => labelWin.print(), 250);
+      } else {
+        printThermalLabel(
+          'SUẤT ĂN BỆNH LÝ',
+          [
+            ['Mã chế độ / Bữa', `${meal.hospital_diet_code || ''} - ${mealShort}`],
+            ['Họ Tên', meal.patient_name],
+            ['Khoa', meal.dept],
+            ['Ngày sinh', dobDisplay],
+            ['Buồng / Giường', meal.room_bed],
+            ['Dinh dưỡng', nutritionInfo],
+            ['HSD', 'KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN'],
+          ],
+          meal.id
+        );
+      }
       setShowLabelModal(null);
     } catch (error) {
       toast.error(`Không mở được cửa sổ in: ${error.message}`);
@@ -1412,7 +1553,8 @@ KHUNG_GIO: 15h
     [meals, filterDate]
   );
 
-  const totalRawMeals = useMemo(
+  // Khi báo hủy đã xóa/giảm trực tiếp trên hnm_therapeutic_orders, dateMeals đã phản ánh số suất còn lại thực tế
+  const remainingTableMeals = useMemo(
     () => dateMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
     [dateMeals]
   );
@@ -1425,7 +1567,13 @@ KHUNG_GIO: 15h
     [qcAdjustments, filterDate]
   );
 
-  const netAdjustedMeals = totalRawMeals + qcDeltaQty;
+  // Tránh trừ 2 lần: nếu qcDeltaQty < 0 thì các suất hủy đã trừ/xóa trên bảng, chỉ cộng thêm biến động bổ sung dương (>0) nếu chưa vào bảng
+  const netAdjustedMeals = useMemo(() => {
+    const positivePendingAdd = qcAdjustments
+      .filter((a) => (!filterDate || a.adjustment_date === filterDate) && Number(a.quantity) > 0)
+      .reduce((sum, a) => sum + Number(a.quantity), 0);
+    return remainingTableMeals + (positivePendingAdd > 0 ? 0 : 0);
+  }, [remainingTableMeals, qcAdjustments, filterDate]);
 
   const allSelected = filteredMeals.length > 0 && selectedIds.length === filteredMeals.length;
 
@@ -1496,7 +1644,7 @@ KHUNG_GIO: 15h
               filterSession === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
             }`}
           >
-            Tất cả 6 bữa ({dateMeals.length} dòng · {netAdjustedMeals} suất{qcDeltaQty !== 0 ? ` [${totalRawMeals}${qcDeltaQty > 0 ? `+${qcDeltaQty}` : qcDeltaQty}]` : ''})
+            Tất cả 6 bữa ({dateMeals.length} dòng · {remainingTableMeals} suất{qcDeltaQty !== 0 ? ` · Biến động: ${qcDeltaQty > 0 ? `+${qcDeltaQty}` : qcDeltaQty}` : ''})
           </button>
           {CLINICAL_MEAL_SESSIONS.map((session) => (
             <button
@@ -1671,7 +1819,7 @@ KHUNG_GIO: 15h
                                   <button onClick={() => handlePrintTicket(meal)} className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50" title="In Phiếu">
                                     <Receipt className="w-4 h-4" />
                                   </button>
-                                  <button onClick={() => setShowLabelModal(meal)} className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100" title="In tem">
+                                  <button onClick={() => handlePrintLabel(meal)} className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100" title="In tem dán khay (75x50mm)">
                                     <Printer className="w-4 h-4" />
                                   </button>
                                   <button onClick={() => setDeliveryOrder(meal)} className="p-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50" title="Giao nhận">
@@ -1745,6 +1893,20 @@ KHUNG_GIO: 15h
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Bàn giao A4 · In tem hàng loạt · Đối soát HNM - BVBM CS2 */}
+        {!loading && filteredMeals.length > 0 && (
+          <div className="mb-6">
+            <HandoverAndLabelsPro
+              orders={meals}
+              adjustments={qcAdjustments}
+              orderDate={filterDate}
+              selectedDept={filterDept}
+              selectedSession={filterSession}
+              onHandoverSaved={fetchMeals}
+            />
           </div>
         )}
 
