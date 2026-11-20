@@ -56,18 +56,23 @@ export const extractFloorAndRoomCue = (roomBedStr) => {
   const raw = String(roomBedStr || '').trim();
   if (!raw) return { floorCue: '4E+4F', roomNum: 999999, bedNum: 999999 };
 
-  const bracketMatch = raw.match(/\[([^\]]+)\]/);
+  const bbFloorMatch = raw.match(/\b(BB\s*[1-9][A-Z0-9]{0,2})\b/i);
   const floorCodeMatch = raw.match(/\b([1-9][A-Z0-9]{0,2})\b/i);
   const roomMatch = raw.match(/(?:buồng|phòng|p\.?|b\.?|\s-\s*)\s*([0-9]{1,4})/i);
   const bedMatch = raw.match(/(?:giường|cáng|g\.?|số)\s*([0-9]{1,4})/i);
 
-  const floorParts = [];
-  if (floorCodeMatch) floorParts.push(floorCodeMatch[1].toUpperCase());
-  if (roomMatch) floorParts.push(`Buồng ${roomMatch[1]}`);
-  if (!floorParts.length && bracketMatch) floorParts.push(bracketMatch[1].trim());
+  let floorCue = '4E+4F';
+  if (bbFloorMatch) {
+    floorCue = bbFloorMatch[1].toUpperCase().replace(/\s+/, ' ');
+  } else if (floorCodeMatch) {
+    floorCue = floorCodeMatch[1].toUpperCase();
+  } else {
+    const bracketMatch = raw.match(/\[([^\]]+)\]/);
+    floorCue = bracketMatch ? bracketMatch[1].trim() : raw.slice(0, 20);
+  }
 
   return {
-    floorCue: floorParts.join(' · ') || raw.slice(0, 28),
+    floorCue,
     roomNum: roomMatch ? parseInt(roomMatch[1], 10) : 999999,
     bedNum: bedMatch ? parseInt(bedMatch[1], 10) : 999999,
   };
@@ -82,6 +87,293 @@ const sortOrdersByRoute = (list = []) => {
     if (ra.bedNum !== rb.bedNum) return ra.bedNum - rb.bedNum;
     return String(a.patient_name || '').localeCompare(String(b.patient_name || ''), 'vi');
   });
+};
+
+const renderSingleSlipPageHtml = (slip, dateParts, effectiveFloor, options = {}) => {
+  const {
+    actualTimeText = '........',
+    tempText = '',
+    deliveredName = '',
+    receivedName = '',
+    pageBreakStyle = '',
+  } = options;
+
+  const rowsHtml = slip.rows
+    .map(
+      (r) => `
+        <tr>
+          <td class="c">${r.stt}</td>
+          <td class="c bold">${r.baseCode}</td>
+          <td class="c">${r.mealCode}</td>
+          <td class="c">${r.mealLabel}</td>
+          <td class="c">${r.reportedQty}</td>
+          <td class="c bold">${r.deliveredQty}</td>
+          <td>${r.noteText || ''}</td>
+        </tr>
+      `
+    )
+    .join('');
+
+  const cleanDept = slip.deptName.replace(/\s*\(CSNB\)/i, '');
+
+  return `
+    <div class="slip-page" style="${pageBreakStyle}">
+      <div class="company-header">
+        <div class="logo-box">HNM</div>
+        <div class="company-info">
+          <div class="company-name">CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH</div>
+          <div class="company-addr">279 Lương Thế Vinh, Phường Đại Mỗ, Thành Phố Hà Nội.</div>
+          <div class="company-hotline">Hotline: 0395.395.186</div>
+        </div>
+      </div>
+
+      <div class="doc-title">GIẤY GIAO NHẬN SUẤT ĂN</div>
+      <div class="doc-date">Ngày &nbsp;${dateParts.day}&nbsp; tháng &nbsp;${dateParts.month}&nbsp; năm &nbsp;${dateParts.year}</div>
+
+      <div class="meta-line-1">
+        <div><span class="lbl">Khoa phòng:</span> &nbsp;&nbsp; <span class="val">${cleanDept}</span></div>
+        <div><span class="lbl">SĐT:</span> <span class="val">0869.573.088</span></div>
+      </div>
+      <div class="meta-line-2">
+        <span class="lbl">SĐT KHOA DINH DƯỠNG:</span> <span class="val">0869.730.188</span>
+      </div>
+
+      <div class="service-lines">
+        <div><span class="lbl">Nội dung:</span> Phục vụ suất ăn cho Bệnh lý</div>
+        <div><span class="lbl">Địa điểm phục vụ :</span> Bệnh viện Bạch Mai cơ sở Ninh Bình</div>
+        <div><span class="lbl">Tầng:</span> ${effectiveFloor}</div>
+      </div>
+
+      <table class="slip-table">
+        <thead>
+          <tr>
+            <th style="width:7%;">STT</th>
+            <th style="width:13%;">Mã ký hiệu</th>
+            <th style="width:18%;">Mã theo bữa<br/>(BS chỉ định)</th>
+            <th style="width:12%;">Bữa</th>
+            <th style="width:15%;">Số lượng Báo<br/>suất ăn</th>
+            <th style="width:15%;">Số lượng Giao<br/>suất ăn</th>
+            <th style="width:17%;">Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+
+      <table class="total-row-table">
+        <tbody>
+          <tr>
+            <td style="width:7%;"></td>
+            <td style="width:13%;"></td>
+            <td style="width:18%;"></td>
+            <td style="width:12%; text-align:right; padding-right:10px; font-weight:700;">Tổng suất:</td>
+            <td style="width:15%; text-align:center; font-weight:700;">${slip.totalReported}</td>
+            <td style="width:15%; text-align:center; font-weight:700;">${slip.totalDelivered}</td>
+            <td style="width:17%;"></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="time-notes">
+        <div>Thời gian giao nhận suất ăn SÁNG: ${DEFAULT_TIME_WINDOWS.SESSION_01}</div>
+        <div>Thời gian giao nhận suất ăn TRƯA: ${DEFAULT_TIME_WINDOWS.SESSION_03}</div>
+        <div>Thời gian giao nhận suất ăn CHIỀU: ${DEFAULT_TIME_WINDOWS.SESSION_05}</div>
+        <div>Thời gian thực tế giao nhận suất ăn: ${actualTimeText}</div>
+        <div>Nhiệt độ : ${tempText}</div>
+      </div>
+
+      <div class="sign-grid">
+        <div class="sign-col">
+          <div class="sign-title">Người giao suất ăn</div>
+          <div class="sign-sub">(nhân viên CT cung cấp suất ăn)</div>
+          <div class="sign-sub">(Ký ghi rõ họ tên)</div>
+          <div class="sign-name">${deliveredName}</div>
+        </div>
+        <div class="sign-col">
+          <div class="sign-title">Người nhận suất ăn</div>
+          <div class="sign-sub">(Viên/TT/khoa/Phòng)</div>
+          <div class="sign-sub">(Ký ghi rõ họ tên)</div>
+          <div class="sign-name">${receivedName}</div>
+        </div>
+      </div>
+
+      <div class="confirm-footer">Xác nhận của Khoa Dinh dưỡng LS</div>
+    </div>
+  `;
+};
+
+const wrapSlipDocumentHtml = (titleText, bodyContentHtml) => `
+  <html>
+    <head>
+      <title>${titleText}</title>
+      <style>
+        @page { size: A4 portrait; margin: 14mm 18mm; }
+        * { box-sizing: border-box; }
+        body {
+          font-family: 'Times New Roman', Times, serif;
+          color: #000;
+          margin: 0;
+          font-size: 13px;
+          line-height: 1.35;
+        }
+        .slip-page {
+          width: 100%;
+        }
+        .company-header {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          margin-bottom: 6px;
+        }
+        .logo-box {
+          border: 2px solid #000;
+          padding: 2px 6px;
+          font-weight: 900;
+          font-size: 15px;
+          letter-spacing: -0.5px;
+          margin-top: 2px;
+        }
+        .company-info {
+          font-size: 11px;
+          line-height: 1.3;
+        }
+        .company-name {
+          font-weight: 700;
+          text-transform: uppercase;
+        }
+        .company-addr {
+          font-style: italic;
+        }
+        .company-hotline {
+          font-weight: 700;
+        }
+        .doc-title {
+          text-align: center;
+          font-size: 18px;
+          font-weight: 700;
+          letter-spacing: 0.3px;
+          margin: 6px 0 3px;
+        }
+        .doc-date {
+          text-align: center;
+          font-weight: 700;
+          font-size: 12.5px;
+          margin-bottom: 10px;
+        }
+        .meta-line-1 {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          font-size: 12.5px;
+          margin-bottom: 4px;
+        }
+        .meta-line-2 {
+          text-align: right;
+          font-size: 12px;
+          margin-bottom: 6px;
+        }
+        .lbl {
+          font-weight: 700;
+        }
+        .val {
+          font-weight: 600;
+        }
+        .service-lines {
+          font-size: 12.5px;
+          line-height: 1.45;
+          margin-bottom: 8px;
+        }
+        .slip-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        .slip-table th {
+          background-color: #d9d9d9;
+          border: 1px solid #111;
+          padding: 5px 6px;
+          text-align: center;
+          font-weight: 700;
+        }
+        .slip-table td {
+          border: 1px solid #111;
+          padding: 5px 6px;
+          vertical-align: middle;
+        }
+        .slip-table td.c {
+          text-align: center;
+        }
+        .slip-table td.bold {
+          font-weight: 700;
+        }
+        .total-row-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 13px;
+          margin-top: 6px;
+          margin-bottom: 12px;
+        }
+        .total-row-table td {
+          padding: 4px 6px;
+          vertical-align: middle;
+        }
+        .time-notes {
+          font-size: 12px;
+          line-height: 1.48;
+          margin-bottom: 14px;
+        }
+        .sign-grid {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          font-size: 12.5px;
+          margin-top: 10px;
+        }
+        .sign-col {
+          width: 42%;
+          text-align: center;
+        }
+        .sign-title {
+          font-weight: 700;
+        }
+        .sign-sub {
+          font-style: italic;
+          font-size: 11.5px;
+        }
+        .sign-name {
+          margin-top: 38px;
+          font-weight: 700;
+        }
+        .confirm-footer {
+          text-align: center;
+          margin-top: 34px;
+          font-weight: 700;
+          font-size: 13px;
+        }
+      </style>
+    </head>
+    <body>${bodyContentHtml}</body>
+  </html>
+`;
+
+const buildPrintableSlipsHtml = (slipsToPrint) => {
+  const dateParts = formatDateParts(orderDate);
+  const pagesHtml = slipsToPrint
+    .map((slip, pageIdx) => {
+      const pageBreakStyle = pageIdx < slipsToPrint.length - 1 ? 'page-break-after: always;' : '';
+      const effectiveFloor = floorOverride !== null ? floorOverride : slip.floorSuggestion;
+      return renderSingleSlipPageHtml(slip, dateParts, effectiveFloor, {
+        actualTimeText: actualHandoverTime || '........',
+        tempText: deliveryTemp || '',
+        deliveredName: deliveredBy,
+        receivedName: receivedBy,
+        pageBreakStyle,
+      });
+    })
+    .join('');
+
+  return wrapSlipDocumentHtml(`Giấy Giao Nhận Suất Ăn - ${dateParts.full}`, pagesHtml);
 };
 
 export default function HandoverAndLabelsPro({
@@ -119,15 +411,22 @@ export default function HandoverAndLabelsPro({
   const [receivedBy, setReceivedBy] = useState('');
   const [savingSlip, setSavingSlip] = useState(false);
 
-  // 1. Phiếu giao nhận theo từng Khoa & Khung giờ
+  // 1. Phiếu giao nhận tách theo từng Khoa & Khung giờ
   const slipsByDept = useMemo(() => {
-    const deptMap = {};
+    const slipMap = {};
 
     validOrders.forEach((o) => {
       const dept = o.department || o.dept || 'Khoa lâm sàng';
-      if (!deptMap[dept]) {
-        deptMap[dept] = {
-          deptName: dept,
+      const sessCode = o.meal_session || 'SESSION_01';
+      const slotLabel = resolveSlotLabel(sessCode);
+      const slotShort = resolveSlotShort(sessCode);
+      const slipKey = `${dept}__${sessCode}`;
+
+      if (!slipMap[slipKey]) {
+        slipMap[slipKey] = {
+          deptName: `${dept} — ${slotShort}`,
+          rawDeptName: dept,
+          sessionCode: sessCode,
           rowsMap: {},
           totalReported: 0,
           totalDelivered: 0,
@@ -136,9 +435,6 @@ export default function HandoverAndLabelsPro({
         };
       }
 
-      const sessCode = o.meal_session || 'SESSION_01';
-      const slotLabel = resolveSlotLabel(sessCode);
-      const slotShort = resolveSlotShort(sessCode);
       const rawCode = String(o.hospital_diet_code || o.diet_code || 'BT01').trim().toUpperCase();
       const parsed = parseHospitalDietCode(rawCode);
       const baseCode = parsed.baseCode || rawCode.slice(0, 4) || 'BT01';
@@ -146,8 +442,8 @@ export default function HandoverAndLabelsPro({
       const qty = Number(o.quantity) || 1;
       const key = `${baseCode}__${mealCode}__${sessCode}`;
 
-      if (!deptMap[dept].rowsMap[key]) {
-        deptMap[dept].rowsMap[key] = {
+      if (!slipMap[slipKey].rowsMap[key]) {
+        slipMap[slipKey].rowsMap[key] = {
           baseCode,
           mealCode,
           mealLabel: slotShort,
@@ -158,11 +454,11 @@ export default function HandoverAndLabelsPro({
         };
       }
 
-      deptMap[dept].rowsMap[key].reportedQty += qty;
-      deptMap[dept].rowsMap[key].deliveredQty += qty;
-      deptMap[dept].totalReported += qty;
-      deptMap[dept].totalDelivered += qty;
-      if (o.id) deptMap[dept].orderIds.push(o.id);
+      slipMap[slipKey].rowsMap[key].reportedQty += qty;
+      slipMap[slipKey].rowsMap[key].deliveredQty += qty;
+      slipMap[slipKey].totalReported += qty;
+      slipMap[slipKey].totalDelivered += qty;
+      if (o.id) slipMap[slipKey].orderIds.push(o.id);
     });
 
     const dayAdjustments = (Array.isArray(adjustments) ? adjustments : []).filter((a) => {
@@ -173,7 +469,8 @@ export default function HandoverAndLabelsPro({
 
     dayAdjustments.forEach((adj) => {
       const dept = adj.department_name || 'Khoa lâm sàng';
-      if (!deptMap[dept]) return;
+      const matchedSlip = Object.values(slipMap).find((s) => s.rawDeptName === dept);
+      if (!matchedSlip) return;
       const q = Number(adj.quantity) || 0;
       const alreadyApplied =
         String(adj.reason || '').includes('[ĐÃ TRỪ Y LỆNH]') ||
@@ -182,23 +479,25 @@ export default function HandoverAndLabelsPro({
 
       const matchCode = /\[([A-Z0-9-]+)\]/.exec(adj.meal_type || '');
       const adjCode = matchCode ? matchCode[1] : '';
-      const targetRow = Object.values(deptMap[dept].rowsMap).find(
+      const targetRow = Object.values(matchedSlip.rowsMap).find(
         (r) => r.mealCode === adjCode || r.baseCode === adjCode.replace(/-.*/, '')
       );
 
       if (q < 0 && targetRow) {
         targetRow.reportedQty += Math.abs(q);
-        deptMap[dept].totalReported += Math.abs(q);
+        matchedSlip.totalReported += Math.abs(q);
         targetRow.notes.push(`Hủy ${Math.abs(q)} suất`);
       } else if (!alreadyApplied && q > 0 && targetRow) {
         targetRow.deliveredQty += q;
-        deptMap[dept].totalDelivered += q;
+        matchedSlip.totalDelivered += q;
         targetRow.notes.push(`Bổ sung +${q}`);
       }
     });
 
-    return Object.values(deptMap).map((d) => ({
+    return Object.values(slipMap).map((d) => ({
       deptName: d.deptName,
+      rawDeptName: d.rawDeptName,
+      sessionCode: d.sessionCode,
       floorSuggestion: extractFloorAndRoomCue(d.firstRoomBed).floorCue || '4E+4F',
       rows: Object.values(d.rowsMap).map((r, i) => ({
         stt: i + 1,
@@ -258,152 +557,6 @@ export default function HandoverAndLabelsPro({
 
     return Object.values(groupMap);
   }, [validOrders, adjustments, orderDate, selectedDept]);
-
-  const buildPrintableSlipsHtml = (slipsToPrint) => {
-    const dateParts = formatDateParts(orderDate);
-    const pagesHtml = slipsToPrint
-      .map((slip, pageIdx) => {
-        const rowsHtml = slip.rows
-          .map(
-            (r) => `
-            <tr>
-              <td style="text-align:center;">${r.stt}</td>
-              <td style="text-align:center;font-weight:bold;">${r.baseCode}</td>
-              <td style="text-align:center;">${r.mealCode}</td>
-              <td style="text-align:center;">${r.mealLabel}</td>
-              <td style="text-align:center;">${r.reportedQty}</td>
-              <td style="text-align:center;font-weight:bold;">${r.deliveredQty}</td>
-              <td>${r.noteText}</td>
-            </tr>
-          `
-          )
-          .join('');
-
-        const pageBreak = pageIdx < slipsToPrint.length - 1 ? 'page-break-after: always;' : '';
-        const cleanDept = slip.deptName.replace(/\s*\(CSNB\)/i, '');
-        const effectiveFloor = floorOverride !== null ? floorLabel : slip.floorSuggestion;
-
-        return `
-          <div style="${pageBreak} padding-bottom: 12px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-              <div style="display:flex;align-items:flex-start;gap:10px;">
-                <div style="border:2px solid #000;padding:3px 6px;font-weight:900;font-size:15px;letter-spacing:-0.5px;">HNM</div>
-                <div style="font-size:11.5px;line-height:1.35;">
-                  <strong>CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH</strong><br/>
-                  <em>279 Lương Thế Vinh, Phường Đại Mỗ, Thành Phố Hà Nội.</em><br/>
-                  <strong>Hotline: 0395.395.186</strong>
-                </div>
-              </div>
-              <div style="text-align:right;font-size:11px;">
-                <strong>Mã phiếu:</strong> GN-${dateParts.day}${dateParts.month}-${pageIdx + 1}
-              </div>
-            </div>
-
-            <div style="text-align:center;font-size:19px;font-weight:bold;margin:8px 0 3px;">
-              GIẤY GIAO NHẬN SUẤT ĂN
-            </div>
-            <div style="text-align:center;font-weight:bold;font-size:13px;margin-bottom:12px;">
-              Ngày &nbsp;${dateParts.day}&nbsp; tháng &nbsp;${dateParts.month}&nbsp; năm &nbsp;${dateParts.year}
-            </div>
-
-            <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:13px;">
-              <div><strong>Khoa phòng:</strong> &nbsp;&nbsp; ${cleanDept}</div>
-              <div><strong>SĐT:</strong> 0869.573.088</div>
-            </div>
-            <div style="text-align:right;margin-bottom:6px;font-size:12.5px;">
-              <strong>SĐT KHOA DINH DƯỠNG:</strong> 0869.730.188
-            </div>
-
-            <div style="font-size:13px;line-height:1.5;margin-bottom:8px;">
-              <div><strong>Nội dung:</strong> Phục vụ suất ăn cho Bệnh lý</div>
-              <div><strong>Địa điểm phục vụ :</strong> Bệnh viện Bạch Mai cơ sở Ninh Bình</div>
-              <div><strong>Tầng / Buồng:</strong> ${effectiveFloor}</div>
-            </div>
-
-            <table style="width:100%;border-collapse:collapse;font-size:13px;">
-              <thead>
-                <tr style="background:#d9d9d9;">
-                  <th style="border:1px solid #000;padding:6px;width:7%;">STT</th>
-                  <th style="border:1px solid #000;padding:6px;width:13%;">Mã ký hiệu</th>
-                  <th style="border:1px solid #000;padding:6px;width:17%;">Mã theo bữa<br/>(BS chỉ định)</th>
-                  <th style="border:1px solid #000;padding:6px;width:13%;">Bữa / Khung</th>
-                  <th style="border:1px solid #000;padding:6px;width:15%;">Số lượng Báo<br/>suất ăn</th>
-                  <th style="border:1px solid #000;padding:6px;width:15%;">Số lượng Giao<br/>suất ăn</th>
-                  <th style="border:1px solid #000;padding:6px;width:20%;">Ghi chú</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rowsHtml}
-              </tbody>
-            </table>
-
-            <div style="display:flex;font-weight:bold;font-size:13.5px;margin-top:8px;margin-bottom:14px;">
-              <div style="width:50%;text-align:right;padding-right:12px;">Tổng suất:</div>
-              <div style="width:15%;text-align:center;">${slip.totalReported}</div>
-              <div style="width:15%;text-align:center;">${slip.totalDelivered}</div>
-            </div>
-
-            <div style="font-size:12.5px;line-height:1.55;">
-              <div>Thời gian giao nhận suất ăn SÁNG: ${DEFAULT_TIME_WINDOWS.SESSION_01}</div>
-              <div>Thời gian giao nhận suất ăn TRƯA: ${DEFAULT_TIME_WINDOWS.SESSION_03}</div>
-              <div>Thời gian giao nhận suất ăn CHIỀU: ${DEFAULT_TIME_WINDOWS.SESSION_05}</div>
-              <div>Thời gian thực tế giao nhận suất ăn: ${actualHandoverTime || '........'}</div>
-              <div>Nhiệt độ : ${deliveryTemp || ''}</div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;margin-top:20px;text-align:center;font-size:13px;">
-              <div style="width:45%;">
-                <strong>Người giao suất ăn</strong><br/>
-                <em>(nhân viên CT cung cấp suất ăn)</em><br/>
-                <em>(Ký ghi rõ họ tên)</em>
-                <div style="margin-top:46px;font-weight:bold;">${deliveredBy}</div>
-              </div>
-              <div style="width:45%;">
-                <strong>Người nhận suất ăn</strong><br/>
-                <em>(Viên/TT/khoa/Phòng)</em><br/>
-                <em>(Ký ghi rõ họ tên)</em>
-                <div style="margin-top:46px;font-weight:bold;">${receivedBy}</div>
-              </div>
-            </div>
-
-            <div style="text-align:center;margin-top:42px;font-weight:bold;font-size:13.5px;">
-              Xác nhận của Khoa Dinh dưỡng LS
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    return `
-      <html>
-        <head>
-          <title>Giấy Giao Nhận Suất Ăn - ${dateParts.full}</title>
-          <style>
-            @page { size: A4 portrait; margin: 14mm 16mm; }
-            body { font-family: 'Times New Roman', Times, serif; color: #000; margin: 0; }
-          </style>
-        </head>
-        <body>${pagesHtml}</body>
-      </html>
-    `;
-  };
-
-  const handlePrintSlips = (allDepartments = false) => {
-    const targetSlips = allDepartments ? slipsByDept : [activeSlip];
-    if (!targetSlips.length || !targetSlips[0].rows.length) {
-      toast.warning('Chưa có dữ liệu suất ăn để in Giấy Giao nhận.');
-      return;
-    }
-    const win = window.open('', '_blank');
-    if (!win) {
-      toast.error('Trình duyệt đang chặn cửa sổ mở mới (Pop-up). Hãy cho phép mở cửa sổ in.');
-      return;
-    }
-    win.document.write(buildPrintableSlipsHtml(targetSlips));
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
-  };
 
   // In hàng loạt tem dán khay 75x50mm theo lộ trình (Tầng -> Buồng -> Giường) cho bộ lọc hiện tại
   const handleBatchPrintLabels = () => {
@@ -749,4 +902,124 @@ export default function HandoverAndLabelsPro({
       </section>
     </div>
   );
+}
+
+
+export function printHandoverSlipWindow({
+  orders = [],
+  adjustments = [],
+  orderDate = '',
+  selectedDept = 'ALL',
+  selectedSession = 'ALL',
+  floorLabel = null,
+  allDepartments = false,
+}) {
+  const filtered = (Array.isArray(orders) ? orders : []).filter((o) => {
+    if (['Cancelled', 'CANCELLED'].includes(o.status)) return false;
+    if (Number(o.quantity || 0) <= 0) return false;
+    if (orderDate && o.order_date && o.order_date !== orderDate) return false;
+    if (selectedDept && selectedDept !== 'ALL' && (o.department || o.dept) !== selectedDept) return false;
+    if (selectedSession && selectedSession !== 'ALL' && o.meal_session !== selectedSession) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    toast.warning('Chưa có dữ liệu suất ăn để in Giấy Giao nhận.');
+    return;
+  }
+
+  const deptMap = {};
+  filtered.forEach((o) => {
+    const dept = o.department || o.dept || 'Khoa lâm sàng';
+    if (!deptMap[dept]) {
+      deptMap[dept] = {
+        deptName: dept,
+        rowsMap: {},
+        totalReported: 0,
+        totalDelivered: 0,
+        firstRoomBed: o.room_bed || o.bed || '',
+      };
+    }
+    const sessCode = o.meal_session || 'SESSION_01';
+    const slotLabel = resolveSlotLabel(sessCode);
+    const slotShort = resolveSlotShort(sessCode);
+    const rawCode = String(o.hospital_diet_code || o.diet_code || 'BT01').trim().toUpperCase();
+    const parsed = parseHospitalDietCode(rawCode);
+    const baseCode = parsed.baseCode || rawCode.slice(0, 4) || 'BT01';
+    const mealCode = rawCode.includes('-') ? rawCode : `${baseCode}-06`;
+    const qty = Number(o.quantity) || 1;
+    const key = `${baseCode}__${mealCode}__${sessCode}`;
+    if (!deptMap[dept].rowsMap[key]) {
+      deptMap[dept].rowsMap[key] = {
+        baseCode,
+        mealCode,
+        mealLabel: slotShort,
+        slotFullLabel: slotLabel,
+        reportedQty: 0,
+        deliveredQty: 0,
+        notes: [],
+      };
+    }
+    deptMap[dept].rowsMap[key].reportedQty += qty;
+    deptMap[dept].rowsMap[key].deliveredQty += qty;
+    deptMap[dept].totalReported += qty;
+    deptMap[dept].totalDelivered += qty;
+  });
+
+  (Array.isArray(adjustments) ? adjustments : []).forEach((adj) => {
+    if (orderDate && adj.adjustment_date && adj.adjustment_date !== orderDate) return;
+    if (selectedDept && selectedDept !== 'ALL' && adj.department_name && adj.department_name !== selectedDept) return;
+    const dept = adj.department_name || 'Khoa lâm sàng';
+    if (!deptMap[dept]) return;
+    const q = Number(adj.quantity) || 0;
+    const matchCode = /\[([A-Z0-9-]+)\]/.exec(adj.meal_type || '');
+    const adjCode = matchCode ? matchCode[1] : '';
+    const targetRow = Object.values(deptMap[dept].rowsMap).find(
+      (r) => r.mealCode === adjCode || r.baseCode === adjCode.replace(/-.*/, '')
+    );
+    if (q < 0 && targetRow) {
+      targetRow.reportedQty += Math.abs(q);
+      deptMap[dept].totalReported += Math.abs(q);
+      targetRow.notes.push(`Hủy ${Math.abs(q)} suất`);
+    } else if (q > 0 && targetRow) {
+      targetRow.deliveredQty += q;
+      deptMap[dept].totalDelivered += q;
+      targetRow.notes.push(`Bổ sung +${q}`);
+    }
+  });
+
+  const slips = Object.values(deptMap).map((d) => ({
+    deptName: d.deptName,
+    floorSuggestion: extractFloorAndRoomCue(d.firstRoomBed).floorCue || '4E+4F',
+    rows: Object.values(d.rowsMap).map((r, i) => ({
+      stt: i + 1,
+      ...r,
+      noteText: Array.from(new Set(r.notes)).join('; '),
+    })),
+    totalReported: d.totalReported,
+    totalDelivered: d.totalDelivered,
+  }));
+
+  const targetSlips = allDepartments ? slips : [slips[0]];
+  const dateParts = formatDateParts(orderDate);
+
+  const pagesHtml = targetSlips
+    .map((slip, pageIdx) => {
+      const pageBreakStyle = pageIdx < targetSlips.length - 1 ? 'page-break-after: always;' : '';
+      const effectiveFloor = floorLabel || slip.floorSuggestion || '4E+4F';
+      return renderSingleSlipPageHtml(slip, dateParts, effectiveFloor, {
+        pageBreakStyle,
+      });
+    })
+    .join('');
+
+  const win = window.open('', '_blank');
+  if (!win) {
+    toast.error('Trình duyệt đang chặn cửa sổ mở mới (Pop-up). Hãy cho phép mở cửa sổ in.');
+    return;
+  }
+  win.document.write(wrapSlipDocumentHtml(`Giấy Giao Nhận Suất Ăn - ${dateParts.full}`, pagesHtml));
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 300);
 }

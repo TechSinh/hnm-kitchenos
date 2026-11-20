@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   Truck, CheckCircle2, Clock, Thermometer, Building2,
-  RefreshCw, Calendar, UserCheck, ChevronRight, ArrowLeft, ShieldCheck, Route, Lock, Unlock
+  RefreshCw, Calendar, UserCheck, ChevronRight, ArrowLeft, ShieldCheck, Route, Lock,
+  AlertTriangle, Zap, PenTool, RotateCcw, Layers
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -28,6 +29,39 @@ const SLOT_SHORT = {
 const SHIFT_COURIER_CODE_KEY = 'hnm.ward_delivery.courier_code';
 const SHIFT_COURIER_NAME_KEY = 'hnm.ward_delivery.courier_name';
 
+const SLOT_SLA_WINDOWS = {
+  SESSION_01: { targetLabel: '05:45 - 06:00', startMinutes: 5 * 60 + 45, deadlineMinutes: 6 * 60 },
+  SESSION_02: { targetLabel: '08:45 - 09:00', startMinutes: 8 * 60 + 45, deadlineMinutes: 9 * 60 },
+  SESSION_03: { targetLabel: '10:45 - 11:00', startMinutes: 10 * 60 + 45, deadlineMinutes: 11 * 60 },
+  SESSION_04: { targetLabel: '14:45 - 15:00', startMinutes: 14 * 60 + 45, deadlineMinutes: 15 * 60 },
+  SESSION_05: { targetLabel: '17:00 - 17:15', startMinutes: 17 * 60, deadlineMinutes: 17 * 60 + 15 },
+  SESSION_06: { targetLabel: '20:45 - 21:00', startMinutes: 20 * 60 + 45, deadlineMinutes: 21 * 60 },
+};
+
+// Phân loại 3 vùng thời gian SLA: Chưa tới giờ / Giờ vàng chuẩn / Gấp hoặc Trễ mốc
+const getSlotSlaBadge = (slotCode, isDone) => {
+  if (isDone) {
+    return { text: 'Đã hoàn tất', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
+  }
+  const win = SLOT_SLA_WINDOWS[slotCode];
+  if (!win) {
+    return { text: 'Chờ giao', cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+  }
+  const now = new Date();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+
+  if (nowMins > win.deadlineMinutes) {
+    return { text: `Trễ mốc (${win.targetLabel})`, cls: 'bg-rose-100 text-rose-800 border-rose-300' };
+  }
+  if (nowMins >= win.startMinutes && nowMins <= win.deadlineMinutes) {
+    return { text: `Giờ vàng (${win.targetLabel})`, cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' };
+  }
+  if (win.startMinutes - nowMins <= 30) {
+    return { text: `Sắp tới (${win.targetLabel})`, cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+  }
+  return { text: `Chưa tới giờ (${win.targetLabel})`, cls: 'bg-slate-100 text-slate-600 border-slate-300' };
+};
+
 const detectNearestSlotCode = () => {
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes();
@@ -51,22 +85,27 @@ const detectNearestSlotCode = () => {
   return best;
 };
 
-// Tự động trích xuất Tầng / Khu / Buồng từ chuỗi room_bed (VD: "BB 3B - 245 (HS) - Giường số 24 [HSTC 2]")
+// Trích xuất Tầng / Khu / Buồng từ chuỗi room_bed (VD: "BB 3B - 245 (HS) - Giường số 24 [HSTC 2]")
 const extractFloorAndRoomCue = (roomBedStr) => {
   const raw = String(roomBedStr || '').trim();
-  if (!raw) return { floorCue: '', roomNum: 999999, bedNum: 999999 };
+  if (!raw) return { floorGroup: 'Tầng khác / Chưa xếp', floorCue: '', roomNum: 999999, bedNum: 999999 };
 
   const bracketMatch = raw.match(/\[([^\]]+)\]/);
-  const floorCodeMatch = raw.match(/([1-9][A-Z0-9]{0,2})/i);
+  const floorCodeMatch = raw.match(/(?:^|\s|BB\s*)([1-9][A-Z0-9]{0,2})(?:\s|-|$)/i);
   const roomMatch = raw.match(/(?:buồng|phòng|p\.?|b\.?|\s-\s*)\s*([0-9]{1,4})/i);
   const bedMatch = raw.match(/(?:giường|cáng|g\.?|số)\s*([0-9]{1,4})/i);
 
+  const floorCode = floorCodeMatch ? floorCodeMatch[1].toUpperCase() : '';
+  const floorNumMatch = floorCode.match(/^([1-9])/);
+  const floorGroup = floorNumMatch ? `Tầng ${floorNumMatch[1]} (${floorCode})` : (bracketMatch ? bracketMatch[1].trim() : 'Khu lâm sàng');
+
   const floorParts = [];
-  if (floorCodeMatch) floorParts.push(floorCodeMatch[1].toUpperCase());
+  if (floorCode) floorParts.push(floorCode);
   if (roomMatch) floorParts.push(`Buồng ${roomMatch[1]}`);
   if (!floorParts.length && bracketMatch) floorParts.push(bracketMatch[1].trim());
 
   return {
+    floorGroup,
     floorCue: floorParts.join(' · ') || raw.slice(0, 28),
     roomNum: roomMatch ? parseInt(roomMatch[1], 10) : 999999,
     bedNum: bedMatch ? parseInt(bedMatch[1], 10) : 999999,
@@ -89,9 +128,13 @@ export default function MobileWardDeliveryView() {
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSlotCode());
   const [orders, setOrders] = useState([]);
+  const [recentAdjustments, setRecentAdjustments] = useState([]);
   const [completedSlips, setCompletedSlips] = useState({});
   const [deptReceiverSuggestions, setDeptReceiverSuggestions] = useState({});
   const [loading, setLoading] = useState(false);
+
+  const [groupMode, setGroupMode] = useState('WARD'); // 'WARD' | 'FLOOR'
+  const [wardStatusFilter, setWardStatusFilter] = useState('PENDING_FIRST');
 
   const [activeSelection, setActiveSelection] = useState(null);
   const [floorLabel, setFloorLabel] = useState('');
@@ -121,6 +164,58 @@ export default function MobileWardDeliveryView() {
   const [codeInputModal, setCodeInputModal] = useState('');
   const [pendingAfterCode, setPendingAfterCode] = useState(null);
 
+  // Chữ ký điện tử bằng ngón tay (Signature Pad)
+  const sigCanvasRef = useRef(null);
+  const isDrawingRef = useRef(false);
+  const [hasSignature, setHasSignature] = useState(false);
+
+  const clearSignaturePad = useCallback(() => {
+    const canvas = sigCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasSignature(false);
+  }, []);
+
+  const getCanvasPoint = (e, canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const startSigDraw = (e) => {
+    const canvas = sigCanvasRef.current;
+    if (!canvas) return;
+    isDrawingRef.current = true;
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const pt = getCanvasPoint(e, canvas);
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+  };
+
+  const moveSigDraw = (e) => {
+    if (!isDrawingRef.current) return;
+    const canvas = sigCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const pt = getCanvasPoint(e, canvas);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+    setHasSignature(true);
+  };
+
+  const endSigDraw = () => {
+    isDrawingRef.current = false;
+  };
+
   const saveCourierSession = (codeVal, nameVal) => {
     try {
       if (codeVal) sessionStorage.setItem(SHIFT_COURIER_CODE_KEY, codeVal);
@@ -128,7 +223,7 @@ export default function MobileWardDeliveryView() {
       if (nameVal) sessionStorage.setItem(SHIFT_COURIER_NAME_KEY, nameVal);
       else sessionStorage.removeItem(SHIFT_COURIER_NAME_KEY);
     } catch {
-      // bỏ qua nếu trình duyệt chặn sessionStorage
+      // ignore storage errors
     }
   };
 
@@ -140,10 +235,10 @@ export default function MobileWardDeliveryView() {
     toast.info('Đã xóa mã nhân viên giao của phiên hiện tại.');
   };
 
-  const loadDeliveryData = async () => {
-    setLoading(true);
+  const loadDeliveryData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const [ordRes, slipRes] = await Promise.all([
+      const [ordRes, slipRes, adjRes] = await Promise.all([
         supabase
           .from('hnm_therapeutic_orders')
           .select('id, order_date, department, patient_name, room_bed, quantity, status, meal_session, hospital_diet_code, diet_code')
@@ -152,10 +247,16 @@ export default function MobileWardDeliveryView() {
           .from('hnm_handover_slips')
           .select('*')
           .eq('handover_date', selectedDate),
+        supabase
+          .from('hnm_meal_adjustments')
+          .select('*')
+          .eq('adjustment_date', selectedDate)
+          .order('created_at', { ascending: false }),
       ]);
 
       if (ordRes.error) throw ordRes.error;
       setOrders(ordRes.data || []);
+      setRecentAdjustments(adjRes.data || []);
 
       const slipMap = {};
       const deptRecMap = {};
@@ -174,13 +275,66 @@ export default function MobileWardDeliveryView() {
     } catch (err) {
       toast.error('Lỗi tải danh sách giao nhận: ' + (err?.message || 'Không xác định'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [selectedDate]);
 
   useEffect(() => {
-    loadDeliveryData();
-  }, [selectedDate]);
+    loadDeliveryData(false);
+
+    // Đồng bộ Realtime trực tiếp với bên Y lệnh & Biến động Dinh Dưỡng
+    const channel = supabase
+      .channel(`ward-delivery-realtime-${selectedDate}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' },
+        () => loadDeliveryData(true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'hnm_meal_adjustments' },
+        () => loadDeliveryData(true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'hnm_handover_slips' },
+        () => loadDeliveryData(true)
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [selectedDate, loadDeliveryData]);
+
+  // Cảnh báo biến động sát giờ theo từng khoa
+  const deptAlertsMap = useMemo(() => {
+    const map = {};
+    const nowMs = Date.now();
+    (recentAdjustments || []).forEach((adj) => {
+      const q = Number(adj.quantity) || 0;
+      if (q === 0) return;
+      const dept = adj.department_name || '';
+      if (!dept) return;
+      if (!map[dept]) map[dept] = [];
+      const createdMs = adj.created_at ? new Date(adj.created_at).getTime() : 0;
+      const isUrgent = createdMs > 0 && nowMs - createdMs <= 45 * 60 * 1000;
+      const reasonStr = String(adj.reason || '');
+      const bnMatch = /BN:\s*([^·]+)/i.exec(reasonStr);
+      const patientLabel = bnMatch ? bnMatch[1].trim() : '';
+      map[dept].push({
+        id: adj.id,
+        delta: q,
+        mealType: adj.meal_type || '',
+        patientName: patientLabel,
+        isUrgent,
+        timeLabel: createdMs
+          ? new Date(createdMs).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+          : '',
+      });
+    });
+    return map;
+  }, [recentAdjustments]);
 
   const wardCards = useMemo(() => {
     const deptMap = {};
@@ -197,6 +351,7 @@ export default function MobileWardDeliveryView() {
         deptMap[dept] = {
           deptName: dept,
           totalAllMeals: 0,
+          floorCounts: {},
           slots: {},
         };
       }
@@ -230,6 +385,8 @@ export default function MobileWardDeliveryView() {
       }
       const roomStr = o.room_bed || 'Chưa ghi buồng/giường';
       const cue = extractFloorAndRoomCue(roomStr);
+      deptMap[dept].floorCounts[cue.floorGroup] = (deptMap[dept].floorCounts[cue.floorGroup] || 0) + qty;
+
       deptMap[dept].slots[sess].dietPatients[shortCode].push({
         id: o.id,
         patientName: o.patient_name || 'Bệnh nhân',
@@ -287,8 +444,12 @@ export default function MobileWardDeliveryView() {
         const pendingMeals = Math.max(0, displayedMeals - deliveredMeals);
         const allVisibleDone = visibleSlots.length > 0 && visibleSlots.every((s) => s.isDone);
 
+        const primaryFloor =
+          Object.entries(deptObj.floorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Khu lâm sàng';
+
         return {
           deptName: deptObj.deptName,
+          primaryFloor,
           totalAllMeals: deptObj.totalAllMeals,
           displayedMeals,
           deliveredMeals,
@@ -296,10 +457,11 @@ export default function MobileWardDeliveryView() {
           allSlotsSorted,
           visibleSlots,
           allVisibleDone,
+          alerts: deptAlertsMap[deptObj.deptName] || [],
         };
       })
       .filter((card) => card.visibleSlots.length > 0);
-  }, [orders, selectedSession, completedSlips]);
+  }, [orders, selectedSession, completedSlips, deptAlertsMap]);
 
   const deliveryStats = useMemo(() => {
     let totalMeals = 0;
@@ -323,7 +485,41 @@ export default function MobileWardDeliveryView() {
     return { totalMeals, deliveredMeals, pendingMeals, totalWards, completedWards, pendingWards };
   }, [wardCards]);
 
-  const totalMealsInCurrentFilter = deliveryStats.totalMeals;
+  // Danh sách khoa đã lọc & sắp xếp
+  const filteredSortedCards = useMemo(() => {
+    return wardCards
+      .filter((card) => {
+        if (wardStatusFilter === 'ONLY_PENDING') return !card.allVisibleDone;
+        if (wardStatusFilter === 'ONLY_DONE') return card.allVisibleDone;
+        return true;
+      })
+      .sort((a, b) => {
+        if (wardStatusFilter === 'PENDING_FIRST') {
+          if (a.allVisibleDone !== b.allVisibleDone) return a.allVisibleDone ? 1 : -1;
+        }
+        return a.deptName.localeCompare(b.deptName, 'vi');
+      });
+  }, [wardCards, wardStatusFilter]);
+
+  // Gom tuyến theo Tầng / Trục thang máy
+  const floorGroupedSections = useMemo(() => {
+    const map = {};
+    filteredSortedCards.forEach((card) => {
+      const fKey = card.primaryFloor || 'Khu lâm sàng';
+      if (!map[fKey]) {
+        map[fKey] = {
+          floorName: fKey,
+          totalMeals: 0,
+          pendingMeals: 0,
+          cards: [],
+        };
+      }
+      map[fKey].totalMeals += card.displayedMeals;
+      map[fKey].pendingMeals += card.pendingMeals;
+      map[fKey].cards.push(card);
+    });
+    return Object.values(map).sort((a, b) => a.floorName.localeCompare(b.floorName, 'vi'));
+  }, [filteredSortedCards]);
 
   const activeConfirmPayload = useMemo(() => {
     if (!activeSelection) return null;
@@ -357,6 +553,7 @@ export default function MobileWardDeliveryView() {
         dietTags: Object.entries(mergedDiets).map(([k, v]) => ({ code: k, qty: v, label: `${k}: ${v}` })),
         allSlotPatients: sortPatientsByRoute(allPatients),
         existingSlip: existingSlipAll,
+        alerts: card.alerts || [],
       };
     }
 
@@ -371,21 +568,26 @@ export default function MobileWardDeliveryView() {
       dietTags: slot.dietTags,
       allSlotPatients: sortPatientsByRoute(Object.values(slot.dietPatients || {}).flat()),
       existingSlip: slot.slipInfo || null,
+      alerts: card.alerts || [],
     };
-  }, [activeSelection, wardCards, selectedSession]);
+  }, [activeSelection, wardCards, selectedSession, completedSlips]);
 
   const proceedOpenConfirmModal = (deptName, slotCode, focusCode = null) => {
     setActiveSelection({ deptName, slotCode });
     setInspectedCode(focusCode);
-    setReceivedBy('');
+    setHasSignature(false);
+    const suggestions = deptReceiverSuggestions[deptName] || [];
+    setReceivedBy(suggestions[0] || '');
     const now = new Date();
     setActualTime(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+    setTempValue('65°C');
 
     const card = wardCards.find((w) => w.deptName === deptName);
     if (card) {
-      const sourceSlots = slotCode === 'ALL_SLOTS'
-        ? card.visibleSlots
-        : card.allSlotsSorted.filter((s) => s.slotCode === slotCode);
+      const sourceSlots =
+        slotCode === 'ALL_SLOTS'
+          ? card.visibleSlots
+          : card.allSlotsSorted.filter((s) => s.slotCode === slotCode);
       const candidates = sortPatientsByRoute(sourceSlots.flatMap((s) => Object.values(s.dietPatients || {}).flat()));
       const matchedFirst = focusCode
         ? candidates.find((p) => {
@@ -409,6 +611,19 @@ export default function MobileWardDeliveryView() {
       return;
     }
     proceedOpenConfirmModal(deptName, slotCode, focusCode);
+  };
+
+  // Giao nhanh 1 chạm: tự điền giờ hiện tại, nhiệt độ 65°C & gợi ý điều dưỡng khoa
+  const handleQuickAutoFill = () => {
+    if (!activeConfirmPayload) return;
+    const now = new Date();
+    setActualTime(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+    setTempValue('65°C');
+    const suggestions = deptReceiverSuggestions[activeConfirmPayload.deptName] || [];
+    if (!receivedBy.trim()) {
+      setReceivedBy(suggestions[0] || 'Điều dưỡng trực khoa');
+    }
+    toast.success('Đã điền nhanh giờ giao chuẩn & nhiệt độ 65°C!');
   };
 
   const handleSaveCodeModalSubmit = (e) => {
@@ -468,6 +683,19 @@ export default function MobileWardDeliveryView() {
 
     setSubmitting(true);
     try {
+      let sigDataUrl = '';
+      if (hasSignature && sigCanvasRef.current) {
+        try {
+          sigDataUrl = sigCanvasRef.current.toDataURL('image/png');
+        } catch {
+          sigDataUrl = '';
+        }
+      }
+
+      const finalReceiver = hasSignature
+        ? `${receivedBy.trim()} [Đã ký điện tử]`
+        : receivedBy.trim();
+
       const { data: confirmedByName, error: rpcErr } = await supabase.rpc(
         'verify_and_confirm_ward_handover',
         {
@@ -481,10 +709,31 @@ export default function MobileWardDeliveryView() {
           p_total_delivered: Number(activeConfirmPayload.totalMeals) || 0,
           p_actual_time: actualTime,
           p_delivery_temp: tempValue,
-          p_received_by: receivedBy.trim(),
+          p_received_by: finalReceiver,
         }
       );
       if (rpcErr) throw rpcErr;
+
+      if (sigDataUrl) {
+        try {
+          const dtClean = String(selectedDate || '').slice(0, 10);
+          const basePrefix = `hnm_handover_sig_v1__${dtClean}__${activeConfirmPayload.deptName}__`;
+          window.localStorage.setItem(`${basePrefix}${activeConfirmPayload.slotCode}`, sigDataUrl);
+          window.localStorage.setItem(`${basePrefix}ALL_SLOTS`, sigDataUrl);
+          window.localStorage.setItem(`${basePrefix}ALL`, sigDataUrl);
+        } catch {
+          // ignore localStorage quota errors
+        }
+        try {
+          await supabase
+            .from('hnm_handover_slips')
+            .update({ signature_data: sigDataUrl })
+            .eq('handover_date', selectedDate)
+            .eq('department_name', activeConfirmPayload.deptName);
+        } catch {
+          // ignore if column signature_data is not present in schema
+        }
+      }
 
       const resolvedName = confirmedByName || verifiedCourierName || courierCode.trim();
       setVerifiedCourierName(resolvedName);
@@ -495,7 +744,8 @@ export default function MobileWardDeliveryView() {
       );
       setActiveSelection(null);
       setInspectedCode(null);
-      await loadDeliveryData();
+      setHasSignature(false);
+      await loadDeliveryData(true);
     } catch (err) {
       toast.error('Lỗi xác thực / lưu bàn giao: ' + (err?.message || 'Không xác định'));
     } finally {
@@ -503,8 +753,149 @@ export default function MobileWardDeliveryView() {
     }
   };
 
+  const renderWardCard = (card) => (
+    <div
+      key={card.deptName}
+      className={`rounded-2xl border-2 p-3.5 shadow-sm space-y-3 ${
+        card.allVisibleDone ? 'border-emerald-200 bg-emerald-50/60' : 'border-white bg-white'
+      }`}
+    >
+      {/* Dải cảnh báo biến động sát giờ ngay trên thẻ khoa để tổ giao nhận không cầm nhầm khay */}
+      {card.alerts && card.alerts.length > 0 && !card.allVisibleDone && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1">
+          <div className="font-black text-rose-800 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            <span>Biến động suất ăn trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {card.alerts.slice(0, 4).map((al, iAl) => (
+              <span
+                key={al.id || iAl}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border ${
+                  al.delta < 0
+                    ? 'bg-white text-rose-800 border-rose-200'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                }`}
+              >
+                <span>{al.delta > 0 ? `+${al.delta}` : al.delta} suất</span>
+                {al.patientName && <span>· {al.patientName}</span>}
+                {al.timeLabel && <span className="font-mono text-slate-500">({al.timeLabel})</span>}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm sm:text-base font-black text-slate-900 leading-snug">
+              {card.deptName}
+            </h2>
+            <span className="inline-flex items-center rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+              {card.primaryFloor}
+            </span>
+            {card.allVisibleDone ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                <CheckCircle2 className="w-3 h-3" /> Đã giao
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-black text-white">
+                Chờ giao
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-600 mt-0.5 font-medium">
+            Tổng cả ngày: <strong>{card.totalAllMeals}</strong> suất ·{' '}
+            Đã giao: <strong className="text-emerald-700">{card.deliveredMeals}</strong> ·{' '}
+            Còn chờ: <strong className="text-amber-700">{card.pendingMeals}</strong>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => openConfirmModal(card.deptName, 'ALL_SLOTS', null)}
+          className="shrink-0 rounded-xl bg-slate-900 hover:bg-slate-800 px-3 py-2 text-center text-white transition"
+        >
+          <div className="text-base font-black leading-none">{card.displayedMeals}</div>
+          <div className="text-[9px] font-bold uppercase text-emerald-400 mt-0.5">GIAO ĐỢT</div>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {card.visibleSlots.map((slot) => {
+          const sla = getSlotSlaBadge(slot.slotCode, slot.isDone);
+          return (
+            <button
+              key={slot.slotCode}
+              type="button"
+              onClick={() => openConfirmModal(card.deptName, slot.slotCode, null)}
+              className={`w-full text-left rounded-xl border p-2.5 transition flex items-center justify-between gap-2 ${
+                slot.isDone
+                  ? 'border-emerald-200 bg-emerald-100/60'
+                  : 'border-slate-200 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/40'
+              }`}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-black text-slate-900">
+                    {slot.slotTitle}
+                  </span>
+                  <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${sla.cls}`}>
+                    {sla.text}
+                  </span>
+                  {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {slot.dietTags.map((tagObj) => {
+                    const isObj = typeof tagObj === 'object' && tagObj !== null;
+                    const codeKey = isObj ? tagObj.code : String(tagObj).split(':')[0].trim();
+                    const labelText = isObj ? tagObj.label : String(tagObj);
+                    return (
+                      <span
+                        key={labelText}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openConfirmModal(card.deptName, slot.slotCode, codeKey);
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openConfirmModal(card.deptName, slot.slotCode, codeKey);
+                          }
+                        }}
+                        className="rounded bg-white hover:bg-sky-100 border border-slate-200 hover:border-sky-300 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-800 hover:text-sky-900 cursor-pointer transition"
+                      >
+                        {labelText}
+                      </span>
+                    );
+                  })}
+                </div>
+                {slot.slipInfo?.received_by && (
+                  <div className="text-[10px] font-bold text-emerald-800">
+                    Nhận: {slot.slipInfo.received_by} ({slot.slipInfo.actual_time || ''})
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-xs font-black text-slate-900">
+                  {slot.totalMeals} suất
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-100 p-3 sm:p-5 font-sans">
+    <div className="min-h-screen bg-slate-100 p-3 sm:p-5 pb-24 font-sans">
       <div className="mb-4 rounded-2xl bg-slate-900 p-3.5 sm:p-4 text-white shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -512,10 +903,15 @@ export default function MobileWardDeliveryView() {
               <Truck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-black leading-tight">
-                Giao nhận theo 6 Khung giờ
-              </h1>
-              <p className="text-xs text-slate-300 leading-snug">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-black leading-tight">
+                  Giao nhận theo 6 Khung giờ
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-700 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Realtime
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 leading-snug mt-0.5">
                 Tổng: <strong className="text-white">{deliveryStats.totalMeals}</strong> suất ·{' '}
                 Đã giao: <strong className="text-emerald-400">{deliveryStats.deliveredMeals}</strong> ·{' '}
                 Còn chờ: <strong className="text-amber-300">{deliveryStats.pendingMeals}</strong> ·{' '}
@@ -526,7 +922,7 @@ export default function MobileWardDeliveryView() {
 
           <button
             type="button"
-            onClick={loadDeliveryData}
+            onClick={() => loadDeliveryData(false)}
             disabled={loading}
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
             aria-label="Làm mới"
@@ -603,7 +999,7 @@ export default function MobileWardDeliveryView() {
           onSubmit={handleConfirmSubmit}
           className="rounded-2xl border-2 border-emerald-500 bg-white p-4 shadow-md space-y-4"
         >
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <button
               type="button"
               onClick={() => {
@@ -614,10 +1010,39 @@ export default function MobileWardDeliveryView() {
             >
               <ArrowLeft className="w-4 h-4" /> Quay lại
             </button>
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
-              {activeConfirmPayload.totalMeals} suất · {activeConfirmPayload.slotTitle}
-            </span>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleQuickAutoFill}
+                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-extrabold text-amber-900"
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-600" /> Điền nhanh chuẩn
+              </button>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
+                {activeConfirmPayload.totalMeals} suất · {activeConfirmPayload.slotTitle}
+              </span>
+            </div>
           </div>
+
+          {activeConfirmPayload.alerts?.length > 0 && (
+            <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950 space-y-1">
+              <div className="font-black text-rose-800 flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>Lưu ý biến động suất ăn tại {activeConfirmPayload.deptName}:</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeConfirmPayload.alerts.map((al, iAl) => (
+                  <span
+                    key={al.id || iAl}
+                    className="inline-flex items-center gap-1 rounded-md bg-white border border-rose-200 px-2 py-0.5 text-[11px] font-bold text-rose-900"
+                  >
+                    {al.delta > 0 ? `+${al.delta}` : al.delta} suất {al.patientName ? `(${al.patientName})` : ''}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <h2 className="text-lg font-black text-slate-900 leading-snug">
@@ -741,7 +1166,7 @@ export default function MobileWardDeliveryView() {
             </label>
           </div>
 
-          <div className="space-y-1.5 text-xs">
+          <div className="space-y-2 text-xs">
             <label className="block space-y-1">
               <span className="font-extrabold text-slate-900 flex items-center gap-1">
                 <UserCheck className="w-4 h-4 text-emerald-600" /> Người nhận suất ăn tại khoa *
@@ -774,6 +1199,40 @@ export default function MobileWardDeliveryView() {
                 ))}
               </div>
             )}
+
+            {/* Khung ký tay cảm ứng cho điều dưỡng khoa ký trực tiếp trên điện thoại */}
+            <div className="pt-1 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-700 flex items-center gap-1">
+                  <PenTool className="w-3.5 h-3.5 text-sky-700" /> Chữ ký điều dưỡng khoa (ký bằng ngón tay nếu cần)
+                </span>
+                {hasSignature && (
+                  <button
+                    type="button"
+                    onClick={clearSignaturePad}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Xóa chữ ký
+                  </button>
+                )}
+              </div>
+              <div className="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/80 overflow-hidden touch-none">
+                <canvas
+                  ref={sigCanvasRef}
+                  width={560}
+                  height={110}
+                  onMouseDown={startSigDraw}
+                  onMouseMove={moveSigDraw}
+                  onMouseUp={endSigDraw}
+                  onMouseLeave={endSigDraw}
+                  onTouchStart={startSigDraw}
+                  onTouchMove={moveSigDraw}
+                  onTouchEnd={endSigDraw}
+                  className="w-full h-24 block cursor-crosshair"
+                />
+              </div>
+            </div>
+
             {activeConfirmPayload.existingSlip?.status === 'COMPLETED' && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
                 Đã chốt trước đó lúc {activeConfirmPayload.existingSlip.actual_time || '--:--'} · Người giao: {activeConfirmPayload.existingSlip.delivered_by || '---'} · Người nhận: {activeConfirmPayload.existingSlip.received_by || '---'}. Lưu lại sẽ ghi đè biên bản cũ.
@@ -781,126 +1240,90 @@ export default function MobileWardDeliveryView() {
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-[48px] w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-3 text-sm font-black text-white shadow-sm transition"
-          >
-            <ShieldCheck className="w-5 h-5" />
-            {submitting ? 'Đang lưu...' : 'XÁC NHẬN ĐÃ GIAO'}
-          </button>
+          {/* Thanh xác nhận 1 chạm cố định dưới đáy màn hình điện thoại */}
+          <div className="sticky bottom-2 z-30 pt-2">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="min-h-[52px] w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-3 text-sm sm:text-base font-black text-white shadow-lg transition"
+            >
+              <ShieldCheck className="w-5 h-5" />
+              {submitting ? 'Đang lưu biên bản...' : `XÁC NHẬN ĐÃ GIAO (${activeConfirmPayload.totalMeals} SUẤT)`}
+            </button>
+          </div>
         </form>
       ) : (
         <div className="space-y-3">
-          {wardCards.map((card) => (
-            <div
-              key={card.deptName}
-              className={`rounded-2xl border-2 p-3.5 shadow-sm space-y-3 ${
-                card.allVisibleDone ? 'border-emerald-200 bg-emerald-50/60' : 'border-white bg-white'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm sm:text-base font-black text-slate-900 leading-snug">
-                      {card.deptName}
-                    </h2>
-                    {card.allVisibleDone ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                        <CheckCircle2 className="w-3 h-3" /> Đã giao
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-black text-white">
-                        Chờ giao
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-600 mt-0.5 font-medium">
-                    Tổng cả ngày: <strong>{card.totalAllMeals}</strong> suất ·{' '}
-                    Đã giao: <strong className="text-emerald-700">{card.deliveredMeals}</strong> ·{' '}
-                    Còn chờ: <strong className="text-amber-700">{card.pendingMeals}</strong>
-                  </p>
-                </div>
-
+          {/* Thanh điều khiển lọc trạng thái & chuyển chế độ Theo Khoa / Gom Tầng */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 border border-slate-200 shadow-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                ['PENDING_FIRST', `Ưu tiên chờ giao (${deliveryStats.pendingWards})`],
+                ['ONLY_PENDING', `Chỉ chưa giao (${deliveryStats.pendingWards})`],
+                ['ONLY_DONE', `Đã giao (${deliveryStats.completedWards})`],
+              ].map(([fKey, fLabel]) => (
                 <button
+                  key={fKey}
                   type="button"
-                  onClick={() => openConfirmModal(card.deptName, 'ALL_SLOTS', null)}
-                  className="shrink-0 rounded-xl bg-slate-900 hover:bg-slate-800 px-3 py-2 text-center text-white transition"
+                  onClick={() => setWardStatusFilter(fKey)}
+                  className={`min-h-[36px] rounded-lg px-3 py-1 text-xs font-extrabold transition ${
+                    wardStatusFilter === fKey
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
                 >
-                  <div className="text-base font-black leading-none">{card.displayedMeals}</div>
-                  <div className="text-[9px] font-bold uppercase text-emerald-400 mt-0.5">GIAO ĐỢT</div>
+                  {fLabel}
                 </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {card.visibleSlots.map((slot) => (
-                  <button
-                    key={slot.slotCode}
-                    type="button"
-                    onClick={() => openConfirmModal(card.deptName, slot.slotCode, null)}
-                    className={`w-full text-left rounded-xl border p-2.5 transition flex items-center justify-between gap-2 ${
-                      slot.isDone
-                        ? 'border-emerald-200 bg-emerald-100/60'
-                        : 'border-slate-200 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/40'
-                    }`}
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black text-slate-900">
-                          {slot.slotTitle}
-                        </span>
-                        {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />}
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {slot.dietTags.map((tagObj) => {
-                          const isObj = typeof tagObj === 'object' && tagObj !== null;
-                          const codeKey = isObj ? tagObj.code : String(tagObj).split(':')[0].trim();
-                          const labelText = isObj ? tagObj.label : String(tagObj);
-                          return (
-                            <span
-                              key={labelText}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openConfirmModal(card.deptName, slot.slotCode, codeKey);
-                              }}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openConfirmModal(card.deptName, slot.slotCode, codeKey);
-                                }
-                              }}
-                              className="rounded bg-white hover:bg-sky-100 border border-slate-200 hover:border-sky-300 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-800 hover:text-sky-900 cursor-pointer transition"
-                            >
-                              {labelText}
-                            </span>
-                          );
-                        })}
-                      </div>
-                      {slot.slipInfo?.received_by && (
-                        <div className="text-[10px] font-bold text-emerald-800">
-                          Nhận: {slot.slipInfo.received_by} ({slot.slipInfo.actual_time || ''})
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-xs font-black text-slate-900">
-                        {slot.totalMeals} suất
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
-                    </div>
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
-          ))}
 
-          {wardCards.length === 0 && !loading && (
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setGroupMode('WARD')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                  groupMode === 'WARD' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                Theo Khoa
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupMode('FLOOR')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                  groupMode === 'FLOOR' ? 'bg-sky-600 text-white shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                <Layers className="w-3 h-3" /> Gom Tầng
+              </button>
+            </div>
+          </div>
+
+          {groupMode === 'FLOOR' ? (
+            <div className="space-y-4">
+              {floorGroupedSections.map((sec) => (
+                <div key={sec.floorName} className="space-y-2.5">
+                  <div className="flex items-center justify-between rounded-xl bg-sky-900 text-white px-3.5 py-2 text-xs font-extrabold shadow-2xs">
+                    <span className="flex items-center gap-1.5">
+                      <Building2 className="w-4 h-4 text-sky-300" /> {sec.floorName} ({sec.cards.length} khoa)
+                    </span>
+                    <span>
+                      Tổng: <strong>{sec.totalMeals}</strong> suất · Chờ giao: <strong className="text-amber-300">{sec.pendingMeals}</strong>
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {sec.cards.map((card) => renderWardCard(card))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            filteredSortedCards.map((card) => renderWardCard(card))
+          )}
+
+          {filteredSortedCards.length === 0 && !loading && (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-              Chưa có suất ăn nào cho ngày <strong>{selectedDate}</strong> hoặc khung giờ đã chọn.
+              Chưa có suất ăn nào cho ngày <strong>{selectedDate}</strong> hoặc bộ lọc đang chọn.
             </div>
           )}
         </div>
@@ -955,7 +1378,6 @@ export default function MobileWardDeliveryView() {
           </form>
         </div>
       )}
-
     </div>
   );
 }

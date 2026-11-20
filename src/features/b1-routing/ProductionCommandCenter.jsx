@@ -191,7 +191,23 @@ function ProductionCommandCenterPanel({ userId }) {
   const [ccpGroup, setCcpGroup] = useState(null);
   const [showSopModal, setShowSopModal] = useState(false);
   const [planSession, setPlanSession] = useState('ALL');
-  const [ackedAlertIds, setAckedAlertIds] = useState([]);
+  const [ackedAlertIds, setAckedAlertIds] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('hnm_b1_acked_alerts_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('hnm_b1_acked_alerts_v1', JSON.stringify(ackedAlertIds));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [ackedAlertIds]);
+
   const [alertDirectionFilter, setAlertDirectionFilter] = useState('ALL'); // 'ALL' | 'CANCEL' | 'ADD'
   const [alertMealFilter, setAlertMealFilter] = useState('ALL');
 
@@ -216,9 +232,6 @@ function ProductionCommandCenterPanel({ userId }) {
   const [therapeuticCosts, setTherapeuticCosts] = useState({});
   const [costAttachments, setCostAttachments] = useState([]);
   const [planStream, setPlanStream] = useState('THERAPEUTIC');
-  const [costImportStream, setCostImportStream] = useState('GENERAL');
-  const [costImportItemId, setCostImportItemId] = useState(CANTEEN_PLAN_ITEMS[0].id);
-  const [showImportCost, setShowImportCost] = useState(false);
 
   const planLoadedRef = useRef(false);
 
@@ -295,7 +308,6 @@ function ProductionCommandCenterPanel({ userId }) {
     });
 
     departmentAdjustments.forEach((adj) => {
-      // Bỏ qua các bản ghi đã trừ/xóa trực tiếp trên bảng hnm_therapeutic_orders để tránh trừ 2 lần
       if (String(adj.reason || '').includes('[ĐÃ TRỪ Y LỆNH]') || Number(adj.quantity) < 0) return;
       const matchCode = /\[([A-Z0-9-]+)\]/.exec(adj.meal_type || '');
       const meta = parseHospitalDietCode(matchCode ? matchCode[1] : 'BT01');
@@ -1404,7 +1416,39 @@ function ProductionCommandCenterPanel({ userId }) {
 
       {activeTab === 'KANBAN' && (
         <ErrorBoundary>
-          <div className="animate-fadeIn space-y-6">
+          <div className="animate-fadeIn space-y-4 sm:space-y-6">
+            {adjustmentsLog.length > 0 && (
+              <div className="rounded-2xl border-2 border-rose-300 bg-rose-50/90 p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-black text-white">
+                      <AlertTriangle className="h-3.5 w-3.5" /> BIẾN ĐỘNG MỚI ({adjustmentsLog.length} MỤC)
+                    </span>
+                    <span className="text-xs sm:text-sm font-black text-rose-950">
+                      Tổng thực nấu hiện tại: {totalActiveClinicalQty} suất
+                    </span>
+                  </div>
+                  <p className="text-xs text-rose-900 font-medium">
+                    Mới nhất: <strong>{adjustmentsLog[0]?.department_name || 'Khoa lâm sàng'}</strong> —{' '}
+                    <span>{adjustmentsLog[0]?.meal_type || ''}</span> (
+                    <strong className="font-mono">
+                      {Number(adjustmentsLog[0]?.quantity || 0) > 0
+                        ? `+${adjustmentsLog[0]?.quantity}`
+                        : adjustmentsLog[0]?.quantity}{' '}
+                      suất
+                    </strong>
+                    )
+                  </p>
+                </div>
+                <a
+                  href="#b1-alert-board"
+                  className="min-h-[44px] inline-flex items-center justify-center rounded-xl bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-xs font-black shrink-0 shadow-sm transition"
+                >
+                  Xem &amp; xác nhận ngay
+                </a>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <div className="flex items-center justify-between">
@@ -1465,10 +1509,10 @@ function ProductionCommandCenterPanel({ userId }) {
               </div>
             </div>
 
-            {/* BẢNG THÔNG BÁO BIẾN ĐỘNG TỐI ƯU CHO MÀN HÌNH ĐIỆN THOẠI CỦA BẾP B1 */}
             <section
+              id="b1-alert-board"
               aria-label="Thông báo biến động suất ăn cho Bếp B1"
-              className="rounded-2xl border-2 border-amber-300 bg-white shadow-sm overflow-hidden"
+              className="rounded-2xl border-2 border-amber-300 bg-white shadow-sm overflow-hidden scroll-mt-4"
             >
               <div className="bg-amber-50/90 px-3.5 py-3 border-b border-amber-200 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start sm:items-center gap-2.5">
@@ -1484,7 +1528,7 @@ function ProductionCommandCenterPanel({ userId }) {
                         Thực nấu: {totalActiveClinicalQty} suất
                       </span>
                       <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                        {adjustmentsLog.filter((a, i) => !ackedAlertIds.includes(a.id || `row-${i}`)).length} chưa xác nhận
+                        {adjustmentsLog.filter((a, i) => !ackedAlertIds.includes(a.id || `${a.adjustment_date || ''}__${a.department_name || ''}__${a.meal_type || ''}__${a.quantity || 0}__${a.created_at || i}`)).length} chưa xác nhận
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 mt-0.5">
@@ -1514,7 +1558,7 @@ function ProductionCommandCenterPanel({ userId }) {
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                     {[
                       ['ALL', 'Mọi bữa'],
                       ['SÁNG', 'Sáng'],
@@ -1526,10 +1570,10 @@ function ProductionCommandCenterPanel({ userId }) {
                         key={mealKey}
                         type="button"
                         onClick={() => setAlertMealFilter(mealKey)}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ${
+                        className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition ${
                           alertMealFilter === mealKey
                             ? 'bg-sky-600 text-white shadow-sm'
-                            : 'bg-white/80 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
                         }`}
                       >
                         {mealText}
@@ -1566,7 +1610,7 @@ function ProductionCommandCenterPanel({ userId }) {
                   }
 
                   return visibleAlerts.map((adj, idx) => {
-                    const rowKey = adj.id || `alert-${idx}`;
+                    const rowKey = adj.id || `${adj.adjustment_date || ''}__${adj.department_name || ''}__${adj.meal_type || ''}__${adj.quantity || 0}__${adj.created_at || idx}`;
                     const q = Number(adj.quantity) || 0;
                     const isCancel = q < 0;
                     const isAdd = q > 0;
@@ -1627,7 +1671,7 @@ function ProductionCommandCenterPanel({ userId }) {
                                   prev.includes(rowKey) ? prev.filter((x) => x !== rowKey) : [...prev, rowKey]
                                 )
                               }
-                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                              className={`min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-black transition ${
                                 isAcked
                                   ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                                   : 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm'
@@ -1689,7 +1733,6 @@ function ProductionCommandCenterPanel({ userId }) {
               <>
                 {renderKanbanBoard()}
 
-                {/* NHẬT KÝ BIẾN ĐỘNG & HỦY SUẤT TỪ QC / ZALO (Hiển thị thời gian Ngày/Giờ/Phút cho Bếp B1) */}
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-6">
                   <div className="bg-amber-50 px-5 py-3.5 border-b border-amber-200 flex items-center justify-between">
                     <h3 className="font-bold text-amber-900 flex items-center gap-2">
