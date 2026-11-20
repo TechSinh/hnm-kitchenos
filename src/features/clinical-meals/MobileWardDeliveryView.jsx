@@ -686,15 +686,26 @@ export default function MobileWardDeliveryView() {
       let sigDataUrl = '';
       if (hasSignature && sigCanvasRef.current) {
         try {
-          sigDataUrl = sigCanvasRef.current.toDataURL('image/png');
+          // Nén nhẹ chữ ký về kích thước chuẩn 320x90 để tải nhanh và đồng bộ mọi thiết bị
+          const tmpCanvas = document.createElement('canvas');
+          tmpCanvas.width = 320;
+          tmpCanvas.height = 90;
+          const tCtx = tmpCanvas.getContext('2d');
+          tCtx.fillStyle = '#ffffff';
+          tCtx.fillRect(0, 0, tmpCanvas.width, tmpCanvas.height);
+          tCtx.drawImage(sigCanvasRef.current, 0, 0, tmpCanvas.width, tmpCanvas.height);
+          sigDataUrl = tmpCanvas.toDataURL('image/png');
         } catch {
-          sigDataUrl = '';
+          sigDataUrl = sigCanvasRef.current.toDataURL('image/png');
         }
       }
 
+      const baseReceiverClean = String(receivedBy || '')
+        .replace(/\s*\[Đã ký điện tử\]/gi, '')
+        .trim();
       const finalReceiver = hasSignature
-        ? `${receivedBy.trim()} [Đã ký điện tử]`
-        : receivedBy.trim();
+        ? `${baseReceiverClean} [Đã ký điện tử]`
+        : baseReceiverClean;
 
       const { data: confirmedByName, error: rpcErr } = await supabase.rpc(
         'verify_and_confirm_ward_handover',
@@ -715,23 +726,64 @@ export default function MobileWardDeliveryView() {
       if (rpcErr) throw rpcErr;
 
       if (sigDataUrl) {
+        const dtClean = String(selectedDate || '').slice(0, 10);
+        const basePrefix = `hnm_handover_sig_v1__${dtClean}__${activeConfirmPayload.deptName}__`;
+        let finalSigUrl = sigDataUrl;
+
         try {
-          const dtClean = String(selectedDate || '').slice(0, 10);
-          const basePrefix = `hnm_handover_sig_v1__${dtClean}__${activeConfirmPayload.deptName}__`;
-          window.localStorage.setItem(`${basePrefix}${activeConfirmPayload.slotCode}`, sigDataUrl);
-          window.localStorage.setItem(`${basePrefix}ALL_SLOTS`, sigDataUrl);
-          window.localStorage.setItem(`${basePrefix}ALL`, sigDataUrl);
+          // Tải ảnh chữ ký lên bucket `qa_evidences`
+          const blobRes = await fetch(sigDataUrl);
+          const blob = await blobRes.blob();
+          const safeDept = String(activeConfirmPayload.deptName || 'dept').replace(/[^a-zA-Z0-9_-]/g, '_');
+          const safeSlot = String(activeConfirmPayload.slotCode || 'slot').replace(/[^a-zA-Z0-9_-]/g, '_');
+          const filePath = `handover-signatures/${dtClean}/${safeDept}__${safeSlot}__${Date.now()}.png`;
+
+          const { error: upErr } = await supabase.storage
+            .from('qa_evidences')
+            .upload(filePath, blob, { contentType: 'image/png', upsert: true });
+
+          if (!upErr) {
+            // Ưu tiên Signed URL (hiệu lực 30 ngày) để hiển thị được kể cả khi bucket ở chế độ Private
+            const { data: signedData } = await supabase.storage
+              .from('qa_evidences')
+              .createSignedUrl(filePath, 60 * 60 * 24 * 30);
+            if (signedData?.signedUrl) {
+              finalSigUrl = signedData.signedUrl;
+            } else {
+              const { data: pubData } = supabase.storage.from('qa_evidences').getPublicUrl(filePath);
+              if (pubData?.publicUrl) finalSigUrl = pubData.publicUrl;
+            }
+          }
+        } catch {
+          // fallback dùng trực tiếp dataURL nếu Storage chưa mở quyền
+        }
+
+        try {
+          window.localStorage.setItem(`hnm_handover_sig_url_v1__${dtClean}__${activeConfirmPayload.deptName}`, finalSigUrl);
+          window.localStorage.setItem(`${basePrefix}${activeConfirmPayload.slotCode}`, finalSigUrl);
+          window.localStorage.setItem(`${basePrefix}ALL_SLOTS`, finalSigUrl);
+          window.localStorage.setItem(`${basePrefix}ALL`, finalSigUrl);
         } catch {
           // ignore localStorage quota errors
         }
-        try {
-          await supabase
-            .from('hnm_handover_slips')
-            .update({ signature_data: sigDataUrl })
-            .eq('handover_date', selectedDate)
-            .eq('department_name', activeConfirmPayload.deptName);
-        } catch {
-          // ignore if column signature_data is not present in schema
+
+        // Lưu vào cột signature_data của hnm_handover_slips; nếu DB chưa có cột này thì lưu dự phòng vào hnm_meal_adjustments (quantity=0) để đồng bộ giữa Điện thoại -> Máy tính
+        const { error: slipUpdErr } = await supabase
+          .from('hnm_handover_slips')
+          .update({ signature_data: finalSigUrl })
+          .eq('handover_date', selectedDate)
+          .eq('department_name', activeConfirmPayload.deptName);
+
+        if (slipUpdErr) {
+          await supabase.from('hnm_meal_adjustments').insert([
+            {
+              adjustment_date: dtClean,
+              department_name: activeConfirmPayload.deptName,
+              meal_type: `SIGNATURE_LOG [${activeConfirmPayload.slotCode}]`,
+              quantity: 0,
+              reason: `[CHU_KY_BAN_GIAO] ${finalSigUrl}`,
+            },
+          ]);
         }
       }
 

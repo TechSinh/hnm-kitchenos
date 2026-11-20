@@ -207,6 +207,23 @@ export default function ClinicalMealsManager() {
   const [qcAdjustments, setQcAdjustments] = useState([]);
   const [handoverSlips, setHandoverSlips] = useState([]);
   const [selectedDeliveryMeal, setSelectedDeliveryMeal] = useState(null);
+  const [recentHandoverAlerts, setRecentHandoverAlerts] = useState([]);
+  const [dismissedHandoverIds, setDismissedHandoverIds] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('hnm_qc_dismissed_handovers_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('hnm_qc_dismissed_handovers_v1', JSON.stringify(dismissedHandoverIds));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [dismissedHandoverIds]);
   const [fetchError, setFetchError] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -308,11 +325,16 @@ export default function ClinicalMealsManager() {
       if (error) throw error;
       setQcAdjustments(data || []);
 
-      let slipQuery = supabase.from('hnm_handover_slips').select('*');
+      let slipQuery = supabase
+        .from('hnm_handover_slips')
+        .select('*')
+        .order('created_at', { ascending: false });
       if (targetDate) slipQuery = slipQuery.eq('handover_date', targetDate);
       const { data: slipData, error: slipErr } = await slipQuery;
       if (!slipErr) {
-        setHandoverSlips(slipData || []);
+        const slips = slipData || [];
+        setHandoverSlips(slips);
+        setRecentHandoverAlerts(slips);
       }
     } catch (err) {
       console.error('Lỗi tải biến động QC / biên bản giao nhận:', err);
@@ -344,11 +366,28 @@ export default function ClinicalMealsManager() {
       () =>
         supabase
           .channel('clinical-meals-sync')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals),
-      { label: 'Y lệnh realtime', onReconnect: fetchMeals }
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'hnm_handover_slips' },
+            (payload) => {
+              const rec = payload?.new;
+              if (rec && (!filterDate || rec.handover_date === filterDate)) {
+                const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === rec.meal_session);
+                const sessName = sessObj?.label || rec.meal_session || 'Khung giờ';
+                const cleanRecBy = String(rec.received_by || '').replace(/(\s*\[Đã ký điện tử\]){2,}/gi, ' [Đã ký điện tử]');
+                toast.success(
+                  `Tổ giao nhận đã bàn giao thành công: ${rec.department_name} (${sessName}) · ${rec.total_delivered || rec.total_reported || 0} suất · Nhận: ${cleanRecBy || 'Khoa LS'}`,
+                  { duration: 7000 }
+                );
+              }
+              fetchMeals();
+            }
+          ),
+      { label: 'Y lệnh & Giao nhận realtime', onReconnect: fetchMeals }
     );
     return () => unsubscribe();
-  }, [fetchMeals]);
+  }, [fetchMeals, filterDate]);
 
   const dateMeals = useMemo(
     () => meals.filter((m) => !filterDate || m.order_date === filterDate),
@@ -540,6 +579,14 @@ export default function ClinicalMealsManager() {
     };
   }, [meals, qcAdjustments, filterDate, filterSession]);
 
+  const deptMealCounts = useMemo(() => {
+    const map = {};
+    Object.entries(deptAuditInfo.byDept || {}).forEach(([k, v]) => {
+      map[k] = v.count;
+    });
+    return map;
+  }, [deptAuditInfo]);
+
   const remainingTableMeals = useMemo(
     () => sessionMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
     [sessionMeals]
@@ -708,7 +755,7 @@ export default function ClinicalMealsManager() {
         const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
         summaryBanner = `Gói ZIP (${fileCount} phiếu) ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng bệnh nhân)`;
       } else if (lowerName.endsWith('.pdf')) {
-        throw new Error('File PDF lẻ vui lòng nhập qua nút "+ Bổ sung Y lệnh" -> tab "2. Phiếu thêm".');
+        throw new Error('File PDF lẻ vui lòng nhập qua nút "+ Thêm Y lệnh" -> tab "2. Nhập PDF phiếu thêm".');
       } else {
         throw new Error('Định dạng chưa hỗ trợ. Vui lòng chọn file .zip hoặc Excel (.xlsx/.xls/.csv).');
       }
@@ -791,8 +838,8 @@ export default function ClinicalMealsManager() {
       ],
     ];
 
-    const headerRowIndex = 8;
-    const firstDataRow = headerRowIndex + 1;
+    const headerRowIndex = 8; // 1-based Excel row 8
+    const firstDataRow = headerRowIndex + 1; // row 9
 
     filteredMeals.forEach((m, idx) => {
       const sObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.meal_session);
@@ -824,6 +871,7 @@ export default function ClinicalMealsManager() {
     const lastDataRow = firstDataRow + filteredMeals.length - 1;
     const totalRowExcel = lastDataRow + 1;
 
+    // Hàng tổng cộng cho 3 cột Số lượng (I), Đơn giá (J - bình quân/ghi chú), Thành tiền (K)
     aoa.push([
       '',
       '',
@@ -846,6 +894,7 @@ export default function ClinicalMealsManager() {
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
 
+    // Gộp ô tiêu đề văn bản
     ws['!merges'] = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
       { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } },
@@ -855,6 +904,7 @@ export default function ClinicalMealsManager() {
       { s: { r: totalRowExcel - 1, c: 4 }, e: { r: totalRowExcel - 1, c: 6 } },
     ];
 
+    // Định dạng số có dấu phân cách hàng nghìn cho cột Số lượng (I), Đơn giá (J), Thành tiền (K)
     for (let r = firstDataRow; r <= totalRowExcel; r++) {
       const cellQty = ws[`I${r}`];
       const cellPrice = ws[`J${r}`];
@@ -864,19 +914,20 @@ export default function ClinicalMealsManager() {
       if (cellTotal) cellTotal.z = '#,##0';
     }
 
+    // Đặt độ rộng cột rộng rãi để Ngày ăn (dd/mm/yyyy) và các cột số không bao giờ bị ###
     ws['!cols'] = [
-      { wch: 6 },
-      { wch: 14 },
-      { wch: 22 },
-      { wch: 16 },
-      { wch: 26 },
-      { wch: 34 },
-      { wch: 28 },
-      { wch: 14 },
-      { wch: 13 },
-      { wch: 15 },
-      { wch: 18 },
-      { wch: 15 },
+      { wch: 6 },   // A: STT
+      { wch: 14 },  // B: Ngày ăn
+      { wch: 22 },  // C: Khung giờ
+      { wch: 16 },  // D: Mã điều trị
+      { wch: 26 },  // E: Tên bệnh nhân
+      { wch: 34 },  // F: Khoa
+      { wch: 28 },  // G: Buồng/Giường
+      { wch: 14 },  // H: Mã suất ăn
+      { wch: 13 },  // I: Số lượng
+      { wch: 15 },  // J: Đơn giá
+      { wch: 18 },  // K: Thành tiền
+      { wch: 15 },  // L: Trạng thái
     ];
 
     const wb = XLSX.utils.book_new();
@@ -1950,6 +2001,88 @@ export default function ClinicalMealsManager() {
             <span>Khoa chờ: <strong className="text-amber-300 font-black">{deliverySummaryStats.pendingWards}/{deliverySummaryStats.totalWards}</strong></span>
           </div>
         </div>
+
+        {(() => {
+          const activeHandovers = (recentHandoverAlerts || []).filter((s) => {
+            const keyId = s.id || `${s.handover_date}__${s.department_name}__${s.meal_session}__${s.actual_time}`;
+            return !dismissedHandoverIds.includes(keyId);
+          });
+          if (activeHandovers.length === 0) return null;
+          const latest = activeHandovers[0];
+          const latestSess = CLINICAL_MEAL_SESSIONS.find((x) => x.sessionCode === latest.meal_session)?.label || latest.meal_session || '';
+          const latestRec = String(latest.received_by || '').replace(/(\s*\[Đã ký điện tử\]){2,}/gi, ' [Đã ký điện tử]');
+
+          return (
+            <div className="mb-4 rounded-2xl border border-emerald-300 bg-emerald-50/95 px-4 py-3 text-xs text-emerald-950 shadow-sm space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-black text-white">
+                    <Truck className="w-3.5 h-3.5" /> Giao nhận thành công ({activeHandovers.length} khoa/đợt)
+                  </span>
+                  <span>
+                    Mới nhất: <strong>{latest.department_name}</strong> ({latestSess}) ·{' '}
+                    <strong className="text-emerald-800">{latest.total_delivered || latest.total_reported || 0} suất</strong> ·{' '}
+                    Giao lúc <span className="font-mono font-bold">{latest.actual_time || '---'}</span> ·{' '}
+                    NV giao: <strong>{latest.delivered_by || 'Tổ giao'}</strong> ·{' '}
+                    Nhận: <strong>{latestRec || 'Khoa lâm sàng'}</strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterDept(latest.department_name);
+                      if (latest.meal_session && latest.meal_session !== 'ALL' && latest.meal_session !== 'ALL_SLOTS') {
+                        setFilterSession(latest.meal_session);
+                      }
+                      setFilterStatus('DELIVERED');
+                    }}
+                    className="rounded-lg bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1 text-[11px] font-bold text-white transition"
+                  >
+                    Xem danh sách đã giao
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allKeys = activeHandovers.map(
+                        (s) => s.id || `${s.handover_date}__${s.department_name}__${s.meal_session}__${s.actual_time}`
+                      );
+                      setDismissedHandoverIds((prev) => Array.from(new Set([...prev, ...allKeys])));
+                    }}
+                    className="text-[11px] font-bold text-emerald-800 underline hover:text-emerald-950"
+                  >
+                    QC đã nắm
+                  </button>
+                </div>
+              </div>
+
+              {activeHandovers.length > 1 && (
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-emerald-200/80">
+                  {activeHandovers.slice(1, 8).map((sl, idxS) => {
+                    const sLbl = CLINICAL_MEAL_SESSIONS.find((x) => x.sessionCode === sl.meal_session)?.hourCode;
+                    return (
+                      <button
+                        key={sl.id || idxS}
+                        type="button"
+                        onClick={() => {
+                          setFilterDept(sl.department_name);
+                          setFilterStatus('DELIVERED');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white hover:bg-emerald-100/70 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 transition"
+                      >
+                        <CheckCircle className="w-3 h-3 text-emerald-600" />
+                        <span>{sl.department_name.replace(' (CSNB)', '')}</span>
+                        {sLbl && <span className="font-mono text-sky-700">({sLbl}h)</span>}
+                        <span className="font-mono font-bold">· {sl.total_delivered || sl.total_reported || 0} suất</span>
+                        {sl.actual_time && <span className="text-slate-500">({sl.actual_time})</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {pdfImportHistory.length > 0 && (
           <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-2.5 text-xs text-sky-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
@@ -3151,27 +3284,35 @@ export default function ClinicalMealsManager() {
             null;
 
           return (
-            <div className="fixed inset-0 bg-black/60 z-[75] flex items-center justify-center p-4 backdrop-blur-xs">
-              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
-                <div className="bg-emerald-900 px-5 py-4 flex items-center justify-between text-white">
-                  <div>
-                    <h3 className="font-black text-base flex items-center gap-2">
-                      <CheckCircle className="w-5 h-5 text-emerald-300" /> Thông tin Tổ giao &amp; Bàn giao suất ăn
+            <div
+              onClick={() => setSelectedDeliveryMeal(null)}
+              className="fixed inset-0 bg-black/60 z-[75] flex items-end sm:items-center justify-center p-2 sm:p-4 backdrop-blur-xs"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88dvh] flex flex-col overflow-hidden border border-slate-200"
+              >
+                <div className="bg-emerald-900 px-4 py-3 sm:px-5 sm:py-4 flex items-start justify-between gap-2 text-white shrink-0">
+                  <div className="min-w-0">
+                    <h3 className="font-black text-sm sm:text-base flex items-center gap-1.5 leading-snug">
+                      <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
+                      <span>Thông tin Tổ giao &amp; Bàn giao suất ăn</span>
                     </h3>
-                    <p className="text-xs text-emerald-100 mt-0.5">
+                    <p className="text-[11px] sm:text-xs text-emerald-100 mt-0.5 truncate">
                       BN: <strong>{selectedDeliveryMeal.patient_name}</strong> · Mã ĐT: <span className="font-mono">{selectedDeliveryMeal.patient_pid}</span>
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedDeliveryMeal(null)}
-                    className="text-emerald-100 hover:text-white"
+                    aria-label="Đóng"
+                    className="shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-emerald-800/80 hover:bg-emerald-700 text-white border border-emerald-700/80 transition"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <div className="p-5 space-y-3 text-xs sm:text-sm">
+                <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm overflow-y-auto flex-1">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
                     <div>
                       <span className="text-[11px] font-bold uppercase text-slate-400">Nhân viên giao (Tổ giao / HNM)</span>
@@ -3216,6 +3357,16 @@ export default function ClinicalMealsManager() {
                   {(() => {
                     let sigSrc = matchedSlip?.signature_data || '';
                     if (!sigSrc) {
+                      const sigAdj = (qcAdjustments || []).find(
+                        (a) =>
+                          a.department_name === mealDept &&
+                          String(a.reason || '').startsWith('[CHU_KY_BAN_GIAO]')
+                      );
+                      if (sigAdj) {
+                        sigSrc = String(sigAdj.reason || '').replace('[CHU_KY_BAN_GIAO]', '').trim();
+                      }
+                    }
+                    if (!sigSrc) {
                       try {
                         const dtKey = String(matchedSlip?.handover_date || selectedDeliveryMeal.order_date || filterDate || '').slice(0, 10);
                         sigSrc = window.localStorage.getItem(`hnm_handover_sig_url_v1__${dtKey}__${mealDept}`) || '';
@@ -3248,19 +3399,26 @@ export default function ClinicalMealsManager() {
                         sigSrc = '';
                       }
                     }
-                    if (!sigSrc) return null;
+                    const hasDigitalTag = String(matchedSlip?.received_by || '').includes('[Đã ký điện tử]');
+                    if (!sigSrc && !hasDigitalTag) return null;
                     return (
                       <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
                         <div className="text-[11px] font-bold uppercase text-slate-500">
                           Chữ ký điện tử người nhận tại khoa
                         </div>
-                        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 flex items-center justify-center">
-                          <img
-                            src={sigSrc}
-                            alt="Chữ ký người nhận suất ăn"
-                            className="max-h-24 w-auto object-contain"
-                          />
-                        </div>
+                        {sigSrc ? (
+                          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 flex items-center justify-center">
+                            <img
+                              src={sigSrc}
+                              alt="Chữ ký người nhận suất ăn"
+                              className="max-h-24 w-auto object-contain"
+                            />
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/60 px-3 py-2 text-xs text-amber-900">
+                            Đã xác nhận ký tay trên thiết bị giao nhận. Hãy cập nhật code mới ở cả 2 trang và ký lại để đồng bộ hình ảnh nét ký lên máy tính.
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
@@ -3277,11 +3435,11 @@ export default function ClinicalMealsManager() {
                   )}
                 </div>
 
-                <div className="px-5 py-3.5 bg-slate-50 border-t flex justify-end">
+                <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-slate-50 border-t flex justify-end shrink-0">
                   <button
                     type="button"
                     onClick={() => setSelectedDeliveryMeal(null)}
-                    className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
+                    className="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
                   >
                     Đóng
                   </button>
