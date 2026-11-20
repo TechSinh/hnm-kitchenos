@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
-Syringe, CheckCircle, Clock, Plus, Search, Printer, ClipboardCheck,
-X, Save, Truck, FileText, Upload, Download, Receipt, Trash2,
-RefreshCw, FileSpreadsheet, Lock
+  Syringe, CheckCircle, Clock, Plus, Search, Printer, ClipboardCheck,
+  X, Save, Truck, FileText, Upload, Download, Receipt, Trash2,
+  RefreshCw, FileSpreadsheet, Lock
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -11,13 +11,13 @@ import SablDeliveryDialog from './SablDeliveryDialog';
 import HandoverAndLabelsPro, { printHandoverSlipWindow } from './HandoverAndLabelsPro';
 import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import { parseClinicalPdfOrZipFiles } from './clinicalMealsPdf.mjs';
-import \* as XLSX from 'xlsx';
+import * as XLSX from 'xlsx';
 import { parseHisMatrixExcel } from './clinicalMealsExcel.mjs';
 import {
-HOSPITAL_DEPARTMENTS,
-CLINICAL_MEAL_SESSIONS,
-HOSPITAL_DIET_ITEMS,
-parseHospitalDietCode,
+  HOSPITAL_DEPARTMENTS,
+  CLINICAL_MEAL_SESSIONS,
+  HOSPITAL_DIET_ITEMS,
+  parseHospitalDietCode,
 } from './hospitalDietCatalog.mjs';
 
 import ErrorBoundary from '../../components/ErrorBoundary';
@@ -28,30 +28,30 @@ import ErrorState from '../../components/ErrorState';
 const DEPARTMENT_ORDER = HOSPITAL_DEPARTMENTS.map((d) => d.name);
 
 const STATUS = {
-PENDING: { label: 'Chờ xử lý', color: 'text-slate-700 bg-slate-100 border-slate-200' },
-PREPARING: { label: 'Đang chế biến', color: 'text-amber-700 bg-amber-100 border-amber-200' },
-PACKAGED: { label: 'Đã đóng khay', color: 'text-blue-700 bg-blue-100 border-blue-200' },
-DELIVERED: { label: 'Đã giao', color: 'text-emerald-800 bg-emerald-100 border-emerald-300' },
-CANCELLED: { label: 'Đã báo hủy', color: 'text-rose-700 bg-rose-100 border-rose-200 line-through' },
+  PENDING: { label: 'Chờ xử lý', color: 'text-slate-700 bg-slate-100 border-slate-200' },
+  PREPARING: { label: 'Đang chế biến', color: 'text-amber-700 bg-amber-100 border-amber-200' },
+  PACKAGED: { label: 'Đã đóng khay', color: 'text-blue-700 bg-blue-100 border-blue-200' },
+  DELIVERED: { label: 'Đã giao', color: 'text-emerald-800 bg-emerald-100 border-emerald-300' },
+  CANCELLED: { label: 'Đã báo hủy', color: 'text-rose-700 bg-rose-100 border-rose-200 line-through' },
 };
 
-const todayIso = () => new Date().toISOString().split('T')\[0\];
+const todayIso = () => new Date().toISOString().split('T')[0];
 
 const EMPTY_FORM = {
-patient_pid: '',
-patient_name: '',
-bed: '',
-dept: DEPARTMENT_ORDER\[0\],
-formula: '',
-time: '11:00',
-meal_session: 'SESSION_03',
-hospital_diet_code: 'BT01-11',
-quantity: 1,
-date_of_birth: '',
-unit_price: 30700,
-notes: '',
-ticket_number: '',
-order_date: todayIso(),
+  patient_pid: '',
+  patient_name: '',
+  bed: '',
+  dept: DEPARTMENT_ORDER[0],
+  formula: '',
+  time: '11:00',
+  meal_session: 'SESSION_03',
+  hospital_diet_code: 'BT01-11',
+  quantity: 1,
+  date_of_birth: '',
+  unit_price: 30700,
+  notes: '',
+  ticket_number: '',
+  order_date: todayIso(),
 };
 
 const INPUT_CLS = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -60,1642 +60,1672 @@ const TELEGRAM_BOT_TOKEN = '9206754591:AAGmpzpvMWEbTErWF9Eu4By7Y-3AMVF2dak';
 const TELEGRAM_CHAT_ID = '-5454686912';
 
 const formatDate = (dateString) => {
-if (!dateString) return '';
-const d = new Date(dateString);
-if (Number.isNaN(d.getTime())) return dateString;
-return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  if (!dateString) return '';
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return dateString;
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 };
 
 const formatMoney = (amount) => Number(amount || 0).toLocaleString('vi-VN');
 
-const cleanReceiverLabel = (rawStr) =>
-String(rawStr || '')
-.replace(/\\s\*
-
-$$
-Đã ký điện tử
-$$
-
-/gi, '')
-.trim();
-
 const stripDiacritics = (str) =>
-String(str || '')
-.normalize('NFD')
-.replace(/\[\\u0300-\\u036f\]/g, '')
-.replace(/đ/g, 'd')
-.replace(/Đ/g, 'D');
+  String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
 
 const normalizeVietnameseName = (str) =>
-stripDiacritics(str)
-.toLowerCase()
-.replace(/\[^a-z0-9\\s\]/g, ' ')
-.replace(/\\s+/g, ' ')
-.trim();
+  stripDiacritics(str)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 const normalizeTherapeuticOrder = (order) => {
-const bed = String(order.room_bed || '').replace(/^.*\[-/\]\\s*\[Gg\].?/, '').trim() || order.room_bed || '';
-const statusMap = {
-Pending: 'PENDING',
-PENDING: 'PENDING',
-Processing: 'PREPARING',
-PREPARING: 'PREPARING',
-PACKAGED: 'PACKAGED',
-Delivered: 'DELIVERED',
-DELIVERED: 'DELIVERED',
-Cancelled: 'CANCELLED',
-CANCELLED: 'CANCELLED',
-};
+  const bed = String(order.room_bed || '').replace(/^.*[-/]\s*[Gg]\.?/, '').trim() || order.room_bed || '';
+  const statusMap = {
+    Pending: 'PENDING',
+    PENDING: 'PENDING',
+    Processing: 'PREPARING',
+    PREPARING: 'PREPARING',
+    PACKAGED: 'PACKAGED',
+    Delivered: 'DELIVERED',
+    DELIVERED: 'DELIVERED',
+    Cancelled: 'CANCELLED',
+    CANCELLED: 'CANCELLED',
+  };
 
-const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === order.meal_session);
-const rawName = String(order.patient_name || '').trim();
-const pid = String(order.patient_pid || '').trim();
-const isAggregated = rawName.includes('\[Tổng hợp HIS\]') || rawName.includes('Khoa ') || pid.startsWith('TH-') || !pid;
+  const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === order.meal_session);
+  const rawName = String(order.patient_name || '').trim();
+  const pid = String(order.patient_pid || '').trim();
+  const isAggregated = rawName.includes('[Tổng hợp HIS]') || rawName.includes('Khoa ') || pid.startsWith('TH-') || !pid;
 
-return {
-...order,
-isAggregated,
-patient_name: isAggregated ? (rawName || 'Tổng hợp y lệnh khoa lâm sàng') : rawName,
-patient_pid: pid || (isAggregated ? 'TH-KHOA' : 'BN-001'),
-bed: bed || (isAggregated ? 'Tổng hợp toàn khoa' : 'Chưa xếp giường'),
-dept: order.department || order.dept || (isAggregated ? rawName.replace('\[Tổng hợp HIS\]', '').trim() : 'Khoa lâm sàng'),
-time: sessionObj?.defaultTime || '11:00',
-status: statusMap\[order.status\] || 'PENDING',
-quantity: Number(order.quantity) || 1,
-date_of_birth: order.date_of_birth || '',
-unit_price: Number(order.unit_price) || 0,
-notes: order.notes || order.diet_code || '',
-ticket_number: order.ticket_number || '',
-};
+  return {
+    ...order,
+    isAggregated,
+    patient_name: isAggregated ? (rawName || 'Tổng hợp y lệnh khoa lâm sàng') : rawName,
+    patient_pid: pid || (isAggregated ? 'TH-KHOA' : 'BN-001'),
+    bed: bed || (isAggregated ? 'Tổng hợp toàn khoa' : 'Chưa xếp giường'),
+    dept: order.department || order.dept || (isAggregated ? rawName.replace('[Tổng hợp HIS]', '').trim() : 'Khoa lâm sàng'),
+    time: sessionObj?.defaultTime || '11:00',
+    status: statusMap[order.status] || 'PENDING',
+    quantity: Number(order.quantity) || 1,
+    date_of_birth: order.date_of_birth || '',
+    unit_price: Number(order.unit_price) || 0,
+    notes: order.notes || order.diet_code || '',
+    ticket_number: order.ticket_number || '',
+  };
 };
 
 const matchHospitalDepartment = (rawDept, fallbackDept) => {
-if (!rawDept) return fallbackDept && fallbackDept !== 'ALL' ? fallbackDept : DEPARTMENT_ORDER\[0\];
-const clean = String(rawDept).trim().toLowerCase();
-const exact = HOSPITAL_DEPARTMENTS.find((d) => d.name.toLowerCase() === clean);
-if (exact) return exact.name;
-const partial = HOSPITAL_DEPARTMENTS.find(
-(d) => d.name.toLowerCase().includes(clean) || clean.includes(d.name.replace(' (CSNB)', '').toLowerCase())
-);
-return partial ? partial.name : String(rawDept).trim();
+  if (!rawDept) return fallbackDept && fallbackDept !== 'ALL' ? fallbackDept : DEPARTMENT_ORDER[0];
+  const clean = String(rawDept).trim().toLowerCase();
+  const exact = HOSPITAL_DEPARTMENTS.find((d) => d.name.toLowerCase() === clean);
+  if (exact) return exact.name;
+  const partial = HOSPITAL_DEPARTMENTS.find(
+    (d) => d.name.toLowerCase().includes(clean) || clean.includes(d.name.replace(' (CSNB)', '').toLowerCase())
+  );
+  return partial ? partial.name : String(rawDept).trim();
 };
 
 const inferSessionsFromText = (str, fallback = 'SESSION_05') => {
-const low = stripDiacritics(str).toLowerCase();
-const parts = low.split(/\[^a-z\]+/);
-const found = \[\];
-if (parts.includes('sang')) found.push('SESSION_01');
-if (parts.includes('trua')) found.push('SESSION_03');
-if (parts.includes('chieu')) found.push('SESSION_05');
-if (parts.includes('toi')) found.push('SESSION_06');
-if (found.length > 0) return found;
+  const low = stripDiacritics(str).toLowerCase();
+  const parts = low.split(/[^a-z]+/);
+  const found = [];
+  if (parts.includes('sang')) found.push('SESSION_01');
+  if (parts.includes('trua')) found.push('SESSION_03');
+  if (parts.includes('chieu')) found.push('SESSION_05');
+  if (parts.includes('toi')) found.push('SESSION_06');
+  if (found.length > 0) return found;
 
-const hourMatch = low.match(/(\\d{1,2})\\s\*(?:h|giờ|gio)/);
-if (hourMatch) {
-const h = parseInt(hourMatch\[1\], 10);
-if (h <= 7) return \['SESSION_01'\];
-if (h <= 10) return \['SESSION_02'\];
-if (h <= 13) return \['SESSION_03'\];
-if (h <= 16) return \['SESSION_04'\];
-if (h <= 19) return \['SESSION_05'\];
-return \['SESSION_06'\];
-}
-return \[fallback\];
+  const hourMatch = low.match(/(\d{1,2})\s*(?:h|giờ|gio)/);
+  if (hourMatch) {
+    const h = parseInt(hourMatch[1], 10);
+    if (h <= 7) return ['SESSION_01'];
+    if (h <= 10) return ['SESSION_02'];
+    if (h <= 13) return ['SESSION_03'];
+    if (h <= 16) return ['SESSION_04'];
+    if (h <= 19) return ['SESSION_05'];
+    return ['SESSION_06'];
+  }
+  return [fallback];
 };
 
 const inferDepartmentFromText = (str, fallback = '') => {
-const raw = String(str || '').trim();
-if (!raw) return fallback;
-const lower = raw.toLowerCase();
+  const raw = String(str || '').trim();
+  if (!raw) return fallback;
+  const lower = raw.toLowerCase();
 
-const rules = \[
-\[/hstc|hồi sức|chống độc|cấp cứu/i, /hồi sức|chống độc/i\],
-\[/nội tiết/i, /nội tiết/i\],
-\[/tim mạch/i, /tim mạch/i\],
-\[/thần kinh/i, /thần kinh/i\],
-\[/\\bmắt\\b/i, /mắt/i\],
-\];
-for (const \[pattern, deptRe\] of rules) {
-if (pattern.test(lower)) {
-const found = HOSPITAL_DEPARTMENTS.find((d) => deptRe.test(d.name));
-if (found) return found.name;
-}
-}
-for (const d of HOSPITAL_DEPARTMENTS) {
-const shortName = d.name.replace(/\\s\*$CSNB$/i, '').replace(/^Khoa\\s+/i, '').trim().toLowerCase();
-if (shortName && lower.includes(shortName)) return d.name;
-}
-return fallback;
+  const rules = [
+    [/hstc|hồi sức|chống độc|cấp cứu/i, /hồi sức|chống độc/i],
+    [/nội tiết/i, /nội tiết/i],
+    [/tim mạch/i, /tim mạch/i],
+    [/thần kinh/i, /thần kinh/i],
+    [/\bmắt\b/i, /mắt/i],
+  ];
+  for (const [pattern, deptRe] of rules) {
+    if (pattern.test(lower)) {
+      const found = HOSPITAL_DEPARTMENTS.find((d) => deptRe.test(d.name));
+      if (found) return found.name;
+    }
+  }
+  for (const d of HOSPITAL_DEPARTMENTS) {
+    const shortName = d.name.replace(/\s*\(CSNB\)/i, '').replace(/^Khoa\s+/i, '').trim().toLowerCase();
+    if (shortName && lower.includes(shortName)) return d.name;
+  }
+  return fallback;
 };
 
 const cleanNutritionPatientName = (rawName) =>
-String(rawName || '')
-.replace(/$\s*\d+\s*suất\s*$/gi, '')
-.replace(/\\b\\d+\\s*bữa\\b.*$/i, '')
-.replace(/\bbữa\b.*$/i, '')
-.replace(/^(?:của\\s\*)?(?:nb|bn|bệnh nhân|người bệnh)\\s\*\[:.-\]?\\s\*/i, '')
-.replace(/^(?:và|cùng)\\s+/i, '')
-.replace(/^(?:0?\\d+\\s\*)+/, '')
-.trim()
-.replace(/^\\d+/, '')
-.trim()
-.replace(/\\s+/g, ' ')
-.toUpperCase();
+  String(rawName || '')
+    .replace(/\(\s*\d+\s*suất\s*\)/gi, '')
+    .replace(/\b\d+\s*bữa\b.*$/i, '')
+    .replace(/\bbữa\b.*$/i, '')
+    .replace(/^(?:của\s*)?(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*/i, '')
+    .replace(/^(?:và|cùng)\s+/i, '')
+    .replace(/^(?:0?\d+\s*)+/, '')
+    .trim()
+    .replace(/^\d+/, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
 
 const buildDefaultTelegramSummary = ({ modeTitle, dept, sessionLabel, orderDate, ticketNumber, totalMeals, detailSummary }) =>
-`📌 *BIẾN ĐỘNG / BỔ SUNG SUẤT ĂN (${modeTitle})*\n` +
-`🏥 *Khoa:* ${dept || 'Theo danh sách BN'}\n` +
-`📅 *Ngày ăn:* ${formatDate(orderDate)} · *Khung:* ${sessionLabel || 'Chuẩn HIS'}\n` +
-`🧾 *Số phiếu:* \`${ticketNumber || 'ZALO-DD'}\`\n` +
-`🍽️ *Biến động ròng:* *${totalMeals > 0 ? `+${totalMeals}` : totalMeals} suất\*\\n`+`📝 *Chi tiết:* \${detailSummary || 'Cập nhật trực tiếp vào bảng y lệnh & Bếp B1'}\`;
+  `📌 *BIẾN ĐỘNG / BỔ SUNG SUẤT ĂN (${modeTitle})*\n` +
+  `🏥 *Khoa:* ${dept || 'Theo danh sách BN'}\n` +
+  `📅 *Ngày ăn:* ${formatDate(orderDate)} · *Khung:* ${sessionLabel || 'Chuẩn HIS'}\n` +
+  `🧾 *Số phiếu:* \`${ticketNumber || 'ZALO-DD'}\`\n` +
+  `🍽️ *Biến động ròng:* *${totalMeals > 0 ? `+${totalMeals}` : totalMeals} suất*\n` +
+  `📝 *Chi tiết:* ${detailSummary || 'Cập nhật trực tiếp vào bảng y lệnh & Bếp B1'}`;
 
 export default function ClinicalMealsManager() {
-const \[meals, setMeals\] = useState(\[\]);
-const \[loading, setLoading\] = useState(true);
-const \[importing, setImporting\] = useState(false);
-const \[reconciliation, setReconciliation\] = useState(null);
-const \[qcAdjustments, setQcAdjustments\] = useState(\[\]);
-const \[handoverSlips, setHandoverSlips\] = useState(\[\]);
-const \[selectedDeliveryMeal, setSelectedDeliveryMeal\] = useState(null);
-const \[fetchError, setFetchError\] = useState(null);
-
-const \[searchTerm, setSearchTerm\] = useState('');
-const \[filterDept, setFilterDept\] = useState('ALL');
-const \[filterSession, setFilterSession\] = useState('ALL');
-const \[filterStatus, setFilterStatus\] = useState('ALL');
-const \[filterDate, setFilterDate\] = useState(todayIso);
-
-const \[showOrderModal, setShowOrderModal\] = useState(false);
-const \[deliveryOrder, setDeliveryOrder\] = useState(null);
-const \[editingId, setEditingId\] = useState(null);
-const \[form, setForm\] = useState(EMPTY_FORM);
-
-const \[modalMode, setModalMode\] = useState('SINGLE');
-const \[charityForm, setCharityForm\] = useState(() => ({
-order_date: todayIso(),
-meal_session: 'SESSION_03',
-sponsor_name: '',
-dept: DEPARTMENT_ORDER\[0\],
-hospital_diet_code: 'BT01-11',
-quantity: 1,
-unit_price: 0,
-notes: '',
-}));
-const \[charitySaving, setCharitySaving\] = useState(false);
-
-const \[modalPdfFiles, setModalPdfFiles\] = useState(\[\]);
-const \[modalPdfBusy, setModalPdfBusy\] = useState(false);
-const \[lastPdfBatch, setLastPdfBatch\] = useState(null);
-const \[deletingPdfBatch, setDeletingPdfBatch\] = useState(false);
-const \[pdfImportHistory, setPdfImportHistory\] = useState(() => {
-try {
-const raw = window.localStorage.getItem('hnm_pdf_import_history_v1');
-return raw ? JSON.parse(raw) : \[\];
-} catch {
-return \[\];
-}
-});
-
-useEffect(() => {
-try {
-window.localStorage.setItem('hnm_pdf_import_history_v1', JSON.stringify(pdfImportHistory));
-} catch {
-// ignore storage quota errors
-}
-}, \[pdfImportHistory\]);
-
-const \[nutritionRawText, setNutritionRawText\] = useState('');
-const \[parsedNutritionRows, setParsedNutritionRows\] = useState(\[\]);
-const \[nutritionSaving, setNutritionSaving\] = useState(false);
-const \[telegramPreviewText, setTelegramPreviewText\] = useState('');
-const \[lastNutritionSnapshot, setLastNutritionSnapshot\] = useState(null);
-const \[restoringSnapshot, setRestoringSnapshot\] = useState(false);
-const \[editingNutritionIndex, setEditingNutritionIndex\] = useState(null);
-const \[parseTimestampLabel, setParseTimestampLabel\] = useState('');
-const \[showAddMissingPatient, setShowAddMissingPatient\] = useState(false);
-const \[extraPatientName, setExtraPatientName\] = useState('');
-const \[extraPatientDietCode, setExtraPatientDietCode\] = useState('GO01');
-const \[extraPatientSession, setExtraPatientSession\] = useState('SESSION_05');
-const \[extraPatientQty, setExtraPatientQty\] = useState(-1);
-
-const \[selectedIds, setSelectedIds\] = useState(\[\]);
-const \[activeQaDept, setActiveQaDept\] = useState(null);
-const \[isDeleting, setIsDeleting\] = useState(false);
-
-const fileInputRef = useRef(null);
-const topScrollRef = useRef(null);
-const tableScrollRef = useRef(null);
-const syncingScrollRef = useRef(false);
-const \[tableScrollWidth, setTableScrollWidth\] = useState(1200);
-
-const handleTopScroll = () => {
-if (syncingScrollRef.current) return;
-syncingScrollRef.current = true;
-if (tableScrollRef.current && topScrollRef.current) {
-tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
-}
-requestAnimationFrame(() => {
-syncingScrollRef.current = false;
-});
-};
-
-const handleTableScroll = () => {
-if (syncingScrollRef.current) return;
-syncingScrollRef.current = true;
-if (topScrollRef.current && tableScrollRef.current) {
-topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
-}
-requestAnimationFrame(() => {
-syncingScrollRef.current = false;
-});
-};
-
-const fetchQcAdjustments = useCallback(async (targetDate) => {
-try {
-let query = supabase.from('hnm_meal_adjustments').select('\*');
-if (targetDate) query = query.eq('adjustment_date', targetDate);
-const { data, error } = await query;
-if (error) throw error;
-setQcAdjustments(data || \[\]);
-
-```
-  let slipQuery = supabase.from('hnm_handover_slips').select('*');
-  if (targetDate) slipQuery = slipQuery.eq('handover_date', targetDate);
-  const { data: slipData, error: slipErr } = await slipQuery;
-  if (!slipErr) {
-    setHandoverSlips(slipData || []);
-  }
-} catch (err) {
-  console.error('Lỗi tải biến động QC / biên bản giao nhận:', err);
-}
-
-```
-
-}, \[\]);
-
-const fetchMeals = useCallback(async () => {
-setLoading(true);
-setFetchError(null);
-setSelectedIds(\[\]);
-try {
-const { data, error } = await supabase
-.from('hnm_therapeutic_orders')
-.select('\*')
-.order('created_at', { ascending: false });
-if (error) throw error;
-setMeals((data || \[\]).map(normalizeTherapeuticOrder));
-await fetchQcAdjustments(filterDate);
-} catch (error) {
-setFetchError(error.message);
-} finally {
-setLoading(false);
-}
-}, \[fetchQcAdjustments, filterDate\]);
-
-useEffect(() => {
-fetchMeals();
-const unsubscribe = subscribeWithRetry(
-() =>
-supabase
-.channel('clinical-meals-sync')
-.on('postgres_changes', { event: '\*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals),
-{ label: 'Y lệnh realtime', onReconnect: fetchMeals }
-);
-return () => unsubscribe();
-}, \[fetchMeals\]);
-
-const dateMeals = useMemo(
-() => meals.filter((m) => !filterDate || m.order_date === filterDate),
-\[meals, filterDate\]
-);
-
-const sessionMeals = useMemo(
-() =>
-dateMeals.filter(
-(m) => filterSession === 'ALL' || m.meal_session === filterSession
-),
-\[dateMeals, filterSession\]
-);
-
-const deliveredCount = useMemo(
-() => sessionMeals.filter((m) => m.status === 'DELIVERED').length,
-\[sessionMeals\]
-);
-
-const undeliveredCount = useMemo(
-() => sessionMeals.filter((m) => m.status !== 'DELIVERED').length,
-\[sessionMeals\]
-);
-
-const deliverySummaryStats = useMemo(() => {
-const activeOrders = sessionMeals.filter(
-(m) => !\['CANCELLED'\].includes(m.status) && Number(m.quantity || 0) > 0
-);
-const totalMeals = activeOrders.reduce((s, m) => s + (Number(m.quantity) || 0), 0);
-const deliveredMeals = activeOrders
-.filter((m) => m.status === 'DELIVERED')
-.reduce((s, m) => s + (Number(m.quantity) || 0), 0);
-const pendingMeals = Math.max(0, totalMeals - deliveredMeals);
-
-```
-const deptStatusMap = {};
-activeOrders.forEach((m) => {
-  const dKey = m.dept || 'Khoa lâm sàng';
-  if (!deptStatusMap[dKey]) deptStatusMap[dKey] = { totalQty: 0, deliveredQty: 0 };
-  const q = Number(m.quantity) || 0;
-  deptStatusMap[dKey].totalQty += q;
-  if (m.status === 'DELIVERED') deptStatusMap[dKey].deliveredQty += q;
-});
-
-const deptEntries = Object.values(deptStatusMap);
-const totalWards = deptEntries.length;
-const pendingWards = deptEntries.filter((d) => d.deliveredQty < d.totalQty).length;
-
-return {
-  totalMeals,
-  deliveredMeals,
-  pendingMeals,
-  totalWards,
-  pendingWards,
-  rowCount: sessionMeals.length,
-};
-
-```
-
-}, \[sessionMeals\]);
-
-const filteredMeals = useMemo(() => {
-const rank = (index) => (index === -1 ? Number.MAX_SAFE_INTEGER : index);
-const keyword = searchTerm.trim().toLowerCase();
-
-```
-const filtered = meals.filter((m) => {
-  const matchSearch =
-    !keyword ||
-    m.patient_name?.toLowerCase().includes(keyword) ||
-    m.patient_pid?.toLowerCase().includes(keyword) ||
-    m.bed?.toLowerCase().includes(keyword) ||
-    m.hospital_diet_code?.toLowerCase().includes(keyword);
-  const matchDept = filterDept === 'ALL' || m.dept === filterDept;
-  const matchSession = filterSession === 'ALL' || m.meal_session === filterSession;
-  const matchDate = !filterDate || m.order_date === filterDate;
-  const matchStatus =
-    filterStatus === 'ALL' ||
-    (filterStatus === 'DELIVERED' && m.status === 'DELIVERED') ||
-    (filterStatus === 'UNDELIVERED' && m.status !== 'DELIVERED');
-
-  return matchSearch && matchDept && matchSession && matchDate && matchStatus;
-});
-
-return [...filtered].sort(
-  (a, b) => rank(DEPARTMENT_ORDER.indexOf(a.dept)) - rank(DEPARTMENT_ORDER.indexOf(b.dept))
-);
-
-```
-
-}, \[meals, searchTerm, filterDept, filterSession, filterDate, filterStatus\]);
-
-useEffect(() => {
-const el = tableScrollRef.current;
-if (el) {
-setTableScrollWidth(el.scrollWidth || 1200);
-}
-}, \[filteredMeals.length, loading\]);
-
-const deptAuditInfo = useMemo(() => {
-const currentQtyMap = {};
-meals.forEach((m) => {
-const matchDate = !filterDate || m.order_date === filterDate;
-const matchSession = filterSession === 'ALL' || m.meal_session === filterSession;
-if (!matchDate || !matchSession) return;
-const deptKey = m.dept || '';
-if (!deptKey) return;
-currentQtyMap\[deptKey\] = (currentQtyMap\[deptKey\] || 0) + (Number(m.quantity) || 0);
-});
-
-```
-const decreaseStepsMap = {};
-let totalDecreaseSum = 0;
-
-(qcAdjustments || []).forEach((adj) => {
-  const matchDate = !filterDate || adj.adjustment_date === filterDate;
-  if (!matchDate) return;
-  const q = Number(adj.quantity) || 0;
-  if (q >= 0) return;
-
-  if (filterSession !== 'ALL') {
-    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
-    const mealTypeStr = String(adj.meal_type || '');
-    if (sessObj && mealTypeStr && !mealTypeStr.includes(sessObj.label) && !mealTypeStr.includes(filterSession)) {
-      return;
-    }
-  }
-
-  const deptKey = adj.department_name || '';
-  if (!deptKey) return;
-  const absDrop = Math.abs(q);
-  if (!decreaseStepsMap[deptKey]) decreaseStepsMap[deptKey] = [];
-  decreaseStepsMap[deptKey].push(absDrop);
-  totalDecreaseSum += absDrop;
-});
-
-const patientChangesMap = {};
-(qcAdjustments || []).forEach((adj) => {
-  const matchDate = !filterDate || adj.adjustment_date === filterDate;
-  if (!matchDate) return;
-  const q = Number(adj.quantity) || 0;
-  if (q === 0) return;
-
-  if (filterSession !== 'ALL') {
-    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
-    const mealTypeStr = String(adj.meal_type || '');
-    if (sessObj && mealTypeStr && !mealTypeStr.includes(sessObj.label) && !mealTypeStr.includes(filterSession)) {
-      return;
-    }
-  }
-
-  const deptKey = adj.department_name || '';
-  if (!deptKey) return;
-  const reasonStr = String(adj.reason || '');
-  const bnMatch = /BN:\s*([^·]+)/i.exec(reasonStr);
-  const patientLabel = bnMatch ? bnMatch[1].trim() : (adj.meal_type || 'Bệnh nhân');
-  const codeMatch = /Mã:\s*([^·]+)/i.exec(reasonStr);
-  const dietCodeLabel = codeMatch ? codeMatch[1].trim() : '';
-
-  if (!patientChangesMap[deptKey]) patientChangesMap[deptKey] = [];
-  patientChangesMap[deptKey].push({
-    patientName: patientLabel,
-    dietCode: dietCodeLabel,
-    mealType: adj.meal_type || '',
-    delta: q,
-    rawReason: reasonStr,
-  });
-});
-
-const result = {};
-DEPARTMENT_ORDER.forEach((deptKey) => {
-  const curr = currentQtyMap[deptKey] || 0;
-  const steps = decreaseStepsMap[deptKey] || [];
-  const changes = patientChangesMap[deptKey] || [];
-  if (steps.length > 0) {
-    const droppedTotal = steps.reduce((acc, n) => acc + n, 0);
-    const initialBeforeDrops = curr + droppedTotal;
-    result[deptKey] = {
-      count: curr,
-      hasReduction: true,
-      formula: `${initialBeforeDrops}-${steps.join('-')}`,
-      patientChanges: changes,
-    };
-  } else {
-    result[deptKey] = {
-      count: curr,
-      hasReduction: false,
-      formula: `${curr}`,
-      patientChanges: changes,
-    };
-  }
-});
-
-return {
-  byDept: result,
-  hasAnyReduction: totalDecreaseSum > 0,
-  totalDecreaseSum,
-};
-
-```
-
-}, \[meals, qcAdjustments, filterDate, filterSession\]);
-
-const remainingTableMeals = useMemo(
-() => sessionMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
-\[sessionMeals\]
-);
-
-const qcDeltaQty = useMemo(
-() =>
-qcAdjustments
-.filter((a) => !filterDate || a.adjustment_date === filterDate)
-.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0),
-\[qcAdjustments, filterDate\]
-);
-
-const selectableFilteredMeals = useMemo(
-() => filteredMeals.filter((m) => m.status !== 'DELIVERED'),
-\[filteredMeals\]
-);
-
-const allSelectableChecked =
-selectableFilteredMeals.length > 0 &&
-selectableFilteredMeals.every((m) => selectedIds.includes(m.id));
-
-const handleSelectAll = (e) => {
-if (e.target.checked) {
-const ids = selectableFilteredMeals.map((m) => m.id);
-setSelectedIds(ids);
-if (deliveredCount > 0) {
-toast.info(`Đã bỏ qua ${deliveredCount} y lệnh ĐÃ GIAO để tránh lỗi khóa dữ liệu.`);
-}
-} else {
-setSelectedIds(\[\]);
-}
-};
-
-const handleSelectOne = (meal) => {
-if (meal.status === 'DELIVERED') {
-toast.warning('Y lệnh đã giao đang được bảo vệ; không nên xóa gộp.');
-return;
-}
-setSelectedIds((prev) => (prev.includes(meal.id) ? prev.filter((i) => i !== meal.id) : \[...prev, meal.id\]));
-};
-
-const handleSelectUndeliveredOfDate = () => {
-const ids = dateMeals.filter((m) => m.status !== 'DELIVERED').map((m) => m.id);
-setSelectedIds(ids);
-if (ids.length === 0) {
-toast.info('Tất cả y lệnh của ngày này đã giao.');
-} else {
-toast.success(`Đã chọn ${ids.length} y lệnh chưa giao của ngày ${formatDate(filterDate)}.`);
-}
-};
-
-const syncAdjustmentsOnDelete = async (removedMeals, isDeletingAllForDate) => {
-if (isDeletingAllForDate && filterDate) {
-await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', filterDate);
-return;
-}
-const removedNames = new Set(
-removedMeals
-.filter((m) => !m.isAggregated && m.patient_name)
-.map((m) => normalizeVietnameseName(m.patient_name))
-);
-const targetDate = filterDate || removedMeals\[0\]?.order_date;
-if (!targetDate || removedNames.size === 0) return;
-
-```
-const { data: adjList } = await supabase
-  .from('hnm_meal_adjustments')
-  .select('id, reason')
-  .eq('adjustment_date', targetDate);
-
-const idsToDrop = (adjList || [])
-  .filter((a) => {
-    const normR = normalizeVietnameseName(a.reason || '');
-    return Array.from(removedNames).some((nm) => nm && normR.includes(nm));
-  })
-  .map((a) => a.id);
-
-if (idsToDrop.length > 0) {
-  await supabase.from('hnm_meal_adjustments').delete().in('id', idsToDrop);
-}
-
-```
-
-};
-
-const handleDeleteSelected = async () => {
-if (selectedIds.length === 0) return;
-const deliveredInSelection = meals.filter((m) => selectedIds.includes(m.id) && m.status === 'DELIVERED');
-const deletableIds = selectedIds.filter((id) => !deliveredInSelection.some((d) => d.id === id));
-
-```
-if (deletableIds.length === 0) {
-  toast.warning('Các y lệnh đang chọn đều đã giao nên hệ thống chặn xóa.');
-  return;
-}
-
-const isDeletingAllForDate = undeliveredCount > 0 && deletableIds.length >= undeliveredCount;
-const msg = isDeletingAllForDate
-  ? `Xóa ${deletableIds.length} y lệnh chưa giao của ngày ${formatDate(filterDate)} (giữ lại ${deliveredCount} y lệnh đã giao)?`
-  : `Xóa ${deletableIds.length} y lệnh đã chọn${deliveredInSelection.length > 0 ? ` (bỏ qua ${deliveredInSelection.length} y lệnh đã giao)` : ''}?`;
-
-if (!window.confirm(msg)) return;
-
-setIsDeleting(true);
-try {
-  const removedMeals = meals.filter((m) => deletableIds.includes(m.id));
-  const chunkSize = 80;
-  for (let i = 0; i < deletableIds.length; i += chunkSize) {
-    const chunk = deletableIds.slice(i, i + chunkSize);
-    const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', chunk);
-    if (error) throw error;
-  }
-
-  await syncAdjustmentsOnDelete(removedMeals, isDeletingAllForDate && deliveredCount === 0);
-  toast.success(`Đã xóa ${deletableIds.length} y lệnh.`);
-  setSelectedIds([]);
-  await fetchMeals();
-} catch (error) {
-  toast.error(`Lỗi xóa: ${error.message}`);
-} finally {
-  setIsDeleting(false);
-}
-
-```
-
-};
-
-const handleDelete = async (meal) => {
-if (meal.status === 'DELIVERED') {
-toast.warning('Y lệnh này đã giao. Vui lòng kiểm tra kỹ trước khi thao tác.');
-}
-if (!window.confirm('Xóa y lệnh này và đồng bộ biến động liên quan ở Bếp B1 / Điều chỉnh?')) return;
-try {
-const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
-if (error) throw error;
-await syncAdjustmentsOnDelete(\[meal\], false);
-toast.success('Đã xóa y lệnh & đồng bộ dữ liệu.');
-setSelectedIds((prev) => prev.filter((id) => id !== meal.id));
-await fetchMeals();
-} catch (error) {
-toast.error(`Không xóa được: ${error.message}`);
-}
-};
-
-const handleFileUpload = async (e) => {
-const files = Array.from(e.target.files || \[\]);
-if (files.length === 0) return;
-
-```
-setImporting(true);
-try {
-  const firstFile = files[0];
-  const lowerName = firstFile.name.toLowerCase();
-
-  let recordsToInsert = [];
-  let detectedOrderDate = filterDate;
-  let summaryBanner = '';
-  let sourceLabel = '';
-  let fileCount = 1;
-
-  if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
-    const parsed = await parseHisMatrixExcel(firstFile, filterDate);
-    recordsToInsert = parsed.records || [];
-    detectedOrderDate = parsed.orderDate || filterDate;
-    sourceLabel = 'Excel HIS';
-    const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
-    summaryBanner = `Excel HIS ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng)`;
-  } else if (lowerName.endsWith('.zip')) {
-    const parsed = await parseClinicalPdfOrZipFiles([firstFile]);
-    recordsToInsert = parsed.records || [];
-    detectedOrderDate = recordsToInsert[0]?.order_date || filterDate;
-    sourceLabel = 'ZIP';
-    fileCount = parsed.processedPdfCount || 1;
-    const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
-    summaryBanner = `Gói ZIP (${fileCount} phiếu) ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng bệnh nhân)`;
-  } else if (lowerName.endsWith('.pdf')) {
-    throw new Error('File PDF lẻ vui lòng nhập qua nút "+ Bổ sung Y lệnh" -> tab "2. Phiếu thêm".');
-  } else {
-    throw new Error('Định dạng chưa hỗ trợ. Vui lòng chọn file .zip hoặc Excel (.xlsx/.xls/.csv).');
-  }
-
-  if (!recordsToInsert.length) {
-    throw new Error('Không có dòng y lệnh hợp lệ để nhập.');
-  }
-
-  const chunkSize = 200;
-  for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
-    const { error } = await supabase
-      .from('hnm_therapeutic_orders')
-      .insert(recordsToInsert.slice(i, i + chunkSize));
-    if (error) throw error;
-  }
-
-  const totalMealsImported = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
-  const deptSet = new Set(recordsToInsert.map((r) => r.department || r.dept).filter(Boolean));
-  setReconciliation({
-    sourceLabel,
-    fileCount,
-    orderDate: detectedOrderDate,
-    rowCount: recordsToInsert.length,
-    totalMeals: totalMealsImported,
-    deptCount: deptSet.size,
-    importedAt: new Date().toLocaleTimeString('vi-VN'),
-  });
-
-  if (detectedOrderDate) setFilterDate(detectedOrderDate);
-  toast.success(`Nhập thành công ${summaryBanner}`);
-  await fetchMeals();
-} catch (err) {
-  toast.error('Lỗi import: ' + err.message);
-} finally {
-  setImporting(false);
-  e.target.value = null;
-}
-
-```
-
-};
-
-const handleExportXLSX = () => {
-if (!filteredMeals || filteredMeals.length === 0) {
-toast.warning('Không có dữ liệu y lệnh để xuất file Excel.');
-return;
-}
-
-```
-const now = new Date();
-const exportedAtStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ngày ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-const dateLabel = filterDate ? formatDate(filterDate) : 'Tất cả ngày';
-const deptLabel = filterDept === 'ALL' ? 'Tất cả 22 Khoa lâm sàng' : filterDept;
-const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
-const sessionLabel = filterSession === 'ALL' ? 'Tất cả 6 khung giờ' : (sessionObj?.label || filterSession);
-const statusLabel =
-  filterStatus === 'DELIVERED'
-    ? 'Đã giao'
-    : filterStatus === 'UNDELIVERED'
-      ? 'Chưa giao'
-      : 'Tất cả trạng thái';
-
-const aoa = [
-  ['CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH'],
-  ['Dự án Bếp ăn & Căng tin – Bệnh viện Bạch Mai Cơ sở 2 (Ninh Bình)'],
-  [''],
-  ['BẢNG KÊ CHI TIẾT SUẤT ĂN BỆNH LÝ'],
-  [`Ngày ăn: ${dateLabel}   |   Khoa: ${deptLabel}   |   Khung giờ: ${sessionLabel}   |   Trạng thái: ${statusLabel}`],
-  [`Thời gian xuất báo cáo: ${exportedAtStr}`],
-  [''],
-  [
-    'STT',
-    'Ngày ăn',
-    'Khung giờ',
-    'Mã điều trị',
-    'Tên bệnh nhân',
-    'Khoa',
-    'Buồng/Giường',
-    'Mã suất ăn',
-    'Số lượng',
-    'Đơn giá',
-    'Thành tiền',
-    'Trạng thái',
-  ],
-];
-
-const headerRowIndex = 8;
-const firstDataRow = headerRowIndex + 1;
-
-filteredMeals.forEach((m, idx) => {
-  const sObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.meal_session);
-  const hourLabel = sObj ? `${sObj.hourCode}h (${sObj.label})` : (m.meal_session || '');
-  const qty = Number(m.quantity) || 0;
-  const unitPrice = Number(m.unit_price) || 0;
-  const lineTotal = qty * unitPrice;
-  const stLabel =
-    qty === 0 || m.status === 'CANCELLED'
-      ? 'Đã hủy'
-      : (STATUS[m.status]?.label || m.status || 'Chờ xử lý');
-
-  aoa.push([
-    idx + 1,
-    formatDate(m.order_date),
-    hourLabel,
-    m.patient_pid || '',
-    m.patient_name || '',
-    m.dept || '',
-    m.room_bed || '',
-    m.hospital_diet_code || '',
-    qty,
-    unitPrice,
-    lineTotal,
-    stLabel,
-  ]);
-});
-
-const lastDataRow = firstDataRow + filteredMeals.length - 1;
-const totalRowExcel = lastDataRow + 1;
-
-aoa.push([
-  '',
-  '',
-  '',
-  '',
-  'TỔNG CỘNG',
-  '',
-  '',
-  `${filteredMeals.length} dòng`,
-  { f: `SUM(I${firstDataRow}:I${lastDataRow})` },
-  { f: `IF(I${totalRowExcel}>0,ROUND(K${totalRowExcel}/I${totalRowExcel},0),0)` },
-  { f: `SUM(K${firstDataRow}:K${lastDataRow})` },
-  '',
-]);
-
-aoa.push(['']);
-aoa.push(['', '', '', '', '', '', '', '', '', `Ninh Bình, ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}`]);
-aoa.push(['', 'NGƯỜI LẬP BIỂU', '', '', 'KIỂM SOÁT CHẤT LƯỢNG (QC)', '', '', '', '', 'ĐẠI DIỆN CÔNG TY HOÀNG NHẬT MINH']);
-aoa.push(['', '(Ký, ghi rõ họ tên)', '', '', '(Ký, ghi rõ họ tên)', '', '', '', '', '(Ký, đóng dấu)']);
-
-const ws = XLSX.utils.aoa_to_sheet(aoa);
-
-ws['!merges'] = [
-  { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
-  { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } },
-  { s: { r: 3, c: 0 }, e: { r: 3, c: 11 } },
-  { s: { r: 4, c: 0 }, e: { r: 4, c: 11 } },
-  { s: { r: 5, c: 0 }, e: { r: 5, c: 11 } },
-  { s: { r: totalRowExcel - 1, c: 4 }, e: { r: totalRowExcel - 1, c: 6 } },
-];
-
-for (let r = firstDataRow; r <= totalRowExcel; r++) {
-  const cellQty = ws[`I${r}`];
-  const cellPrice = ws[`J${r}`];
-  const cellTotal = ws[`K${r}`];
-  if (cellQty) cellQty.z = '#,##0';
-  if (cellPrice) cellPrice.z = '#,##0';
-  if (cellTotal) cellTotal.z = '#,##0';
-}
-
-ws['!cols'] = [
-  { wch: 6 },
-  { wch: 14 },
-  { wch: 22 },
-  { wch: 16 },
-  { wch: 26 },
-  { wch: 34 },
-  { wch: 28 },
-  { wch: 14 },
-  { wch: 13 },
-  { wch: 15 },
-  { wch: 18 },
-  { wch: 15 },
-];
-
-const wb = XLSX.utils.book_new();
-XLSX.utils.book_append_sheet(wb, ws, 'Bao_cao_suat_an');
-
-const fileSuffix = filterDate || todayIso();
-XLSX.writeFile(wb, `HNM_Bao_cao_suat_an_${fileSuffix}.xlsx`);
-toast.success('Đã xuất file Excel (.xlsx) chuẩn Hoàng Nhật Minh!');
-
-```
-
-};
-
-const groupedSummary = useMemo(() => {
-const map = {};
-let totalQty = 0;
-let totalPrice = 0;
-let cancelledQty = 0;
-
-```
-filteredMeals.forEach((m) => {
-  const qty = Number(m.quantity) || 0;
-  if (qty <= 0) {
-    cancelledQty += Number(m.original_quantity || 1);
-    return;
-  }
-  const code = m.hospital_diet_code || m.formula || 'BT01-11';
-  const dietMeta = parseHospitalDietCode(code);
-  const nutrition = m.notes || dietMeta.nutrition || '';
-  const key = `${code}__${nutrition}`;
-  const price = Number(m.unit_price) || dietMeta.unitPrice || 0;
-
-  if (!map[key]) {
-    map[key] = { code, nutrition, station: dietMeta.station, qty: 0, price, total: 0 };
-  }
-  map[key].qty += qty;
-  map[key].total += qty * price;
-  totalQty += qty;
-  totalPrice += qty * price;
-});
-
-return { rows: Object.values(map), totalQty, totalPrice, cancelledQty };
-
-```
-
-}, \[filteredMeals\]);
-
-const sendTelegramRawMessage = async (customText) => {
-try {
-await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-method: 'POST',
-headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({
-chat_id: TELEGRAM_CHAT_ID,
-text: customText,
-parse_mode: 'Markdown',
-}),
-});
-} catch (err) {
-console.error('Lỗi gửi Telegram:', err);
-}
-};
-
-const sendTelegramOrderAlert = async (payload) => {
-await sendTelegramRawMessage(buildDefaultTelegramSummary(payload));
-};
-
-const findMatchingOrderForPatient = (patientName, sessionCode, dietPrefix, hintDept) => {
-const normTarget = normalizeVietnameseName(patientName);
-if (!normTarget) return { order: null, matchCount: 0, totalPatientRows: 0 };
-
-```
-const allPatientRows = dateMeals.filter((m) => {
-  if (m.isAggregated) return false;
-  const normRowName = normalizeVietnameseName(m.patient_name);
-  return normRowName === normTarget || normRowName.includes(normTarget) || normTarget.includes(normRowName);
-});
-
-if (!allPatientRows.length) return { order: null, matchCount: 0, totalPatientRows: 0 };
-
-const cleanDietPrefix = String(dietPrefix || '').toUpperCase().replace(/-.*/, '');
-
-const exactMatches = allPatientRows.filter((m) => {
-  if (Number(m.quantity || 0) <= 0) return false;
-  const sessOk = !sessionCode || m.meal_session === sessionCode;
-  const dietOk =
-    !cleanDietPrefix ||
-    String(m.hospital_diet_code || m.diet_code || '')
-      .toUpperCase()
-      .startsWith(cleanDietPrefix);
-  return sessOk && dietOk;
-});
-
-if (!exactMatches.length) {
-  return { order: null, matchCount: 0, totalPatientRows: allPatientRows.length };
-}
-
-const sorted = [...exactMatches].sort((a, b) => {
-  const score = (m) => {
-    let s = 0;
-    if (normalizeVietnameseName(m.patient_name) === normTarget) s += 50;
-    if (m.meal_session === sessionCode) s += 25;
-    if (cleanDietPrefix && String(m.hospital_diet_code || '').toUpperCase().startsWith(cleanDietPrefix)) s += 20;
-    if (hintDept && m.dept === hintDept) s += 10;
-    return s;
-  };
-  return score(b) - score(a);
-});
-
-return {
-  order: sorted[0],
-  matchCount: exactMatches.length,
-  totalPatientRows: allPatientRows.length,
-};
-
-```
-
-};
-
-const handleParseNutritionMessage = () => {
-const raw = (nutritionRawText || '').trim();
-if (!raw) {
-toast.warning('Vui lòng dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng.');
-return;
-}
-
-```
-const globalDeptHint = inferDepartmentFromText(raw, filterDept !== 'ALL' ? filterDept : '');
-const defaultSession = inferSessionsFromText(raw, filterSession !== 'ALL' ? filterSession : 'SESSION_05')[0];
-const orderDate = filterDate || todayIso();
-const isIncrease = /bổ sung|thêm|\+/i.test(raw);
-const actionType = isIncrease ? 'INCREASE' : 'DECREASE';
-
-let body = raw;
-const colonIdx = raw.indexOf(':');
-if (colonIdx !== -1 && /khoa|hủy|bổ sung|bữa/i.test(raw.slice(0, colonIdx))) {
-  body = raw.slice(colonIdx + 1).trim();
-}
-
-const rawLines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-const rawParts = rawLines.flatMap((ln) => ln.split(/[,;]+/).map((p) => p.trim()).filter(Boolean));
-const clauses = [];
-
-const hasExplicitCodeRe = /(?:^|[^A-Za-z0-9])0?\d*\s*[A-Za-z]{2}\d{2}/i;
-const hasShortBtRe = /(?:^|[^A-Za-z0-9])0?\d*\s*BT(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ])/i;
-const hasPatientMarkerRe = /(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*[A-Za-zÀ-Ỹa-zà-ỹ]/i;
-
-let idxPart = 0;
-while (idxPart < rawParts.length) {
-  const pC = rawParts[idxPart].replace(/^(?:và|cùng)\s+/i, '').trim();
-  if (!pC) {
-    idxPart += 1;
-    continue;
-  }
-  const startsWithMeal = /^(?:sáng|trưa|chiều|tối)\b/i.test(pC);
-  const hasCode = hasExplicitCodeRe.test(pC) || hasShortBtRe.test(pC);
-  const stripCodeFromCurrent = pC
-    .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
-    .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/gi, '')
-    .replace(/[-+]?\s*0?\d*\s*BT\b/gi, '')
-    .trim();
-  const currentHasNoPatientName = !stripCodeFromCurrent && !hasPatientMarkerRe.test(pC);
-
-  if (startsWithMeal && !hasCode && clauses.length > 0) {
-    clauses[clauses.length - 1] = `${clauses[clauses.length - 1]}, ${pC}`;
-  } else if (hasCode && currentHasNoPatientName && idxPart + 1 < rawParts.length) {
-    rawParts[idxPart + 1] = `${pC} ${rawParts[idxPart + 1].trim()}`;
-  } else {
-    clauses.push(pC);
-  }
-  idxPart += 1;
-}
-
-let lastKnownBirthYear = '';
-const rows = [];
-
-for (const cl of clauses) {
-  const work = cl
-    .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
-    .trim();
-  const segDeptHint = inferDepartmentFromText(work, globalDeptHint);
-
-  let birthYear = '';
-  const dobMatch = work.match(/(?:\b|ns\s*|sinh\s*)(19\d{2}|20\d{2})(?:\b|\))/i);
-  if (dobMatch) {
-    birthYear = dobMatch[1];
-    lastKnownBirthYear = birthYear;
-  } else if (lastKnownBirthYear && !/nb|bn|bệnh nhân/i.test(work)) {
-    birthYear = lastKnownBirthYear;
-  }
-
-  const bnMatch = work.match(/(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*(.+)$/i);
-  const prefix = bnMatch ? work.slice(0, bnMatch.index) : work;
-  let suffixAfterBn = bnMatch ? bnMatch[1] : '';
-
-  const codePairs = [];
-  let lastMatchEnd = 0;
-  const fullRe = /(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
-  let mPair;
-  while ((mPair = fullRe.exec(prefix)) !== null) {
-    codePairs.push({
-      qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
-      code: `${mPair[2]}${mPair[3] || ''}`.toUpperCase(),
-    });
-    lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
-  }
-
-  const shortRe = /(?:0?(\d+)\s*)?(?:^|[^A-Za-z])(BT)(?!\d)(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ]|$)/gi;
-  while ((mPair = shortRe.exec(prefix)) !== null) {
-    codePairs.push({
-      qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
-      code: 'BT01',
-    });
-    lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
-  }
-
-  if (suffixAfterBn) {
-    const suffixRe = /[-+]?\s*(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
-    let mSuf;
-    while ((mSuf = suffixRe.exec(suffixAfterBn)) !== null) {
-      codePairs.push({
-        qty: mSuf[1] ? Math.max(1, parseInt(mSuf[1], 10) || 1) : 1,
-        code: `${mSuf[2]}${mSuf[3] || ''}`.toUpperCase(),
-      });
-    }
-    suffixAfterBn = suffixAfterBn
-      .replace(/[-+]?\s*(?:0?\d+\s*)?[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/g, '')
-      .trim();
-  }
-
-  if (codePairs.length === 0) codePairs.push({ qty: 1, code: 'BT01' });
-
-  const rawPatientSegment = bnMatch ? suffixAfterBn : prefix.slice(lastMatchEnd);
-  const splitNames = String(rawPatientSegment || '')
-    .split(/\s+(?:và|cùng|&)\s+(?=(?:nb|bn|bệnh nhân|người bệnh)\b|[A-ZÀ-Ỹ])/i)
-    .map((part) => cleanNutritionPatientName(part))
-    .filter(Boolean);
-  const patientList = splitNames.length > 0 ? splitNames : [cleanNutritionPatientName(rawPatientSegment)].filter(Boolean);
-  if (!patientList.length) continue;
-
-  const targetSessions = inferSessionsFromText(work, defaultSession);
-
-  for (const pair of codePairs) {
-    const dietMeta = parseHospitalDietCode(pair.code);
-    const perPatientTotalQty =
-      patientList.length > 1 && pair.qty >= patientList.length && pair.qty % patientList.length === 0
-        ? Math.max(1, Math.floor(pair.qty / patientList.length))
-        : pair.qty;
-
-    for (const pName of patientList) {
-      const matchedSessionsForPatient = targetSessions
-        .map((sessItem) => ({
-          sessItem,
-          matchResult: findMatchingOrderForPatient(pName, sessItem, pair.code, segDeptHint),
-        }))
-        .filter((entry) => Boolean(entry.matchResult.order));
-
-      const activeSessionEntries =
-        matchedSessionsForPatient.length > 0
-          ? matchedSessionsForPatient
-          : targetSessions.map((sessItem) => ({
-              sessItem,
-              matchResult: findMatchingOrderForPatient(pName, sessItem, pair.code, segDeptHint),
-            }));
-
-      const perSessionQty =
-        activeSessionEntries.length > 1 &&
-        perPatientTotalQty >= activeSessionEntries.length &&
-        perPatientTotalQty % activeSessionEntries.length === 0
-          ? Math.max(1, Math.floor(perPatientTotalQty / activeSessionEntries.length))
-          : perPatientTotalQty;
-
-      for (const { sessItem, matchResult } of activeSessionEntries) {
-        const matchedOrder = matchResult.order;
-        const orderedQty = matchedOrder ? Math.max(1, Number(matchedOrder.quantity) || 1) : null;
-        const effectiveQty =
-          actionType === 'DECREASE' && orderedQty !== null
-            ? Math.min(perSessionQty, orderedQty)
-            : perSessionQty;
-
-        const resolvedDept = matchedOrder?.dept || matchHospitalDepartment(segDeptHint, filterDept);
-        const resolvedSessionCode = sessItem || matchedOrder?.meal_session || defaultSession;
-        const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === resolvedSessionCode);
-        const resolvedDietCode = pair.code || dietMeta.fullCode || matchedOrder?.hospital_diet_code || 'BT01';
-        const signedQty = actionType === 'DECREASE' ? -effectiveQty : effectiveQty;
-        const statusNote = matchedOrder ? 'Ok' : 'Lỗi không có danh sách';
-
-        rows.push({
-          adjustment_date: orderDate,
-          department_name: resolvedDept,
-          meal_type: `${sessionObj?.label || resolvedSessionCode} [${resolvedDietCode}]`,
-          quantity: signedQty,
-          reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${pName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Ghi chú: ${statusNote} · Gốc: ${work}`,
-          _meta: {
-            dept: resolvedDept,
-            actionType,
-            dietCode: resolvedDietCode,
-            sessionCode: resolvedSessionCode,
-            sessionLabel: sessionObj?.label || resolvedSessionCode,
-            patientName: pName,
-            birthYear,
-            qty: effectiveQty,
-            signedQty,
-            orderDate,
-            matchedOrderId: matchedOrder?.id || null,
-            matchedOrderCurrentQty: matchedOrder ? Number(matchedOrder.quantity) || 0 : null,
-            matchedOrderNotes: matchedOrder?.notes || '',
-            matchCount: matchResult.matchCount,
-            totalPatientRows: matchResult.totalPatientRows,
-            statusNote,
-          },
-        });
-      }
-    }
-  }
-}
-const perPatientSeen = {};
-for (let idxR = 0; idxR < rows.length; idxR++) {
-  const m = rows[idxR]._meta || {};
-  const key = normalizeVietnameseName(m.patientName || '');
-  if (key && m.totalPatientRows > 0) {
-    const seq = (perPatientSeen[key] || 0) + 1;
-    perPatientSeen[key] = seq;
-    rows[idxR]._meta = { ...m, matchCount: Math.min(seq, m.totalPatientRows) };
-  }
-}
-
-if (rows.length === 0) {
-  toast.error('Chưa bóc tách được dòng nào.');
-  return;
-}
-
-setParseTimestampLabel(
-  new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-);
-setShowAddMissingPatient(false);
-setParsedNutritionRows(rows);
-setEditingNutritionIndex(null);
-
-const totalNet = rows.reduce((s, r) => s + (Number(r.quantity) || 0), 0);
-const deptSet = Array.from(new Set(rows.map((r) => r._meta?.dept).filter(Boolean)));
-const sessionSet = Array.from(new Set(rows.map((r) => r._meta?.sessionLabel).filter(Boolean)));
-const detailLines = rows
-  .map((r, idx) => {
-    const m = r._meta || {};
-    return `${idx + 1}. ${m.patientName}${m.birthYear ? ` (${m.birthYear})` : ''} - ${m.dept} - ${m.dietCode} (${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất)`;
-  })
-  .join('\n');
-
-setTelegramPreviewText(
-  buildDefaultTelegramSummary({
-    modeTitle: 'TIN NHẮN DINH DƯỠNG',
-    dept: deptSet.join(', '),
-    sessionLabel: sessionSet.join(', '),
-    orderDate,
-    ticketNumber: 'ZALO-DD',
-    totalMeals: totalNet,
-    detailSummary: '\n' + detailLines,
-  })
-);
-toast.success(`Đã bóc tách ${rows.length} mục.`);
-
-```
-
-};
-
-const handleConfirmNutritionInsert = async () => {
-if (!parsedNutritionRows.length) return;
-setNutritionSaving(true);
-try {
-const orderBackups = \[\];
-const newOrdersToInsert = \[\];
-const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-
-```
-  for (const row of parsedNutritionRows) {
-    const m = row._meta || {};
-    if (m.matchedOrderId) {
-      const prevQty = Number(m.matchedOrderCurrentQty) || 0;
-      const nextQty = Math.max(0, prevQty + (Number(m.signedQty) || 0));
-      const updatedNotes = `[DD ${nowStr}: ${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất] ${m.matchedOrderNotes || ''}`.trim();
-
-      const { data: fullRowData } = await supabase
-        .from('hnm_therapeutic_orders')
-        .select('*')
-        .eq('id', m.matchedOrderId)
-        .single();
-
-      const wasDeleted = m.actionType === 'DECREASE' || nextQty <= 0;
-      orderBackups.push({
-        id: m.matchedOrderId,
-        quantity: prevQty,
-        notes: m.matchedOrderNotes || '',
-        fullRow: fullRowData || null,
-        wasDeleted,
-      });
-
-      if (wasDeleted) {
-        const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', m.matchedOrderId);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('hnm_therapeutic_orders')
-          .update({ quantity: nextQty, notes: updatedNotes })
-          .eq('id', m.matchedOrderId);
-        if (error) throw error;
-      }
-    } else if (m.actionType === 'INCREASE' && Number(m.qty) > 0) {
-      const dietMeta = parseHospitalDietCode(m.dietCode);
-      newOrdersToInsert.push({
-        patient_pid: `DD-${Date.now().toString().slice(-6)}`,
-        patient_name: m.patientName,
-        department: m.dept,
-        room_bed: 'Bổ sung Dinh Dưỡng',
-        hospital_diet_code: dietMeta.fullCode || m.dietCode,
-        diet_code: `${dietMeta.fullCode || m.dietCode} (${dietMeta.groupName})`,
-        quantity: Number(m.qty) || 1,
-        unit_price: dietMeta.unitPrice || 30700,
-        notes: `[BỔ SUNG DD ${nowStr}] ${dietMeta.nutrition || ''}`.trim(),
-        ticket_number: `DD-${Date.now().toString().slice(-6)}`,
-        meal_session: m.sessionCode || 'SESSION_05',
-        order_date: m.orderDate || filterDate,
-        status: 'Pending',
-      });
-    }
-  }
-
-  let insertedOrderIds = [];
-  if (newOrdersToInsert.length > 0) {
-    const { data: insOrders, error } = await supabase
-      .from('hnm_therapeutic_orders')
-      .insert(newOrdersToInsert)
-      .select('id');
-    if (error) throw error;
-    insertedOrderIds = (insOrders || []).map((x) => x.id).filter(Boolean);
-  }
-
-  const dbPayload = parsedNutritionRows.map(({ _meta, ...rest }) => rest);
-  const { data: insAdj, error: adjErr } = await supabase
-    .from('hnm_meal_adjustments')
-    .insert(dbPayload)
-    .select('id');
-  if (adjErr) throw adjErr;
-
-  setLastNutritionSnapshot({
-    orderBackups,
-    insertedOrderIds,
-    adjustmentIds: (insAdj || []).map((x) => x.id).filter(Boolean),
-    label: `${parsedNutritionRows.length} mục (${parsedNutritionRows.map((r) => r._meta?.patientName).join(', ')})`,
-  });
-
-  if (telegramPreviewText?.trim()) {
-    await sendTelegramRawMessage(telegramPreviewText.trim());
-  }
-
-  toast.success('Đã cập nhật bảng y lệnh & gửi Telegram!');
-  setParsedNutritionRows([]);
-  setNutritionRawText('');
-  setTelegramPreviewText('');
-  await fetchMeals();
-} catch (err) {
-  toast.error('Lỗi lưu biến động Dinh Dưỡng: ' + err.message);
-} finally {
-  setNutritionSaving(false);
-}
-
-```
-
-};
-
-const handleRestoreLastNutritionSnapshot = async () => {
-if (!lastNutritionSnapshot) return;
-setRestoringSnapshot(true);
-try {
-for (const item of lastNutritionSnapshot.orderBackups || \[\]) {
-if (item.wasDeleted && item.fullRow) {
-const { error } = await supabase.from('hnm_therapeutic_orders').insert(\[item.fullRow\]);
-if (error) throw error;
-} else {
-const { error } = await supabase
-.from('hnm_therapeutic_orders')
-.update({ quantity: item.quantity, notes: item.notes })
-.eq('id', item.id);
-if (error) throw error;
-}
-}
-if (lastNutritionSnapshot.insertedOrderIds?.length > 0) {
-const { error } = await supabase
-.from('hnm_therapeutic_orders')
-.delete()
-.in('id', lastNutritionSnapshot.insertedOrderIds);
-if (error) throw error;
-}
-if (lastNutritionSnapshot.adjustmentIds?.length > 0) {
-const { error } = await supabase
-.from('hnm_meal_adjustments')
-.delete()
-.in('id', lastNutritionSnapshot.adjustmentIds);
-if (error) throw error;
-}
-toast.success(`Đã phục hồi lệnh: ${lastNutritionSnapshot.label}`);
-setLastNutritionSnapshot(null);
-await fetchMeals();
-} catch (err) {
-toast.error('Lỗi phục hồi lệnh: ' + err.message);
-} finally {
-setRestoringSnapshot(false);
-}
-};
-
-const handleImportMultiPdfInModal = async () => {
-if (!modalPdfFiles || modalPdfFiles.length === 0) {
-toast.warning('Vui lòng chọn 1 hoặc nhiều file PDF phiếu báo thêm.');
-return;
-}
-setModalPdfBusy(true);
-try {
-const parsed = await parseClinicalPdfOrZipFiles(modalPdfFiles);
-const records = parsed.records || \[\];
-if (!records.length) throw new Error('Không đọc được dòng y lệnh hợp lệ từ các file PDF đã chọn.');
-
-```
-  const totalMeals = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
-  const { data: insertedRows, error } = await supabase
-    .from('hnm_therapeutic_orders')
-    .insert(records)
-    .select('id');
-  if (error) throw error;
-
-  const fileNamesSummary = modalPdfFiles.map((f) => f.name).join(', ');
-  const fileDetails = parsed.fileDetails || modalPdfFiles.map((f) => ({
-    fileName: f.name,
-    department: '',
-    orderDate: first?.order_date || filterDate,
-    rowCount: 0,
-    totalMeals: 0,
-  }));
-  const batchId = `${Date.now()}`;
-  const importedAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const insertedIdList = (insertedRows || []).map((x) => x.id).filter(Boolean);
-
-  setLastPdfBatch({
-    batchId,
-    ids: insertedIdList,
-    label: `${modalPdfFiles.length} file PDF (${records.length} dòng / ${totalMeals} suất)`,
-    fileDetails,
-  });
-
-  setPdfImportHistory((prev) => [
-    {
-      batchId,
-      importedAt,
-      rowCount: records.length,
-      totalMeals,
-      fileDetails,
-    },
-    ...prev,
-  ]);
-
-  const first = records[0];
-  const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === first.meal_session);
-  await sendTelegramOrderAlert({
-    modeTitle: 'PDF PHIẾU BÁO THÊM',
-    dept: first.department || matchHospitalDepartment('', filterDept),
-    sessionLabel: sessionObj?.label || first.meal_session,
-    orderDate: first.order_date || filterDate,
-    ticketNumber: first.ticket_number || `${modalPdfFiles.length} PDF`,
-    totalMeals,
-    detailSummary: `${fileNamesSummary} (${records.length} dòng BN)`,
-  });
-
-  toast.success(`Đã chèn nối tiếp ${records.length} dòng (${totalMeals} suất) từ ${modalPdfFiles.length} file PDF & báo Telegram!`);
-  if (first.order_date) setFilterDate(first.order_date);
-  setModalPdfFiles([]);
-  await fetchMeals();
-} catch (err) {
-  toast.error('Lỗi nhập PDF phiếu thêm: ' + err.message);
-} finally {
-  setModalPdfBusy(false);
-}
-
-```
-
-};
-
-const handleDeleteLastPdfBatch = async () => {
-if (!lastPdfBatch?.ids?.length) return;
-setDeletingPdfBatch(true);
-try {
-const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', lastPdfBatch.ids);
-if (error) throw error;
-toast.success(`Đã xóa lô: ${lastPdfBatch.label}`);
-if (lastPdfBatch.batchId) {
-setPdfImportHistory((prev) => prev.filter((item) => item.batchId !== lastPdfBatch.batchId));
-}
-setLastPdfBatch(null);
-await fetchMeals();
-} catch (err) {
-toast.error('Lỗi xóa lô PDF: ' + err.message);
-} finally {
-setDeletingPdfBatch(false);
-}
-};
-
-const handleSave = async () => {
-if (!form.patient_name || !form.bed) {
-toast.error('Nhập tên bệnh nhân và giường');
-return;
-}
-const dietMeta = parseHospitalDietCode(form.hospital_diet_code);
-const therapeuticForm = {
-patient_pid: form.patient_pid || `BN-${Date.now()}`,
-patient_name: form.patient_name,
-department: form.dept,
-room_bed: form.bed,
-hospital_diet_code: dietMeta.fullCode,
-diet_code: form.formula || `${dietMeta.fullCode} (${dietMeta.groupName})`,
-quantity: Number(form.quantity) || 1,
-date_of_birth: form.date_of_birth || null,
-unit_price: Number(form.unit_price) || dietMeta.unitPrice,
-notes: form.notes || dietMeta.nutrition || null,
-ticket_number: form.ticket_number || `PN-${Date.now().toString().slice(-6)}`,
-meal_session: form.meal_session || 'SESSION_03',
-order_date: form.order_date || todayIso(),
-};
-
-```
-try {
-  const { error } = editingId
-    ? await supabase.from('hnm_therapeutic_orders').update(therapeuticForm).eq('id', editingId)
-    : await supabase.from('hnm_therapeutic_orders').insert([{ ...therapeuticForm, status: 'Pending' }]);
-  if (error) throw error;
-
-  if (!editingId) {
-    const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === therapeuticForm.meal_session);
-    await sendTelegramOrderAlert({
-      modeTitle: 'THÊM 1 SUẤT LẺ',
-      dept: therapeuticForm.department,
-      sessionLabel: sessionObj?.label || therapeuticForm.meal_session,
-      orderDate: therapeuticForm.order_date,
-      ticketNumber: therapeuticForm.ticket_number,
-      totalMeals: therapeuticForm.quantity,
-      detailSummary: `${therapeuticForm.patient_name} (${therapeuticForm.hospital_diet_code} x${therapeuticForm.quantity}) - ${therapeuticForm.room_bed}`,
-    });
-  }
-  toast.success(editingId ? 'Đã cập nhật y lệnh' : 'Đã thêm y lệnh & gửi Telegram');
-  setShowOrderModal(false);
-  await fetchMeals();
-} catch (error) {
-  toast.error(`Không lưu được y lệnh: ${error.message}`);
-}
-
-```
-
-};
-
-const handleSaveCharity = async () => {
-if (!String(charityForm.sponsor_name || '').trim()) {
-toast.error('Nhập Nguồn tài trợ / Mạnh thường quân');
-return;
-}
-const qtyVal = Math.max(1, Number(charityForm.quantity) || 1);
-const priceVal = Math.max(0, Number(charityForm.unit_price) || 0);
-const dietCodeStr = String(charityForm.hospital_diet_code || 'BT01-11').trim();
-const dietMeta = parseHospitalDietCode(dietCodeStr);
-const sessCode = charityForm.meal_session || 'SESSION_03';
-const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
-const ordDate = charityForm.order_date || todayIso();
-
-```
-setCharitySaving(true);
-try {
-  const payload = {
-    patient_pid: `TT-${Date.now().toString().slice(-6)}`,
-    patient_name: `[TU_THIEN] ${String(charityForm.sponsor_name).trim()}`,
-    department: charityForm.dept || DEPARTMENT_ORDER[0],
-    room_bed: 'Suất từ thiện (TU_THIEN)',
-    hospital_diet_code: dietCodeStr,
-    diet_code: `TU_THIEN - ${dietCodeStr} (${dietMeta.groupName || 'Suất từ thiện'})`,
-    quantity: qtyVal,
-    unit_price: priceVal,
-    notes: `[TU_THIEN] Nguồn: ${String(charityForm.sponsor_name).trim()}${charityForm.notes ? ` · ${String(charityForm.notes).trim()}` : ''}`,
-    ticket_number: `TT-${Date.now().toString().slice(-6)}`,
-    meal_session: sessCode,
-    order_date: ordDate,
-    status: 'Pending',
-  };
-
-  const { error } = await supabase.from('hnm_therapeutic_orders').insert([payload]);
-  if (error) throw error;
-
-  const msgText =
-    `*[SUẤT TỪ THIỆN]*\n` +
-    `🎁 *Nguồn tài trợ / MTQ:* ${String(charityForm.sponsor_name).trim()}\n` +
-    `🏥 *Khoa nhận:* ${payload.department}\n` +
-    `📅 *Ngày ăn:* ${formatDate(ordDate)} · *Khung:* ${sessObj?.label || sessCode}\n` +
-    `🍜 *Chế độ:* \`${dietCodeStr}\` · *Số lượng:* *${qtyVal} suất* · *Đơn giá:* *${formatMoney(priceVal)} đ*\n` +
-    `📝 *Ghi chú / Đối tượng nhận:* ${String(charityForm.notes || '').trim() || '---'}`;
-
-  await sendTelegramRawMessage(msgText);
-
-  toast.success('Đã lưu Suất từ thiện (TU_THIEN) & gửi Telegram!');
-  setShowOrderModal(false);
-  setCharityForm((prev) => ({
-    ...prev,
-    order_date: filterDate || todayIso(),
+  const [meals, setMeals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [reconciliation, setReconciliation] = useState(null);
+  const [qcAdjustments, setQcAdjustments] = useState([]);
+  const [handoverSlips, setHandoverSlips] = useState([]);
+  const [selectedDeliveryMeal, setSelectedDeliveryMeal] = useState(null);
+  const [fetchError, setFetchError] = useState(null);
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterDept, setFilterDept] = useState('ALL');
+  const [filterSession, setFilterSession] = useState('ALL');
+  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [filterDate, setFilterDate] = useState(todayIso);
+
+  const [showOrderModal, setShowOrderModal] = useState(false);
+  const [deliveryOrder, setDeliveryOrder] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const [modalMode, setModalMode] = useState('SINGLE');
+  const [charityForm, setCharityForm] = useState(() => ({
+    order_date: todayIso(),
+    meal_session: 'SESSION_03',
     sponsor_name: '',
+    dept: DEPARTMENT_ORDER[0],
+    hospital_diet_code: 'BT01-11',
     quantity: 1,
     unit_price: 0,
     notes: '',
   }));
-  await fetchMeals();
-} catch (err) {
-  toast.error('Không lưu được suất từ thiện: ' + (err?.message || 'Lỗi kết nối'));
-} finally {
-  setCharitySaving(false);
-}
+  const [charitySaving, setCharitySaving] = useState(false);
 
-```
+  const [modalPdfFiles, setModalPdfFiles] = useState([]);
+  const [modalPdfBusy, setModalPdfBusy] = useState(false);
+  const [lastPdfBatch, setLastPdfBatch] = useState(null);
+  const [deletingPdfBatch, setDeletingPdfBatch] = useState(false);
+  const [pdfImportHistory, setPdfImportHistory] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('hnm_pdf_import_history_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
-};
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('hnm_pdf_import_history_v1', JSON.stringify(pdfImportHistory));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [pdfImportHistory]);
 
-const handlePrintBatchTickets = () => {
-const targets = filteredMeals.filter(
-(m) => selectedIds.includes(m.id) && !m.isAggregated && Number(m.quantity) > 0
-);
-if (targets.length === 0) {
-toast.warning('Vui lòng tick chọn ít nhất 1 dòng bệnh nhân để in loạt phiếu.');
-return;
-}
-const printWindow = window.open('', '\_blank');
-if (!printWindow) return;
-const now = new Date();
-const totalQty = targets.reduce((s, m) => s + (Number(m.quantity) || 1), 0);
-const totalPrice = targets.reduce((s, m) => s + (Number(m.quantity) || 1) \* (Number(m.unit_price) || 0), 0);
-const rowsHtml = targets
-.map(
-(m, idx) => ` <tr> <td style="text-align:center">${idx + 1}</td> <td style="text-align:center">${m.patient_pid}</td> <td>${m.patient_name}</td> <td style="text-align:center">${formatDate(m.date_of_birth)}</td> <td>${m.room_bed}</td> <td>${m.notes || m.hospital_diet_code}</td> <td style="text-align:center">${m.quantity}</td> <td style="text-align:right">${formatMoney(m.unit_price)}</td> <td></td> </tr>`
-)
-.join('');
+  const [nutritionRawText, setNutritionRawText] = useState('');
+  const [parsedNutritionRows, setParsedNutritionRows] = useState([]);
+  const [nutritionSaving, setNutritionSaving] = useState(false);
+  const [telegramPreviewText, setTelegramPreviewText] = useState('');
+  const [lastNutritionSnapshot, setLastNutritionSnapshot] = useState(null);
+  const [restoringSnapshot, setRestoringSnapshot] = useState(false);
+  const [editingNutritionIndex, setEditingNutritionIndex] = useState(null);
+  const [parseTimestampLabel, setParseTimestampLabel] = useState('');
+  const [showAddMissingPatient, setShowAddMissingPatient] = useState(false);
+  const [extraPatientName, setExtraPatientName] = useState('');
+  const [extraPatientDietCode, setExtraPatientDietCode] = useState('GO01');
+  const [extraPatientSession, setExtraPatientSession] = useState('SESSION_05');
+  const [extraPatientQty, setExtraPatientQty] = useState(-1);
 
-```
-printWindow.document.write(`
-  <html><head><title>In loạt phiếu báo ăn</title>
-  <style>
-    body { font-family: 'Times New Roman', Times, serif; padding: 20px; font-size: 14px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #000; padding: 4px 6px; }
-    th { background: #e2efda; text-align: center; }
-  </style></head><body>
-  <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong></div>
-  <h2 style="text-align:center">PHIẾU BÁO ĂN (DANH SÁCH ĐÃ CHỌN)</h2>
-  <div>Ngày ăn: ${formatDate(filterDate)} · Số dòng: ${targets.length}</div>
-  <table><thead><tr><th>STT</th><th>Mã ĐT</th><th>Họ tên</th><th>Ngày sinh</th><th>Buồng/Giường</th><th>Suất ăn</th><th>SL</th><th>Đơn giá</th><th>Ghi chú</th></tr></thead>
-  <tbody>${rowsHtml}</tbody></table>
-  <div style="text-align:right;font-weight:bold;margin-top:10px">Tổng suất: ${totalQty} · Thành tiền: ${formatMoney(totalPrice)} đ</div>
-  <div style="font-size:11px;margin-top:20px">In lúc: ${now.toLocaleTimeString('vi-VN')} ${now.toLocaleDateString('vi-VN')}</div>
-  </body></html>`);
-printWindow.document.close();
-printWindow.focus();
-setTimeout(() => printWindow.print(), 400);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [activeQaDept, setActiveQaDept] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-```
+  const fileInputRef = useRef(null);
+  const topScrollRef = useRef(null);
+  const tableScrollRef = useRef(null);
+  const syncingScrollRef = useRef(false);
+  const [tableScrollWidth, setTableScrollWidth] = useState(1200);
 
-};
+  const handleTopScroll = () => {
+    if (syncingScrollRef.current) return;
+    syncingScrollRef.current = true;
+    if (tableScrollRef.current && topScrollRef.current) {
+      tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+    }
+    requestAnimationFrame(() => {
+      syncingScrollRef.current = false;
+    });
+  };
 
-const handlePrintBatchLabels = () => {
-const targets = filteredMeals.filter(
-(m) => selectedIds.includes(m.id) && !m.isAggregated && Number(m.quantity) > 0
-);
-if (targets.length === 0) {
-toast.warning('Vui lòng tick chọn ít nhất 1 dòng bệnh nhân để in loạt tem suất ăn.');
-return;
-}
-const labelWin = window.open('', '\_blank', 'width=520,height=600');
-if (!labelWin) return;
+  const handleTableScroll = () => {
+    if (syncingScrollRef.current) return;
+    syncingScrollRef.current = true;
+    if (topScrollRef.current && tableScrollRef.current) {
+      topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    }
+    requestAnimationFrame(() => {
+      syncingScrollRef.current = false;
+    });
+  };
 
-```
-const labelsHtml = targets
-  .map((meal) => {
+  const fetchQcAdjustments = useCallback(async (targetDate) => {
+    try {
+      let query = supabase.from('hnm_meal_adjustments').select('*');
+      if (targetDate) query = query.eq('adjustment_date', targetDate);
+      const { data, error } = await query;
+      if (error) throw error;
+      setQcAdjustments(data || []);
+
+      let slipQuery = supabase.from('hnm_handover_slips').select('*');
+      if (targetDate) slipQuery = slipQuery.eq('handover_date', targetDate);
+      const { data: slipData, error: slipErr } = await slipQuery;
+      if (!slipErr) {
+        setHandoverSlips(slipData || []);
+      }
+    } catch (err) {
+      console.error('Lỗi tải biến động QC / biên bản giao nhận:', err);
+    }
+  }, []);
+
+  const fetchMeals = useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    setSelectedIds([]);
+    try {
+      const { data, error } = await supabase
+        .from('hnm_therapeutic_orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setMeals((data || []).map(normalizeTherapeuticOrder));
+      await fetchQcAdjustments(filterDate);
+    } catch (error) {
+      setFetchError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchQcAdjustments, filterDate]);
+
+  useEffect(() => {
+    fetchMeals();
+    const unsubscribe = subscribeWithRetry(
+      () =>
+        supabase
+          .channel('clinical-meals-sync')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchMeals),
+      { label: 'Y lệnh realtime', onReconnect: fetchMeals }
+    );
+    return () => unsubscribe();
+  }, [fetchMeals]);
+
+  const dateMeals = useMemo(
+    () => meals.filter((m) => !filterDate || m.order_date === filterDate),
+    [meals, filterDate]
+  );
+
+  const sessionMeals = useMemo(
+    () =>
+      dateMeals.filter(
+        (m) => filterSession === 'ALL' || m.meal_session === filterSession
+      ),
+    [dateMeals, filterSession]
+  );
+
+  const deliveredCount = useMemo(
+    () => sessionMeals.filter((m) => m.status === 'DELIVERED').length,
+    [sessionMeals]
+  );
+
+  const undeliveredCount = useMemo(
+    () => sessionMeals.filter((m) => m.status !== 'DELIVERED').length,
+    [sessionMeals]
+  );
+
+  const deliverySummaryStats = useMemo(() => {
+    const activeOrders = sessionMeals.filter(
+      (m) => !['CANCELLED'].includes(m.status) && Number(m.quantity || 0) > 0
+    );
+    const totalMeals = activeOrders.reduce((s, m) => s + (Number(m.quantity) || 0), 0);
+    const deliveredMeals = activeOrders
+      .filter((m) => m.status === 'DELIVERED')
+      .reduce((s, m) => s + (Number(m.quantity) || 0), 0);
+    const pendingMeals = Math.max(0, totalMeals - deliveredMeals);
+
+    const deptStatusMap = {};
+    activeOrders.forEach((m) => {
+      const dKey = m.dept || 'Khoa lâm sàng';
+      if (!deptStatusMap[dKey]) deptStatusMap[dKey] = { totalQty: 0, deliveredQty: 0 };
+      const q = Number(m.quantity) || 0;
+      deptStatusMap[dKey].totalQty += q;
+      if (m.status === 'DELIVERED') deptStatusMap[dKey].deliveredQty += q;
+    });
+
+    const deptEntries = Object.values(deptStatusMap);
+    const totalWards = deptEntries.length;
+    const pendingWards = deptEntries.filter((d) => d.deliveredQty < d.totalQty).length;
+
+    return {
+      totalMeals,
+      deliveredMeals,
+      pendingMeals,
+      totalWards,
+      pendingWards,
+      rowCount: sessionMeals.length,
+    };
+  }, [sessionMeals]);
+
+  const filteredMeals = useMemo(() => {
+    const rank = (index) => (index === -1 ? Number.MAX_SAFE_INTEGER : index);
+    const keyword = searchTerm.trim().toLowerCase();
+
+    const filtered = meals.filter((m) => {
+      const matchSearch =
+        !keyword ||
+        m.patient_name?.toLowerCase().includes(keyword) ||
+        m.patient_pid?.toLowerCase().includes(keyword) ||
+        m.bed?.toLowerCase().includes(keyword) ||
+        m.hospital_diet_code?.toLowerCase().includes(keyword);
+      const matchDept = filterDept === 'ALL' || m.dept === filterDept;
+      const matchSession = filterSession === 'ALL' || m.meal_session === filterSession;
+      const matchDate = !filterDate || m.order_date === filterDate;
+      const matchStatus =
+        filterStatus === 'ALL' ||
+        (filterStatus === 'DELIVERED' && m.status === 'DELIVERED') ||
+        (filterStatus === 'UNDELIVERED' && m.status !== 'DELIVERED');
+
+      return matchSearch && matchDept && matchSession && matchDate && matchStatus;
+    });
+
+    return [...filtered].sort(
+      (a, b) => rank(DEPARTMENT_ORDER.indexOf(a.dept)) - rank(DEPARTMENT_ORDER.indexOf(b.dept))
+    );
+  }, [meals, searchTerm, filterDept, filterSession, filterDate, filterStatus]);
+
+  useEffect(() => {
+    const el = tableScrollRef.current;
+    if (el) {
+      setTableScrollWidth(el.scrollWidth || 1200);
+    }
+  }, [filteredMeals.length, loading]);
+
+  const deptAuditInfo = useMemo(() => {
+    const currentQtyMap = {};
+    meals.forEach((m) => {
+      const matchDate = !filterDate || m.order_date === filterDate;
+      const matchSession = filterSession === 'ALL' || m.meal_session === filterSession;
+      if (!matchDate || !matchSession) return;
+      const deptKey = m.dept || '';
+      if (!deptKey) return;
+      currentQtyMap[deptKey] = (currentQtyMap[deptKey] || 0) + (Number(m.quantity) || 0);
+    });
+
+    const decreaseStepsMap = {};
+    let totalDecreaseSum = 0;
+
+    (qcAdjustments || []).forEach((adj) => {
+      const matchDate = !filterDate || adj.adjustment_date === filterDate;
+      if (!matchDate) return;
+      const q = Number(adj.quantity) || 0;
+      if (q >= 0) return;
+
+      if (filterSession !== 'ALL') {
+        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
+        const mealTypeStr = String(adj.meal_type || '');
+        if (sessObj && mealTypeStr && !mealTypeStr.includes(sessObj.label) && !mealTypeStr.includes(filterSession)) {
+          return;
+        }
+      }
+
+      const deptKey = adj.department_name || '';
+      if (!deptKey) return;
+      const absDrop = Math.abs(q);
+      if (!decreaseStepsMap[deptKey]) decreaseStepsMap[deptKey] = [];
+      decreaseStepsMap[deptKey].push(absDrop);
+      totalDecreaseSum += absDrop;
+    });
+
+    const patientChangesMap = {};
+    (qcAdjustments || []).forEach((adj) => {
+      const matchDate = !filterDate || adj.adjustment_date === filterDate;
+      if (!matchDate) return;
+      const q = Number(adj.quantity) || 0;
+      if (q === 0) return;
+
+      if (filterSession !== 'ALL') {
+        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
+        const mealTypeStr = String(adj.meal_type || '');
+        if (sessObj && mealTypeStr && !mealTypeStr.includes(sessObj.label) && !mealTypeStr.includes(filterSession)) {
+          return;
+        }
+      }
+
+      const deptKey = adj.department_name || '';
+      if (!deptKey) return;
+      const reasonStr = String(adj.reason || '');
+      const bnMatch = /BN:\s*([^·]+)/i.exec(reasonStr);
+      const patientLabel = bnMatch ? bnMatch[1].trim() : (adj.meal_type || 'Bệnh nhân');
+      const codeMatch = /Mã:\s*([^·]+)/i.exec(reasonStr);
+      const dietCodeLabel = codeMatch ? codeMatch[1].trim() : '';
+
+      if (!patientChangesMap[deptKey]) patientChangesMap[deptKey] = [];
+      patientChangesMap[deptKey].push({
+        patientName: patientLabel,
+        dietCode: dietCodeLabel,
+        mealType: adj.meal_type || '',
+        delta: q,
+        rawReason: reasonStr,
+      });
+    });
+
+    const result = {};
+    DEPARTMENT_ORDER.forEach((deptKey) => {
+      const curr = currentQtyMap[deptKey] || 0;
+      const steps = decreaseStepsMap[deptKey] || [];
+      const changes = patientChangesMap[deptKey] || [];
+      if (steps.length > 0) {
+        const droppedTotal = steps.reduce((acc, n) => acc + n, 0);
+        const initialBeforeDrops = curr + droppedTotal;
+        result[deptKey] = {
+          count: curr,
+          hasReduction: true,
+          formula: `${initialBeforeDrops}-${steps.join('-')}`,
+          patientChanges: changes,
+        };
+      } else {
+        result[deptKey] = {
+          count: curr,
+          hasReduction: false,
+          formula: `${curr}`,
+          patientChanges: changes,
+        };
+      }
+    });
+
+    return {
+      byDept: result,
+      hasAnyReduction: totalDecreaseSum > 0,
+      totalDecreaseSum,
+    };
+  }, [meals, qcAdjustments, filterDate, filterSession]);
+
+  const remainingTableMeals = useMemo(
+    () => sessionMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
+    [sessionMeals]
+  );
+
+  const qcDeltaQty = useMemo(
+    () =>
+      qcAdjustments
+        .filter((a) => !filterDate || a.adjustment_date === filterDate)
+        .reduce((sum, a) => sum + (Number(a.quantity) || 0), 0),
+    [qcAdjustments, filterDate]
+  );
+
+  const selectableFilteredMeals = useMemo(
+    () => filteredMeals.filter((m) => m.status !== 'DELIVERED'),
+    [filteredMeals]
+  );
+
+  const allSelectableChecked =
+    selectableFilteredMeals.length > 0 &&
+    selectableFilteredMeals.every((m) => selectedIds.includes(m.id));
+
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      const ids = selectableFilteredMeals.map((m) => m.id);
+      setSelectedIds(ids);
+      if (deliveredCount > 0) {
+        toast.info(`Đã bỏ qua ${deliveredCount} y lệnh ĐÃ GIAO để tránh lỗi khóa dữ liệu.`);
+      }
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleSelectOne = (meal) => {
+    if (meal.status === 'DELIVERED') {
+      toast.warning('Y lệnh đã giao đang được bảo vệ; không nên xóa gộp.');
+      return;
+    }
+    setSelectedIds((prev) => (prev.includes(meal.id) ? prev.filter((i) => i !== meal.id) : [...prev, meal.id]));
+  };
+
+  const handleSelectUndeliveredOfDate = () => {
+    const ids = dateMeals.filter((m) => m.status !== 'DELIVERED').map((m) => m.id);
+    setSelectedIds(ids);
+    if (ids.length === 0) {
+      toast.info('Tất cả y lệnh của ngày này đã giao.');
+    } else {
+      toast.success(`Đã chọn ${ids.length} y lệnh chưa giao của ngày ${formatDate(filterDate)}.`);
+    }
+  };
+
+  const syncAdjustmentsOnDelete = async (removedMeals, isDeletingAllForDate) => {
+    if (isDeletingAllForDate && filterDate) {
+      await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', filterDate);
+      return;
+    }
+    const removedNames = new Set(
+      removedMeals
+        .filter((m) => !m.isAggregated && m.patient_name)
+        .map((m) => normalizeVietnameseName(m.patient_name))
+    );
+    const targetDate = filterDate || removedMeals[0]?.order_date;
+    if (!targetDate || removedNames.size === 0) return;
+
+    const { data: adjList } = await supabase
+      .from('hnm_meal_adjustments')
+      .select('id, reason')
+      .eq('adjustment_date', targetDate);
+
+    const idsToDrop = (adjList || [])
+      .filter((a) => {
+        const normR = normalizeVietnameseName(a.reason || '');
+        return Array.from(removedNames).some((nm) => nm && normR.includes(nm));
+      })
+      .map((a) => a.id);
+
+    if (idsToDrop.length > 0) {
+      await supabase.from('hnm_meal_adjustments').delete().in('id', idsToDrop);
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+    const deliveredInSelection = meals.filter((m) => selectedIds.includes(m.id) && m.status === 'DELIVERED');
+    const deletableIds = selectedIds.filter((id) => !deliveredInSelection.some((d) => d.id === id));
+
+    if (deletableIds.length === 0) {
+      toast.warning('Các y lệnh đang chọn đều đã giao nên hệ thống chặn xóa.');
+      return;
+    }
+
+    const isDeletingAllForDate = undeliveredCount > 0 && deletableIds.length >= undeliveredCount;
+    const msg = isDeletingAllForDate
+      ? `Xóa ${deletableIds.length} y lệnh chưa giao của ngày ${formatDate(filterDate)} (giữ lại ${deliveredCount} y lệnh đã giao)?`
+      : `Xóa ${deletableIds.length} y lệnh đã chọn${deliveredInSelection.length > 0 ? ` (bỏ qua ${deliveredInSelection.length} y lệnh đã giao)` : ''}?`;
+
+    if (!window.confirm(msg)) return;
+
+    setIsDeleting(true);
+    try {
+      const removedMeals = meals.filter((m) => deletableIds.includes(m.id));
+      const chunkSize = 80;
+      for (let i = 0; i < deletableIds.length; i += chunkSize) {
+        const chunk = deletableIds.slice(i, i + chunkSize);
+        const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', chunk);
+        if (error) throw error;
+      }
+
+      await syncAdjustmentsOnDelete(removedMeals, isDeletingAllForDate && deliveredCount === 0);
+      toast.success(`Đã xóa ${deletableIds.length} y lệnh.`);
+      setSelectedIds([]);
+      await fetchMeals();
+    } catch (error) {
+      toast.error(`Lỗi xóa: ${error.message}`);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleDelete = async (meal) => {
+    if (meal.status === 'DELIVERED') {
+      toast.warning('Y lệnh này đã giao. Vui lòng kiểm tra kỹ trước khi thao tác.');
+    }
+    if (!window.confirm('Xóa y lệnh này và đồng bộ biến động liên quan ở Bếp B1 / Điều chỉnh?')) return;
+    try {
+      const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
+      if (error) throw error;
+      await syncAdjustmentsOnDelete([meal], false);
+      toast.success('Đã xóa y lệnh & đồng bộ dữ liệu.');
+      setSelectedIds((prev) => prev.filter((id) => id !== meal.id));
+      await fetchMeals();
+    } catch (error) {
+      toast.error(`Không xóa được: ${error.message}`);
+    }
+  };
+
+  const handleFileUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setImporting(true);
+    try {
+      const firstFile = files[0];
+      const lowerName = firstFile.name.toLowerCase();
+
+      let recordsToInsert = [];
+      let detectedOrderDate = filterDate;
+      let summaryBanner = '';
+      let sourceLabel = '';
+      let fileCount = 1;
+
+      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+        const parsed = await parseHisMatrixExcel(firstFile, filterDate);
+        recordsToInsert = parsed.records || [];
+        detectedOrderDate = parsed.orderDate || filterDate;
+        sourceLabel = 'Excel HIS';
+        const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+        summaryBanner = `Excel HIS ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng)`;
+      } else if (lowerName.endsWith('.zip')) {
+        const parsed = await parseClinicalPdfOrZipFiles([firstFile]);
+        recordsToInsert = parsed.records || [];
+        detectedOrderDate = recordsToInsert[0]?.order_date || filterDate;
+        sourceLabel = 'ZIP';
+        fileCount = parsed.processedPdfCount || 1;
+        const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+        summaryBanner = `Gói ZIP (${fileCount} phiếu) ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng bệnh nhân)`;
+      } else if (lowerName.endsWith('.pdf')) {
+        throw new Error('File PDF lẻ vui lòng nhập qua nút "+ Bổ sung Y lệnh" -> tab "2. Phiếu thêm".');
+      } else {
+        throw new Error('Định dạng chưa hỗ trợ. Vui lòng chọn file .zip hoặc Excel (.xlsx/.xls/.csv).');
+      }
+
+      if (!recordsToInsert.length) {
+        throw new Error('Không có dòng y lệnh hợp lệ để nhập.');
+      }
+
+      const chunkSize = 200;
+      for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
+        const { error } = await supabase
+          .from('hnm_therapeutic_orders')
+          .insert(recordsToInsert.slice(i, i + chunkSize));
+        if (error) throw error;
+      }
+
+      const totalMealsImported = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+      const deptSet = new Set(recordsToInsert.map((r) => r.department || r.dept).filter(Boolean));
+      setReconciliation({
+        sourceLabel,
+        fileCount,
+        orderDate: detectedOrderDate,
+        rowCount: recordsToInsert.length,
+        totalMeals: totalMealsImported,
+        deptCount: deptSet.size,
+        importedAt: new Date().toLocaleTimeString('vi-VN'),
+      });
+
+      if (detectedOrderDate) setFilterDate(detectedOrderDate);
+      toast.success(`Nhập thành công ${summaryBanner}`);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi import: ' + err.message);
+    } finally {
+      setImporting(false);
+      e.target.value = null;
+    }
+  };
+
+  const handleExportXLSX = () => {
+    if (!filteredMeals || filteredMeals.length === 0) {
+      toast.warning('Không có dữ liệu y lệnh để xuất file Excel.');
+      return;
+    }
+
+    const now = new Date();
+    const exportedAtStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ngày ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+    const dateLabel = filterDate ? formatDate(filterDate) : 'Tất cả ngày';
+    const deptLabel = filterDept === 'ALL' ? 'Tất cả 22 Khoa lâm sàng' : filterDept;
+    const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
+    const sessionLabel = filterSession === 'ALL' ? 'Tất cả 6 khung giờ' : (sessionObj?.label || filterSession);
+    const statusLabel =
+      filterStatus === 'DELIVERED'
+        ? 'Đã giao'
+        : filterStatus === 'UNDELIVERED'
+          ? 'Chưa giao'
+          : 'Tất cả trạng thái';
+
+    const aoa = [
+      ['CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH'],
+      ['Dự án Bếp ăn & Căng tin – Bệnh viện Bạch Mai Cơ sở 2 (Ninh Bình)'],
+      [''],
+      ['BẢNG KÊ CHI TIẾT SUẤT ĂN BỆNH LÝ'],
+      [`Ngày ăn: ${dateLabel}   |   Khoa: ${deptLabel}   |   Khung giờ: ${sessionLabel}   |   Trạng thái: ${statusLabel}`],
+      [`Thời gian xuất báo cáo: ${exportedAtStr}`],
+      [''],
+      [
+        'STT',
+        'Ngày ăn',
+        'Khung giờ',
+        'Mã điều trị',
+        'Tên bệnh nhân',
+        'Khoa',
+        'Buồng/Giường',
+        'Mã suất ăn',
+        'Số lượng',
+        'Đơn giá',
+        'Thành tiền',
+        'Trạng thái',
+      ],
+    ];
+
+    const headerRowIndex = 8;
+    const firstDataRow = headerRowIndex + 1;
+
+    filteredMeals.forEach((m, idx) => {
+      const sObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.meal_session);
+      const hourLabel = sObj ? `${sObj.hourCode}h (${sObj.label})` : (m.meal_session || '');
+      const qty = Number(m.quantity) || 0;
+      const unitPrice = Number(m.unit_price) || 0;
+      const lineTotal = qty * unitPrice;
+      const stLabel =
+        qty === 0 || m.status === 'CANCELLED'
+          ? 'Đã hủy'
+          : (STATUS[m.status]?.label || m.status || 'Chờ xử lý');
+
+      aoa.push([
+        idx + 1,
+        formatDate(m.order_date),
+        hourLabel,
+        m.patient_pid || '',
+        m.patient_name || '',
+        m.dept || '',
+        m.room_bed || '',
+        m.hospital_diet_code || '',
+        qty,
+        unitPrice,
+        lineTotal,
+        stLabel,
+      ]);
+    });
+
+    const lastDataRow = firstDataRow + filteredMeals.length - 1;
+    const totalRowExcel = lastDataRow + 1;
+
+    aoa.push([
+      '',
+      '',
+      '',
+      '',
+      'TỔNG CỘNG',
+      '',
+      '',
+      `${filteredMeals.length} dòng`,
+      { f: `SUM(I${firstDataRow}:I${lastDataRow})` },
+      { f: `IF(I${totalRowExcel}>0,ROUND(K${totalRowExcel}/I${totalRowExcel},0),0)` },
+      { f: `SUM(K${firstDataRow}:K${lastDataRow})` },
+      '',
+    ]);
+
+    aoa.push(['']);
+    aoa.push(['', '', '', '', '', '', '', '', '', `Ninh Bình, ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}`]);
+    aoa.push(['', 'NGƯỜI LẬP BIỂU', '', '', 'KIỂM SOÁT CHẤT LƯỢNG (QC)', '', '', '', '', 'ĐẠI DIỆN CÔNG TY HOÀNG NHẬT MINH']);
+    aoa.push(['', '(Ký, ghi rõ họ tên)', '', '', '(Ký, ghi rõ họ tên)', '', '', '', '', '(Ký, đóng dấu)']);
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } },
+      { s: { r: 3, c: 0 }, e: { r: 3, c: 11 } },
+      { s: { r: 4, c: 0 }, e: { r: 4, c: 11 } },
+      { s: { r: 5, c: 0 }, e: { r: 5, c: 11 } },
+      { s: { r: totalRowExcel - 1, c: 4 }, e: { r: totalRowExcel - 1, c: 6 } },
+    ];
+
+    for (let r = firstDataRow; r <= totalRowExcel; r++) {
+      const cellQty = ws[`I${r}`];
+      const cellPrice = ws[`J${r}`];
+      const cellTotal = ws[`K${r}`];
+      if (cellQty) cellQty.z = '#,##0';
+      if (cellPrice) cellPrice.z = '#,##0';
+      if (cellTotal) cellTotal.z = '#,##0';
+    }
+
+    ws['!cols'] = [
+      { wch: 6 },
+      { wch: 14 },
+      { wch: 22 },
+      { wch: 16 },
+      { wch: 26 },
+      { wch: 34 },
+      { wch: 28 },
+      { wch: 14 },
+      { wch: 13 },
+      { wch: 15 },
+      { wch: 18 },
+      { wch: 15 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Bao_cao_suat_an');
+
+    const fileSuffix = filterDate || todayIso();
+    XLSX.writeFile(wb, `HNM_Bao_cao_suat_an_${fileSuffix}.xlsx`);
+    toast.success('Đã xuất file Excel (.xlsx) chuẩn Hoàng Nhật Minh!');
+  };
+
+  const groupedSummary = useMemo(() => {
+    const map = {};
+    let totalQty = 0;
+    let totalPrice = 0;
+    let cancelledQty = 0;
+
+    filteredMeals.forEach((m) => {
+      const qty = Number(m.quantity) || 0;
+      if (qty <= 0) {
+        cancelledQty += Number(m.original_quantity || 1);
+        return;
+      }
+      const code = m.hospital_diet_code || m.formula || 'BT01-11';
+      const dietMeta = parseHospitalDietCode(code);
+      const nutrition = m.notes || dietMeta.nutrition || '';
+      const key = `${code}__${nutrition}`;
+      const price = Number(m.unit_price) || dietMeta.unitPrice || 0;
+
+      if (!map[key]) {
+        map[key] = { code, nutrition, station: dietMeta.station, qty: 0, price, total: 0 };
+      }
+      map[key].qty += qty;
+      map[key].total += qty * price;
+      totalQty += qty;
+      totalPrice += qty * price;
+    });
+
+    return { rows: Object.values(map), totalQty, totalPrice, cancelledQty };
+  }, [filteredMeals]);
+
+  const sendTelegramRawMessage = async (customText) => {
+    try {
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text: customText,
+          parse_mode: 'Markdown',
+        }),
+      });
+    } catch (err) {
+      console.error('Lỗi gửi Telegram:', err);
+    }
+  };
+
+  const sendTelegramOrderAlert = async (payload) => {
+    await sendTelegramRawMessage(buildDefaultTelegramSummary(payload));
+  };
+
+  const findMatchingOrderForPatient = (patientName, sessionCode, dietPrefix, hintDept) => {
+    const normTarget = normalizeVietnameseName(patientName);
+    if (!normTarget) return { order: null, matchCount: 0, totalPatientRows: 0 };
+
+    const allPatientRows = dateMeals.filter((m) => {
+      if (m.isAggregated) return false;
+      const normRowName = normalizeVietnameseName(m.patient_name);
+      return normRowName === normTarget || normRowName.includes(normTarget) || normTarget.includes(normRowName);
+    });
+
+    if (!allPatientRows.length) return { order: null, matchCount: 0, totalPatientRows: 0 };
+
+    const cleanDietPrefix = String(dietPrefix || '').toUpperCase().replace(/-.*/, '');
+
+    const exactMatches = allPatientRows.filter((m) => {
+      if (Number(m.quantity || 0) <= 0) return false;
+      const sessOk = !sessionCode || m.meal_session === sessionCode;
+      const dietOk =
+        !cleanDietPrefix ||
+        String(m.hospital_diet_code || m.diet_code || '')
+          .toUpperCase()
+          .startsWith(cleanDietPrefix);
+      return sessOk && dietOk;
+    });
+
+    if (!exactMatches.length) {
+      return { order: null, matchCount: 0, totalPatientRows: allPatientRows.length };
+    }
+
+    const sorted = [...exactMatches].sort((a, b) => {
+      const score = (m) => {
+        let s = 0;
+        if (normalizeVietnameseName(m.patient_name) === normTarget) s += 50;
+        if (m.meal_session === sessionCode) s += 25;
+        if (cleanDietPrefix && String(m.hospital_diet_code || '').toUpperCase().startsWith(cleanDietPrefix)) s += 20;
+        if (hintDept && m.dept === hintDept) s += 10;
+        return s;
+      };
+      return score(b) - score(a);
+    });
+
+    return {
+      order: sorted[0],
+      matchCount: exactMatches.length,
+      totalPatientRows: allPatientRows.length,
+    };
+  };
+
+  const handleParseNutritionMessage = () => {
+    const raw = (nutritionRawText || '').trim();
+    if (!raw) {
+      toast.warning('Vui lòng dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng.');
+      return;
+    }
+
+    const globalDeptHint = inferDepartmentFromText(raw, filterDept !== 'ALL' ? filterDept : '');
+    const defaultSession = inferSessionsFromText(raw, filterSession !== 'ALL' ? filterSession : 'SESSION_05')[0];
+    const orderDate = filterDate || todayIso();
+    const isIncrease = /bổ sung|thêm|\+/i.test(raw);
+    const actionType = isIncrease ? 'INCREASE' : 'DECREASE';
+
+    let body = raw;
+    const colonIdx = raw.indexOf(':');
+    if (colonIdx !== -1 && /khoa|hủy|bổ sung|bữa/i.test(raw.slice(0, colonIdx))) {
+      body = raw.slice(colonIdx + 1).trim();
+    }
+
+    const rawLines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const rawParts = rawLines.flatMap((ln) => ln.split(/[,;]+/).map((p) => p.trim()).filter(Boolean));
+    const clauses = [];
+
+    const hasExplicitCodeRe = /(?:^|[^A-Za-z0-9])0?\d*\s*[A-Za-z]{2}\d{2}/i;
+    const hasShortBtRe = /(?:^|[^A-Za-z0-9])0?\d*\s*BT(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ])/i;
+    const hasPatientMarkerRe = /(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*[A-Za-zÀ-Ỹa-zà-ỹ]/i;
+
+    let idxPart = 0;
+    while (idxPart < rawParts.length) {
+      const pC = rawParts[idxPart].replace(/^(?:và|cùng)\s+/i, '').trim();
+      if (!pC) {
+        idxPart += 1;
+        continue;
+      }
+      const startsWithMeal = /^(?:sáng|trưa|chiều|tối)\b/i.test(pC);
+      const hasCode = hasExplicitCodeRe.test(pC) || hasShortBtRe.test(pC);
+      const stripCodeFromCurrent = pC
+        .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
+        .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/gi, '')
+        .replace(/[-+]?\s*0?\d*\s*BT\b/gi, '')
+        .trim();
+      const currentHasNoPatientName = !stripCodeFromCurrent && !hasPatientMarkerRe.test(pC);
+
+      if (startsWithMeal && !hasCode && clauses.length > 0) {
+        clauses[clauses.length - 1] = `${clauses[clauses.length - 1]}, ${pC}`;
+      } else if (hasCode && currentHasNoPatientName && idxPart + 1 < rawParts.length) {
+        rawParts[idxPart + 1] = `${pC} ${rawParts[idxPart + 1].trim()}`;
+      } else {
+        clauses.push(pC);
+      }
+      idxPart += 1;
+    }
+
+    let lastKnownBirthYear = '';
+    const rows = [];
+
+    for (const cl of clauses) {
+      const work = cl
+        .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
+        .trim();
+      const segDeptHint = inferDepartmentFromText(work, globalDeptHint);
+
+      let birthYear = '';
+      const dobMatch = work.match(/(?:\b|ns\s*|sinh\s*)(19\d{2}|20\d{2})(?:\b|\))/i);
+      if (dobMatch) {
+        birthYear = dobMatch[1];
+        lastKnownBirthYear = birthYear;
+      } else if (lastKnownBirthYear && !/nb|bn|bệnh nhân/i.test(work)) {
+        birthYear = lastKnownBirthYear;
+      }
+
+      const bnMatch = work.match(/(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*(.+)$/i);
+      const prefix = bnMatch ? work.slice(0, bnMatch.index) : work;
+      let suffixAfterBn = bnMatch ? bnMatch[1] : '';
+
+      const codePairs = [];
+      let lastMatchEnd = 0;
+      const fullRe = /(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
+      let mPair;
+      while ((mPair = fullRe.exec(prefix)) !== null) {
+        codePairs.push({
+          qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
+          code: `${mPair[2]}${mPair[3] || ''}`.toUpperCase(),
+        });
+        lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
+      }
+
+      const shortRe = /(?:0?(\d+)\s*)?(?:^|[^A-Za-z])(BT)(?!\d)(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ]|$)/gi;
+      while ((mPair = shortRe.exec(prefix)) !== null) {
+        codePairs.push({
+          qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
+          code: 'BT01',
+        });
+        lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
+      }
+
+      if (suffixAfterBn) {
+        const suffixRe = /[-+]?\s*(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
+        let mSuf;
+        while ((mSuf = suffixRe.exec(suffixAfterBn)) !== null) {
+          codePairs.push({
+            qty: mSuf[1] ? Math.max(1, parseInt(mSuf[1], 10) || 1) : 1,
+            code: `${mSuf[2]}${mSuf[3] || ''}`.toUpperCase(),
+          });
+        }
+        suffixAfterBn = suffixAfterBn
+          .replace(/[-+]?\s*(?:0?\d+\s*)?[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/g, '')
+          .trim();
+      }
+
+      if (codePairs.length === 0) codePairs.push({ qty: 1, code: 'BT01' });
+
+      const rawPatientSegment = bnMatch ? suffixAfterBn : prefix.slice(lastMatchEnd);
+      const splitNames = String(rawPatientSegment || '')
+        .split(/\s+(?:và|cùng|&)\s+(?=(?:nb|bn|bệnh nhân|người bệnh)\b|[A-ZÀ-Ỹ])/i)
+        .map((part) => cleanNutritionPatientName(part))
+        .filter(Boolean);
+      const patientList = splitNames.length > 0 ? splitNames : [cleanNutritionPatientName(rawPatientSegment)].filter(Boolean);
+      if (!patientList.length) continue;
+
+      const targetSessions = inferSessionsFromText(work, defaultSession);
+
+      for (const pair of codePairs) {
+        const dietMeta = parseHospitalDietCode(pair.code);
+        const perPatientTotalQty =
+          patientList.length > 1 && pair.qty >= patientList.length && pair.qty % patientList.length === 0
+            ? Math.max(1, Math.floor(pair.qty / patientList.length))
+            : pair.qty;
+
+        for (const pName of patientList) {
+          const matchedSessionsForPatient = targetSessions
+            .map((sessItem) => ({
+              sessItem,
+              matchResult: findMatchingOrderForPatient(pName, sessItem, pair.code, segDeptHint),
+            }))
+            .filter((entry) => Boolean(entry.matchResult.order));
+
+          const activeSessionEntries =
+            matchedSessionsForPatient.length > 0
+              ? matchedSessionsForPatient
+              : targetSessions.map((sessItem) => ({
+                  sessItem,
+                  matchResult: findMatchingOrderForPatient(pName, sessItem, pair.code, segDeptHint),
+                }));
+
+          const perSessionQty =
+            activeSessionEntries.length > 1 &&
+            perPatientTotalQty >= activeSessionEntries.length &&
+            perPatientTotalQty % activeSessionEntries.length === 0
+              ? Math.max(1, Math.floor(perPatientTotalQty / activeSessionEntries.length))
+              : perPatientTotalQty;
+
+          for (const { sessItem, matchResult } of activeSessionEntries) {
+            const matchedOrder = matchResult.order;
+            const orderedQty = matchedOrder ? Math.max(1, Number(matchedOrder.quantity) || 1) : null;
+            const effectiveQty =
+              actionType === 'DECREASE' && orderedQty !== null
+                ? Math.min(perSessionQty, orderedQty)
+                : perSessionQty;
+
+            const resolvedDept = matchedOrder?.dept || matchHospitalDepartment(segDeptHint, filterDept);
+            const resolvedSessionCode = sessItem || matchedOrder?.meal_session || defaultSession;
+            const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === resolvedSessionCode);
+            const resolvedDietCode = pair.code || dietMeta.fullCode || matchedOrder?.hospital_diet_code || 'BT01';
+            const signedQty = actionType === 'DECREASE' ? -effectiveQty : effectiveQty;
+            const statusNote = matchedOrder ? 'Ok' : 'Lỗi không có danh sách';
+
+            rows.push({
+              adjustment_date: orderDate,
+              department_name: resolvedDept,
+              meal_type: `${sessionObj?.label || resolvedSessionCode} [${resolvedDietCode}]`,
+              quantity: signedQty,
+              reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${pName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Ghi chú: ${statusNote} · Gốc: ${work}`,
+              _meta: {
+                dept: resolvedDept,
+                actionType,
+                dietCode: resolvedDietCode,
+                sessionCode: resolvedSessionCode,
+                sessionLabel: sessionObj?.label || resolvedSessionCode,
+                patientName: pName,
+                birthYear,
+                qty: effectiveQty,
+                signedQty,
+                orderDate,
+                matchedOrderId: matchedOrder?.id || null,
+                matchedOrderCurrentQty: matchedOrder ? Number(matchedOrder.quantity) || 0 : null,
+                matchedOrderNotes: matchedOrder?.notes || '',
+                matchCount: matchResult.matchCount,
+                totalPatientRows: matchResult.totalPatientRows,
+                statusNote,
+              },
+            });
+          }
+        }
+      }
+    }
+    const perPatientSeen = {};
+    for (let idxR = 0; idxR < rows.length; idxR++) {
+      const m = rows[idxR]._meta || {};
+      const key = normalizeVietnameseName(m.patientName || '');
+      if (key && m.totalPatientRows > 0) {
+        const seq = (perPatientSeen[key] || 0) + 1;
+        perPatientSeen[key] = seq;
+        rows[idxR]._meta = { ...m, matchCount: Math.min(seq, m.totalPatientRows) };
+      }
+    }
+
+    if (rows.length === 0) {
+      toast.error('Chưa bóc tách được dòng nào.');
+      return;
+    }
+
+    setParseTimestampLabel(
+      new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    );
+    setShowAddMissingPatient(false);
+    setParsedNutritionRows(rows);
+    setEditingNutritionIndex(null);
+
+    const totalNet = rows.reduce((s, r) => s + (Number(r.quantity) || 0), 0);
+    const deptSet = Array.from(new Set(rows.map((r) => r._meta?.dept).filter(Boolean)));
+    const sessionSet = Array.from(new Set(rows.map((r) => r._meta?.sessionLabel).filter(Boolean)));
+    const detailLines = rows
+      .map((r, idx) => {
+        const m = r._meta || {};
+        return `${idx + 1}. ${m.patientName}${m.birthYear ? ` (${m.birthYear})` : ''} - ${m.dept} - ${m.dietCode} (${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất)`;
+      })
+      .join('\n');
+
+    setTelegramPreviewText(
+      buildDefaultTelegramSummary({
+        modeTitle: 'TIN NHẮN DINH DƯỠNG',
+        dept: deptSet.join(', '),
+        sessionLabel: sessionSet.join(', '),
+        orderDate,
+        ticketNumber: 'ZALO-DD',
+        totalMeals: totalNet,
+        detailSummary: '\n' + detailLines,
+      })
+    );
+    toast.success(`Đã bóc tách ${rows.length} mục.`);
+  };
+
+  const handleConfirmNutritionInsert = async () => {
+    if (!parsedNutritionRows.length) return;
+    setNutritionSaving(true);
+    try {
+      const orderBackups = [];
+      const newOrdersToInsert = [];
+      const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
+      for (const row of parsedNutritionRows) {
+        const m = row._meta || {};
+        if (m.matchedOrderId) {
+          const prevQty = Number(m.matchedOrderCurrentQty) || 0;
+          const nextQty = Math.max(0, prevQty + (Number(m.signedQty) || 0));
+          const updatedNotes = `[DD ${nowStr}: ${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất] ${m.matchedOrderNotes || ''}`.trim();
+
+          const { data: fullRowData } = await supabase
+            .from('hnm_therapeutic_orders')
+            .select('*')
+            .eq('id', m.matchedOrderId)
+            .single();
+
+          const wasDeleted = m.actionType === 'DECREASE' || nextQty <= 0;
+          orderBackups.push({
+            id: m.matchedOrderId,
+            quantity: prevQty,
+            notes: m.matchedOrderNotes || '',
+            fullRow: fullRowData || null,
+            wasDeleted,
+          });
+
+          if (wasDeleted) {
+            const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', m.matchedOrderId);
+            if (error) throw error;
+          } else {
+            const { error } = await supabase
+              .from('hnm_therapeutic_orders')
+              .update({ quantity: nextQty, notes: updatedNotes })
+              .eq('id', m.matchedOrderId);
+            if (error) throw error;
+          }
+        } else if (m.actionType === 'INCREASE' && Number(m.qty) > 0) {
+          const dietMeta = parseHospitalDietCode(m.dietCode);
+          newOrdersToInsert.push({
+            patient_pid: `DD-${Date.now().toString().slice(-6)}`,
+            patient_name: m.patientName,
+            department: m.dept,
+            room_bed: 'Bổ sung Dinh Dưỡng',
+            hospital_diet_code: dietMeta.fullCode || m.dietCode,
+            diet_code: `${dietMeta.fullCode || m.dietCode} (${dietMeta.groupName})`,
+            quantity: Number(m.qty) || 1,
+            unit_price: dietMeta.unitPrice || 30700,
+            notes: `[BỔ SUNG DD ${nowStr}] ${dietMeta.nutrition || ''}`.trim(),
+            ticket_number: `DD-${Date.now().toString().slice(-6)}`,
+            meal_session: m.sessionCode || 'SESSION_05',
+            order_date: m.orderDate || filterDate,
+            status: 'Pending',
+          });
+        }
+      }
+
+      let insertedOrderIds = [];
+      if (newOrdersToInsert.length > 0) {
+        const { data: insOrders, error } = await supabase
+          .from('hnm_therapeutic_orders')
+          .insert(newOrdersToInsert)
+          .select('id');
+        if (error) throw error;
+        insertedOrderIds = (insOrders || []).map((x) => x.id).filter(Boolean);
+      }
+
+      const dbPayload = parsedNutritionRows.map(({ _meta, ...rest }) => rest);
+      const { data: insAdj, error: adjErr } = await supabase
+        .from('hnm_meal_adjustments')
+        .insert(dbPayload)
+        .select('id');
+      if (adjErr) throw adjErr;
+
+      setLastNutritionSnapshot({
+        orderBackups,
+        insertedOrderIds,
+        adjustmentIds: (insAdj || []).map((x) => x.id).filter(Boolean),
+        label: `${parsedNutritionRows.length} mục (${parsedNutritionRows.map((r) => r._meta?.patientName).join(', ')})`,
+      });
+
+      if (telegramPreviewText?.trim()) {
+        await sendTelegramRawMessage(telegramPreviewText.trim());
+      }
+
+      toast.success('Đã cập nhật bảng y lệnh & gửi Telegram!');
+      setParsedNutritionRows([]);
+      setNutritionRawText('');
+      setTelegramPreviewText('');
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi lưu biến động Dinh Dưỡng: ' + err.message);
+    } finally {
+      setNutritionSaving(false);
+    }
+  };
+
+  const handleRestoreLastNutritionSnapshot = async () => {
+    if (!lastNutritionSnapshot) return;
+    setRestoringSnapshot(true);
+    try {
+      for (const item of lastNutritionSnapshot.orderBackups || []) {
+        if (item.wasDeleted && item.fullRow) {
+          const { error } = await supabase.from('hnm_therapeutic_orders').insert([item.fullRow]);
+          if (error) throw error;
+        } else {
+          const { error } = await supabase
+            .from('hnm_therapeutic_orders')
+            .update({ quantity: item.quantity, notes: item.notes })
+            .eq('id', item.id);
+          if (error) throw error;
+        }
+      }
+      if (lastNutritionSnapshot.insertedOrderIds?.length > 0) {
+        const { error } = await supabase
+          .from('hnm_therapeutic_orders')
+          .delete()
+          .in('id', lastNutritionSnapshot.insertedOrderIds);
+        if (error) throw error;
+      }
+      if (lastNutritionSnapshot.adjustmentIds?.length > 0) {
+        const { error } = await supabase
+          .from('hnm_meal_adjustments')
+          .delete()
+          .in('id', lastNutritionSnapshot.adjustmentIds);
+        if (error) throw error;
+      }
+      toast.success(`Đã phục hồi lệnh: ${lastNutritionSnapshot.label}`);
+      setLastNutritionSnapshot(null);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi phục hồi lệnh: ' + err.message);
+    } finally {
+      setRestoringSnapshot(false);
+    }
+  };
+
+  const handleImportMultiPdfInModal = async () => {
+    if (!modalPdfFiles || modalPdfFiles.length === 0) {
+      toast.warning('Vui lòng chọn 1 hoặc nhiều file PDF phiếu báo thêm.');
+      return;
+    }
+    setModalPdfBusy(true);
+    try {
+      const parsed = await parseClinicalPdfOrZipFiles(modalPdfFiles);
+      const records = parsed.records || [];
+      if (!records.length) throw new Error('Không đọc được dòng y lệnh hợp lệ từ các file PDF đã chọn.');
+
+      const totalMeals = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
+      const { data: insertedRows, error } = await supabase
+        .from('hnm_therapeutic_orders')
+        .insert(records)
+        .select('id');
+      if (error) throw error;
+
+      const fileNamesSummary = modalPdfFiles.map((f) => f.name).join(', ');
+      const fileDetails = parsed.fileDetails || modalPdfFiles.map((f) => ({
+        fileName: f.name,
+        department: '',
+        orderDate: first?.order_date || filterDate,
+        rowCount: 0,
+        totalMeals: 0,
+      }));
+      const batchId = `${Date.now()}`;
+      const importedAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const insertedIdList = (insertedRows || []).map((x) => x.id).filter(Boolean);
+
+      setLastPdfBatch({
+        batchId,
+        ids: insertedIdList,
+        label: `${modalPdfFiles.length} file PDF (${records.length} dòng / ${totalMeals} suất)`,
+        fileDetails,
+      });
+
+      setPdfImportHistory((prev) => [
+        {
+          batchId,
+          importedAt,
+          rowCount: records.length,
+          totalMeals,
+          fileDetails,
+        },
+        ...prev,
+      ]);
+
+      const first = records[0];
+      const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === first.meal_session);
+      await sendTelegramOrderAlert({
+        modeTitle: 'PDF PHIẾU BÁO THÊM',
+        dept: first.department || matchHospitalDepartment('', filterDept),
+        sessionLabel: sessionObj?.label || first.meal_session,
+        orderDate: first.order_date || filterDate,
+        ticketNumber: first.ticket_number || `${modalPdfFiles.length} PDF`,
+        totalMeals,
+        detailSummary: `${fileNamesSummary} (${records.length} dòng BN)`,
+      });
+
+      toast.success(`Đã chèn nối tiếp ${records.length} dòng (${totalMeals} suất) từ ${modalPdfFiles.length} file PDF & báo Telegram!`);
+      if (first.order_date) setFilterDate(first.order_date);
+      setModalPdfFiles([]);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi nhập PDF phiếu thêm: ' + err.message);
+    } finally {
+      setModalPdfBusy(false);
+    }
+  };
+
+  const handleDeleteLastPdfBatch = async () => {
+    if (!lastPdfBatch?.ids?.length) return;
+    setDeletingPdfBatch(true);
+    try {
+      const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', lastPdfBatch.ids);
+      if (error) throw error;
+      toast.success(`Đã xóa lô: ${lastPdfBatch.label}`);
+      if (lastPdfBatch.batchId) {
+        setPdfImportHistory((prev) => prev.filter((item) => item.batchId !== lastPdfBatch.batchId));
+      }
+      setLastPdfBatch(null);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi xóa lô PDF: ' + err.message);
+    } finally {
+      setDeletingPdfBatch(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!form.patient_name || !form.bed) {
+      toast.error('Nhập tên bệnh nhân và giường');
+      return;
+    }
+    const dietMeta = parseHospitalDietCode(form.hospital_diet_code);
+    const therapeuticForm = {
+      patient_pid: form.patient_pid || `BN-${Date.now()}`,
+      patient_name: form.patient_name,
+      department: form.dept,
+      room_bed: form.bed,
+      hospital_diet_code: dietMeta.fullCode,
+      diet_code: form.formula || `${dietMeta.fullCode} (${dietMeta.groupName})`,
+      quantity: Number(form.quantity) || 1,
+      date_of_birth: form.date_of_birth || null,
+      unit_price: Number(form.unit_price) || dietMeta.unitPrice,
+      notes: form.notes || dietMeta.nutrition || null,
+      ticket_number: form.ticket_number || `PN-${Date.now().toString().slice(-6)}`,
+      meal_session: form.meal_session || 'SESSION_03',
+      order_date: form.order_date || todayIso(),
+    };
+
+    try {
+      const { error } = editingId
+        ? await supabase.from('hnm_therapeutic_orders').update(therapeuticForm).eq('id', editingId)
+        : await supabase.from('hnm_therapeutic_orders').insert([{ ...therapeuticForm, status: 'Pending' }]);
+      if (error) throw error;
+
+      if (!editingId) {
+        const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === therapeuticForm.meal_session);
+        await sendTelegramOrderAlert({
+          modeTitle: 'THÊM 1 SUẤT LẺ',
+          dept: therapeuticForm.department,
+          sessionLabel: sessionObj?.label || therapeuticForm.meal_session,
+          orderDate: therapeuticForm.order_date,
+          ticketNumber: therapeuticForm.ticket_number,
+          totalMeals: therapeuticForm.quantity,
+          detailSummary: `${therapeuticForm.patient_name} (${therapeuticForm.hospital_diet_code} x${therapeuticForm.quantity}) - ${therapeuticForm.room_bed}`,
+        });
+      }
+      toast.success(editingId ? 'Đã cập nhật y lệnh' : 'Đã thêm y lệnh & gửi Telegram');
+      setShowOrderModal(false);
+      await fetchMeals();
+    } catch (error) {
+      toast.error(`Không lưu được y lệnh: ${error.message}`);
+    }
+  };
+
+  const handleSaveCharity = async () => {
+    if (!String(charityForm.sponsor_name || '').trim()) {
+      toast.error('Nhập Nguồn tài trợ / Mạnh thường quân');
+      return;
+    }
+    const qtyVal = Math.max(1, Number(charityForm.quantity) || 1);
+    const priceVal = Math.max(0, Number(charityForm.unit_price) || 0);
+    const dietCodeStr = String(charityForm.hospital_diet_code || 'BT01-11').trim();
+    const dietMeta = parseHospitalDietCode(dietCodeStr);
+    const sessCode = charityForm.meal_session || 'SESSION_03';
+    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
+    const ordDate = charityForm.order_date || todayIso();
+
+    setCharitySaving(true);
+    try {
+      const payload = {
+        patient_pid: `TT-${Date.now().toString().slice(-6)}`,
+        patient_name: `[TU_THIEN] ${String(charityForm.sponsor_name).trim()}`,
+        department: charityForm.dept || DEPARTMENT_ORDER[0],
+        room_bed: 'Suất từ thiện (TU_THIEN)',
+        hospital_diet_code: dietCodeStr,
+        diet_code: `TU_THIEN - ${dietCodeStr} (${dietMeta.groupName || 'Suất từ thiện'})`,
+        quantity: qtyVal,
+        unit_price: priceVal,
+        notes: `[TU_THIEN] Nguồn: ${String(charityForm.sponsor_name).trim()}${charityForm.notes ? ` · ${String(charityForm.notes).trim()}` : ''}`,
+        ticket_number: `TT-${Date.now().toString().slice(-6)}`,
+        meal_session: sessCode,
+        order_date: ordDate,
+        status: 'Pending',
+      };
+
+      const { error } = await supabase.from('hnm_therapeutic_orders').insert([payload]);
+      if (error) throw error;
+
+      const msgText =
+        `*[SUẤT TỪ THIỆN]*\n` +
+        `🎁 *Nguồn tài trợ / MTQ:* ${String(charityForm.sponsor_name).trim()}\n` +
+        `🏥 *Khoa nhận:* ${payload.department}\n` +
+        `📅 *Ngày ăn:* ${formatDate(ordDate)} · *Khung:* ${sessObj?.label || sessCode}\n` +
+        `🍜 *Chế độ:* \`${dietCodeStr}\` · *Số lượng:* *${qtyVal} suất* · *Đơn giá:* *${formatMoney(priceVal)} đ*\n` +
+        `📝 *Ghi chú / Đối tượng nhận:* ${String(charityForm.notes || '').trim() || '---'}`;
+
+      await sendTelegramRawMessage(msgText);
+
+      toast.success('Đã lưu Suất từ thiện (TU_THIEN) & gửi Telegram!');
+      setShowOrderModal(false);
+      setCharityForm((prev) => ({
+        ...prev,
+        order_date: filterDate || todayIso(),
+        sponsor_name: '',
+        quantity: 1,
+        unit_price: 0,
+        notes: '',
+      }));
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Không lưu được suất từ thiện: ' + (err?.message || 'Lỗi kết nối'));
+    } finally {
+      setCharitySaving(false);
+    }
+  };
+
+  const handlePrintBatchTickets = () => {
+    const targets = filteredMeals.filter(
+      (m) => selectedIds.includes(m.id) && !m.isAggregated && Number(m.quantity) > 0
+    );
+    if (targets.length === 0) {
+      toast.warning('Vui lòng tick chọn ít nhất 1 dòng bệnh nhân để in loạt phiếu.');
+      return;
+    }
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const now = new Date();
+    const totalQty = targets.reduce((s, m) => s + (Number(m.quantity) || 1), 0);
+    const totalPrice = targets.reduce((s, m) => s + (Number(m.quantity) || 1) * (Number(m.unit_price) || 0), 0);
+    const rowsHtml = targets
+      .map(
+        (m, idx) => `
+      <tr>
+        <td style="text-align:center">${idx + 1}</td>
+        <td style="text-align:center">${m.patient_pid}</td>
+        <td>${m.patient_name}</td>
+        <td style="text-align:center">${formatDate(m.date_of_birth)}</td>
+        <td>${m.room_bed}</td>
+        <td>${m.notes || m.hospital_diet_code}</td>
+        <td style="text-align:center">${m.quantity}</td>
+        <td style="text-align:right">${formatMoney(m.unit_price)}</td>
+        <td></td>
+      </tr>`
+      )
+      .join('');
+
+    printWindow.document.write(`
+      <html><head><title>In loạt phiếu báo ăn</title>
+      <style>
+        body { font-family: 'Times New Roman', Times, serif; padding: 20px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #000; padding: 4px 6px; }
+        th { background: #e2efda; text-align: center; }
+      </style></head><body>
+      <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong></div>
+      <h2 style="text-align:center">PHIẾU BÁO ĂN (DANH SÁCH ĐÃ CHỌN)</h2>
+      <div>Ngày ăn: ${formatDate(filterDate)} · Số dòng: ${targets.length}</div>
+      <table><thead><tr><th>STT</th><th>Mã ĐT</th><th>Họ tên</th><th>Ngày sinh</th><th>Buồng/Giường</th><th>Suất ăn</th><th>SL</th><th>Đơn giá</th><th>Ghi chú</th></tr></thead>
+      <tbody>${rowsHtml}</tbody></table>
+      <div style="text-align:right;font-weight:bold;margin-top:10px">Tổng suất: ${totalQty} · Thành tiền: ${formatMoney(totalPrice)} đ</div>
+      <div style="font-size:11px;margin-top:20px">In lúc: ${now.toLocaleTimeString('vi-VN')} ${now.toLocaleDateString('vi-VN')}</div>
+      </body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => printWindow.print(), 400);
+  };
+
+  const handlePrintBatchLabels = () => {
+    const targets = filteredMeals.filter(
+      (m) => selectedIds.includes(m.id) && !m.isAggregated && Number(m.quantity) > 0
+    );
+    if (targets.length === 0) {
+      toast.warning('Vui lòng tick chọn ít nhất 1 dòng bệnh nhân để in loạt tem suất ăn.');
+      return;
+    }
+    const labelWin = window.open('', '_blank', 'width=520,height=600');
+    if (!labelWin) return;
+
+    const labelsHtml = targets
+      .map((meal) => {
+        const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
+        const mealShort = sessionObj?.label?.includes('sáng')
+          ? 'Sáng'
+          : sessionObj?.label?.includes('trưa')
+            ? 'Trưa'
+            : sessionObj?.label?.includes('chiều') || sessionObj?.label?.includes('tối')
+              ? 'Chiều'
+              : sessionObj?.label || meal.meal_session || '';
+        const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
+        const nutritionInfo = meal.notes || dietMeta.nutrition || '';
+        const dobDisplay = meal.date_of_birth ? formatDate(meal.date_of_birth) : '---';
+        return `
+          <div class="label-card">
+            <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
+            <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
+            <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
+            <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
+            <div style="font-size:10px">${nutritionInfo}</div>
+            <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
+            <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
+          </div>`;
+      })
+      .join('');
+
+    labelWin.document.write(`
+      <html><head><title>In loạt tem suất ăn (${targets.length})</title>
+      <style>
+        @page { size: 75mm 50mm; margin: 2mm; }
+        body { font-family: 'Times New Roman', Times, serif; margin: 0; font-size: 11px; }
+        .label-card { page-break-after: always; padding: 6px 8px; }
+        .label-card:last-child { page-break-after: auto; }
+      </style></head><body>${labelsHtml}</body></html>`);
+    labelWin.document.close();
+    labelWin.focus();
+    setTimeout(() => labelWin.print(), 300);
+  };
+
+  const handlePrintTicket = (currentMeal) => {
+    if (currentMeal.isAggregated) {
+      toast.warning('Dữ liệu tổng hợp từ Excel không có danh sách bệnh nhân chi tiết để in phiếu.');
+      return;
+    }
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const now = new Date();
+    const list = [currentMeal];
+    const grandTotalQty = list.reduce((s, m) => s + (Number(m.quantity) || 1), 0);
+    const grandTotalPrice = list.reduce((s, m) => s + (Number(m.quantity) || 1) * (Number(m.unit_price) || 0), 0);
+    const deptDisplay = (currentMeal.dept || '').replace(' (CSNB)', '');
+    const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === currentMeal.meal_session);
+
+    const detailRowsHtml = list
+      .map(
+        (m, idx) => `
+      <tr>
+        <td style="text-align:center">${idx + 1}</td>
+        <td style="text-align:center">${m.patient_pid}</td>
+        <td>${m.patient_name}</td>
+        <td style="text-align:center">${formatDate(m.date_of_birth)}</td>
+        <td>${m.room_bed}</td>
+        <td>${m.notes || m.hospital_diet_code}</td>
+        <td style="text-align:center">${m.quantity}</td>
+        <td style="text-align:right">${formatMoney(m.unit_price)}</td>
+        <td></td>
+      </tr>`
+      )
+      .join('');
+
+    printWindow.document.write(`
+      <html><head><title>Phiếu báo ăn - ${deptDisplay}</title>
+      <style>
+        body { font-family: 'Times New Roman', Times, serif; padding: 20px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #000; padding: 4px 6px; }
+        th { background: #e2efda; text-align: center; }
+      </style></head><body>
+      <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong> — <strong>${deptDisplay}</strong></div>
+      <h2 style="text-align:center">${sessionObj ? `PHIẾU BÁO ĂN - ${sessionObj.label.toUpperCase()}` : 'PHIẾU BÁO ĂN BỆNH LÝ'}</h2>
+      <div>Ngày ăn: ${formatDate(currentMeal.order_date)} · Số phiếu: ${currentMeal.ticket_number || '475110'}</div>
+      <table><thead><tr><th>STT</th><th>Mã ĐT</th><th>Họ tên</th><th>Ngày sinh</th><th>Buồng/Giường</th><th>Suất ăn</th><th>SL</th><th>Đơn giá</th><th>Ghi chú</th></tr></thead>
+      <tbody>${detailRowsHtml}</tbody></table>
+      <div style="text-align:right;font-weight:bold;margin-top:10px">Tổng suất: ${grandTotalQty} · Thành tiền: ${formatMoney(grandTotalPrice)} đ</div>
+      <div style="font-size:11px;margin-top:20px">In lúc: ${now.toLocaleTimeString('vi-VN')} ${now.toLocaleDateString('vi-VN')}</div>
+      </body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => printWindow.print(), 400);
+  };
+
+  const handlePrintLabel = (meal) => {
+    if (meal.isAggregated) {
+      toast.warning('Dữ liệu tổng hợp từ Excel không có thông tin bệnh nhân để in tem nhiệt.');
+      return;
+    }
     const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
     const mealShort = sessionObj?.label?.includes('sáng')
       ? 'Sáng'
@@ -1707,1674 +1737,1568 @@ const labelsHtml = targets
     const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
     const nutritionInfo = meal.notes || dietMeta.nutrition || '';
     const dobDisplay = meal.date_of_birth ? formatDate(meal.date_of_birth) : '---';
-    return `
-      <div class="label-card">
-        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
-        <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
-        <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
-        <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
-        <div style="font-size:10px">${nutritionInfo}</div>
-        <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-        <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
-      </div>`;
-  })
-  .join('');
 
-labelWin.document.write(`
-  <html><head><title>In loạt tem suất ăn (${targets.length})</title>
-  <style>
-    @page { size: 75mm 50mm; margin: 2mm; }
-    body { font-family: 'Times New Roman', Times, serif; margin: 0; font-size: 11px; }
-    .label-card { page-break-after: always; padding: 6px 8px; }
-    .label-card:last-child { page-break-after: auto; }
-  </style></head><body>${labelsHtml}</body></html>`);
-labelWin.document.close();
-labelWin.focus();
-setTimeout(() => labelWin.print(), 300);
+    const labelWin = window.open('', '_blank', 'width=420,height=320');
+    if (labelWin) {
+      labelWin.document.write(`
+        <html><head><title>Tem Suất Ăn - ${meal.patient_name}</title>
+        <style>@page { size: 75mm 50mm; margin: 2mm; } body { font-family: 'Times New Roman', Times, serif; margin: 0; padding: 6px 8px; font-size: 11px; }</style></head>
+        <body>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
+          <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
+          <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
+          <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
+          <div style="font-size:10px">${nutritionInfo}</div>
+          <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
+          <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
+        </body></html>`);
+      labelWin.document.close();
+      labelWin.focus();
+      setTimeout(() => labelWin.print(), 250);
+    } else {
+      printThermalLabel(
+        'SUẤT ĂN BỆNH LÝ',
+        [
+          ['Mã chế độ / Bữa', `${meal.hospital_diet_code || ''} - ${mealShort}`],
+          ['Họ Tên', meal.patient_name],
+          ['Khoa', meal.dept],
+          ['Ngày sinh', dobDisplay],
+          ['Buồng / Giường', meal.room_bed],
+          ['Dinh dưỡng', nutritionInfo],
+          ['HSD', 'KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN'],
+        ],
+        meal.id
+      );
+    }
+  };
 
-```
-
-};
-
-const handlePrintTicket = (currentMeal) => {
-if (currentMeal.isAggregated) {
-toast.warning('Dữ liệu tổng hợp từ Excel không có danh sách bệnh nhân chi tiết để in phiếu.');
-return;
-}
-const printWindow = window.open('', '\_blank');
-if (!printWindow) return;
-const now = new Date();
-const list = \[currentMeal\];
-const grandTotalQty = list.reduce((s, m) => s + (Number(m.quantity) || 1), 0);
-const grandTotalPrice = list.reduce((s, m) => s + (Number(m.quantity) || 1) \* (Number(m.unit_price) || 0), 0);
-const deptDisplay = (currentMeal.dept || '').replace(' (CSNB)', '');
-const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === currentMeal.meal_session);
-
-```
-const detailRowsHtml = list
-  .map(
-    (m, idx) => `
-  <tr>
-    <td style="text-align:center">${idx + 1}</td>
-    <td style="text-align:center">${m.patient_pid}</td>
-    <td>${m.patient_name}</td>
-    <td style="text-align:center">${formatDate(m.date_of_birth)}</td>
-    <td>${m.room_bed}</td>
-    <td>${m.notes || m.hospital_diet_code}</td>
-    <td style="text-align:center">${m.quantity}</td>
-    <td style="text-align:right">${formatMoney(m.unit_price)}</td>
-    <td></td>
-  </tr>`
-  )
-  .join('');
-
-printWindow.document.write(`
-  <html><head><title>Phiếu báo ăn - ${deptDisplay}</title>
-  <style>
-    body { font-family: 'Times New Roman', Times, serif; padding: 20px; font-size: 14px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #000; padding: 4px 6px; }
-    th { background: #e2efda; text-align: center; }
-  </style></head><body>
-  <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong> — <strong>${deptDisplay}</strong></div>
-  <h2 style="text-align:center">${sessionObj ? `PHIẾU BÁO ĂN - ${sessionObj.label.toUpperCase()}` : 'PHIẾU BÁO ĂN BỆNH LÝ'}</h2>
-  <div>Ngày ăn: ${formatDate(currentMeal.order_date)} · Số phiếu: ${currentMeal.ticket_number || '475110'}</div>
-  <table><thead><tr><th>STT</th><th>Mã ĐT</th><th>Họ tên</th><th>Ngày sinh</th><th>Buồng/Giường</th><th>Suất ăn</th><th>SL</th><th>Đơn giá</th><th>Ghi chú</th></tr></thead>
-  <tbody>${detailRowsHtml}</tbody></table>
-  <div style="text-align:right;font-weight:bold;margin-top:10px">Tổng suất: ${grandTotalQty} · Thành tiền: ${formatMoney(grandTotalPrice)} đ</div>
-  <div style="font-size:11px;margin-top:20px">In lúc: ${now.toLocaleTimeString('vi-VN')} ${now.toLocaleDateString('vi-VN')}</div>
-  </body></html>`);
-printWindow.document.close();
-printWindow.focus();
-setTimeout(() => printWindow.print(), 400);
-
-```
-
-};
-
-const handlePrintLabel = (meal) => {
-if (meal.isAggregated) {
-toast.warning('Dữ liệu tổng hợp từ Excel không có thông tin bệnh nhân để in tem nhiệt.');
-return;
-}
-const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
-const mealShort = sessionObj?.label?.includes('sáng')
-? 'Sáng'
-: sessionObj?.label?.includes('trưa')
-? 'Trưa'
-: sessionObj?.label?.includes('chiều') || sessionObj?.label?.includes('tối')
-? 'Chiều'
-: sessionObj?.label || meal.meal_session || '';
-const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
-const nutritionInfo = meal.notes || dietMeta.nutrition || '';
-const dobDisplay = meal.date_of_birth ? formatDate(meal.date_of_birth) : '---';
-
-```
-const labelWin = window.open('', '_blank', 'width=420,height=320');
-if (labelWin) {
-  labelWin.document.write(`
-    <html><head><title>Tem Suất Ăn - ${meal.patient_name}</title>
-    <style>@page { size: 75mm 50mm; margin: 2mm; } body { font-family: 'Times New Roman', Times, serif; margin: 0; padding: 6px 8px; font-size: 11px; }</style></head>
-    <body>
-      <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
-      <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
-      <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
-      <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
-      <div style="font-size:10px">${nutritionInfo}</div>
-      <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-      <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
-    </body></html>`);
-  labelWin.document.close();
-  labelWin.focus();
-  setTimeout(() => labelWin.print(), 250);
-} else {
-  printThermalLabel(
-    'SUẤT ĂN BỆNH LÝ',
-    [
-      ['Mã chế độ / Bữa', `${meal.hospital_diet_code || ''} - ${mealShort}`],
-      ['Họ Tên', meal.patient_name],
-      ['Khoa', meal.dept],
-      ['Ngày sinh', dobDisplay],
-      ['Buồng / Giường', meal.room_bed],
-      ['Dinh dưỡng', nutritionInfo],
-      ['HSD', 'KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN'],
-    ],
-    meal.id
-  );
-}
-
-```
-
-};
-
-return (
-
-
-
-
-
- Quản lý Suất ăn Bệnh lý (Bạch Mai CS2)
-
-
-```
-      <div className="flex flex-wrap gap-2">
-        <input
-          type="file"
-          accept=".xlsx, .xls, .csv, .zip"
-          className="hidden"
-          ref={fileInputRef}
-          onChange={handleFileUpload}
-        />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={importing}
-          className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 flex items-center gap-2 shadow-sm disabled:opacity-50"
-        >
-          <Upload size={16} /> {importing ? 'Đang bóc tách...' : 'Nhập HIS (ZIP / Excel)'}
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            printHandoverSlipWindow({
-              orders: meals,
-              adjustments: qcAdjustments,
-              orderDate: filterDate,
-              selectedDept: filterDept,
-              selectedSession: filterSession,
-              allDepartments: filterDept === 'ALL',
-            })
-          }
-          className="px-3.5 py-2 bg-amber-50 text-amber-800 border border-amber-300 rounded-xl text-sm font-bold hover:bg-amber-100 flex items-center gap-2"
-        >
-          <ClipboardCheck size={16} /> Giấy giao nhận
-        </button>
-        <button
-          type="button"
-          onClick={handleExportXLSX}
-          className="px-3.5 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-sm font-bold hover:bg-blue-100 flex items-center gap-2"
-        >
-          <FileSpreadsheet size={16} /> Xuất XLSX
-        </button>
-        <button
-          type="button"
-          onClick={fetchMeals}
-          disabled={loading}
-          className="px-3.5 py-2 bg-white text-slate-600 border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-50"
-          title="Đồng bộ dữ liệu"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
-        {undeliveredCount > 0 && (
-          <button
-            type="button"
-            onClick={handleSelectUndeliveredOfDate}
-            className="px-3.5 py-2 bg-amber-50 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100"
-          >
-            Chọn chưa giao ({undeliveredCount})
-          </button>
-        )}
-        {selectedIds.length > 0 && (
-          <>
-            <button
-              type="button"
-              onClick={handlePrintBatchTickets}
-              className="px-3.5 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5"
-            >
-              <Receipt className="w-3.5 h-3.5" /> In loạt phiếu ({selectedIds.length})
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintBatchLabels}
-              className="px-3.5 py-2 bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold hover:bg-slate-200 flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> In loạt tem ({selectedIds.length})
-            </button>
-            <button
-              type="button"
-              onClick={handleDeleteSelected}
-              disabled={isDeleting}
-              className="px-4 py-2 bg-rose-600 text-white rounded-xl text-sm font-bold hover:bg-rose-700 flex items-center gap-2 shadow-sm transition"
-            >
-              <Trash2 size={16} /> Xóa đã chọn ({selectedIds.length})
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setForm({ ...EMPTY_FORM, order_date: filterDate || EMPTY_FORM.order_date });
-            setEditingId(null);
-            setShowOrderModal(true);
-          }}
-          className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition"
-        >
-          <Plus className="w-4 h-4" /> Bổ sung Y lệnh
-        </button>
-      </div>
-    </div>
-
-    {/* Thanh chọn 6 khung giờ ăn chuẩn HIS */}
-    <div className="mb-3 flex items-center gap-2 overflow-x-auto pb-1">
-      <button
-        type="button"
-        onClick={() => setFilterSession('ALL')}
-        className={`rounded-xl px-4 py-2 text-xs font-black whitespace-nowrap transition ${
-          filterSession === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-        }`}
-      >
-        Tất cả 6 bữa ({dateMeals.length} dòng · {remainingTableMeals} suất{qcDeltaQty !== 0 ? ` · Biến động: ${qcDeltaQty > 0 ? `+${qcDeltaQty}` : qcDeltaQty}` : ''})
-      </button>
-      {CLINICAL_MEAL_SESSIONS.map((session) => (
-        <button
-          key={session.sessionCode}
-          type="button"
-          onClick={() => setFilterSession(session.sessionCode)}
-          className={`rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition ${
-            filterSession === session.sessionCode ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-          }`}
-        >
-          {session.label}
-        </button>
-      ))}
-    </div>
-
-    {/* Bộ lọc trực quan trạng thái ĐÃ GIAO / CHƯA GIAO + Tóm tắt đồng bộ Giao nhận 6 khung giờ */}
-    <div className="mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setFilterStatus('ALL')}
-          className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-            filterStatus === 'ALL' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-          }`}
-        >
-          Tất cả trạng thái ({sessionMeals.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilterStatus('DELIVERED')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-            filterStatus === 'DELIVERED'
-              ? 'bg-emerald-700 text-white shadow-sm'
-              : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-          }`}
-        >
-          <CheckCircle className="w-3.5 h-3.5" /> Đã giao ({deliveredCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilterStatus('UNDELIVERED')}
-          className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-            filterStatus === 'UNDELIVERED'
-              ? 'bg-slate-800 text-white shadow-sm'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-          }`}
-        >
-          Chưa giao ({undeliveredCount})
-        </button>
-      </div>
-
-      <div className="rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold shadow-xs flex flex-wrap items-center gap-1.5">
-        <span>Tổng: <strong className="text-white font-black">{deliverySummaryStats.totalMeals} suất</strong></span>
-        <span className="text-slate-500">·</span>
-        <span>Đã giao: <strong className="text-emerald-400 font-black">{deliverySummaryStats.deliveredMeals}</strong></span>
-        <span className="text-slate-500">·</span>
-        <span>Còn chờ: <strong className="text-amber-300 font-black">{deliverySummaryStats.pendingMeals}</strong></span>
-        <span className="text-slate-500">·</span>
-        <span>Khoa chờ: <strong className="text-amber-300 font-black">{deliverySummaryStats.pendingWards}/{deliverySummaryStats.totalWards}</strong></span>
-      </div>
-    </div>
-
-    {pdfImportHistory.length > 0 && (
-      <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-2.5 text-xs text-sky-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white">
-            <FileText className="w-3.5 h-3.5" /> PDF phiếu thêm đã nhập ({pdfImportHistory.reduce((s, b) => s + (b.fileDetails?.length || 0), 0)} file)
-          </span>
-          {pdfImportHistory.flatMap((batch) =>
-            (batch.fileDetails || []).map((fd, idxF) => (
-              <span
-                key={`${batch.batchId}-bar-${idxF}`}
-                className="inline-flex items-center gap-1 rounded-lg bg-white border border-sky-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800"
-              >
-                {fd.fileName}
-                <span className="font-mono text-emerald-700 font-bold">
-                  ({fd.totalMeals} suất · {formatDate(fd.orderDate)})
-                </span>
-              </span>
-            ))
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => setPdfImportHistory([])}
-          className="text-[11px] font-bold text-sky-800 underline hover:text-sky-950 shrink-0"
-        >
-          Ẩn
-        </button>
-      </div>
-    )}
-
-    {reconciliation && (
-      <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2 font-medium">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
-            <CheckCircle className="w-3.5 h-3.5" /> Đối soát Import ({reconciliation.sourceLabel})
-          </span>
-          <span>Ngày ăn: <strong>{formatDate(reconciliation.orderDate)}</strong></span>
-          <span>·</span>
-          <span>Số phiếu/tệp: <strong>{reconciliation.fileCount}</strong></span>
-          <span>·</span>
-          <span>Số khoa: <strong>{reconciliation.deptCount}</strong></span>
-          <span>·</span>
-          <span>Số dòng: <strong>{reconciliation.rowCount}</strong></span>
-          <span>·</span>
-          <span>Tổng suất: <strong className="text-sm text-emerald-800">{reconciliation.totalMeals}</strong></span>
-        </div>
-        <div className="flex items-center gap-3 text-[11px] text-emerald-800">
-          <span>Cập nhật lúc {reconciliation.importedAt}</span>
-          <button type="button" onClick={() => setReconciliation(null)} className="font-bold underline">
-            Ẩn
-          </button>
-        </div>
-      </div>
-    )}
-
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-4">
-      <div className="flex flex-col gap-1.5 md:w-96">
-        <select
-          value={filterDept}
-          onChange={(e) => setFilterDept(e.target.value)}
-          className={`px-3 py-2 border rounded-xl text-sm outline-none w-full font-semibold transition ${
-            filterDept !== 'ALL' && deptAuditInfo.byDept?.[filterDept]?.hasReduction
-              ? 'bg-rose-50 border-rose-300 text-rose-900'
-              : 'bg-slate-50 border-slate-300 text-slate-800'
-          }`}
-        >
-          <option value="ALL">
-            Tất cả 22 Khoa lâm sàng ({remainingTableMeals}
-            {deptAuditInfo.hasAnyReduction ? ` · Đã hủy -${deptAuditInfo.totalDecreaseSum}` : ''})
-          </option>
-          {DEPARTMENT_ORDER.map((d) => {
-            const info = deptAuditInfo.byDept?.[d];
-            const labelText = info?.hasReduction
-              ? `${d} (${info.count} · ${info.formula})`
-              : `${d} (${info?.count ?? 0})`;
-            return (
-              <option key={d} value={d}>{labelText}</option>
-            );
-          })}
-        </select>
-        {filterDept !== 'ALL' && deptAuditInfo.byDept?.[filterDept]?.hasReduction && (
-          <div className="inline-flex items-center justify-between rounded-lg bg-rose-100/90 border border-rose-300 px-2.5 py-1 text-xs font-bold text-rose-900">
-            <span>QA đối soát giảm suất:</span>
-            <span className="font-mono text-rose-700 bg-white/80 px-2 py-0.5 rounded border border-rose-200">
-              ({deptAuditInfo.byDept[filterDept].formula}) → còn {deptAuditInfo.byDept[filterDept].count}
-            </span>
+  return (
+    <ErrorBoundary>
+      <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+              <Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý (Bạch Mai CS2)
+            </h1>
           </div>
-        )}
-      </div>
-      <input
-        type="date"
-        lang="vi"
-        value={filterDate}
-        onChange={(e) => setFilterDate(e.target.value)}
-        className="px-3 py-2 border rounded-xl text-sm bg-slate-50 outline-none md:w-48 text-slate-700 font-bold"
-      />
-      <div className="relative flex-1">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Tìm tên NB, mã PID, giường, mã chế độ ăn..."
-          className={INPUT_CLS + ' pl-9 rounded-xl'}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-      </div>
-    </div>
 
-    {deptAuditInfo.hasAnyReduction && (
-      <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-2.5 text-xs text-rose-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2 font-semibold">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white">
-            QA đối soát hủy/giảm suất
-          </span>
-          {DEPARTMENT_ORDER.filter((d) => deptAuditInfo.byDept?.[d]?.hasReduction).map((d) => {
-            const info = deptAuditInfo.byDept[d];
-            const isSelectedQa = activeQaDept === d;
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => {
-                  setFilterDept(d);
-                  setActiveQaDept((prev) => (prev === d ? null : d));
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                  isSelectedQa
-                    ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
-                    : 'bg-white text-rose-900 border-rose-200 hover:bg-rose-100/70'
-                }`}
-              >
-                <span>{d.replace(' (CSNB)', '')}</span>
-                <span className={`font-mono ${isSelectedQa ? 'text-rose-100' : 'text-rose-700'}`}>({info.formula})</span>
-              </button>
-            );
-          })}
-        </div>
-        <span className="text-[11px] font-bold text-rose-800">
-          Tổng giảm: -{deptAuditInfo.totalDecreaseSum} suất
-        </span>
-
-        {activeQaDept && deptAuditInfo.byDept?.[activeQaDept] && (
-          <div className="w-full mt-2 pt-2.5 border-t border-rose-200/80">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="text-[11px] font-extrabold text-rose-900">
-                Tên bệnh nhân bị trừ hoặc tăng suất — {activeQaDept} ({deptAuditInfo.byDept[activeQaDept].formula}):
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveQaDept(null)}
-                className="text-[11px] font-bold text-rose-700 hover:underline"
-              >
-                Đóng
-              </button>
-            </div>
-            {(deptAuditInfo.byDept[activeQaDept].patientChanges || []).length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {deptAuditInfo.byDept[activeQaDept].patientChanges.map((ch, idxCh) => (
-                  <span
-                    key={idxCh}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
-                      ch.delta < 0
-                        ? 'bg-white text-rose-800 border-rose-200'
-                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    }`}
-                  >
-                    <span>{ch.patientName}</span>
-                    {ch.dietCode && <span className="font-mono text-slate-600">[{ch.dietCode}]</span>}
-                    <span className="font-mono">
-                      {ch.delta > 0 ? `+${ch.delta} suất` : `${ch.delta} suất`}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <div className="text-[11px] text-rose-800">
-                Khoa có biến động giảm suất ({deptAuditInfo.byDept[activeQaDept].formula}); chưa có chi tiết tên từng BN trong bản ghi điều chỉnh.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    )}
-
-    {fetchError ? (
-      <ErrorState
-        title="Không thể tải danh sách y lệnh"
-        message={fetchError}
-        onRetry={fetchMeals}
-        className="bg-white rounded-xl border-slate-200 shadow-sm"
-      />
-    ) : (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-        <div
-          ref={topScrollRef}
-          onScroll={handleTopScroll}
-          className="overflow-x-auto w-full border-b border-slate-200 bg-slate-100/80 h-3.5"
-          title="Thanh trượt ngang bảng y lệnh"
-        >
-          <div style={{ width: `${Math.max(tableScrollWidth, 1200)}px`, height: '1px' }} />
-        </div>
-        <div ref={tableScrollRef} onScroll={handleTableScroll} className="overflow-x-auto w-full">
-          <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-            <thead className="bg-slate-50 border-b text-slate-600">
-              <tr>
-                <th className="px-3 py-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 cursor-pointer accent-blue-600"
-                    checked={allSelectableChecked}
-                    onChange={handleSelectAll}
-                  />
-                </th>
-                <th className="px-3 py-3 font-semibold text-center w-12">STT</th>
-                <th className="px-3 py-3 font-semibold text-center w-32">Nguồn / Mã ĐT</th>
-                <th className="px-3 py-3 font-semibold">Họ tên bệnh nhân / Khoa</th>
-                <th className="px-3 py-3 font-semibold text-center w-16">SL</th>
-                <th className="px-3 py-3 font-semibold text-center">Khung giờ</th>
-                <th className="px-3 py-3 font-semibold">Buồng/Giường</th>
-                <th className="px-3 py-3 font-semibold">Mã Chế độ & Dinh dưỡng</th>
-                <th className="px-3 py-3 font-semibold text-right">Đơn giá</th>
-                <th className="px-3 py-3 font-semibold text-center">Trạng thái</th>
-                <th className="px-3 py-3 font-semibold text-right sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)]">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan="11" className="p-8">
-                    <LoadingState rows={5} variant="row" label="Đang tải y lệnh..." />
-                  </td>
-                </tr>
-              ) : filteredMeals.length === 0 ? (
-                <tr>
-                  <td colSpan="11" className="p-12">
-                    <EmptyState icon={FileText} title="Chưa có y lệnh nào" description="Không tìm thấy y lệnh phù hợp." />
-                  </td>
-                </tr>
-              ) : (
-                filteredMeals.map((meal, index) => {
-                  const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
-                  const isDelivered = meal.status === 'DELIVERED';
-                  const isCancelled = Number(meal.quantity) === 0 || meal.status === 'CANCELLED';
-                  const rowBg = isDelivered
-                    ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
-                    : isCancelled
-                      ? 'bg-rose-50/40 text-slate-400'
-                      : 'hover:bg-slate-50';
-
-                  return (
-                    <tr key={meal.id} className={`group transition-colors ${rowBg}`}>
-                      <td className="px-3 py-3 text-center">
-                        <input
-                          type="checkbox"
-                          disabled={isDelivered}
-                          className="w-4 h-4 cursor-pointer accent-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                          checked={selectedIds.includes(meal.id)}
-                          onChange={() => handleSelectOne(meal)}
-                        />
-                      </td>
-                      <td className="px-3 py-3 text-center font-semibold text-slate-500">{index + 1}</td>
-                      <td className="px-3 py-3 text-center font-mono text-xs">
-                        {meal.isAggregated ? (
-                          <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded border border-amber-300">
-                            <FileSpreadsheet size={12} /> EXCEL
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded border border-sky-300">
-                            <FileText size={12} /> {meal.patient_pid}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="font-bold text-slate-800 flex items-center gap-2">
-                          {isDelivered && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedDeliveryMeal(meal);
-                              }}
-                              title="Xem chi tiết thông tin tổ bàn giao"
-                              className="shrink-0 inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white cursor-pointer hover:ring-2 hover:ring-emerald-300 transition shadow-2xs"
-                            >
-                              <Lock className="w-2.5 h-2.5" /> ĐÃ GIAO
-                            </button>
-                          )}
-                          <span className="truncate">
-                            {meal.isAggregated ? <span className="text-amber-800">[TỔNG HỢP KHOA]</span> : meal.patient_name}
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-semibold text-sky-700 mt-0.5">{meal.dept}</div>
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        <span className="bg-blue-100 text-blue-800 font-black px-2.5 py-1 rounded-xl border border-blue-200">
-                          {meal.quantity}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-center text-xs font-bold text-sky-700">
-                        {sessionObj ? `${sessionObj.hourCode}h` : meal.meal_session}
-                      </td>
-                      <td className="px-3 py-3 text-slate-600 font-medium">{meal.room_bed}</td>
-                      <td className="px-3 py-3">
-                        <div
-                          title={`${meal.hospital_diet_code}${meal.notes ? ` — ${meal.notes}` : ''}`}
-                          className="inline-flex items-center gap-1.5 bg-amber-50/90 text-amber-950 px-2.5 py-1 rounded-xl border border-amber-200/90 text-xs max-w-[320px]"
-                        >
-                          <span className="font-mono font-extrabold text-amber-900 shrink-0">
-                            {meal.hospital_diet_code}
-                          </span>
-                          {meal.notes && (
-                            <span className="text-slate-700 font-medium truncate">
-                              · {meal.notes}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-right font-semibold text-emerald-600">
-                        {formatMoney(meal.unit_price)}
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold ${
-                            isCancelled
-                              ? STATUS.CANCELLED.color
-                              : STATUS[meal.status]?.color || STATUS.PENDING.color
-                          }`}
-                        >
-                          {isDelivered && <CheckCircle className="w-3.5 h-3.5" />}
-                          {isCancelled ? 'Đã hủy' : (STATUS[meal.status]?.label || meal.status)}
-                        </span>
-                      </td>
-                      <td className={`px-3 py-3 text-right sticky right-0 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)] ${isDelivered ? 'bg-emerald-50' : 'bg-white group-hover:bg-slate-50'}`}>
-                        <div className="flex items-center justify-end gap-1">
-                          {!meal.isAggregated && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handlePrintTicket(meal)}
-                                className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                                title="In Phiếu"
-                              >
-                                <Receipt className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handlePrintLabel(meal)}
-                                className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-                                title="In tem dán khay (75x50mm)"
-                              >
-                                <Printer className="w-4 h-4" />
-                              </button>
-
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(meal)}
-                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                            title="Xóa"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="file"
+              accept=".xlsx, .xls, .csv, .zip"
+              className="hidden"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+              className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 flex items-center gap-2 shadow-sm disabled:opacity-50"
+            >
+              <Upload size={16} /> {importing ? 'Đang bóc tách...' : 'Nhập HIS (ZIP / Excel)'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                printHandoverSlipWindow({
+                  orders: meals,
+                  adjustments: qcAdjustments,
+                  orderDate: filterDate,
+                  selectedDept: filterDept,
+                  selectedSession: filterSession,
+                  allDepartments: filterDept === 'ALL',
                 })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    )}
-
-    {!loading && filteredMeals.length > 0 && (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-        <div className="bg-slate-100 px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
-          <h3 className="font-bold text-slate-800 flex items-center gap-2">
-            <FileText className="w-5 h-5 text-indigo-600" /> Tổng hợp suất ăn thực tế (Định tuyến Bếp B1)
-          </h3>
-          <div className="text-sm font-semibold text-slate-700">
-            Thực nấu: <span className="text-blue-600 text-lg font-black">{groupedSummary.totalQty}</span> suất
-            {groupedSummary.cancelledQty > 0 && (
-              <span className="ml-2 text-rose-600 font-bold">(Đã trừ {groupedSummary.cancelledQty} suất QC hủy)</span>
-            )}{' '}
-            | Thành tiền: <span className="text-emerald-600 text-lg font-black">{formatMoney(groupedSummary.totalPrice)} đ</span>
-          </div>
-        </div>
-        <div className="overflow-x-auto w-full">
-          <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-            <thead className="bg-slate-50 border-b text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-semibold text-center w-12">STT</th>
-                <th className="px-4 py-2 font-semibold">Mã & Định mức dinh dưỡng</th>
-                <th className="px-4 py-2 font-semibold">Tổ Bếp B1 phụ trách</th>
-                <th className="px-4 py-2 font-semibold text-center w-24">Số lượng</th>
-                <th className="px-4 py-2 font-semibold text-right w-32">Tổng tiền</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {groupedSummary.rows.map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-50">
-                  <td className="px-4 py-2 text-center font-semibold text-slate-500">{idx + 1}</td>
-                  <td className="px-4 py-2 font-medium text-slate-800">
-                    <span className="font-mono font-bold text-amber-800 mr-2">[{row.code}]</span>
-                    {row.nutrition}
-                  </td>
-                  <td className="px-4 py-2 text-xs font-bold text-sky-700">{row.station}</td>
-                  <td className="px-4 py-2 text-center">
-                    <span className="bg-blue-100 text-blue-800 font-black px-2 py-1 rounded-xl border border-blue-200">
-                      {row.qty}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-right font-bold text-emerald-600">{formatMoney(row.total)}</td>
-                </tr>
-              ))}
-              <tr className="bg-slate-50 font-bold border-t-2 border-slate-300">
-                <td colSpan="3" className="px-4 py-3 text-center uppercase text-slate-700">Tổng cộng thực tế</td>
-                <td className="px-4 py-3 text-center text-blue-700 text-base">{groupedSummary.totalQty}</td>
-                <td className="px-4 py-3 text-right text-emerald-600 text-base">{formatMoney(groupedSummary.totalPrice)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    )}
-
-    {!loading && filteredMeals.length > 0 && (
-      <div className="mb-6">
-        <HandoverAndLabelsPro
-          orders={meals}
-          adjustments={qcAdjustments}
-          orderDate={filterDate}
-          selectedDept={filterDept}
-          selectedSession={filterSession}
-          onHandoverSaved={fetchMeals}
-        />
-      </div>
-    )}
-
-    {showOrderModal && (
-      <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden">
-          <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white">
-            <div>
-              <h3 className="font-bold text-base">
-                {editingId ? 'Cập nhật Y lệnh Bệnh lý' : 'Bổ sung Y lệnh / Phiếu thêm / Suất từ thiện /Tin nhắn Dinh Dưỡng'}
-              </h3>
-              <p className="text-[11px] text-slate-300 mt-0.5">
-                Chế độ chèn nối thêm (Append) — Không xóa dữ liệu cũ · Tự động báo Telegram
-              </p>
-            </div>
+              }
+              className="px-3.5 py-2 bg-amber-50 text-amber-800 border border-amber-300 rounded-xl text-sm font-bold hover:bg-amber-100 flex items-center gap-2"
+            >
+              <ClipboardCheck size={16} /> Giấy giao nhận
+            </button>
+            <button
+              type="button"
+              onClick={handleExportXLSX}
+              className="px-3.5 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-sm font-bold hover:bg-blue-100 flex items-center gap-2"
+            >
+              <FileSpreadsheet size={16} /> Xuất XLSX
+            </button>
+            <button
+              type="button"
+              onClick={fetchMeals}
+              disabled={loading}
+              className="px-3.5 py-2 bg-white text-slate-600 border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-50"
+              title="Đồng bộ dữ liệu"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            {undeliveredCount > 0 && (
+              <button
+                type="button"
+                onClick={handleSelectUndeliveredOfDate}
+                className="px-3.5 py-2 bg-amber-50 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100"
+              >
+                Chọn chưa giao ({undeliveredCount})
+              </button>
+            )}
+            {selectedIds.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePrintBatchTickets}
+                  className="px-3.5 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5"
+                >
+                  <Receipt className="w-3.5 h-3.5" /> In loạt phiếu ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintBatchLabels}
+                  className="px-3.5 py-2 bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold hover:bg-slate-200 flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" /> In loạt tem ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteSelected}
+                  disabled={isDeleting}
+                  className="px-4 py-2 bg-rose-600 text-white rounded-xl text-sm font-bold hover:bg-rose-700 flex items-center gap-2 shadow-sm transition"
+                >
+                  <Trash2 size={16} /> Xóa đã chọn ({selectedIds.length})
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => {
-                setShowOrderModal(false);
-                setParsedNutritionRows([]);
-                setModalPdfFiles([]);
+                setForm({ ...EMPTY_FORM, order_date: filterDate || EMPTY_FORM.order_date });
+                setEditingId(null);
+                setShowOrderModal(true);
               }}
-              className="text-slate-300 hover:text-white"
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition"
             >
-              <X className="w-5 h-5" />
+              <Plus className="w-4 h-4" /> Bổ sung Y lệnh
+            </button>
+          </div>
+        </div>
+
+        {/* Thanh chọn 6 khung giờ ăn chuẩn HIS */}
+        <div className="mb-3 flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setFilterSession('ALL')}
+            className={`rounded-xl px-4 py-2 text-xs font-black whitespace-nowrap transition ${
+              filterSession === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            Tất cả 6 bữa ({dateMeals.length} dòng · {remainingTableMeals} suất{qcDeltaQty !== 0 ? ` · Biến động: ${qcDeltaQty > 0 ? `+${qcDeltaQty}` : qcDeltaQty}` : ''})
+          </button>
+          {CLINICAL_MEAL_SESSIONS.map((session) => (
+            <button
+              key={session.sessionCode}
+              type="button"
+              onClick={() => setFilterSession(session.sessionCode)}
+              className={`rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition ${
+                filterSession === session.sessionCode ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {session.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Bộ lọc trực quan trạng thái ĐÃ GIAO / CHƯA GIAO + Tóm tắt đồng bộ Giao nhận 6 khung giờ */}
+        <div className="mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFilterStatus('ALL')}
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                filterStatus === 'ALL' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              Tất cả trạng thái ({sessionMeals.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterStatus('DELIVERED')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                filterStatus === 'DELIVERED'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <CheckCircle className="w-3.5 h-3.5" /> Đã giao ({deliveredCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterStatus('UNDELIVERED')}
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                filterStatus === 'UNDELIVERED'
+                  ? 'bg-slate-800 text-white shadow-sm'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              Chưa giao ({undeliveredCount})
             </button>
           </div>
 
-          {!editingId && (
-            <div className="bg-slate-100 px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setModalMode('SINGLE')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                  modalMode === 'SINGLE' ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
-                }`}
-              >
-                1. Bổ sung Y lệnh
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalMode('PDF_ADD')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                  modalMode === 'PDF_ADD' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
-                }`}
-              >
-                2. Phiếu thêm
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCharityForm((prev) => ({
-                    ...prev,
-                    order_date: prev.order_date || filterDate || todayIso(),
-                  }));
-                  setModalMode('CHARITY');
-                }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                  modalMode === 'CHARITY' ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
-                }`}
-              >
-                3. Suất từ thiện
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalMode('NUTRITION_MSG')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                  modalMode === 'NUTRITION_MSG' ? 'bg-amber-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
-                }`}
-              >
-                4. Tin nhắn Dinh Dưỡng
+          <div className="rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold shadow-xs flex flex-wrap items-center gap-1.5">
+            <span>Tổng: <strong className="text-white font-black">{deliverySummaryStats.totalMeals} suất</strong></span>
+            <span className="text-slate-500">·</span>
+            <span>Đã giao: <strong className="text-emerald-400 font-black">{deliverySummaryStats.deliveredMeals}</strong></span>
+            <span className="text-slate-500">·</span>
+            <span>Còn chờ: <strong className="text-amber-300 font-black">{deliverySummaryStats.pendingMeals}</strong></span>
+            <span className="text-slate-500">·</span>
+            <span>Khoa chờ: <strong className="text-amber-300 font-black">{deliverySummaryStats.pendingWards}/{deliverySummaryStats.totalWards}</strong></span>
+          </div>
+        </div>
+
+        {pdfImportHistory.length > 0 && (
+          <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-2.5 text-xs text-sky-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                <FileText className="w-3.5 h-3.5" /> PDF phiếu thêm đã nhập ({pdfImportHistory.reduce((s, b) => s + (b.fileDetails?.length || 0), 0)} file)
+              </span>
+              {pdfImportHistory.flatMap((batch) =>
+                (batch.fileDetails || []).map((fd, idxF) => (
+                  <span
+                    key={`${batch.batchId}-bar-${idxF}`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-sky-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800"
+                  >
+                    {fd.fileName}
+                    <span className="font-mono text-emerald-700 font-bold">
+                      ({fd.totalMeals} suất · {formatDate(fd.orderDate)})
+                    </span>
+                  </span>
+                ))
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPdfImportHistory([])}
+              className="text-[11px] font-bold text-sky-800 underline hover:text-sky-950 shrink-0"
+            >
+              Ẩn
+            </button>
+          </div>
+        )}
+
+        {reconciliation && (
+          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                <CheckCircle className="w-3.5 h-3.5" /> Đối soát Import ({reconciliation.sourceLabel})
+              </span>
+              <span>Ngày ăn: <strong>{formatDate(reconciliation.orderDate)}</strong></span>
+              <span>·</span>
+              <span>Số phiếu/tệp: <strong>{reconciliation.fileCount}</strong></span>
+              <span>·</span>
+              <span>Số khoa: <strong>{reconciliation.deptCount}</strong></span>
+              <span>·</span>
+              <span>Số dòng: <strong>{reconciliation.rowCount}</strong></span>
+              <span>·</span>
+              <span>Tổng suất: <strong className="text-sm text-emerald-800">{reconciliation.totalMeals}</strong></span>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-emerald-800">
+              <span>Cập nhật lúc {reconciliation.importedAt}</span>
+              <button type="button" onClick={() => setReconciliation(null)} className="font-bold underline">
+                Ẩn
               </button>
             </div>
-          )}
+          </div>
+        )}
 
-          <div className="p-5 space-y-4 max-h-[76vh] overflow-y-auto">
-            {(editingId || modalMode === 'SINGLE') && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Số phiếu</label>
-                    <input
-                      type="text"
-                      className={INPUT_CLS + ' font-mono'}
-                      value={form.ticket_number || ''}
-                      onChange={(e) => setForm({ ...form, ticket_number: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Ngày ăn *</label>
-                    <input
-                      type="date"
-                      className={INPUT_CLS + ' font-bold'}
-                      value={form.order_date || ''}
-                      onChange={(e) => setForm({ ...form, order_date: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Khung giờ ăn *</label>
-                    <select
-                      className={INPUT_CLS + ' font-semibold'}
-                      value={form.meal_session || 'SESSION_03'}
-                      onChange={(e) => {
-                        const sessCode = e.target.value;
-                        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
-                        setForm({ ...form, meal_session: sessCode, time: sessObj?.defaultTime || form.time });
-                      }}
-                    >
-                      {CLINICAL_MEAL_SESSIONS.map((s) => (
-                        <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Khoa lâm sàng *</label>
-                    <select
-                      className={INPUT_CLS + ' font-semibold'}
-                      value={form.dept}
-                      onChange={(e) => setForm({ ...form, dept: e.target.value })}
-                    >
-                      {DEPARTMENT_ORDER.map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Mã điều trị</label>
-                    <input
-                      type="text"
-                      className={INPUT_CLS + ' font-mono'}
-                      value={form.patient_pid || ''}
-                      onChange={(e) => setForm({ ...form, patient_pid: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Họ tên bệnh nhân *</label>
-                    <input
-                      type="text"
-                      className={INPUT_CLS + ' font-bold uppercase'}
-                      value={form.patient_name}
-                      onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Buồng / Giường *</label>
-                    <input
-                      type="text"
-                      className={INPUT_CLS}
-                      value={form.bed}
-                      onChange={(e) => setForm({ ...form, bed: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Mã chế độ ăn</label>
-                    <select
-                      className={INPUT_CLS + ' font-mono font-bold text-amber-900'}
-                      value={form.hospital_diet_code || 'BT01-11'}
-                      onChange={(e) => {
-                        const code = e.target.value;
-                        const meta = parseHospitalDietCode(code);
-                        setForm({
-                          ...form,
-                          hospital_diet_code: code,
-                          diet_code: `${code} (${meta.groupName})`,
-                          unit_price: meta.unitPrice || form.unit_price,
-                          notes: form.notes || meta.nutrition || '',
-                        });
-                      }}
-                    >
-                      {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
-                        <option key={code} value={code}>
-                          {code} — {Number(HOSPITAL_DIET_ITEMS[code]?.unitPrice || 0).toLocaleString('vi-VN')}đ
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className={INPUT_CLS + ' font-black text-center text-blue-800'}
-                      value={form.quantity ?? 1}
-                      onChange={(e) => setForm({ ...form, quantity: Math.max(1, Number(e.target.value) || 1) })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Đơn giá (đ)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="100"
-                      className={INPUT_CLS + ' font-bold text-right text-emerald-700'}
-                      value={form.unit_price ?? 0}
-                      onChange={(e) => setForm({ ...form, unit_price: Math.max(0, Number(e.target.value) || 0) })}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Định mức dinh dưỡng / Ghi chú</label>
-                  <textarea
-                    rows={2}
-                    className={INPUT_CLS + ' text-xs'}
-                    value={form.notes || ''}
-                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  />
-                </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-4">
+          <div className="flex flex-col gap-1.5 md:w-96">
+            <select
+              value={filterDept}
+              onChange={(e) => setFilterDept(e.target.value)}
+              className={`px-3 py-2 border rounded-xl text-sm outline-none w-full font-semibold transition ${
+                filterDept !== 'ALL' && deptAuditInfo.byDept?.[filterDept]?.hasReduction
+                  ? 'bg-rose-50 border-rose-300 text-rose-900'
+                  : 'bg-slate-50 border-slate-300 text-slate-800'
+              }`}
+            >
+              <option value="ALL">
+                Tất cả 22 Khoa lâm sàng ({remainingTableMeals}
+                {deptAuditInfo.hasAnyReduction ? ` · Đã hủy -${deptAuditInfo.totalDecreaseSum}` : ''})
+              </option>
+              {DEPARTMENT_ORDER.map((d) => {
+                const info = deptAuditInfo.byDept?.[d];
+                const labelText = info?.hasReduction
+                  ? `${d} (${info.count} · ${info.formula})`
+                  : `${d} (${info?.count ?? 0})`;
+                return (
+                  <option key={d} value={d}>{labelText}</option>
+                );
+              })}
+            </select>
+            {filterDept !== 'ALL' && deptAuditInfo.byDept?.[filterDept]?.hasReduction && (
+              <div className="inline-flex items-center justify-between rounded-lg bg-rose-100/90 border border-rose-300 px-2.5 py-1 text-xs font-bold text-rose-900">
+                <span>QA đối soát giảm suất:</span>
+                <span className="font-mono text-rose-700 bg-white/80 px-2 py-0.5 rounded border border-rose-200">
+                  ({deptAuditInfo.byDept[filterDept].formula}) → còn {deptAuditInfo.byDept[filterDept].count}
+                </span>
               </div>
             )}
+          </div>
+          <input
+            type="date"
+            lang="vi"
+            value={filterDate}
+            onChange={(e) => setFilterDate(e.target.value)}
+            className="px-3 py-2 border rounded-xl text-sm bg-slate-50 outline-none md:w-48 text-slate-700 font-bold"
+          />
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Tìm tên NB, mã PID, giường, mã chế độ ăn..."
+              className={INPUT_CLS + ' pl-9 rounded-xl'}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        </div>
 
-            {!editingId && modalMode === 'PDF_ADD' && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4">
-                <div className="rounded-xl border-2 border-dashed border-emerald-300 bg-white p-4 flex items-center justify-between gap-3">
-                  <div className="text-xs text-slate-700">
-                    {modalPdfFiles.length > 0 ? (
-                      <div>
-                        <div className="font-bold text-emerald-800">Đã chọn {modalPdfFiles.length} file PDF:</div>
-                        <div className="text-[11px] text-slate-600 mt-0.5 break-all">
-                          {modalPdfFiles.map((f) => f.name).join(', ')}
-                        </div>
-                      </div>
-                    ) : (
-                      'Chưa chọn tệp PDF phiếu báo thêm (có thể chọn nhiều file cùng lúc).'
-                    )}
-                  </div>
-                  <label className="cursor-pointer px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">
-                    Chọn file .pdf
-                    <input
-                      type="file"
-                      multiple
-                      accept=".pdf"
-                      className="hidden"
-                      onChange={(e) => setModalPdfFiles(Array.from(e.target.files || []))}
-                    />
-                  </label>
+        {deptAuditInfo.hasAnyReduction && (
+          <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-2.5 text-xs text-rose-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                QA đối soát hủy/giảm suất
+              </span>
+              {DEPARTMENT_ORDER.filter((d) => deptAuditInfo.byDept?.[d]?.hasReduction).map((d) => {
+                const info = deptAuditInfo.byDept[d];
+                const isSelectedQa = activeQaDept === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => {
+                      setFilterDept(d);
+                      setActiveQaDept((prev) => (prev === d ? null : d));
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      isSelectedQa
+                        ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
+                        : 'bg-white text-rose-900 border-rose-200 hover:bg-rose-100/70'
+                    }`}
+                  >
+                    <span>{d.replace(' (CSNB)', '')}</span>
+                    <span className={`font-mono ${isSelectedQa ? 'text-rose-100' : 'text-rose-700'}`}>({info.formula})</span>
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-bold text-rose-800">
+              Tổng giảm: -{deptAuditInfo.totalDecreaseSum} suất
+            </span>
+
+            {activeQaDept && deptAuditInfo.byDept?.[activeQaDept] && (
+              <div className="w-full mt-2 pt-2.5 border-t border-rose-200/80">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[11px] font-extrabold text-rose-900">
+                    Tên bệnh nhân bị trừ hoặc tăng suất — {activeQaDept} ({deptAuditInfo.byDept[activeQaDept].formula}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveQaDept(null)}
+                    className="text-[11px] font-bold text-rose-700 hover:underline"
+                  >
+                    Đóng
+                  </button>
                 </div>
-                {lastPdfBatch?.ids?.length > 0 && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-bold text-rose-900">Vừa nhập: {lastPdfBatch.label}</span>
-                      <button
-                        type="button"
-                        onClick={handleDeleteLastPdfBatch}
-                        disabled={deletingPdfBatch}
-                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0"
+                {(deptAuditInfo.byDept[activeQaDept].patientChanges || []).length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {deptAuditInfo.byDept[activeQaDept].patientChanges.map((ch, idxCh) => (
+                      <span
+                        key={idxCh}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                          ch.delta < 0
+                            ? 'bg-white text-rose-800 border-rose-200'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        }`}
                       >
-                        {deletingPdfBatch ? 'Đang xóa...' : 'Xóa lô vừa nhập'}
-                      </button>
-                    </div>
-                    {lastPdfBatch.fileDetails?.length > 0 && (
-                      <div className="grid grid-cols-1 gap-1 pt-1 border-t border-rose-200/70 text-[11px] text-rose-950">
-                        {lastPdfBatch.fileDetails.map((fd, idxFd) => (
-                          <div key={idxFd} className="flex flex-wrap items-center justify-between gap-2 bg-white/80 rounded-lg px-2.5 py-1">
-                            <span className="font-semibold">
-                              {idxFd + 1}. {fd.fileName}
-                              {fd.department ? ` · ${fd.department}` : ''}
-                              {fd.orderDate ? ` (${formatDate(fd.orderDate)})` : ''}
-                            </span>
-                            <span className="font-mono font-bold text-emerald-700">
-                              {fd.rowCount} dòng · {fd.totalMeals} suất
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {pdfImportHistory.length > 0 && (
-                  <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">
-                        Danh sách các file PDF đã thêm ({pdfImportHistory.reduce((s, b) => s + (b.fileDetails?.length || 0), 0)} tệp)
+                        <span>{ch.patientName}</span>
+                        {ch.dietCode && <span className="font-mono text-slate-600">[{ch.dietCode}]</span>}
+                        <span className="font-mono">
+                          {ch.delta > 0 ? `+${ch.delta} suất` : `${ch.delta} suất`}
+                        </span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setPdfImportHistory([])}
-                        className="text-[11px] text-slate-500 hover:text-rose-600 font-semibold"
-                      >
-                        Ẩn danh sách
-                      </button>
-                    </div>
-                    <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
-                      {pdfImportHistory.flatMap((batch) =>
-                        (batch.fileDetails || []).map((fd, idxFile) => (
-                          <div key={`${batch.batchId}-${idxFile}`} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-800 truncate flex items-center gap-1.5">
-                                <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                <span>{fd.fileName}</span>
-                              </div>
-                              <div className="text-[11px] text-slate-500 pl-5">
-                                {fd.department || 'Khoa lâm sàng'} · Ngày ăn: {formatDate(fd.orderDate)} · Nhập lúc {batch.importedAt}
-                              </div>
-                            </div>
-                            <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800 shrink-0">
-                              {fd.rowCount} dòng · {fd.totalMeals} suất
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-rose-800">
+                    Khoa có biến động giảm suất ({deptAuditInfo.byDept[activeQaDept].formula}); chưa có chi tiết tên từng BN trong bản ghi điều chỉnh.
                   </div>
                 )}
               </div>
             )}
+          </div>
+        )}
 
-            {!editingId && modalMode === 'CHARITY' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Ngày ăn *</label>
-                    <input
-                      type="date"
-                      className={INPUT_CLS + ' font-bold'}
-                      value={charityForm.order_date || ''}
-                      onChange={(e) => setCharityForm({ ...charityForm, order_date: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Khung giờ ăn *</label>
-                    <select
-                      className={INPUT_CLS + ' font-semibold'}
-                      value={charityForm.meal_session || 'SESSION_03'}
-                      onChange={(e) => setCharityForm({ ...charityForm, meal_session: e.target.value })}
-                    >
-                      {CLINICAL_MEAL_SESSIONS.map((s) => (
-                        <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+        {fetchError ? (
+          <ErrorState
+            title="Không thể tải danh sách y lệnh"
+            message={fetchError}
+            onRetry={fetchMeals}
+            className="bg-white rounded-xl border-slate-200 shadow-sm"
+          />
+        ) : (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+            <div
+              ref={topScrollRef}
+              onScroll={handleTopScroll}
+              className="overflow-x-auto w-full border-b border-slate-200 bg-slate-100/80 h-3.5"
+              title="Thanh trượt ngang bảng y lệnh"
+            >
+              <div style={{ width: `${Math.max(tableScrollWidth, 1200)}px`, height: '1px' }} />
+            </div>
+            <div ref={tableScrollRef} onScroll={handleTableScroll} className="overflow-x-auto w-full">
+              <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
+                <thead className="bg-slate-50 border-b text-slate-600">
+                  <tr>
+                    <th className="px-3 py-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        className="w-4 h-4 cursor-pointer accent-blue-600"
+                        checked={allSelectableChecked}
+                        onChange={handleSelectAll}
+                      />
+                    </th>
+                    <th className="px-3 py-3 font-semibold text-center w-12">STT</th>
+                    <th className="px-3 py-3 font-semibold text-center w-32">Nguồn / Mã ĐT</th>
+                    <th className="px-3 py-3 font-semibold">Họ tên bệnh nhân / Khoa</th>
+                    <th className="px-3 py-3 font-semibold text-center w-16">SL</th>
+                    <th className="px-3 py-3 font-semibold text-center">Khung giờ</th>
+                    <th className="px-3 py-3 font-semibold">Buồng/Giường</th>
+                    <th className="px-3 py-3 font-semibold">Mã Chế độ & Dinh dưỡng</th>
+                    <th className="px-3 py-3 font-semibold text-right">Đơn giá</th>
+                    <th className="px-3 py-3 font-semibold text-center">Trạng thái</th>
+                    <th className="px-3 py-3 font-semibold text-right sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)]">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr>
+                      <td colSpan="11" className="p-8">
+                        <LoadingState rows={5} variant="row" label="Đang tải y lệnh..." />
+                      </td>
+                    </tr>
+                  ) : filteredMeals.length === 0 ? (
+                    <tr>
+                      <td colSpan="11" className="p-12">
+                        <EmptyState icon={FileText} title="Chưa có y lệnh nào" description="Không tìm thấy y lệnh phù hợp." />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredMeals.map((meal, index) => {
+                      const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
+                      const isDelivered = meal.status === 'DELIVERED';
+                      const isCancelled = Number(meal.quantity) === 0 || meal.status === 'CANCELLED';
+                      const rowBg = isDelivered
+                        ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
+                        : isCancelled
+                          ? 'bg-rose-50/40 text-slate-400'
+                          : 'hover:bg-slate-50';
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Nguồn tài trợ / Mạnh thường quân *</label>
-                    <input
-                      type="text"
-                      placeholder="Tên đoàn / cá nhân từ thiện hoặc quỹ hỗ trợ..."
-                      className={INPUT_CLS}
-                      value={charityForm.sponsor_name || ''}
-                      onChange={(e) => setCharityForm({ ...charityForm, sponsor_name: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Khoa lâm sàng *</label>
-                    <select
-                      className={INPUT_CLS + ' font-semibold'}
-                      value={charityForm.dept}
-                      onChange={(e) => setCharityForm({ ...charityForm, dept: e.target.value })}
-                    >
-                      {DEPARTMENT_ORDER.map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Mã chế độ ăn</label>
-                    <select
-                      className={INPUT_CLS + ' font-mono font-bold text-amber-900'}
-                      value={charityForm.hospital_diet_code || 'BT01-11'}
-                      onChange={(e) => {
-                        const code = e.target.value;
-                        setCharityForm({
-                          ...charityForm,
-                          hospital_diet_code: code,
-                        });
-                      }}
-                    >
-                      {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
-                        <option key={code} value={code}>
-                          {code} — {Number(HOSPITAL_DIET_ITEMS[code]?.unitPrice || 0).toLocaleString('vi-VN')}đ
-                        </option>
-                      ))}
-                      <option value="TU_THIEN-COM">TU_THIEN-COM — Suất cơm từ thiện</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng *</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className={INPUT_CLS + ' font-black text-center text-blue-800'}
-                      value={charityForm.quantity ?? 1}
-                      onChange={(e) => setCharityForm({ ...charityForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Đơn giá (đ)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="100"
-                      className={INPUT_CLS + ' font-bold text-right text-emerald-700'}
-                      value={charityForm.unit_price ?? 0}
-                      onChange={(e) => setCharityForm({ ...charityForm, unit_price: Math.max(0, Number(e.target.value) || 0) })}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú / Đối tượng nhận</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Ghi tên bệnh nhân khó khăn hoặc ghi chú phát suất..."
-                    className={INPUT_CLS + ' text-xs'}
-                    value={charityForm.notes || ''}
-                    onChange={(e) => setCharityForm({ ...charityForm, notes: e.target.value })}
-                  />
-                </div>
-              </div>
-            )}
-
-            {!editingId && modalMode === 'CHARITY' && (
-              <button
-                type="button"
-                onClick={handleSaveCharity}
-                disabled={charitySaving}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" /> {charitySaving ? 'Đang lưu...' : 'Lưu & Báo Telegram'}
-              </button>
-            )}
-
-            {!editingId && modalMode === 'NUTRITION_MSG' && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng:
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder="VD: -1BT01 bữa chiều của BN Tống Xuân Nghị..."
-                    className={INPUT_CLS + ' text-xs'}
-                    value={nutritionRawText}
-                    onChange={(e) => setNutritionRawText(e.target.value)}
-                  />
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleParseNutritionMessage}
-                      className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
-                    >
-                      Bóc tách & Đối khớp bảng y lệnh
-                    </button>
-                  </div>
-                </div>
-
-                {parsedNutritionRows.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                      <div className="bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 flex justify-between items-center">
-                        <div className="flex items-center gap-2">
-                          <span>Kết quả bóc tách ({parsedNutritionRows.length} mục)</span>
-                          {parseTimestampLabel && <span className="font-mono text-[11px] text-sky-800">{parseTimestampLabel}</span>}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowAddMissingPatient((v) => !v)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
-                          >
-                            + Thêm BN thiếu
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setParsedNutritionRows([]);
-                              setEditingNutritionIndex(null);
-                              setTelegramPreviewText('');
-                            }}
-                            className="text-rose-600 hover:underline font-bold"
-                          >
-                            Xóa nháp
-                          </button>
-                        </div>
-                      </div>
-
-                      {showAddMissingPatient && (
-                        <div className="bg-emerald-50/80 border-b border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-                          <input
-                            type="text"
-                            placeholder="Họ tên BN"
-                            className="px-2.5 py-1.5 rounded-lg border bg-white font-bold uppercase"
-                            value={extraPatientName}
-                            onChange={(e) => setExtraPatientName(e.target.value)}
-                          />
-                          <input
-                            type="text"
-                            placeholder="Mã CĐ (VD: GO01)"
-                            className="px-2.5 py-1.5 rounded-lg border bg-white font-mono font-bold uppercase"
-                            value={extraPatientDietCode}
-                            onChange={(e) => setExtraPatientDietCode(e.target.value)}
-                          />
-                          <select
-                            className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                            value={extraPatientSession}
-                            onChange={(e) => setExtraPatientSession(e.target.value)}
-                          >
-                            {CLINICAL_MEAL_SESSIONS.map((s) => (
-                              <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
-                            ))}
-                          </select>
-                          <div className="flex gap-1.5">
+                      return (
+                        <tr key={meal.id} className={`group transition-colors ${rowBg}`}>
+                          <td className="px-3 py-3 text-center">
                             <input
-                              type="number"
-                              className="w-16 px-2 py-1.5 rounded-lg border bg-white font-black text-center"
-                              value={extraPatientQty}
-                              onChange={(e) => setExtraPatientQty(Number(e.target.value) || -1)}
+                              type="checkbox"
+                              disabled={isDelivered}
+                              className="w-4 h-4 cursor-pointer accent-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                              checked={selectedIds.includes(meal.id)}
+                              onChange={() => handleSelectOne(meal)}
                             />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const cleanName = String(extraPatientName || '').trim().toUpperCase();
-                                if (!cleanName) return toast.warning('Nhập họ tên bệnh nhân.');
-                                const codeClean = String(extraPatientDietCode || 'BT01').trim().toUpperCase();
-                                const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === extraPatientSession);
-                                const signedVal = Number(extraPatientQty) || -1;
-                                const ordDate = filterDate || todayIso();
-                                const resolvedDept = matchHospitalDepartment('', filterDept);
-                                setParsedNutritionRows((prev) => [
-                                  ...prev,
-                                  {
-                                    adjustment_date: ordDate,
-                                    department_name: resolvedDept,
-                                    meal_type: `${sessObj?.label || extraPatientSession} [${codeClean}]`,
-                                    quantity: signedVal,
-                                    reason: `[BỔ SUNG DÒNG THIẾU] BN: ${cleanName} · Mã: ${codeClean} · SL: ${signedVal > 0 ? `+${signedVal}` : signedVal}`,
-                                    _meta: {
-                                      dept: resolvedDept,
-                                      actionType: signedVal >= 0 ? 'INCREASE' : 'DECREASE',
-                                      dietCode: codeClean,
-                                      sessionCode: extraPatientSession,
-                                      sessionLabel: sessObj?.label || extraPatientSession,
-                                      patientName: cleanName,
-                                      qty: Math.abs(signedVal) || 1,
-                                      signedQty: signedVal,
-                                      orderDate: ordDate,
-                                      matchedOrderId: null,
-                                    },
-                                  },
-                                ]);
-                                setExtraPatientName('');
-                                setShowAddMissingPatient(false);
-                              }}
-                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
+                          </td>
+                          <td className="px-3 py-3 text-center font-semibold text-slate-500">{index + 1}</td>
+                          <td className="px-3 py-3 text-center font-mono text-xs">
+                            {meal.isAggregated ? (
+                              <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded border border-amber-300">
+                                <FileSpreadsheet size={12} /> EXCEL
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded border border-sky-300">
+                                <FileText size={12} /> {meal.patient_pid}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="font-bold text-slate-800 flex items-center gap-2">
+                              {isDelivered && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedDeliveryMeal(meal);
+                                  }}
+                                  title="Xem chi tiết thông tin tổ bàn giao"
+                                  className="shrink-0 inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white cursor-pointer hover:ring-2 hover:ring-emerald-300 transition shadow-2xs"
+                                >
+                                  <Lock className="w-2.5 h-2.5" /> ĐÃ GIAO
+                                </button>
+                              )}
+                              <span className="truncate">
+                                {meal.isAggregated ? <span className="text-amber-800">[TỔNG HỢP KHOA]</span> : meal.patient_name}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-semibold text-sky-700 mt-0.5">{meal.dept}</div>
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <span className="bg-blue-100 text-blue-800 font-black px-2.5 py-1 rounded-xl border border-blue-200">
+                              {meal.quantity}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-center text-xs font-bold text-sky-700">
+                            {sessionObj ? `${sessionObj.hourCode}h` : meal.meal_session}
+                          </td>
+                          <td className="px-3 py-3 text-slate-600 font-medium">{meal.room_bed}</td>
+                          <td className="px-3 py-3">
+                            <div
+                              title={`${meal.hospital_diet_code}${meal.notes ? ` — ${meal.notes}` : ''}`}
+                              className="inline-flex items-center gap-1.5 bg-amber-50/90 text-amber-950 px-2.5 py-1 rounded-xl border border-amber-200/90 text-xs max-w-[320px]"
                             >
-                              Thêm
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="max-h-60 overflow-y-auto divide-y text-xs">
-                        {parsedNutritionRows.map((r, i) => {
-                          const m = r._meta || {};
-                          const isEditingThis = editingNutritionIndex === i;
-                          return (
-                            <div key={i} className="px-3 py-2 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setParsedNutritionRows((prev) => prev.filter((_, idx) => idx !== i));
-                                      if (editingNutritionIndex === i) setEditingNutritionIndex(null);
-                                    }}
-                                    className="p-1 rounded text-rose-600 hover:bg-rose-50"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
-                                  <span className="font-bold text-slate-800">#{i + 1} · {m.patientName}</span>
-                                  <span className="text-slate-500">({m.dept} · {m.sessionLabel})</span>
-                                  <span
-                                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold border ${
-                                      m.matchedOrderId
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                                    }`}
-                                  >
-                                    Ghi chú: {m.statusNote || (m.matchedOrderId ? 'Ok' : 'Lỗi không có danh sách')}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2 font-mono">
-                                  <span className="font-bold text-amber-800">{m.dietCode}</span>
-                                  <span className={`font-black ${(m.signedQty || 0) < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
-                                    {(m.signedQty || 0) > 0 ? `+${m.signedQty}` : m.signedQty}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingNutritionIndex(isEditingThis ? null : i)}
-                                    className="px-2 py-0.5 rounded border bg-white text-[11px] font-bold"
-                                  >
-                                    {isEditingThis ? 'Xong' : 'Sửa'}
-                                  </button>
-                                </div>
-                              </div>
-                              {isEditingThis && (
-                                <div className="grid grid-cols-3 gap-2 pl-7">
-                                  <input
-                                    type="text"
-                                    className="px-2 py-1 border rounded text-xs font-bold"
-                                    value={m.patientName || ''}
-                                    onChange={(e) => {
-                                      const val = e.target.value.toUpperCase();
-                                      setParsedNutritionRows((prev) =>
-                                        prev.map((item, idx) => (idx === i ? { ...item, _meta: { ...item._meta, patientName: val } } : item))
-                                      );
-                                    }}
-                                  />
-                                  <input
-                                    type="text"
-                                    className="px-2 py-1 border rounded text-xs font-mono font-bold"
-                                    value={m.dietCode || ''}
-                                    onChange={(e) => {
-                                      const val = e.target.value.toUpperCase();
-                                      setParsedNutritionRows((prev) =>
-                                        prev.map((item, idx) => (idx === i ? { ...item, _meta: { ...item._meta, dietCode: val } } : item))
-                                      );
-                                    }}
-                                  />
-                                  <input
-                                    type="number"
-                                    className="px-2 py-1 border rounded text-xs font-bold text-center"
-                                    value={m.signedQty ?? -1}
-                                    onChange={(e) => {
-                                      const val = Number(e.target.value) || 0;
-                                      setParsedNutritionRows((prev) =>
-                                        prev.map((item, idx) =>
-                                          idx === i
-                                            ? { ...item, quantity: val, _meta: { ...item._meta, signedQty: val, qty: Math.abs(val) || 1, actionType: val >= 0 ? 'INCREASE' : 'DECREASE' } }
-                                            : item
-                                        )
-                                      );
-                                    }}
-                                  />
-                                </div>
+                              <span className="font-mono font-extrabold text-amber-900 shrink-0">
+                                {meal.hospital_diet_code}
+                              </span>
+                              {meal.notes && (
+                                <span className="text-slate-700 font-medium truncate">
+                                  · {meal.notes}
+                                </span>
                               )}
                             </div>
-                          );
-                        })}
+                          </td>
+                          <td className="px-3 py-3 text-right font-semibold text-emerald-600">
+                            {formatMoney(meal.unit_price)}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold ${
+                                isCancelled
+                                  ? STATUS.CANCELLED.color
+                                  : STATUS[meal.status]?.color || STATUS.PENDING.color
+                              }`}
+                            >
+                              {isDelivered && <CheckCircle className="w-3.5 h-3.5" />}
+                              {isCancelled ? 'Đã hủy' : (STATUS[meal.status]?.label || meal.status)}
+                            </span>
+                          </td>
+                          <td className={`px-3 py-3 text-right sticky right-0 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)] ${isDelivered ? 'bg-emerald-50' : 'bg-white group-hover:bg-slate-50'}`}>
+                            <div className="flex items-center justify-end gap-1">
+                              {!meal.isAggregated && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePrintTicket(meal)}
+                                    className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                                    title="In Phiếu"
+                                  >
+                                    <Receipt className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePrintLabel(meal)}
+                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                    title="In tem dán khay (75x50mm)"
+                                  >
+                                    <Printer className="w-4 h-4" />
+                                  </button>
+
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(meal)}
+                                className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                                title="Xóa"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && filteredMeals.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+            <div className="bg-slate-100 px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+              <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-indigo-600" /> Tổng hợp suất ăn thực tế (Định tuyến Bếp B1)
+              </h3>
+              <div className="text-sm font-semibold text-slate-700">
+                Thực nấu: <span className="text-blue-600 text-lg font-black">{groupedSummary.totalQty}</span> suất
+                {groupedSummary.cancelledQty > 0 && (
+                  <span className="ml-2 text-rose-600 font-bold">(Đã trừ {groupedSummary.cancelledQty} suất QC hủy)</span>
+                )}{' '}
+                | Thành tiền: <span className="text-emerald-600 text-lg font-black">{formatMoney(groupedSummary.totalPrice)} đ</span>
+              </div>
+            </div>
+            <div className="overflow-x-auto w-full">
+              <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
+                <thead className="bg-slate-50 border-b text-slate-600">
+                  <tr>
+                    <th className="px-4 py-2 font-semibold text-center w-12">STT</th>
+                    <th className="px-4 py-2 font-semibold">Mã & Định mức dinh dưỡng</th>
+                    <th className="px-4 py-2 font-semibold">Tổ Bếp B1 phụ trách</th>
+                    <th className="px-4 py-2 font-semibold text-center w-24">Số lượng</th>
+                    <th className="px-4 py-2 font-semibold text-right w-32">Tổng tiền</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {groupedSummary.rows.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 text-center font-semibold text-slate-500">{idx + 1}</td>
+                      <td className="px-4 py-2 font-medium text-slate-800">
+                        <span className="font-mono font-bold text-amber-800 mr-2">[{row.code}]</span>
+                        {row.nutrition}
+                      </td>
+                      <td className="px-4 py-2 text-xs font-bold text-sky-700">{row.station}</td>
+                      <td className="px-4 py-2 text-center">
+                        <span className="bg-blue-100 text-blue-800 font-black px-2 py-1 rounded-xl border border-blue-200">
+                          {row.qty}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 text-right font-bold text-emerald-600">{formatMoney(row.total)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-50 font-bold border-t-2 border-slate-300">
+                    <td colSpan="3" className="px-4 py-3 text-center uppercase text-slate-700">Tổng cộng thực tế</td>
+                    <td className="px-4 py-3 text-center text-blue-700 text-base">{groupedSummary.totalQty}</td>
+                    <td className="px-4 py-3 text-right text-emerald-600 text-base">{formatMoney(groupedSummary.totalPrice)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && filteredMeals.length > 0 && (
+          <div className="mb-6">
+            <HandoverAndLabelsPro
+              orders={meals}
+              adjustments={qcAdjustments}
+              orderDate={filterDate}
+              selectedDept={filterDept}
+              selectedSession={filterSession}
+              onHandoverSaved={fetchMeals}
+            />
+          </div>
+        )}
+
+        {showOrderModal && (
+          <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden">
+              <div className="bg-slate-900 px-5 py-4 flex justify-between items-center text-white">
+                <div>
+                  <h3 className="font-bold text-base">
+                    {editingId ? 'Cập nhật Y lệnh Bệnh lý' : 'Bổ sung Y lệnh / Phiếu thêm / Suất từ thiện /Tin nhắn Dinh Dưỡng'}
+                  </h3>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Chế độ chèn nối thêm (Append) — Không xóa dữ liệu cũ · Tự động báo Telegram
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOrderModal(false);
+                    setParsedNutritionRows([]);
+                    setModalPdfFiles([]);
+                  }}
+                  className="text-slate-300 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {!editingId && (
+                <div className="bg-slate-100 px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('SINGLE')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
+                      modalMode === 'SINGLE' ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
+                    }`}
+                  >
+                    1. Bổ sung Y lệnh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('PDF_ADD')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
+                      modalMode === 'PDF_ADD' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
+                    }`}
+                  >
+                    2. Phiếu thêm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCharityForm((prev) => ({
+                        ...prev,
+                        order_date: prev.order_date || filterDate || todayIso(),
+                      }));
+                      setModalMode('CHARITY');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
+                      modalMode === 'CHARITY' ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
+                    }`}
+                  >
+                    3. Suất từ thiện
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('NUTRITION_MSG')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
+                      modalMode === 'NUTRITION_MSG' ? 'bg-amber-600 text-white' : 'bg-white text-slate-700 border border-slate-300'
+                    }`}
+                  >
+                    4. Tin nhắn Dinh Dưỡng
+                  </button>
+                </div>
+              )}
+
+              <div className="p-5 space-y-4 max-h-[76vh] overflow-y-auto">
+                {(editingId || modalMode === 'SINGLE') && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Số phiếu</label>
+                        <input
+                          type="text"
+                          className={INPUT_CLS + ' font-mono'}
+                          value={form.ticket_number || ''}
+                          onChange={(e) => setForm({ ...form, ticket_number: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Ngày ăn *</label>
+                        <input
+                          type="date"
+                          className={INPUT_CLS + ' font-bold'}
+                          value={form.order_date || ''}
+                          onChange={(e) => setForm({ ...form, order_date: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Khung giờ ăn *</label>
+                        <select
+                          className={INPUT_CLS + ' font-semibold'}
+                          value={form.meal_session || 'SESSION_03'}
+                          onChange={(e) => {
+                            const sessCode = e.target.value;
+                            const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
+                            setForm({ ...form, meal_session: sessCode, time: sessObj?.defaultTime || form.time });
+                          }}
+                        >
+                          {CLINICAL_MEAL_SESSIONS.map((s) => (
+                            <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Khoa lâm sàng *</label>
+                        <select
+                          className={INPUT_CLS + ' font-semibold'}
+                          value={form.dept}
+                          onChange={(e) => setForm({ ...form, dept: e.target.value })}
+                        >
+                          {DEPARTMENT_ORDER.map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Mã điều trị</label>
+                        <input
+                          type="text"
+                          className={INPUT_CLS + ' font-mono'}
+                          value={form.patient_pid || ''}
+                          onChange={(e) => setForm({ ...form, patient_pid: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Họ tên bệnh nhân *</label>
+                        <input
+                          type="text"
+                          className={INPUT_CLS + ' font-bold uppercase'}
+                          value={form.patient_name}
+                          onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Buồng / Giường *</label>
+                        <input
+                          type="text"
+                          className={INPUT_CLS}
+                          value={form.bed}
+                          onChange={(e) => setForm({ ...form, bed: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Mã chế độ ăn</label>
+                        <select
+                          className={INPUT_CLS + ' font-mono font-bold text-amber-900'}
+                          value={form.hospital_diet_code || 'BT01-11'}
+                          onChange={(e) => {
+                            const code = e.target.value;
+                            const meta = parseHospitalDietCode(code);
+                            setForm({
+                              ...form,
+                              hospital_diet_code: code,
+                              diet_code: `${code} (${meta.groupName})`,
+                              unit_price: meta.unitPrice || form.unit_price,
+                              notes: form.notes || meta.nutrition || '',
+                            });
+                          }}
+                        >
+                          {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
+                            <option key={code} value={code}>
+                              {code} — {Number(HOSPITAL_DIET_ITEMS[code]?.unitPrice || 0).toLocaleString('vi-VN')}đ
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng</label>
+                        <input
+                          type="number"
+                          min="1"
+                          className={INPUT_CLS + ' font-black text-center text-blue-800'}
+                          value={form.quantity ?? 1}
+                          onChange={(e) => setForm({ ...form, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Đơn giá (đ)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          className={INPUT_CLS + ' font-bold text-right text-emerald-700'}
+                          value={form.unit_price ?? 0}
+                          onChange={(e) => setForm({ ...form, unit_price: Math.max(0, Number(e.target.value) || 0) })}
+                        />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-sky-900 mb-1">
-                        Chỉnh sửa nội dung tin nhắn trước khi gửi Telegram:
-                      </label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Định mức dinh dưỡng / Ghi chú</label>
                       <textarea
-                        rows={5}
-                        className={INPUT_CLS + ' font-mono text-xs'}
-                        value={telegramPreviewText}
-                        onChange={(e) => setTelegramPreviewText(e.target.value)}
+                        rows={2}
+                        className={INPUT_CLS + ' text-xs'}
+                        value={form.notes || ''}
+                        onChange={(e) => setForm({ ...form, notes: e.target.value })}
                       />
                     </div>
                   </div>
                 )}
 
-                {lastNutritionSnapshot && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 flex items-center justify-between gap-3">
-                    <span className="text-xs font-bold text-rose-900">Đã thực thi: {lastNutritionSnapshot.label}</span>
-                    <button
-                      type="button"
-                      onClick={handleRestoreLastNutritionSnapshot}
-                      disabled={restoringSnapshot}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center gap-1"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${restoringSnapshot ? 'animate-spin' : ''}`} />
-                      {restoringSnapshot ? 'Đang phục hồi...' : 'Phục hồi lệnh vừa gửi'}
-                    </button>
+                {!editingId && modalMode === 'PDF_ADD' && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4">
+                    <div className="rounded-xl border-2 border-dashed border-emerald-300 bg-white p-4 flex items-center justify-between gap-3">
+                      <div className="text-xs text-slate-700">
+                        {modalPdfFiles.length > 0 ? (
+                          <div>
+                            <div className="font-bold text-emerald-800">Đã chọn {modalPdfFiles.length} file PDF:</div>
+                            <div className="text-[11px] text-slate-600 mt-0.5 break-all">
+                              {modalPdfFiles.map((f) => f.name).join(', ')}
+                            </div>
+                          </div>
+                        ) : (
+                          'Chưa chọn tệp PDF phiếu báo thêm (có thể chọn nhiều file cùng lúc).'
+                        )}
+                      </div>
+                      <label className="cursor-pointer px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">
+                        Chọn file .pdf
+                        <input
+                          type="file"
+                          multiple
+                          accept=".pdf"
+                          className="hidden"
+                          onChange={(e) => setModalPdfFiles(Array.from(e.target.files || []))}
+                        />
+                      </label>
+                    </div>
+                    {lastPdfBatch?.ids?.length > 0 && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs font-bold text-rose-900">Vừa nhập: {lastPdfBatch.label}</span>
+                          <button
+                            type="button"
+                            onClick={handleDeleteLastPdfBatch}
+                            disabled={deletingPdfBatch}
+                            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0"
+                          >
+                            {deletingPdfBatch ? 'Đang xóa...' : 'Xóa lô vừa nhập'}
+                          </button>
+                        </div>
+                        {lastPdfBatch.fileDetails?.length > 0 && (
+                          <div className="grid grid-cols-1 gap-1 pt-1 border-t border-rose-200/70 text-[11px] text-rose-950">
+                            {lastPdfBatch.fileDetails.map((fd, idxFd) => (
+                              <div key={idxFd} className="flex flex-wrap items-center justify-between gap-2 bg-white/80 rounded-lg px-2.5 py-1">
+                                <span className="font-semibold">
+                                  {idxFd + 1}. {fd.fileName}
+                                  {fd.department ? ` · ${fd.department}` : ''}
+                                  {fd.orderDate ? ` (${formatDate(fd.orderDate)})` : ''}
+                                </span>
+                                <span className="font-mono font-bold text-emerald-700">
+                                  {fd.rowCount} dòng · {fd.totalMeals} suất
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {pdfImportHistory.length > 0 && (
+                      <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-800">
+                            Danh sách các file PDF đã thêm ({pdfImportHistory.reduce((s, b) => s + (b.fileDetails?.length || 0), 0)} tệp)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPdfImportHistory([])}
+                            className="text-[11px] text-slate-500 hover:text-rose-600 font-semibold"
+                          >
+                            Ẩn danh sách
+                          </button>
+                        </div>
+                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                          {pdfImportHistory.flatMap((batch) =>
+                            (batch.fileDetails || []).map((fd, idxFile) => (
+                              <div key={`${batch.batchId}-${idxFile}`} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-800 truncate flex items-center gap-1.5">
+                                    <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <span>{fd.fileName}</span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 pl-5">
+                                    {fd.department || 'Khoa lâm sàng'} · Ngày ăn: {formatDate(fd.orderDate)} · Nhập lúc {batch.importedAt}
+                                  </div>
+                                </div>
+                                <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800 shrink-0">
+                                  {fd.rowCount} dòng · {fd.totalMeals} suất
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!editingId && modalMode === 'CHARITY' && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Ngày ăn *</label>
+                        <input
+                          type="date"
+                          className={INPUT_CLS + ' font-bold'}
+                          value={charityForm.order_date || ''}
+                          onChange={(e) => setCharityForm({ ...charityForm, order_date: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Khung giờ ăn *</label>
+                        <select
+                          className={INPUT_CLS + ' font-semibold'}
+                          value={charityForm.meal_session || 'SESSION_03'}
+                          onChange={(e) => setCharityForm({ ...charityForm, meal_session: e.target.value })}
+                        >
+                          {CLINICAL_MEAL_SESSIONS.map((s) => (
+                            <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Nguồn tài trợ / Mạnh thường quân *</label>
+                        <input
+                          type="text"
+                          placeholder="Tên đoàn / cá nhân từ thiện hoặc quỹ hỗ trợ..."
+                          className={INPUT_CLS}
+                          value={charityForm.sponsor_name || ''}
+                          onChange={(e) => setCharityForm({ ...charityForm, sponsor_name: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Khoa lâm sàng *</label>
+                        <select
+                          className={INPUT_CLS + ' font-semibold'}
+                          value={charityForm.dept}
+                          onChange={(e) => setCharityForm({ ...charityForm, dept: e.target.value })}
+                        >
+                          {DEPARTMENT_ORDER.map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Mã chế độ ăn</label>
+                        <select
+                          className={INPUT_CLS + ' font-mono font-bold text-amber-900'}
+                          value={charityForm.hospital_diet_code || 'BT01-11'}
+                          onChange={(e) => {
+                            const code = e.target.value;
+                            setCharityForm({
+                              ...charityForm,
+                              hospital_diet_code: code,
+                            });
+                          }}
+                        >
+                          {Object.keys(HOSPITAL_DIET_ITEMS).map((code) => (
+                            <option key={code} value={code}>
+                              {code} — {Number(HOSPITAL_DIET_ITEMS[code]?.unitPrice || 0).toLocaleString('vi-VN')}đ
+                            </option>
+                          ))}
+                          <option value="TU_THIEN-COM">TU_THIEN-COM — Suất cơm từ thiện</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng *</label>
+                        <input
+                          type="number"
+                          min="1"
+                          className={INPUT_CLS + ' font-black text-center text-blue-800'}
+                          value={charityForm.quantity ?? 1}
+                          onChange={(e) => setCharityForm({ ...charityForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Đơn giá (đ)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          className={INPUT_CLS + ' font-bold text-right text-emerald-700'}
+                          value={charityForm.unit_price ?? 0}
+                          onChange={(e) => setCharityForm({ ...charityForm, unit_price: Math.max(0, Number(e.target.value) || 0) })}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú / Đối tượng nhận</label>
+                      <textarea
+                        rows={2}
+                        placeholder="Ghi tên bệnh nhân khó khăn hoặc ghi chú phát suất..."
+                        className={INPUT_CLS + ' text-xs'}
+                        value={charityForm.notes || ''}
+                        onChange={(e) => setCharityForm({ ...charityForm, notes: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {!editingId && modalMode === 'CHARITY' && (
+                  <button
+                    type="button"
+                    onClick={handleSaveCharity}
+                    disabled={charitySaving}
+                    className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" /> {charitySaving ? 'Đang lưu...' : 'Lưu & Báo Telegram'}
+                  </button>
+                )}
+
+                {!editingId && modalMode === 'NUTRITION_MSG' && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng:
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="VD: -1BT01 bữa chiều của BN Tống Xuân Nghị..."
+                        className={INPUT_CLS + ' text-xs'}
+                        value={nutritionRawText}
+                        onChange={(e) => setNutritionRawText(e.target.value)}
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleParseNutritionMessage}
+                          className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+                        >
+                          Bóc tách & Đối khớp bảng y lệnh
+                        </button>
+                      </div>
+                    </div>
+
+                    {parsedNutritionRows.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                          <div className="bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 flex justify-between items-center">
+                            <div className="flex items-center gap-2">
+                              <span>Kết quả bóc tách ({parsedNutritionRows.length} mục)</span>
+                              {parseTimestampLabel && <span className="font-mono text-[11px] text-sky-800">{parseTimestampLabel}</span>}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setShowAddMissingPatient((v) => !v)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
+                              >
+                                + Thêm BN thiếu
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setParsedNutritionRows([]);
+                                  setEditingNutritionIndex(null);
+                                  setTelegramPreviewText('');
+                                }}
+                                className="text-rose-600 hover:underline font-bold"
+                              >
+                                Xóa nháp
+                              </button>
+                            </div>
+                          </div>
+
+                          {showAddMissingPatient && (
+                            <div className="bg-emerald-50/80 border-b border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                              <input
+                                type="text"
+                                placeholder="Họ tên BN"
+                                className="px-2.5 py-1.5 rounded-lg border bg-white font-bold uppercase"
+                                value={extraPatientName}
+                                onChange={(e) => setExtraPatientName(e.target.value)}
+                              />
+                              <input
+                                type="text"
+                                placeholder="Mã CĐ (VD: GO01)"
+                                className="px-2.5 py-1.5 rounded-lg border bg-white font-mono font-bold uppercase"
+                                value={extraPatientDietCode}
+                                onChange={(e) => setExtraPatientDietCode(e.target.value)}
+                              />
+                              <select
+                                className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
+                                value={extraPatientSession}
+                                onChange={(e) => setExtraPatientSession(e.target.value)}
+                              >
+                                {CLINICAL_MEAL_SESSIONS.map((s) => (
+                                  <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
+                                ))}
+                              </select>
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="number"
+                                  className="w-16 px-2 py-1.5 rounded-lg border bg-white font-black text-center"
+                                  value={extraPatientQty}
+                                  onChange={(e) => setExtraPatientQty(Number(e.target.value) || -1)}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const cleanName = String(extraPatientName || '').trim().toUpperCase();
+                                    if (!cleanName) return toast.warning('Nhập họ tên bệnh nhân.');
+                                    const codeClean = String(extraPatientDietCode || 'BT01').trim().toUpperCase();
+                                    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === extraPatientSession);
+                                    const signedVal = Number(extraPatientQty) || -1;
+                                    const ordDate = filterDate || todayIso();
+                                    const resolvedDept = matchHospitalDepartment('', filterDept);
+                                    setParsedNutritionRows((prev) => [
+                                      ...prev,
+                                      {
+                                        adjustment_date: ordDate,
+                                        department_name: resolvedDept,
+                                        meal_type: `${sessObj?.label || extraPatientSession} [${codeClean}]`,
+                                        quantity: signedVal,
+                                        reason: `[BỔ SUNG DÒNG THIẾU] BN: ${cleanName} · Mã: ${codeClean} · SL: ${signedVal > 0 ? `+${signedVal}` : signedVal}`,
+                                        _meta: {
+                                          dept: resolvedDept,
+                                          actionType: signedVal >= 0 ? 'INCREASE' : 'DECREASE',
+                                          dietCode: codeClean,
+                                          sessionCode: extraPatientSession,
+                                          sessionLabel: sessObj?.label || extraPatientSession,
+                                          patientName: cleanName,
+                                          qty: Math.abs(signedVal) || 1,
+                                          signedQty: signedVal,
+                                          orderDate: ordDate,
+                                          matchedOrderId: null,
+                                        },
+                                      },
+                                    ]);
+                                    setExtraPatientName('');
+                                    setShowAddMissingPatient(false);
+                                  }}
+                                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
+                                >
+                                  Thêm
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="max-h-60 overflow-y-auto divide-y text-xs">
+                            {parsedNutritionRows.map((r, i) => {
+                              const m = r._meta || {};
+                              const isEditingThis = editingNutritionIndex === i;
+                              return (
+                                <div key={i} className="px-3 py-2 space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setParsedNutritionRows((prev) => prev.filter((_, idx) => idx !== i));
+                                          if (editingNutritionIndex === i) setEditingNutritionIndex(null);
+                                        }}
+                                        className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                      <span className="font-bold text-slate-800">#{i + 1} · {m.patientName}</span>
+                                      <span className="text-slate-500">({m.dept} · {m.sessionLabel})</span>
+                                      <span
+                                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold border ${
+                                          m.matchedOrderId
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                        }`}
+                                      >
+                                        Ghi chú: {m.statusNote || (m.matchedOrderId ? 'Ok' : 'Lỗi không có danh sách')}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 font-mono">
+                                      <span className="font-bold text-amber-800">{m.dietCode}</span>
+                                      <span className={`font-black ${(m.signedQty || 0) < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                        {(m.signedQty || 0) > 0 ? `+${m.signedQty}` : m.signedQty}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingNutritionIndex(isEditingThis ? null : i)}
+                                        className="px-2 py-0.5 rounded border bg-white text-[11px] font-bold"
+                                      >
+                                        {isEditingThis ? 'Xong' : 'Sửa'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {isEditingThis && (
+                                    <div className="grid grid-cols-3 gap-2 pl-7">
+                                      <input
+                                        type="text"
+                                        className="px-2 py-1 border rounded text-xs font-bold"
+                                        value={m.patientName || ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value.toUpperCase();
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) => (idx === i ? { ...item, _meta: { ...item._meta, patientName: val } } : item))
+                                          );
+                                        }}
+                                      />
+                                      <input
+                                        type="text"
+                                        className="px-2 py-1 border rounded text-xs font-mono font-bold"
+                                        value={m.dietCode || ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value.toUpperCase();
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) => (idx === i ? { ...item, _meta: { ...item._meta, dietCode: val } } : item))
+                                          );
+                                        }}
+                                      />
+                                      <input
+                                        type="number"
+                                        className="px-2 py-1 border rounded text-xs font-bold text-center"
+                                        value={m.signedQty ?? -1}
+                                        onChange={(e) => {
+                                          const val = Number(e.target.value) || 0;
+                                          setParsedNutritionRows((prev) =>
+                                            prev.map((item, idx) =>
+                                              idx === i
+                                                ? { ...item, quantity: val, _meta: { ...item._meta, signedQty: val, qty: Math.abs(val) || 1, actionType: val >= 0 ? 'INCREASE' : 'DECREASE' } }
+                                                : item
+                                            )
+                                          );
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-sky-900 mb-1">
+                            Chỉnh sửa nội dung tin nhắn trước khi gửi Telegram:
+                          </label>
+                          <textarea
+                            rows={5}
+                            className={INPUT_CLS + ' font-mono text-xs'}
+                            value={telegramPreviewText}
+                            onChange={(e) => setTelegramPreviewText(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {lastNutritionSnapshot && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 flex items-center justify-between gap-3">
+                        <span className="text-xs font-bold text-rose-900">Đã thực thi: {lastNutritionSnapshot.label}</span>
+                        <button
+                          type="button"
+                          onClick={handleRestoreLastNutritionSnapshot}
+                          disabled={restoringSnapshot}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center gap-1"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${restoringSnapshot ? 'animate-spin' : ''}`} />
+                          {restoringSnapshot ? 'Đang phục hồi...' : 'Phục hồi lệnh vừa gửi'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
 
-          <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setShowOrderModal(false);
-                setParsedNutritionRows([]);
-                setModalPdfFiles([]);
-              }}
-              className="px-4 py-2 border rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Hủy
-            </button>
+              <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOrderModal(false);
+                    setParsedNutritionRows([]);
+                    setModalPdfFiles([]);
+                  }}
+                  className="px-4 py-2 border rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Hủy
+                </button>
 
-            {(editingId || modalMode === 'SINGLE') && (
-              <button
-                type="button"
-                onClick={handleSave}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5"
-              >
-                <Save className="w-4 h-4" /> Lưu & Báo Telegram
-              </button>
-            )}
+                {(editingId || modalMode === 'SINGLE') && (
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" /> Lưu & Báo Telegram
+                  </button>
+                )}
 
-            {!editingId && modalMode === 'PDF_ADD' && (
-              <button
-                type="button"
-                onClick={handleImportMultiPdfInModal}
-                disabled={modalPdfFiles.length === 0 || modalPdfBusy}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Upload className="w-4 h-4" /> {modalPdfBusy ? 'Đang nhập...' : 'Chèn nối thêm các PDF & Báo Telegram'}
-              </button>
-            )}
+                {!editingId && modalMode === 'PDF_ADD' && (
+                  <button
+                    type="button"
+                    onClick={handleImportMultiPdfInModal}
+                    disabled={modalPdfFiles.length === 0 || modalPdfBusy}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Upload className="w-4 h-4" /> {modalPdfBusy ? 'Đang nhập...' : 'Chèn nối thêm các PDF & Báo Telegram'}
+                  </button>
+                )}
 
-            {!editingId && modalMode === 'NUTRITION_MSG' && (
-              <button
-                type="button"
-                onClick={() => {
-                  const hasErrorRow = parsedNutritionRows.some((r) => !r._meta?.matchedOrderId);
-                  if (hasErrorRow) {
-                    toast.error('Có dòng ghi chú "Lỗi không có danh sách" — không thể Lưu tin nhắn & Báo Telegram để tránh làm nhiễu Bếp B1.');
-                    return;
-                  }
-                  handleConfirmNutritionInsert();
-                }}
-                disabled={
-                  parsedNutritionRows.length === 0 ||
-                  nutritionSaving ||
-                  parsedNutritionRows.some((r) => !r._meta?.matchedOrderId)
-                }
-                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <CheckCircle className="w-4 h-4" /> {nutritionSaving ? 'Đang lưu...' : 'Lưu tin nhắn & Báo Telegram'}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    )}
-
-    {selectedDeliveryMeal && (() => {
-      const mealDept = selectedDeliveryMeal.dept || selectedDeliveryMeal.department || '';
-      const mealSess = selectedDeliveryMeal.meal_session || '';
-      const matchedSlip =
-        (handoverSlips || []).find(
-          (s) =>
-            s.department_name === mealDept &&
-            (!mealSess || !s.meal_session || s.meal_session === 'ALL' || s.meal_session === mealSess)
-        ) ||
-        (handoverSlips || []).find((s) => s.department_name === mealDept) ||
-        null;
-
-      return (
-        <div className="fixed inset-0 bg-black/60 z-[75] flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
-            <div className="bg-emerald-900 px-5 py-4 flex items-center justify-between text-white">
-              <div>
-                <h3 className="font-black text-base flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-emerald-300" /> Thông tin Tổ giao &amp; Bàn giao suất ăn
-                </h3>
-                <p className="text-xs text-emerald-100 mt-0.5">
-                  BN: <strong>{selectedDeliveryMeal.patient_name}</strong> · Mã ĐT: <span className="font-mono">{selectedDeliveryMeal.patient_pid}</span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedDeliveryMeal(null)}
-                className="text-emerald-100 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-3 text-xs sm:text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Nhân viên giao (Tổ giao / HNM)</span>
-                  <div className="font-black text-slate-900 mt-0.5">
-                    {matchedSlip?.delivered_by || 'Đã xác nhận giao (chưa ghi tên cá nhân)'}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Người nhận tại khoa</span>
-                  <div className="font-black text-emerald-800 mt-0.5">
-                    {cleanReceiverLabel(matchedSlip?.received_by) || 'Đã bàn giao khoa lâm sàng'}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Giờ giao thực tế</span>
-                  <div className="font-mono font-bold text-slate-800 mt-0.5">
-                    {matchedSlip?.actual_time || selectedDeliveryMeal.time || '---'}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Nhiệt độ bàn giao</span>
-                  <div className="font-bold text-rose-700 mt-0.5">
-                    {matchedSlip?.delivery_temp || '65°C'}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Khoa phòng &amp; Tầng/Buồng</span>
-                  <div className="font-bold text-slate-800 mt-0.5">
-                    {mealDept} {matchedSlip?.floor_label ? `(${matchedSlip.floor_label})` : ''}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Khung giờ &amp; Chế độ</span>
-                  <div className="font-bold text-sky-800 mt-0.5">
-                    {selectedDeliveryMeal.meal_session} · {selectedDeliveryMeal.hospital_diet_code} (SL: {selectedDeliveryMeal.quantity})
-                  </div>
-                </div>
-              </div>
-
-              {(() => {
-                let sigSrc = matchedSlip?.signature_data || '';
-                if (!sigSrc) {
-                  try {
-                    const dtKey = String(matchedSlip?.handover_date || selectedDeliveryMeal.order_date || filterDate || '').slice(0, 10);
-                    sigSrc = window.localStorage.getItem(`hnm_handover_sig_url_v1__${dtKey}__${mealDept}`) || '';
-                    const prefix = `hnm_handover_sig_v1__${dtKey}__${mealDept}__`;
-                    const exactKeys = [
-                      `${prefix}${mealSess}`,
-                      `${prefix}ALL_SLOTS`,
-                      `${prefix}ALL`,
-                    ];
-                    for (const ek of exactKeys) {
-                      const found = window.localStorage.getItem(ek);
-                      if (found) {
-                        sigSrc = found;
-                        break;
+                {!editingId && modalMode === 'NUTRITION_MSG' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hasErrorRow = parsedNutritionRows.some((r) => !r._meta?.matchedOrderId);
+                      if (hasErrorRow) {
+                        toast.error('Có dòng ghi chú "Lỗi không có danh sách" — không thể Lưu tin nhắn & Báo Telegram để tránh làm nhiễu Bếp B1.');
+                        return;
                       }
+                      handleConfirmNutritionInsert();
+                    }}
+                    disabled={
+                      parsedNutritionRows.length === 0 ||
+                      nutritionSaving ||
+                      parsedNutritionRows.some((r) => !r._meta?.matchedOrderId)
                     }
+                    className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <CheckCircle className="w-4 h-4" /> {nutritionSaving ? 'Đang lưu...' : 'Lưu tin nhắn & Báo Telegram'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedDeliveryMeal && (() => {
+          const mealDept = selectedDeliveryMeal.dept || selectedDeliveryMeal.department || '';
+          const mealSess = selectedDeliveryMeal.meal_session || '';
+          const matchedSlip =
+            (handoverSlips || []).find(
+              (s) =>
+                s.department_name === mealDept &&
+                (!mealSess || !s.meal_session || s.meal_session === 'ALL' || s.meal_session === mealSess)
+            ) ||
+            (handoverSlips || []).find((s) => s.department_name === mealDept) ||
+            null;
+
+          return (
+            <div className="fixed inset-0 bg-black/60 z-[75] flex items-center justify-center p-4 backdrop-blur-xs">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
+                <div className="bg-emerald-900 px-5 py-4 flex items-center justify-between text-white">
+                  <div>
+                    <h3 className="font-black text-base flex items-center gap-2">
+                      <CheckCircle className="w-5 h-5 text-emerald-300" /> Thông tin Tổ giao &amp; Bàn giao suất ăn
+                    </h3>
+                    <p className="text-xs text-emerald-100 mt-0.5">
+                      BN: <strong>{selectedDeliveryMeal.patient_name}</strong> · Mã ĐT: <span className="font-mono">{selectedDeliveryMeal.patient_pid}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDeliveryMeal(null)}
+                    className="text-emerald-100 hover:text-white"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-3 text-xs sm:text-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Nhân viên giao (Tổ giao / HNM)</span>
+                      <div className="font-black text-slate-900 mt-0.5">
+                        {matchedSlip?.delivered_by || 'Đã xác nhận giao (chưa ghi tên cá nhân)'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Người nhận tại khoa</span>
+                      <div className="font-black text-emerald-800 mt-0.5">
+                        {matchedSlip?.received_by
+                          ? String(matchedSlip.received_by).replace(/(\s*\[Đã ký điện tử\]){2,}/gi, ' [Đã ký điện tử]')
+                          : 'Đã bàn giao khoa lâm sàng'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Giờ giao thực tế</span>
+                      <div className="font-mono font-bold text-slate-800 mt-0.5">
+                        {matchedSlip?.actual_time || selectedDeliveryMeal.time || '---'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Nhiệt độ bàn giao</span>
+                      <div className="font-bold text-rose-700 mt-0.5">
+                        {matchedSlip?.delivery_temp || '65°C'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Khoa phòng &amp; Tầng/Buồng</span>
+                      <div className="font-bold text-slate-800 mt-0.5">
+                        {mealDept} {matchedSlip?.floor_label ? `(${matchedSlip.floor_label})` : ''}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-slate-400">Khung giờ &amp; Chế độ</span>
+                      <div className="font-bold text-sky-800 mt-0.5">
+                        {selectedDeliveryMeal.meal_session} · {selectedDeliveryMeal.hospital_diet_code} (SL: {selectedDeliveryMeal.quantity})
+                      </div>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    let sigSrc = matchedSlip?.signature_data || '';
                     if (!sigSrc) {
-                      for (let iK = 0; iK < window.localStorage.length; iK++) {
-                        const kName = window.localStorage.key(iK);
-                        if (kName && kName.startsWith(prefix)) {
-                          const found = window.localStorage.getItem(kName);
+                      try {
+                        const dtKey = String(matchedSlip?.handover_date || selectedDeliveryMeal.order_date || filterDate || '').slice(0, 10);
+                        sigSrc = window.localStorage.getItem(`hnm_handover_sig_url_v1__${dtKey}__${mealDept}`) || '';
+                        const prefix = `hnm_handover_sig_v1__${dtKey}__${mealDept}__`;
+                        const exactKeys = [
+                          `${prefix}${mealSess}`,
+                          `${prefix}ALL_SLOTS`,
+                          `${prefix}ALL`,
+                        ];
+                        for (const ek of exactKeys) {
+                          const found = window.localStorage.getItem(ek);
                           if (found) {
                             sigSrc = found;
                             break;
                           }
                         }
+                        if (!sigSrc) {
+                          for (let iK = 0; iK < window.localStorage.length; iK++) {
+                            const kName = window.localStorage.key(iK);
+                            if (kName && kName.startsWith(prefix)) {
+                              const found = window.localStorage.getItem(kName);
+                              if (found) {
+                                sigSrc = found;
+                                break;
+                              }
+                            }
+                          }
+                        }
+                      } catch {
+                        sigSrc = '';
                       }
                     }
-                  } catch {
-                    sigSrc = '';
-                  }
-                }
-                if (!sigSrc) return null;
-                return (
-                  <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
-                    <div className="text-[11px] font-bold uppercase text-slate-500">
-                      Chữ ký điện tử người nhận tại khoa
-                    </div>
-                    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 flex items-center justify-center">
-                      <img
-                        src={sigSrc}
-                        alt="Chữ ký người nhận suất ăn"
-                        className="max-h-24 w-auto object-contain"
-                      />
-                    </div>
-                  </div>
-                );
-              })()}
+                    if (!sigSrc) return null;
+                    return (
+                      <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
+                        <div className="text-[11px] font-bold uppercase text-slate-500">
+                          Chữ ký điện tử người nhận tại khoa
+                        </div>
+                        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 flex items-center justify-center">
+                          <img
+                            src={sigSrc}
+                            alt="Chữ ký người nhận suất ăn"
+                            className="max-h-24 w-auto object-contain"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
 
-              {matchedSlip && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Biên bản ngày <strong>{formatDate(matchedSlip.handover_date)}</strong> · Trạng thái: <strong>{matchedSlip.status || 'COMPLETED'}</strong>
-                  </span>
-                  <span className="font-mono font-bold">
-                    Báo: {matchedSlip.total_reported} · Giao: {matchedSlip.total_delivered}
-                  </span>
+                  {matchedSlip && (
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Biên bản ngày <strong>{formatDate(matchedSlip.handover_date)}</strong> · Trạng thái: <strong>{matchedSlip.status || 'COMPLETED'}</strong>
+                      </span>
+                      <span className="font-mono font-bold">
+                        Báo: {matchedSlip.total_reported} · Giao: {matchedSlip.total_delivered}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDeliveryMeal(null)}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
             </div>
+          );
+        })()}
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedDeliveryMeal(null)}
-                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-    })()}
-
-    {deliveryOrder && (
-      <SablDeliveryDialog
-        order={deliveryOrder}
-        onClose={() => setDeliveryOrder(null)}
-        onUpdated={fetchMeals}
-      />
-    )}
-  </div>
-</ErrorBoundary>
-
-```
-
-);
+        {deliveryOrder && (
+          <SablDeliveryDialog
+            order={deliveryOrder}
+            onClose={() => setDeliveryOrder(null)}
+            onUpdated={fetchMeals}
+          />
+        )}
+      </div>
+    </ErrorBoundary>
+  );
 }

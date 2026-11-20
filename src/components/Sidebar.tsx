@@ -83,7 +83,6 @@ const MENU_GROUPS: MenuGroupDef[] = [
       { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: User },
       { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple },
       { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator },
-      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils },
       { name: 'Giao nhận 6 khung giờ', path: '/ward-delivery', icon: Truck, divider: true },
     ],
   },
@@ -119,6 +118,7 @@ const MENU_GROUPS: MenuGroupDef[] = [
       { name: 'Phân ca làm việc', path: '/hr/shift-planner', icon: Calendar, adminOnly: true },
       { name: 'Lịch trực & Chấm công', path: '/schedule', icon: Calendar },
       { name: 'Quản lý OT (Tăng ca)', path: '/hr/overtime', icon: Clock, adminOnly: true },
+      { name: 'Cấp phát Suất ăn', path: '/meal-distribution', icon: Utensils },
     ],
   },
   {
