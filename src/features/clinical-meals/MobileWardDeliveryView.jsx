@@ -1,12 +1,25 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   Truck, CheckCircle2, Clock, Thermometer, Building2,
   RefreshCw, Calendar, UserCheck, ChevronRight, ArrowLeft, ShieldCheck, Route, Lock,
-  AlertTriangle, Zap, PenTool, RotateCcw, Layers
+  AlertTriangle, Zap, PenTool, RotateCcw, Layers, Users
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '../../lib/supabase';
-import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from '../clinical-meals/hospitalDietCatalog.mjs';
+import { supabase } from '../../../lib/supabase';
+import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from './hospitalDietCatalog.mjs';
+
+export const STANDALONE_COURIERS = [
+  { code: 'HNM_GN01', name: 'NV Giao nhận 01 (HNM_GN01)', zone: 'Tầng 1 - Khu lâm sàng' },
+  { code: 'HNM_GN02', name: 'NV Giao nhận 02 (HNM_GN02)', zone: 'Tầng 2 - Khu lâm sàng' },
+  { code: 'HNM_GN03', name: 'NV Giao nhận 03 (HNM_GN03)', zone: 'Tầng 3 - Khu lâm sàng' },
+  { code: 'HNM_GN04', name: 'NV Giao nhận 04 (HNM_GN04)', zone: 'Tầng 4 - Khu lâm sàng' },
+  { code: 'HNM_GN05', name: 'NV Giao nhận 05 (HNM_GN05)', zone: 'Tầng 5 - Khu lâm sàng' },
+  { code: 'HNM_GN06', name: 'NV Giao nhận 06 (HNM_GN06)', zone: 'Tầng 6 - Khu lâm sàng' },
+  { code: 'HNM_GN07', name: 'NV Giao nhận 07 (HNM_GN07)', zone: 'Tầng 7 - Khu lâm sàng' },
+  { code: 'HNM_GN08', name: 'NV Giao nhận 08 (HNM_GN08)', zone: 'Khu hồi sức / Đặc biệt' },
+  { code: 'HNM_GN09', name: 'NV Giao nhận 09 (HNM_GN09)', zone: 'Tuyến dự phòng / Phụ' },
+  { code: 'HNM_GN10', name: 'NV Giao nhận 10 (HNM_GN10)', zone: 'Tuyến dự phòng / Tổng hợp' },
+];
 
 const SLOT_LABELS = {
   SESSION_01: 'Sáng chính (06h)',
@@ -15,15 +28,6 @@ const SLOT_LABELS = {
   SESSION_04: 'Phụ chiều (15h)',
   SESSION_05: 'Chiều chính (17h)',
   SESSION_06: 'Tối / Sonde (21h)',
-};
-
-const SLOT_SHORT = {
-  SESSION_01: '06h Sáng',
-  SESSION_02: '09h Phụ',
-  SESSION_03: '11h Trưa',
-  SESSION_04: '15h Phụ',
-  SESSION_05: '17h Chiều',
-  SESSION_06: '21h Tối',
 };
 
 const SHIFT_COURIER_CODE_KEY = 'hnm.ward_delivery.courier_code';
@@ -38,7 +42,13 @@ const SLOT_SLA_WINDOWS = {
   SESSION_06: { targetLabel: '20:45 - 21:00', startMinutes: 20 * 60 + 45, deadlineMinutes: 21 * 60 },
 };
 
-// Phân loại 3 vùng thời gian SLA: Chưa tới giờ / Giờ vàng chuẩn / Gấp hoặc Trễ mốc
+const normalizeCourierCode = (raw) => String(raw || '').trim().toUpperCase();
+
+const findCourierByCode = (rawCode) => {
+  const norm = normalizeCourierCode(rawCode);
+  return STANDALONE_COURIERS.find((item) => item.code.toUpperCase() === norm) || null;
+};
+
 const getSlotSlaBadge = (slotCode, isDone) => {
   if (isDone) {
     return { text: 'Đã hoàn tất', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
@@ -85,7 +95,6 @@ const detectNearestSlotCode = () => {
   return best;
 };
 
-// Trích xuất Tầng / Khu / Buồng từ chuỗi room_bed (VD: "BB 3B - 245 (HS) - Giường số 24 [HSTC 2]")
 const extractFloorAndRoomCue = (roomBedStr) => {
   const raw = String(roomBedStr || '').trim();
   if (!raw) return { floorGroup: 'Tầng khác / Chưa xếp', floorCue: '', roomNum: 999999, bedNum: 999999 };
@@ -112,7 +121,6 @@ const extractFloorAndRoomCue = (roomBedStr) => {
   };
 };
 
-// Sắp xếp bệnh nhân theo lộ trình giao: Khu/Tầng -> Số Buồng -> Số Giường
 const sortPatientsByRoute = (list = []) => {
   return [...list].sort((a, b) => {
     const ra = extractFloorAndRoomCue(a.roomBed);
@@ -133,7 +141,7 @@ export default function MobileWardDeliveryView() {
   const [deptReceiverSuggestions, setDeptReceiverSuggestions] = useState({});
   const [loading, setLoading] = useState(false);
 
-  const [groupMode, setGroupMode] = useState('WARD'); // 'WARD' | 'FLOOR'
+  const [groupMode, setGroupMode] = useState('WARD');
   const [wardStatusFilter, setWardStatusFilter] = useState('PENDING_FIRST');
 
   const [activeSelection, setActiveSelection] = useState(null);
@@ -164,7 +172,6 @@ export default function MobileWardDeliveryView() {
   const [codeInputModal, setCodeInputModal] = useState('');
   const [pendingAfterCode, setPendingAfterCode] = useState(null);
 
-  // Chữ ký điện tử bằng ngón tay (Signature Pad)
   const sigCanvasRef = useRef(null);
   const isDrawingRef = useRef(false);
   const [hasSignature, setHasSignature] = useState(false);
@@ -227,6 +234,16 @@ export default function MobileWardDeliveryView() {
     }
   };
 
+  const applyCourierSelection = (rawCode, customName = '') => {
+    const cleanCode = normalizeCourierCode(rawCode);
+    const matched = findCourierByCode(cleanCode);
+    const resolvedName = customName || matched?.name || (cleanCode ? `NV ${cleanCode}` : '');
+    setCourierCode(cleanCode);
+    setVerifiedCourierName(resolvedName);
+    saveCourierSession(cleanCode, resolvedName);
+    return { cleanCode, resolvedName };
+  };
+
   const handleClearCourierSession = () => {
     setCourierCode('');
     setVerifiedCourierName('');
@@ -282,7 +299,6 @@ export default function MobileWardDeliveryView() {
   useEffect(() => {
     loadDeliveryData(false);
 
-    // Đồng bộ Realtime trực tiếp với bên Y lệnh & Biến động Dinh Dưỡng
     const channel = supabase
       .channel(`ward-delivery-realtime-${selectedDate}`)
       .on(
@@ -307,7 +323,6 @@ export default function MobileWardDeliveryView() {
     };
   }, [selectedDate, loadDeliveryData]);
 
-  // Cảnh báo biến động sát giờ theo từng khoa
   const deptAlertsMap = useMemo(() => {
     const map = {};
     const nowMs = Date.now();
@@ -362,7 +377,6 @@ export default function MobileWardDeliveryView() {
         deptMap[dept].slots[sess] = {
           slotCode: sess,
           slotTitle: SLOT_LABELS[sess] || CLINICAL_MEAL_SESSIONS.find((x) => x.sessionCode === sess)?.label || sess,
-          slotShort: SLOT_SHORT[sess] || sess,
           totalMeals: 0,
           deliveredMeals: 0,
           orderIds: [],
@@ -485,7 +499,6 @@ export default function MobileWardDeliveryView() {
     return { totalMeals, deliveredMeals, pendingMeals, totalWards, completedWards, pendingWards };
   }, [wardCards]);
 
-  // Danh sách khoa đã lọc & sắp xếp
   const filteredSortedCards = useMemo(() => {
     return wardCards
       .filter((card) => {
@@ -501,7 +514,6 @@ export default function MobileWardDeliveryView() {
       });
   }, [wardCards, wardStatusFilter]);
 
-  // Gom tuyến theo Tầng / Trục thang máy
   const floorGroupedSections = useMemo(() => {
     const map = {};
     filteredSortedCards.forEach((card) => {
@@ -604,7 +616,7 @@ export default function MobileWardDeliveryView() {
   };
 
   const openConfirmModal = (deptName, slotCode, focusCode = null) => {
-    if (!courierCode.trim()) {
+    if (!normalizeCourierCode(courierCode)) {
       setPendingAfterCode({ type: 'OPEN_MODAL', deptName, slotCode, focusCode });
       setCodeInputModal('');
       setShowCodeModal(true);
@@ -613,7 +625,6 @@ export default function MobileWardDeliveryView() {
     proceedOpenConfirmModal(deptName, slotCode, focusCode);
   };
 
-  // Giao nhanh 1 chạm: tự điền giờ hiện tại, nhiệt độ 65°C & gợi ý điều dưỡng khoa
   const handleQuickAutoFill = () => {
     if (!activeConfirmPayload) return;
     const now = new Date();
@@ -628,13 +639,12 @@ export default function MobileWardDeliveryView() {
 
   const handleSaveCodeModalSubmit = (e) => {
     e.preventDefault();
-    const cleaned = codeInputModal.trim();
+    const cleaned = normalizeCourierCode(codeInputModal);
     if (!cleaned) {
-      toast.warning('Vui lòng nhập mã nhân viên giao riêng của bạn.');
+      toast.warning('Vui lòng chọn hoặc nhập mã nhân viên giao (HNM_GN01 - HNM_GN10).');
       return;
     }
-    setCourierCode(cleaned);
-    saveCourierSession(cleaned, verifiedCourierName);
+    applyCourierSelection(cleaned);
     setShowCodeModal(false);
     setCodeInputModal('');
     const nextAction = pendingAfterCode;
@@ -663,7 +673,8 @@ export default function MobileWardDeliveryView() {
   const handleConfirmSubmit = async (e) => {
     e.preventDefault();
     if (!activeConfirmPayload) return;
-    if (!courierCode.trim()) {
+    const activeCode = normalizeCourierCode(courierCode);
+    if (!activeCode) {
       setCodeInputModal('');
       setShowCodeModal(true);
       return;
@@ -686,7 +697,6 @@ export default function MobileWardDeliveryView() {
       let sigDataUrl = '';
       if (hasSignature && sigCanvasRef.current) {
         try {
-          // Nén nhẹ chữ ký về kích thước chuẩn 320x90 để tải nhanh và đồng bộ mọi thiết bị
           const tmpCanvas = document.createElement('canvas');
           tmpCanvas.width = 320;
           tmpCanvas.height = 90;
@@ -710,7 +720,7 @@ export default function MobileWardDeliveryView() {
       const { data: confirmedByName, error: rpcErr } = await supabase.rpc(
         'verify_and_confirm_ward_handover',
         {
-          p_courier_code: courierCode.trim(),
+          p_courier_code: activeCode,
           p_order_ids: activeConfirmPayload.orderIds || [],
           p_handover_date: selectedDate,
           p_department_name: activeConfirmPayload.deptName,
@@ -731,7 +741,6 @@ export default function MobileWardDeliveryView() {
         let finalSigUrl = sigDataUrl;
 
         try {
-          // Tải ảnh chữ ký lên bucket `qa_evidences`
           const blobRes = await fetch(sigDataUrl);
           const blob = await blobRes.blob();
           const safeDept = String(activeConfirmPayload.deptName || 'dept').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -743,7 +752,6 @@ export default function MobileWardDeliveryView() {
             .upload(filePath, blob, { contentType: 'image/png', upsert: true });
 
           if (!upErr) {
-            // Ưu tiên Signed URL (hiệu lực 30 ngày) để hiển thị được kể cả khi bucket ở chế độ Private
             const { data: signedData } = await supabase.storage
               .from('qa_evidences')
               .createSignedUrl(filePath, 60 * 60 * 24 * 30);
@@ -755,7 +763,7 @@ export default function MobileWardDeliveryView() {
             }
           }
         } catch {
-          // fallback dùng trực tiếp dataURL nếu Storage chưa mở quyền
+          // fallback dùng dataURL
         }
 
         try {
@@ -767,7 +775,6 @@ export default function MobileWardDeliveryView() {
           // ignore localStorage quota errors
         }
 
-        // Lưu vào cột signature_data của hnm_handover_slips; nếu DB chưa có cột này thì lưu dự phòng vào hnm_meal_adjustments (quantity=0) để đồng bộ giữa Điện thoại -> Máy tính
         const { error: slipUpdErr } = await supabase
           .from('hnm_handover_slips')
           .update({ signature_data: finalSigUrl })
@@ -787,9 +794,9 @@ export default function MobileWardDeliveryView() {
         }
       }
 
-      const resolvedName = confirmedByName || verifiedCourierName || courierCode.trim();
-      setVerifiedCourierName(resolvedName);
-      saveCourierSession(courierCode.trim(), resolvedName);
+      const matchedStaff = findCourierByCode(activeCode);
+      const resolvedName = confirmedByName || matchedStaff?.name || verifiedCourierName || activeCode;
+      applyCourierSelection(activeCode, resolvedName);
 
       toast.success(
         `Đã xác nhận giao ${activeConfirmPayload.totalMeals} suất (${activeConfirmPayload.slotTitle}) — Người giao: ${resolvedName}!`
@@ -812,7 +819,6 @@ export default function MobileWardDeliveryView() {
         card.allVisibleDone ? 'border-emerald-200 bg-emerald-50/60' : 'border-white bg-white'
       }`}
     >
-      {/* Dải cảnh báo biến động sát giờ ngay trên thẻ khoa để tổ giao nhận không cầm nhầm khay */}
       {card.alerts && card.alerts.length > 0 && !card.allVisibleDone && (
         <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1">
           <div className="font-black text-rose-800 flex items-center gap-1.5">
@@ -955,12 +961,12 @@ export default function MobileWardDeliveryView() {
               <Truck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-base sm:text-lg font-black leading-tight">
                   Giao nhận theo 6 Khung giờ
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-700 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Realtime
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Realtime · Độc lập
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-snug mt-0.5">
@@ -993,10 +999,45 @@ export default function MobileWardDeliveryView() {
               className="bg-transparent font-bold text-white outline-none"
             />
           </div>
+
+          <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1 text-xs border border-slate-700">
+            <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <select
+              value={findCourierByCode(courierCode)?.code || (courierCode ? 'CUSTOM' : '')}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) {
+                  handleClearCourierSession();
+                  return;
+                }
+                if (val === 'CUSTOM') {
+                  setCodeInputModal(courierCode);
+                  setShowCodeModal(true);
+                  return;
+                }
+                applyCourierSelection(val);
+              }}
+              aria-label="Chọn nhân viên giao nhận"
+              className="bg-transparent font-bold text-white outline-none pr-1 max-w-[230px]"
+            >
+              <option value="" className="bg-slate-900 text-slate-200">-- Chọn NV giao (10 người) --</option>
+              {STANDALONE_COURIERS.map((c) => (
+                <option key={c.code} value={c.code} className="bg-slate-900 text-white">
+                  {c.code} · {c.zone}
+                </option>
+              ))}
+              {courierCode && !findCourierByCode(courierCode) && (
+                <option value="CUSTOM" className="bg-slate-900 text-amber-300">
+                  Mã khác: {courierCode}
+                </option>
+              )}
+            </select>
+          </div>
+
           {courierCode ? (
             <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-950 border border-emerald-700 px-3 py-1.5 text-[11px] font-bold text-emerald-300">
               <span>
-                NV giao: {verifiedCourierName || `Mã ${courierCode}`}
+                NV giao: {verifiedCourierName || courierCode}
               </span>
               <button
                 type="button"
@@ -1197,25 +1238,44 @@ export default function MobileWardDeliveryView() {
               />
             </label>
 
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700">Mã NV giao riêng *</span>
-              <input
-                type="password"
-                value={courierCode}
+            <div className="space-y-1">
+              <span className="font-bold text-slate-700">Nhân viên giao nhận (HNM_GN01 - HNM_GN10) *</span>
+              <select
+                value={findCourierByCode(courierCode)?.code || (courierCode ? 'CUSTOM' : '')}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setCourierCode(val);
-                  saveCourierSession(val.trim(), verifiedCourierName);
+                  if (val === 'CUSTOM') return;
+                  if (!val) {
+                    applyCourierSelection('');
+                    return;
+                  }
+                  applyCourierSelection(val);
                 }}
-                placeholder="Nhập mã riêng (VD: 1001)..."
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900"
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
+              >
+                <option value="">-- Chọn mã HNM_GN01..HNM_GN10 --</option>
+                {STANDALONE_COURIERS.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} ({c.zone})
+                  </option>
+                ))}
+                {courierCode && !findCourierByCode(courierCode) && (
+                  <option value="CUSTOM">Mã khác: {courierCode}</option>
+                )}
+              </select>
+              <input
+                type="text"
+                value={courierCode}
+                onChange={(e) => applyCourierSelection(e.target.value)}
+                placeholder="Hoặc nhập mã NV giao (VD: HNM_GN01)..."
+                className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-mono font-bold text-slate-900"
               />
               {verifiedCourierName && (
                 <span className="block text-[11px] font-bold text-emerald-700">
-                  Đã xác thực: {verifiedCourierName}
+                  Đã chọn: {verifiedCourierName}
                 </span>
               )}
-            </label>
+            </div>
           </div>
 
           <div className="space-y-2 text-xs">
@@ -1252,7 +1312,6 @@ export default function MobileWardDeliveryView() {
               </div>
             )}
 
-            {/* Khung ký tay cảm ứng cho điều dưỡng khoa ký trực tiếp trên điện thoại */}
             <div className="pt-1 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-700 flex items-center gap-1">
@@ -1292,7 +1351,6 @@ export default function MobileWardDeliveryView() {
             )}
           </div>
 
-          {/* Thanh xác nhận 1 chạm cố định dưới đáy màn hình điện thoại */}
           <div className="sticky bottom-2 z-30 pt-2">
             <button
               type="submit"
@@ -1306,7 +1364,6 @@ export default function MobileWardDeliveryView() {
         </form>
       ) : (
         <div className="space-y-3">
-          {/* Thanh điều khiển lọc trạng thái & chuyển chế độ Theo Khoa / Gom Tầng */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 border border-slate-200 shadow-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
@@ -1385,27 +1442,47 @@ export default function MobileWardDeliveryView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleSaveCodeModalSubmit}
-            className="w-full max-w-sm rounded-2xl border-2 border-amber-400 bg-white p-5 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-2xl border-2 border-amber-400 bg-white p-5 shadow-xl space-y-4"
           >
             <div className="flex items-center gap-2.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
                 <Lock className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-900">Mã nhân viên giao riêng</h3>
+                <h3 className="text-base font-black text-slate-900">Chọn hoặc nhập mã NV giao</h3>
                 <p className="text-xs text-slate-500">
-                  Nhập mã cá nhân để Supabase đối chiếu &amp; ghi đúng tên người giao vào biên bản.
+                  Danh sách nhân viên giao nhận từ <strong>HNM_GN01</strong> tới <strong>HNM_GN10</strong>.
                 </p>
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+              {STANDALONE_COURIERS.map((item) => {
+                const isPicked = normalizeCourierCode(codeInputModal) === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => setCodeInputModal(item.code)}
+                    className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                      isPicked
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
+                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    <div className="text-xs font-mono font-black">{item.code}</div>
+                    <div className="text-[10px] text-slate-600 truncate">{item.zone}</div>
+                  </button>
+                );
+              })}
+            </div>
+
             <input
-              type="password"
-              autoFocus
+              type="text"
               value={codeInputModal}
               onChange={(e) => setCodeInputModal(e.target.value)}
-              placeholder="Nhập mã NV giao (VD: 1001)..."
-              className="min-h-[46px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-center text-base font-mono font-black tracking-widest text-slate-900 outline-none focus:border-amber-500"
+              placeholder="Hoặc gõ mã NV (VD: HNM_GN01)..."
+              className="min-h-[44px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-center text-sm font-mono font-black tracking-wider text-slate-900 outline-none focus:border-amber-500"
             />
 
             <div className="flex items-center gap-2">

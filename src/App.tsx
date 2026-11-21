@@ -1,4 +1,4 @@
-// src/App.tsx
+﻿// src/App.tsx
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -30,6 +30,7 @@ const ProductionCommandCenter = lazy(() => import('./features/b1-routing/Product
 const PatientManager = lazy(() => import('./features/clinical-meals/PatientManager'));
 const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/ClinicalMealsManager'));
 const MobileWardDeliveryView = lazy(() => import('./features/clinical-meals/MobileWardDeliveryView'));
+const StandaloneWardDeliveryPage = lazy(() => import('./features/clinical-meals/StandaloneWardDeliveryPage'));
 const MealPortionAdjustment = lazy(() => import('./features/clinical-meals/MealPortionAdjustment'));
 const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
 const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
@@ -73,7 +74,7 @@ const ShiftPlanner = lazy(() => import('./features/staff-management/components/S
 const OTManager = lazy(() => import('./features/staff-management/components/OTManager'));
 const AttendanceReconciliation = lazy(() => import('./features/staff-management/components/AttendanceReconciliation'));
 const SkillMatrix = lazy(() => import('./features/staff-management/components/SkillMatrix'));
-const KPIEvaluation = lazy(() => import('./features/staff-management/components/KPIManager')); 
+const KPIEvaluation = lazy(() => import('./features/staff-management/components/KPIManager'));
 
 // ===== V. QA & HỆ THỐNG =====
 const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
@@ -136,6 +137,9 @@ export default function App() {
 
                   {/* 📱 ROUTE ĐỘC LẬP TRÊN ĐIỆN THOẠI CHO QUẢN LÝ QUẦY (KHÔNG CẦN ĐĂNG NHẬP TÀI KHOẢN) */}
                   <Route path="/leftover-mobile" element={<LeftoverMealsMobileStandalone />} />
+
+                  {/* 🚚 ROUTE ĐỘC LẬP TRÊN ĐIỆN THOẠI CHO 10 NV GIAO NHẬN HNM_GN01..HNM_GN10 (KHÔNG CẦN ĐĂNG NHẬP) */}
+                  <Route path="/ward-delivery-mobile" element={<StandaloneWardDeliveryPage />} />
 
                   <Route element={<ProtectedRoute />}>
                     <Route element={<MainLayout />}>
