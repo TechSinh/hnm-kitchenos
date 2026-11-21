@@ -48,7 +48,11 @@ const TELEGRAM_CHAT_ID = '-5454686912';
 const GOOGLE_DRIVE_ROOT_FOLDER_URL =
   'https://drive.google.com/drive/folders/1vfow_cKDSlCBn2lP3Fs3cURj33DrKfxT?usp=sharing';
 
-const GOOGLE_DRIVE_WEBHOOK_URL = import.meta.env.VITE_GOOGLE_DRIVE_WEBHOOK_URL || '';
+// Ưu tiên biến môi trường VITE_GOOGLE_DRIVE_WEBHOOK_URL, nếu chưa có sẽ dùng URL dự phòng bên dưới
+const DEFAULT_DRIVE_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbyXK0AUlfLmDz_AZTnq4F9mjJVJ2KNP2N-4bxHkMvMg9eyomXZh5jnZx_gR_-69DfeQ/exec';
+const GOOGLE_DRIVE_WEBHOOK_URL =
+  import.meta.env.VITE_GOOGLE_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK_URL;
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -60,12 +64,12 @@ const buildDateFolderPath = (isoDateStr) => {
   return `${yyyy}/${mm}/${dd}`;
 };
 
-// Tạo tên file ASCII sạch cho Supabase Storage (tránh lỗi InvalidKey khi có dấu tiếng Việt)
+// Tên file ASCII sạch cho Supabase Storage (tránh lỗi ký tự khi lưu object)
 const buildStorageSafeFileName = ({ floorCode, weightKg, reporter, timeStr, ext }) => {
   const floorTag = floorCode === 'FLOOR_4' ? 'Tang4' : 'Tang2';
   const safeReporter = String(reporter || 'Admin')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -73,18 +77,17 @@ const buildStorageSafeFileName = ({ floorCode, weightKg, reporter, timeStr, ext 
   return `${floorTag}_${weightKg}kg_${safeReporter}_${safeTime}.${ext}`;
 };
 
-// Tạo tên file tiếng Việt có dấu rõ ràng, dễ đọc cho Google Drive
-// VD: Tang4_12.5kg_CaKho_Admin_08h52.jpg
+// Tên file rõ nghĩa trên Google Drive: Tang4 - 12.5kg - Cá kho - Admin (08h52).jpg
 const buildDriveReadableFileName = ({ floorCode, weightKg, dishNote, reporter, timeStr, ext }) => {
   const floorLabel = floorCode === 'FLOOR_4' ? 'Tang4' : 'Tang2';
   const cleanDish = String(dishNote || 'ThucAnThua')
     .trim()
-    .replace(/[\/:*?"<>|]+/g, '')
+    .replace(/[\\/:*?"<>|]+/g, '')
     .replace(/\s+/g, ' ')
     .slice(0, 45);
   const cleanReporter = String(reporter || 'Admin')
     .trim()
-    .replace(/[\/:*?"<>|]+/g, '')
+    .replace(/[\\/:*?"<>|]+/g, '')
     .replace(/\s+/g, ' ');
   const hhmm = String(timeStr || '')
     .split(':')
@@ -280,20 +283,13 @@ export default function LeftoverMealsTracker({ defaultDate = '' }) {
     if (!sendTelegramSummary) return;
     const recInfo = getRecipientInfo(recipientCode);
     const msg =
-      `*[BÁO CÁO CƠM & THỨC ĂN THỪA]*
-` +
-      `🏢 *Quầy:* ${getFloorShortLabel(payload.floor_code)} · *Khung:* ${getSessionLabel(payload.meal_session)}
-` +
-      `⚖️ *Khối lượng:* *${payload.weight_kg} kg* (${getCategoryLabel(payload.leftover_category)})
-` +
-      `👤 *Người gửi:* ${payload.reported_by} · *Gửi lúc:* ${submitTimeStr} (${durationSec}s)
-` +
-      `📨 *Nơi nhận:* ${recInfo.label}
-` +
-      (drivePath ? `📁 *Lưu Drive:* \`${drivePath}\`
-` : '') +
-      `📝 *Ghi chú món:* ${payload.notes}
-`;
+      `*[BÁO CÁO CƠM & THỨC ĂN THỪA]*\n` +
+      `🏢 *Quầy:* ${getFloorShortLabel(payload.floor_code)} · *Khung:* ${getSessionLabel(payload.meal_session)}\n` +
+      `⚖️ *Khối lượng:* *${payload.weight_kg} kg* (${getCategoryLabel(payload.leftover_category)})\n` +
+      `👤 *Người gửi:* ${payload.reported_by} · *Gửi lúc:* ${submitTimeStr} (${durationSec}s)\n` +
+      `📨 *Nơi nhận:* ${recInfo.label}\n` +
+      (drivePath ? `📁 *Lưu Drive:* \`${drivePath}\`\n` : '') +
+      `📝 *Ghi chú món:* ${payload.notes}\n`;
 
     try {
       await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -849,3 +845,4 @@ export default function LeftoverMealsTracker({ defaultDate = '' }) {
     </div>
   );
 }
+

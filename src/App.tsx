@@ -103,6 +103,7 @@ const FoodPreparationLog = lazy(() => import('./features/qa/FoodPreparationLog')
 const SopAssessmentPreview = lazy(() => import('./features/qa/SopAssessmentPreview'));
 const FoodSafetyIncidents = lazy(() => import('./features/qa/FoodSafetyIncidents'));
 const LeftoverMealsTracker = lazy(() => import('./features/qa/LeftoverMealsTracker'));
+const LeftoverMealsMobileStandalone = lazy(() => import('./features/qa/LeftoverMealsMobileStandalone'));
 const SatisfactionSurvey = lazy(() => import('./features/qa/SatisfactionSurvey'));
 const CsatMonitor = lazy(() => import('./features/qa/CsatMonitor'));
 const AidetVisualTraining = lazy(() => import('./features/qa/AidetVisualTraining'));
@@ -132,6 +133,9 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/survey" element={<PublicSurvey />} />
+
+                  {/* 📱 ROUTE ĐỘC LẬP TRÊN ĐIỆN THOẠI CHO QUẢN LÝ QUẦY (KHÔNG CẦN ĐĂNG NHẬP TÀI KHOẢN) */}
+                  <Route path="/leftover-mobile" element={<LeftoverMealsMobileStandalone />} />
 
                   <Route element={<ProtectedRoute />}>
                     <Route element={<MainLayout />}>
