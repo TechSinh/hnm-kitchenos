@@ -11,7 +11,7 @@ import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 
 // 🟢 MỚI: Import hook useStaff đã được tái cấu trúc bằng React Query
-import { useStaff } from '../../../hooks/useStaff'; 
+import { useStaff } from '../hooks/useStaff'; 
 
 const DateInput = ({ value, onChange }) => {
   const parts = value ? value.split('-') : ['', '', ''];
@@ -400,4 +400,3 @@ export default function StaffPage() {
     </div>
   );
 }
-
