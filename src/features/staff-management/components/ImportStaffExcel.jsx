@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../../lib/supabase';
-import { syncStaffToProfiles } from '../../lib/staffDirectory';
-import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../../../lib/supabase';
+import { syncStaffToProfiles } from '../../../../lib/staffDirectory';
+import { useAuth } from '../../../../contexts/AuthContext';
 
 const parseCSV = (text) => {
   let result = []; let row = []; let cur = ''; let inQuotes = false;
