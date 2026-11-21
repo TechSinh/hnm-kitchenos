@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../../../lib/supabase';
+import { useAuth } from '../../../../contexts/AuthContext';
 import { Upload, ArrowLeft, CheckCircle, RefreshCw, AlertCircle, Save, XCircle } from 'lucide-react';
 
 export default function SyncExternalData() {
