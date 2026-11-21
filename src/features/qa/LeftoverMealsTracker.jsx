@@ -48,19 +48,77 @@ const TELEGRAM_CHAT_ID = '-5454686912';
 const GOOGLE_DRIVE_ROOT_FOLDER_URL =
   'https://drive.google.com/drive/folders/1vfow_cKDSlCBn2lP3Fs3cURj33DrKfxT?usp=sharing';
 
-// Dán URL Web App của Google Apps Script sau khi Deploy vào đây (hoặc đặt biến môi trường VITE_GOOGLE_DRIVE_WEBHOOK_URL)
 const GOOGLE_DRIVE_WEBHOOK_URL = import.meta.env.VITE_GOOGLE_DRIVE_WEBHOOK_URL || '';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-// Định dạng cấu trúc thư mục ngày/tháng/năm: DD-MM-YYYY -> MM-YYYY -> YYYY (hoặc YYYY/MM/DD)
-// Sử dụng chuẩn DD-MM-YYYY / MM-YYYY / YYYY để dễ tra cứu theo ngày/tháng/năm
 const buildDateFolderPath = (isoDateStr) => {
   const parts = String(isoDateStr || todayIso()).split('-');
   const yyyy = parts[0] || String(new Date().getFullYear());
   const mm = parts[1] || String(new Date().getMonth() + 1).padStart(2, '0');
   const dd = parts[2] || String(new Date().getDate()).padStart(2, '0');
   return `${yyyy}/${mm}/${dd}`;
+};
+
+// Tạo tên file ASCII sạch cho Supabase Storage (tránh lỗi InvalidKey khi có dấu tiếng Việt)
+const buildStorageSafeFileName = ({ floorCode, weightKg, reporter, timeStr, ext }) => {
+  const floorTag = floorCode === 'FLOOR_4' ? 'Tang4' : 'Tang2';
+  const safeReporter = String(reporter || 'Admin')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeTime = String(timeStr || '').replace(/[:]/g, 'h');
+  return `${floorTag}_${weightKg}kg_${safeReporter}_${safeTime}.${ext}`;
+};
+
+// Tạo tên file tiếng Việt có dấu rõ ràng, dễ đọc cho Google Drive
+// VD: Tang4_12.5kg_CaKho_Admin_08h52.jpg
+const buildDriveReadableFileName = ({ floorCode, weightKg, dishNote, reporter, timeStr, ext }) => {
+  const floorLabel = floorCode === 'FLOOR_4' ? 'Tang4' : 'Tang2';
+  const cleanDish = String(dishNote || 'ThucAnThua')
+    .trim()
+    .replace(/[\/:*?"<>|]+/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 45);
+  const cleanReporter = String(reporter || 'Admin')
+    .trim()
+    .replace(/[\/:*?"<>|]+/g, '')
+    .replace(/\s+/g, ' ');
+  const hhmm = String(timeStr || '')
+    .split(':')
+    .slice(0, 2)
+    .join('h');
+  return `${floorLabel} - ${weightKg}kg - ${cleanDish} - ${cleanReporter} (${hhmm}).${ext}`;
+};
+
+const fileToBase64 = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
+
+const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
+  if (!GOOGLE_DRIVE_WEBHOOK_URL || !file) return { synced: false, fileUrl: '' };
+  const base64Data = await fileToBase64(file);
+  const res = await fetch(GOOGLE_DRIVE_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      base64Data,
+      mimeType: file.type || 'image/jpeg',
+      fileName,
+      reportDate,
+    }),
+  });
+  const json = await res.json();
+  if (!json?.ok) {
+    throw new Error(json?.error || 'Google Drive Webhook trả về lỗi.');
+  }
+  return { synced: true, fileUrl: json.fileUrl || '' };
 };
 
 export default function LeftoverMealsTracker({ defaultDate = '' }) {
@@ -162,48 +220,30 @@ export default function LeftoverMealsTracker({ defaultDate = '' }) {
   const getRecipientInfo = (code) =>
     RECIPIENT_OPTIONS.find((r) => r.code === code) || RECIPIENT_OPTIONS[0];
 
-const fileToBase64 = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = (err) => reject(err);
-    reader.readAsDataURL(file);
-  });
-
-const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
-  if (!GOOGLE_DRIVE_WEBHOOK_URL || !file) return { synced: false, fileUrl: '' };
-  const base64Data = await fileToBase64(file);
-  const res = await fetch(GOOGLE_DRIVE_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      base64Data,
-      mimeType: file.type || 'image/jpeg',
-      fileName,
-      reportDate,
-    }),
-  });
-  const json = await res.json();
-  if (!json?.ok) {
-    throw new Error(json?.error || 'Google Drive Webhook trả về lỗi.');
-  }
-  return { synced: true, fileUrl: json.fileUrl || '' };
-};
-
-  // Lưu file theo cấu trúc ngày/tháng/năm: YYYY/MM/DD/... vào Storage qa_evidences
-  // Đồng thời ghi rõ đường dẫn thư mục ngày/tháng/năm để đồng bộ với thư mục Google Drive
-  const uploadEvidenceImage = async (finalReporter, submitTimeStr) => {
-    if (!evidenceFile) return { url: '', drivePath: '' };
+  const uploadEvidenceImage = async ({ finalReporter, submitTimeStr, parsedWeight, cleanDishNote }) => {
+    if (!evidenceFile) return { url: '', drivePath: '', driveSynced: false, driveFileUrl: '' };
     const ext = (evidenceFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const dateFolder = buildDateFolderPath(reportDate);
-    const safeReporter = String(finalReporter || 'user')
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-zA-Z0-9_-]/g, '_');
-    const safeTime = submitTimeStr.replace(/[:]/g, 'h');
-    const fileName = `${floorCode}_${safeReporter}_${safeTime}_${Date.now()}.${ext}`;
-    const storagePath = `leftover-meals/${dateFolder}/${fileName}`;
-    const driveRelativePath = `ThucAnThua_T2_T4/${dateFolder}/${fileName}`;
+
+    const storageFileName = buildStorageSafeFileName({
+      floorCode,
+      weightKg: parsedWeight,
+      reporter: finalReporter,
+      timeStr: submitTimeStr,
+      ext,
+    });
+
+    const driveFileName = buildDriveReadableFileName({
+      floorCode,
+      weightKg: parsedWeight,
+      dishNote: cleanDishNote,
+      reporter: finalReporter,
+      timeStr: submitTimeStr,
+      ext,
+    });
+
+    const storagePath = `leftover-meals/${dateFolder}/${storageFileName}`;
+    const driveRelativePath = `${dateFolder}/${driveFileName}`;
 
     const { error: upErr } = await supabase.storage
       .from('qa_evidences')
@@ -226,7 +266,7 @@ const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
     if (GOOGLE_DRIVE_WEBHOOK_URL) {
       const driveRes = await uploadToGoogleDriveWebhook({
         file: evidenceFile,
-        fileName,
+        fileName: driveFileName,
         reportDate,
       });
       driveSynced = driveRes.synced;
@@ -250,7 +290,7 @@ const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
 ` +
       `📨 *Nơi nhận:* ${recInfo.label}
 ` +
-      (drivePath ? `📁 *Lưu ngày/tháng/năm:* \`${drivePath}\`
+      (drivePath ? `📁 *Lưu Drive:* \`${drivePath}\`
 ` : '') +
       `📝 *Ghi chú món:* ${payload.notes}
 `;
@@ -292,14 +332,20 @@ const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
     const submitTimeStr = nowObj.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const submitDateStr = nowObj.toLocaleDateString('vi-VN');
     const durationSec = Math.max(1, Math.round((Date.now() - formOpenedAtRef.current) / 1000));
-
+    const fixedWeight = Number(parsedWeight.toFixed(2));
     const recInfo = getRecipientInfo(recipientCode);
 
     setSubmitting(true);
     try {
-      const { url: uploadedUrl, drivePath, driveSynced } = await uploadEvidenceImage(finalReporter, submitTimeStr);
+      const { url: uploadedUrl, drivePath, driveSynced } = await uploadEvidenceImage({
+        finalReporter,
+        submitTimeStr,
+        parsedWeight: fixedWeight,
+        cleanDishNote,
+      });
+
       const driveStatusText = drivePath
-        ? (driveSynced ? ` | Drive: ${drivePath}` : ` | Storage: ${drivePath} (chưa gắn Webhook Drive)`)
+        ? (driveSynced ? ` | Drive: ${drivePath}` : ` | Storage: ${drivePath}`)
         : '';
       const historyTag = `[Người gửi: ${finalReporter} | Lúc: ${submitDateStr} ${submitTimeStr} | ${durationSec}s | Nơi nhận: ${recInfo.label}${driveStatusText}]`;
       const mergedNotes = `${cleanDishNote} ${historyTag}`;
@@ -309,7 +355,7 @@ const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
         floor_code: floorCode,
         meal_session: mealSession,
         leftover_category: leftoverCategory,
-        weight_kg: Number(parsedWeight.toFixed(2)),
+        weight_kg: fixedWeight,
         reported_by: finalReporter,
         notes: mergedNotes,
         evidence_url: uploadedUrl,
