@@ -12,8 +12,15 @@ export { default as MealPortionAdjustment } from './MealPortionAdjustment';
 // 4. Giao nhận suất ăn theo chế độ bệnh lý (SABL)
 export { default as SablDeliveryDialog } from './SablDeliveryDialog';
 
-// 5. Từ điển chuẩn Khoa phòng, Khung giờ & 46+ Mã chế độ ăn Bạch Mai CS2
+// 5. Modal thông tin bàn giao & chữ ký điện tử người nhận
+export { default as DeliveryHandoverInfoModal } from './DeliveryHandoverInfoModal';
+
+// 6. Tiện ích bóc tách tin nhắn Dinh Dưỡng & xuất báo cáo Excel (.xlsx) chuẩn Hoàng Nhật Minh
+export * from './nutritionMessageParser.mjs';
+export * from './clinicalMealsExportXlsx.mjs';
+
+// 7. Từ điển chuẩn Khoa phòng, Khung giờ & 46+ Mã chế độ ăn Bạch Mai CS2
 export * from './hospitalDietCatalog.mjs';
 
-// 6. Quy tắc quản trị Tổ SABL: Ma trận kỹ năng (>= Cấp 2), Tự động đề xuất OT & KPI (20%/15%)
+// 8. Quy tắc quản trị Tổ SABL: Ma trận kỹ năng (>= Cấp 2), Tự động đề xuất OT & KPI (20%/15%)
 export * from './sablGovernance.mjs';

@@ -1689,6 +1689,29 @@ function ProductionCommandCenterPanel({ userId }) {
               </div>
             </section>
 
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {[
+                { label: 'Tổ bếp cơm', keys: ['rice_lunch', 'rice_dinner'], tone: 'bg-sky-50 border-sky-200 text-sky-900' },
+                { label: 'Tổ bếp cháo', keys: ['porridge'], tone: 'bg-amber-50 border-amber-200 text-amber-900' },
+                { label: 'Tổ bún - phở', keys: ['noodle_soup'], tone: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+                { label: 'Tổ bún chả', keys: ['bun_cha'], tone: 'bg-indigo-50 border-indigo-200 text-indigo-900' },
+                { label: 'Tổ bánh bao', keys: ['steamed_bun'], tone: 'bg-rose-50 border-rose-200 text-rose-900' },
+              ].map((st) => {
+                const plannedQty = st.keys.reduce((acc, k) => acc + (Number(productionPlan[k]) || 0), 0);
+                return (
+                  <div
+                    key={st.label}
+                    className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 shadow-2xs ${st.tone}`}
+                  >
+                    <span className="text-xs font-extrabold truncate">{st.label}</span>
+                    <span className="text-xs font-mono font-black bg-white/85 px-2 py-0.5 rounded-md border border-black/10">
+                      {plannedQty} suất
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
               <div className="flex flex-wrap items-center gap-1">
                 {[

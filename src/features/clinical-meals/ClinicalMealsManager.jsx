@@ -8,11 +8,18 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { printThermalLabel } from '../../utils/thermalLabel.mjs';
 import SablDeliveryDialog from './SablDeliveryDialog';
+import DeliveryHandoverInfoModal from './DeliveryHandoverInfoModal';
 import HandoverAndLabelsPro, { printHandoverSlipWindow } from './HandoverAndLabelsPro';
 import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import { parseClinicalPdfOrZipFiles } from './clinicalMealsPdf.mjs';
-import * as XLSX from 'xlsx';
 import { parseHisMatrixExcel } from './clinicalMealsExcel.mjs';
+import { exportClinicalMealsXLSX } from './clinicalMealsExportXlsx.mjs';
+import {
+  normalizeVietnameseName,
+  matchHospitalDepartment,
+  buildDefaultTelegramSummary,
+  parseNutritionMessageRows,
+} from './nutritionMessageParser.mjs';
 import {
   HOSPITAL_DEPARTMENTS,
   CLINICAL_MEAL_SESSIONS,
@@ -68,20 +75,6 @@ const formatDate = (dateString) => {
 
 const formatMoney = (amount) => Number(amount || 0).toLocaleString('vi-VN');
 
-const stripDiacritics = (str) =>
-  String(str || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D');
-
-const normalizeVietnameseName = (str) =>
-  stripDiacritics(str)
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 const normalizeTherapeuticOrder = (order) => {
   const bed = String(order.room_bed || '').replace(/^.*[-/]\s*[Gg]\.?/, '').trim() || order.room_bed || '';
   const statusMap = {
@@ -117,87 +110,6 @@ const normalizeTherapeuticOrder = (order) => {
     ticket_number: order.ticket_number || '',
   };
 };
-
-const matchHospitalDepartment = (rawDept, fallbackDept) => {
-  if (!rawDept) return fallbackDept && fallbackDept !== 'ALL' ? fallbackDept : DEPARTMENT_ORDER[0];
-  const clean = String(rawDept).trim().toLowerCase();
-  const exact = HOSPITAL_DEPARTMENTS.find((d) => d.name.toLowerCase() === clean);
-  if (exact) return exact.name;
-  const partial = HOSPITAL_DEPARTMENTS.find(
-    (d) => d.name.toLowerCase().includes(clean) || clean.includes(d.name.replace(' (CSNB)', '').toLowerCase())
-  );
-  return partial ? partial.name : String(rawDept).trim();
-};
-
-const inferSessionsFromText = (str, fallback = 'SESSION_05') => {
-  const low = stripDiacritics(str).toLowerCase();
-  const parts = low.split(/[^a-z]+/);
-  const found = [];
-  if (parts.includes('sang')) found.push('SESSION_01');
-  if (parts.includes('trua')) found.push('SESSION_03');
-  if (parts.includes('chieu')) found.push('SESSION_05');
-  if (parts.includes('toi')) found.push('SESSION_06');
-  if (found.length > 0) return found;
-
-  const hourMatch = low.match(/(\d{1,2})\s*(?:h|giờ|gio)/);
-  if (hourMatch) {
-    const h = parseInt(hourMatch[1], 10);
-    if (h <= 7) return ['SESSION_01'];
-    if (h <= 10) return ['SESSION_02'];
-    if (h <= 13) return ['SESSION_03'];
-    if (h <= 16) return ['SESSION_04'];
-    if (h <= 19) return ['SESSION_05'];
-    return ['SESSION_06'];
-  }
-  return [fallback];
-};
-
-const inferDepartmentFromText = (str, fallback = '') => {
-  const raw = String(str || '').trim();
-  if (!raw) return fallback;
-  const lower = raw.toLowerCase();
-
-  const rules = [
-    [/hstc|hồi sức|chống độc|cấp cứu/i, /hồi sức|chống độc/i],
-    [/nội tiết/i, /nội tiết/i],
-    [/tim mạch/i, /tim mạch/i],
-    [/thần kinh/i, /thần kinh/i],
-    [/\bmắt\b/i, /mắt/i],
-  ];
-  for (const [pattern, deptRe] of rules) {
-    if (pattern.test(lower)) {
-      const found = HOSPITAL_DEPARTMENTS.find((d) => deptRe.test(d.name));
-      if (found) return found.name;
-    }
-  }
-  for (const d of HOSPITAL_DEPARTMENTS) {
-    const shortName = d.name.replace(/\s*\(CSNB\)/i, '').replace(/^Khoa\s+/i, '').trim().toLowerCase();
-    if (shortName && lower.includes(shortName)) return d.name;
-  }
-  return fallback;
-};
-
-const cleanNutritionPatientName = (rawName) =>
-  String(rawName || '')
-    .replace(/\(\s*\d+\s*suất\s*\)/gi, '')
-    .replace(/\b\d+\s*bữa\b.*$/i, '')
-    .replace(/\bbữa\b.*$/i, '')
-    .replace(/^(?:của\s*)?(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*/i, '')
-    .replace(/^(?:và|cùng)\s+/i, '')
-    .replace(/^(?:0?\d+\s*)+/, '')
-    .trim()
-    .replace(/^\d+/, '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toUpperCase();
-
-const buildDefaultTelegramSummary = ({ modeTitle, dept, sessionLabel, orderDate, ticketNumber, totalMeals, detailSummary }) =>
-  `📌 *BIẾN ĐỘNG / BỔ SUNG SUẤT ĂN (${modeTitle})*\n` +
-  `🏥 *Khoa:* ${dept || 'Theo danh sách BN'}\n` +
-  `📅 *Ngày ăn:* ${formatDate(orderDate)} · *Khung:* ${sessionLabel || 'Chuẩn HIS'}\n` +
-  `🧾 *Số phiếu:* \`${ticketNumber || 'ZALO-DD'}\`\n` +
-  `🍽️ *Biến động ròng:* *${totalMeals > 0 ? `+${totalMeals}` : totalMeals} suất*\n` +
-  `📝 *Chi tiết:* ${detailSummary || 'Cập nhật trực tiếp vào bảng y lệnh & Bếp B1'}`;
 
 export default function ClinicalMealsManager() {
   const [meals, setMeals] = useState([]);
@@ -800,141 +712,16 @@ export default function ClinicalMealsManager() {
       toast.warning('Không có dữ liệu y lệnh để xuất file Excel.');
       return;
     }
-
-    const now = new Date();
-    const exportedAtStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ngày ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-    const dateLabel = filterDate ? formatDate(filterDate) : 'Tất cả ngày';
-    const deptLabel = filterDept === 'ALL' ? 'Tất cả 22 Khoa lâm sàng' : filterDept;
-    const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
-    const sessionLabel = filterSession === 'ALL' ? 'Tất cả 6 khung giờ' : (sessionObj?.label || filterSession);
-    const statusLabel =
-      filterStatus === 'DELIVERED'
-        ? 'Đã giao'
-        : filterStatus === 'UNDELIVERED'
-          ? 'Chưa giao'
-          : 'Tất cả trạng thái';
-
-    const aoa = [
-      ['CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH'],
-      ['Dự án Bếp ăn & Căng tin – Bệnh viện Bạch Mai Cơ sở 2 (Ninh Bình)'],
-      [''],
-      ['BẢNG KÊ CHI TIẾT SUẤT ĂN BỆNH LÝ'],
-      [`Ngày ăn: ${dateLabel}   |   Khoa: ${deptLabel}   |   Khung giờ: ${sessionLabel}   |   Trạng thái: ${statusLabel}`],
-      [`Thời gian xuất báo cáo: ${exportedAtStr}`],
-      [''],
-      [
-        'STT',
-        'Ngày ăn',
-        'Khung giờ',
-        'Mã điều trị',
-        'Tên bệnh nhân',
-        'Khoa',
-        'Buồng/Giường',
-        'Mã suất ăn',
-        'Số lượng',
-        'Đơn giá',
-        'Thành tiền',
-        'Trạng thái',
-      ],
-    ];
-
-    const headerRowIndex = 8; // 1-based Excel row 8
-    const firstDataRow = headerRowIndex + 1; // row 9
-
-    filteredMeals.forEach((m, idx) => {
-      const sObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.meal_session);
-      const hourLabel = sObj ? `${sObj.hourCode}h (${sObj.label})` : (m.meal_session || '');
-      const qty = Number(m.quantity) || 0;
-      const unitPrice = Number(m.unit_price) || 0;
-      const lineTotal = qty * unitPrice;
-      const stLabel =
-        qty === 0 || m.status === 'CANCELLED'
-          ? 'Đã hủy'
-          : (STATUS[m.status]?.label || m.status || 'Chờ xử lý');
-
-      aoa.push([
-        idx + 1,
-        formatDate(m.order_date),
-        hourLabel,
-        m.patient_pid || '',
-        m.patient_name || '',
-        m.dept || '',
-        m.room_bed || '',
-        m.hospital_diet_code || '',
-        qty,
-        unitPrice,
-        lineTotal,
-        stLabel,
-      ]);
+    exportClinicalMealsXLSX({
+      filteredMeals,
+      statusMap: STATUS,
+      filterDate,
+      filterDept,
+      filterSession,
+      filterStatus,
+      formatDate,
+      todayIso,
     });
-
-    const lastDataRow = firstDataRow + filteredMeals.length - 1;
-    const totalRowExcel = lastDataRow + 1;
-
-    // Hàng tổng cộng cho 3 cột Số lượng (I), Đơn giá (J - bình quân/ghi chú), Thành tiền (K)
-    aoa.push([
-      '',
-      '',
-      '',
-      '',
-      'TỔNG CỘNG',
-      '',
-      '',
-      `${filteredMeals.length} dòng`,
-      { f: `SUM(I${firstDataRow}:I${lastDataRow})` },
-      { f: `IF(I${totalRowExcel}>0,ROUND(K${totalRowExcel}/I${totalRowExcel},0),0)` },
-      { f: `SUM(K${firstDataRow}:K${lastDataRow})` },
-      '',
-    ]);
-
-    aoa.push(['']);
-    aoa.push(['', '', '', '', '', '', '', '', '', `Ninh Bình, ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}`]);
-    aoa.push(['', 'NGƯỜI LẬP BIỂU', '', '', 'KIỂM SOÁT CHẤT LƯỢNG (QC)', '', '', '', '', 'ĐẠI DIỆN CÔNG TY HOÀNG NHẬT MINH']);
-    aoa.push(['', '(Ký, ghi rõ họ tên)', '', '', '(Ký, ghi rõ họ tên)', '', '', '', '', '(Ký, đóng dấu)']);
-
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-
-    // Gộp ô tiêu đề văn bản
-    ws['!merges'] = [
-      { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
-      { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } },
-      { s: { r: 3, c: 0 }, e: { r: 3, c: 11 } },
-      { s: { r: 4, c: 0 }, e: { r: 4, c: 11 } },
-      { s: { r: 5, c: 0 }, e: { r: 5, c: 11 } },
-      { s: { r: totalRowExcel - 1, c: 4 }, e: { r: totalRowExcel - 1, c: 6 } },
-    ];
-
-    // Định dạng số có dấu phân cách hàng nghìn cho cột Số lượng (I), Đơn giá (J), Thành tiền (K)
-    for (let r = firstDataRow; r <= totalRowExcel; r++) {
-      const cellQty = ws[`I${r}`];
-      const cellPrice = ws[`J${r}`];
-      const cellTotal = ws[`K${r}`];
-      if (cellQty) cellQty.z = '#,##0';
-      if (cellPrice) cellPrice.z = '#,##0';
-      if (cellTotal) cellTotal.z = '#,##0';
-    }
-
-    // Đặt độ rộng cột rộng rãi để Ngày ăn (dd/mm/yyyy) và các cột số không bao giờ bị ###
-    ws['!cols'] = [
-      { wch: 6 },   // A: STT
-      { wch: 14 },  // B: Ngày ăn
-      { wch: 22 },  // C: Khung giờ
-      { wch: 16 },  // D: Mã điều trị
-      { wch: 26 },  // E: Tên bệnh nhân
-      { wch: 34 },  // F: Khoa
-      { wch: 28 },  // G: Buồng/Giường
-      { wch: 14 },  // H: Mã suất ăn
-      { wch: 13 },  // I: Số lượng
-      { wch: 15 },  // J: Đơn giá
-      { wch: 18 },  // K: Thành tiền
-      { wch: 15 },  // L: Trạng thái
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Bao_cao_suat_an');
-
-    const fileSuffix = filterDate || todayIso();
-    XLSX.writeFile(wb, `HNM_Bao_cao_suat_an_${fileSuffix}.xlsx`);
     toast.success('Đã xuất file Excel (.xlsx) chuẩn Hoàng Nhật Minh!');
   };
 
@@ -984,267 +771,29 @@ export default function ClinicalMealsManager() {
     }
   };
 
-  const sendTelegramOrderAlert = async (payload) => {
-    await sendTelegramRawMessage(buildDefaultTelegramSummary(payload));
-  };
-
-  const findMatchingOrderForPatient = (patientName, sessionCode, dietPrefix, hintDept) => {
-    const normTarget = normalizeVietnameseName(patientName);
-    if (!normTarget) return { order: null, matchCount: 0, totalPatientRows: 0 };
-
-    const allPatientRows = dateMeals.filter((m) => {
-      if (m.isAggregated) return false;
-      const normRowName = normalizeVietnameseName(m.patient_name);
-      return normRowName === normTarget || normRowName.includes(normTarget) || normTarget.includes(normRowName);
-    });
-
-    if (!allPatientRows.length) return { order: null, matchCount: 0, totalPatientRows: 0 };
-
-    const cleanDietPrefix = String(dietPrefix || '').toUpperCase().replace(/-.*/, '');
-
-    const exactMatches = allPatientRows.filter((m) => {
-      if (Number(m.quantity || 0) <= 0) return false;
-      const sessOk = !sessionCode || m.meal_session === sessionCode;
-      const dietOk =
-        !cleanDietPrefix ||
-        String(m.hospital_diet_code || m.diet_code || '')
-          .toUpperCase()
-          .startsWith(cleanDietPrefix);
-      return sessOk && dietOk;
-    });
-
-    if (!exactMatches.length) {
-      return { order: null, matchCount: 0, totalPatientRows: allPatientRows.length };
-    }
-
-    const sorted = [...exactMatches].sort((a, b) => {
-      const score = (m) => {
-        let s = 0;
-        if (normalizeVietnameseName(m.patient_name) === normTarget) s += 50;
-        if (m.meal_session === sessionCode) s += 25;
-        if (cleanDietPrefix && String(m.hospital_diet_code || '').toUpperCase().startsWith(cleanDietPrefix)) s += 20;
-        if (hintDept && m.dept === hintDept) s += 10;
-        return s;
-      };
-      return score(b) - score(a);
-    });
-
-    return {
-      order: sorted[0],
-      matchCount: exactMatches.length,
-      totalPatientRows: allPatientRows.length,
-    };
+  const sendTelegramOrderAlert = async ({ orderDate, ...rest }) => {
+    await sendTelegramRawMessage(
+      buildDefaultTelegramSummary({
+        ...rest,
+        orderDateStr: formatDate(orderDate),
+      })
+    );
   };
 
   const handleParseNutritionMessage = () => {
-    const raw = (nutritionRawText || '').trim();
-    if (!raw) {
-      toast.warning('Vui lòng dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng.');
-      return;
-    }
+    const res = parseNutritionMessageRows({
+      rawText: nutritionRawText,
+      dateMeals,
+      orderDate: filterDate || todayIso(),
+      orderDateFormatted: formatDate(filterDate || todayIso()),
+      filterDept,
+      filterSession,
+      defaultSessionCode: 'SESSION_05',
+    });
 
-    const globalDeptHint = inferDepartmentFromText(raw, filterDept !== 'ALL' ? filterDept : '');
-    const defaultSession = inferSessionsFromText(raw, filterSession !== 'ALL' ? filterSession : 'SESSION_05')[0];
-    const orderDate = filterDate || todayIso();
-    const isIncrease = /bổ sung|thêm|\+/i.test(raw);
-    const actionType = isIncrease ? 'INCREASE' : 'DECREASE';
-
-    let body = raw;
-    const colonIdx = raw.indexOf(':');
-    if (colonIdx !== -1 && /khoa|hủy|bổ sung|bữa/i.test(raw.slice(0, colonIdx))) {
-      body = raw.slice(colonIdx + 1).trim();
-    }
-
-    const rawLines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const rawParts = rawLines.flatMap((ln) => ln.split(/[,;]+/).map((p) => p.trim()).filter(Boolean));
-    const clauses = [];
-
-    const hasExplicitCodeRe = /(?:^|[^A-Za-z0-9])0?\d*\s*[A-Za-z]{2}\d{2}/i;
-    const hasShortBtRe = /(?:^|[^A-Za-z0-9])0?\d*\s*BT(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ])/i;
-    const hasPatientMarkerRe = /(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*[A-Za-zÀ-Ỹa-zà-ỹ]/i;
-
-    let idxPart = 0;
-    while (idxPart < rawParts.length) {
-      const pC = rawParts[idxPart].replace(/^(?:và|cùng)\s+/i, '').trim();
-      if (!pC) {
-        idxPart += 1;
-        continue;
-      }
-      const startsWithMeal = /^(?:sáng|trưa|chiều|tối)\b/i.test(pC);
-      const hasCode = hasExplicitCodeRe.test(pC) || hasShortBtRe.test(pC);
-      const stripCodeFromCurrent = pC
-        .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
-        .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/gi, '')
-        .replace(/[-+]?\s*0?\d*\s*BT\b/gi, '')
-        .trim();
-      const currentHasNoPatientName = !stripCodeFromCurrent && !hasPatientMarkerRe.test(pC);
-
-      if (startsWithMeal && !hasCode && clauses.length > 0) {
-        clauses[clauses.length - 1] = `${clauses[clauses.length - 1]}, ${pC}`;
-      } else if (hasCode && currentHasNoPatientName && idxPart + 1 < rawParts.length) {
-        rawParts[idxPart + 1] = `${pC} ${rawParts[idxPart + 1].trim()}`;
-      } else {
-        clauses.push(pC);
-      }
-      idxPart += 1;
-    }
-
-    let lastKnownBirthYear = '';
-    const rows = [];
-
-    for (const cl of clauses) {
-      const work = cl
-        .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
-        .trim();
-      const segDeptHint = inferDepartmentFromText(work, globalDeptHint);
-
-      let birthYear = '';
-      const dobMatch = work.match(/(?:\b|ns\s*|sinh\s*)(19\d{2}|20\d{2})(?:\b|\))/i);
-      if (dobMatch) {
-        birthYear = dobMatch[1];
-        lastKnownBirthYear = birthYear;
-      } else if (lastKnownBirthYear && !/nb|bn|bệnh nhân/i.test(work)) {
-        birthYear = lastKnownBirthYear;
-      }
-
-      const bnMatch = work.match(/(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*(.+)$/i);
-      const prefix = bnMatch ? work.slice(0, bnMatch.index) : work;
-      let suffixAfterBn = bnMatch ? bnMatch[1] : '';
-
-      const codePairs = [];
-      let lastMatchEnd = 0;
-      const fullRe = /(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
-      let mPair;
-      while ((mPair = fullRe.exec(prefix)) !== null) {
-        codePairs.push({
-          qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
-          code: `${mPair[2]}${mPair[3] || ''}`.toUpperCase(),
-        });
-        lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
-      }
-
-      const shortRe = /(?:0?(\d+)\s*)?(?:^|[^A-Za-z])(BT)(?!\d)(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ]|$)/gi;
-      while ((mPair = shortRe.exec(prefix)) !== null) {
-        codePairs.push({
-          qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
-          code: 'BT01',
-        });
-        lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
-      }
-
-      if (suffixAfterBn) {
-        const suffixRe = /[-+]?\s*(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
-        let mSuf;
-        while ((mSuf = suffixRe.exec(suffixAfterBn)) !== null) {
-          codePairs.push({
-            qty: mSuf[1] ? Math.max(1, parseInt(mSuf[1], 10) || 1) : 1,
-            code: `${mSuf[2]}${mSuf[3] || ''}`.toUpperCase(),
-          });
-        }
-        suffixAfterBn = suffixAfterBn
-          .replace(/[-+]?\s*(?:0?\d+\s*)?[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/g, '')
-          .trim();
-      }
-
-      if (codePairs.length === 0) codePairs.push({ qty: 1, code: 'BT01' });
-
-      const rawPatientSegment = bnMatch ? suffixAfterBn : prefix.slice(lastMatchEnd);
-      const splitNames = String(rawPatientSegment || '')
-        .split(/\s+(?:và|cùng|&)\s+(?=(?:nb|bn|bệnh nhân|người bệnh)\b|[A-ZÀ-Ỹ])/i)
-        .map((part) => cleanNutritionPatientName(part))
-        .filter(Boolean);
-      const patientList = splitNames.length > 0 ? splitNames : [cleanNutritionPatientName(rawPatientSegment)].filter(Boolean);
-      if (!patientList.length) continue;
-
-      const targetSessions = inferSessionsFromText(work, defaultSession);
-
-      for (const pair of codePairs) {
-        const dietMeta = parseHospitalDietCode(pair.code);
-        const perPatientTotalQty =
-          patientList.length > 1 && pair.qty >= patientList.length && pair.qty % patientList.length === 0
-            ? Math.max(1, Math.floor(pair.qty / patientList.length))
-            : pair.qty;
-
-        for (const pName of patientList) {
-          const matchedSessionsForPatient = targetSessions
-            .map((sessItem) => ({
-              sessItem,
-              matchResult: findMatchingOrderForPatient(pName, sessItem, pair.code, segDeptHint),
-            }))
-            .filter((entry) => Boolean(entry.matchResult.order));
-
-          const activeSessionEntries =
-            matchedSessionsForPatient.length > 0
-              ? matchedSessionsForPatient
-              : targetSessions.map((sessItem) => ({
-                  sessItem,
-                  matchResult: findMatchingOrderForPatient(pName, sessItem, pair.code, segDeptHint),
-                }));
-
-          const perSessionQty =
-            activeSessionEntries.length > 1 &&
-            perPatientTotalQty >= activeSessionEntries.length &&
-            perPatientTotalQty % activeSessionEntries.length === 0
-              ? Math.max(1, Math.floor(perPatientTotalQty / activeSessionEntries.length))
-              : perPatientTotalQty;
-
-          for (const { sessItem, matchResult } of activeSessionEntries) {
-            const matchedOrder = matchResult.order;
-            const orderedQty = matchedOrder ? Math.max(1, Number(matchedOrder.quantity) || 1) : null;
-            const effectiveQty =
-              actionType === 'DECREASE' && orderedQty !== null
-                ? Math.min(perSessionQty, orderedQty)
-                : perSessionQty;
-
-            const resolvedDept = matchedOrder?.dept || matchHospitalDepartment(segDeptHint, filterDept);
-            const resolvedSessionCode = sessItem || matchedOrder?.meal_session || defaultSession;
-            const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === resolvedSessionCode);
-            const resolvedDietCode = pair.code || dietMeta.fullCode || matchedOrder?.hospital_diet_code || 'BT01';
-            const signedQty = actionType === 'DECREASE' ? -effectiveQty : effectiveQty;
-            const statusNote = matchedOrder ? 'Ok' : 'Lỗi không có danh sách';
-
-            rows.push({
-              adjustment_date: orderDate,
-              department_name: resolvedDept,
-              meal_type: `${sessionObj?.label || resolvedSessionCode} [${resolvedDietCode}]`,
-              quantity: signedQty,
-              reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${pName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Ghi chú: ${statusNote} · Gốc: ${work}`,
-              _meta: {
-                dept: resolvedDept,
-                actionType,
-                dietCode: resolvedDietCode,
-                sessionCode: resolvedSessionCode,
-                sessionLabel: sessionObj?.label || resolvedSessionCode,
-                patientName: pName,
-                birthYear,
-                qty: effectiveQty,
-                signedQty,
-                orderDate,
-                matchedOrderId: matchedOrder?.id || null,
-                matchedOrderCurrentQty: matchedOrder ? Number(matchedOrder.quantity) || 0 : null,
-                matchedOrderNotes: matchedOrder?.notes || '',
-                matchCount: matchResult.matchCount,
-                totalPatientRows: matchResult.totalPatientRows,
-                statusNote,
-              },
-            });
-          }
-        }
-      }
-    }
-    const perPatientSeen = {};
-    for (let idxR = 0; idxR < rows.length; idxR++) {
-      const m = rows[idxR]._meta || {};
-      const key = normalizeVietnameseName(m.patientName || '');
-      if (key && m.totalPatientRows > 0) {
-        const seq = (perPatientSeen[key] || 0) + 1;
-        perPatientSeen[key] = seq;
-        rows[idxR]._meta = { ...m, matchCount: Math.min(seq, m.totalPatientRows) };
-      }
-    }
-
-    if (rows.length === 0) {
-      toast.error('Chưa bóc tách được dòng nào.');
+    if (res.error) {
+      if (res.error.includes('dán tin nhắn')) toast.warning(res.error);
+      else toast.error(res.error);
       return;
     }
 
@@ -1252,31 +801,10 @@ export default function ClinicalMealsManager() {
       new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     );
     setShowAddMissingPatient(false);
-    setParsedNutritionRows(rows);
+    setParsedNutritionRows(res.rows);
     setEditingNutritionIndex(null);
-
-    const totalNet = rows.reduce((s, r) => s + (Number(r.quantity) || 0), 0);
-    const deptSet = Array.from(new Set(rows.map((r) => r._meta?.dept).filter(Boolean)));
-    const sessionSet = Array.from(new Set(rows.map((r) => r._meta?.sessionLabel).filter(Boolean)));
-    const detailLines = rows
-      .map((r, idx) => {
-        const m = r._meta || {};
-        return `${idx + 1}. ${m.patientName}${m.birthYear ? ` (${m.birthYear})` : ''} - ${m.dept} - ${m.dietCode} (${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất)`;
-      })
-      .join('\n');
-
-    setTelegramPreviewText(
-      buildDefaultTelegramSummary({
-        modeTitle: 'TIN NHẮN DINH DƯỠNG',
-        dept: deptSet.join(', '),
-        sessionLabel: sessionSet.join(', '),
-        orderDate,
-        ticketNumber: 'ZALO-DD',
-        totalMeals: totalNet,
-        detailSummary: '\n' + detailLines,
-      })
-    );
-    toast.success(`Đã bóc tách ${rows.length} mục.`);
+    setTelegramPreviewText(res.telegramText);
+    toast.success(`Đã bóc tách ${res.rows.length} mục.`);
   };
 
   const handleConfirmNutritionInsert = async () => {
@@ -2304,7 +1832,7 @@ export default function ClinicalMealsManager() {
                     <th className="px-3 py-3 font-semibold text-center">Khung giờ</th>
                     <th className="px-3 py-3 font-semibold">Buồng/Giường</th>
                     <th className="px-3 py-3 font-semibold">Mã Chế độ & Dinh dưỡng</th>
-                    <th className="px-3 py-3 font-semibold text-right">Đơn giá</th>
+                    <th className="px-3 py-3 font-semibold text-right min-w-[105px]">Đơn giá</th>
                     <th className="px-3 py-3 font-semibold text-center">Trạng thái</th>
                     <th className="px-3 py-3 font-semibold text-right sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)]">Thao tác</th>
                   </tr>
@@ -2389,7 +1917,7 @@ export default function ClinicalMealsManager() {
                           <td className="px-3 py-3">
                             <div
                               title={`${meal.hospital_diet_code}${meal.notes ? ` — ${meal.notes}` : ''}`}
-                              className="inline-flex items-center gap-1.5 bg-amber-50/90 text-amber-950 px-2.5 py-1 rounded-xl border border-amber-200/90 text-xs max-w-[320px]"
+                              className="inline-flex items-center gap-1.5 bg-amber-50/90 text-amber-950 px-2.5 py-1 rounded-xl border border-amber-200/90 text-xs max-w-[400px]"
                             >
                               <span className="font-mono font-extrabold text-amber-900 shrink-0">
                                 {meal.hospital_diet_code}
@@ -2401,7 +1929,7 @@ export default function ClinicalMealsManager() {
                               )}
                             </div>
                           </td>
-                          <td className="px-3 py-3 text-right font-semibold text-emerald-600">
+                          <td className="px-3 py-3 text-right font-semibold text-emerald-600 min-w-[105px]">
                             {formatMoney(meal.unit_price)}
                           </td>
                           <td className="px-3 py-3 text-center">
@@ -3271,183 +2799,14 @@ export default function ClinicalMealsManager() {
           </div>
         )}
 
-        {selectedDeliveryMeal && (() => {
-          const mealDept = selectedDeliveryMeal.dept || selectedDeliveryMeal.department || '';
-          const mealSess = selectedDeliveryMeal.meal_session || '';
-          const matchedSlip =
-            (handoverSlips || []).find(
-              (s) =>
-                s.department_name === mealDept &&
-                (!mealSess || !s.meal_session || s.meal_session === 'ALL' || s.meal_session === mealSess)
-            ) ||
-            (handoverSlips || []).find((s) => s.department_name === mealDept) ||
-            null;
-
-          return (
-            <div
-              onClick={() => setSelectedDeliveryMeal(null)}
-              className="fixed inset-0 bg-black/60 z-[75] flex items-end sm:items-center justify-center p-2 sm:p-4 backdrop-blur-xs"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88dvh] flex flex-col overflow-hidden border border-slate-200"
-              >
-                <div className="bg-emerald-900 px-4 py-3 sm:px-5 sm:py-4 flex items-start justify-between gap-2 text-white shrink-0">
-                  <div className="min-w-0">
-                    <h3 className="font-black text-sm sm:text-base flex items-center gap-1.5 leading-snug">
-                      <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
-                      <span>Thông tin Tổ giao &amp; Bàn giao suất ăn</span>
-                    </h3>
-                    <p className="text-[11px] sm:text-xs text-emerald-100 mt-0.5 truncate">
-                      BN: <strong>{selectedDeliveryMeal.patient_name}</strong> · Mã ĐT: <span className="font-mono">{selectedDeliveryMeal.patient_pid}</span>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDeliveryMeal(null)}
-                    aria-label="Đóng"
-                    className="shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-emerald-800/80 hover:bg-emerald-700 text-white border border-emerald-700/80 transition"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm overflow-y-auto flex-1">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                    <div>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">Nhân viên giao (Tổ giao / HNM)</span>
-                      <div className="font-black text-slate-900 mt-0.5">
-                        {matchedSlip?.delivered_by || 'Đã xác nhận giao (chưa ghi tên cá nhân)'}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">Người nhận tại khoa</span>
-                      <div className="font-black text-emerald-800 mt-0.5">
-                        {matchedSlip?.received_by
-                          ? String(matchedSlip.received_by).replace(/(\s*\[Đã ký điện tử\]){2,}/gi, ' [Đã ký điện tử]')
-                          : 'Đã bàn giao khoa lâm sàng'}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">Giờ giao thực tế</span>
-                      <div className="font-mono font-bold text-slate-800 mt-0.5">
-                        {matchedSlip?.actual_time || selectedDeliveryMeal.time || '---'}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">Nhiệt độ bàn giao</span>
-                      <div className="font-bold text-rose-700 mt-0.5">
-                        {matchedSlip?.delivery_temp || '65°C'}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">Khoa phòng &amp; Tầng/Buồng</span>
-                      <div className="font-bold text-slate-800 mt-0.5">
-                        {mealDept} {matchedSlip?.floor_label ? `(${matchedSlip.floor_label})` : ''}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">Khung giờ &amp; Chế độ</span>
-                      <div className="font-bold text-sky-800 mt-0.5">
-                        {selectedDeliveryMeal.meal_session} · {selectedDeliveryMeal.hospital_diet_code} (SL: {selectedDeliveryMeal.quantity})
-                      </div>
-                    </div>
-                  </div>
-
-                  {(() => {
-                    let sigSrc = matchedSlip?.signature_data || '';
-                    if (!sigSrc) {
-                      const sigAdj = (qcAdjustments || []).find(
-                        (a) =>
-                          a.department_name === mealDept &&
-                          String(a.reason || '').startsWith('[CHU_KY_BAN_GIAO]')
-                      );
-                      if (sigAdj) {
-                        sigSrc = String(sigAdj.reason || '').replace('[CHU_KY_BAN_GIAO]', '').trim();
-                      }
-                    }
-                    if (!sigSrc) {
-                      try {
-                        const dtKey = String(matchedSlip?.handover_date || selectedDeliveryMeal.order_date || filterDate || '').slice(0, 10);
-                        sigSrc = window.localStorage.getItem(`hnm_handover_sig_url_v1__${dtKey}__${mealDept}`) || '';
-                        const prefix = `hnm_handover_sig_v1__${dtKey}__${mealDept}__`;
-                        const exactKeys = [
-                          `${prefix}${mealSess}`,
-                          `${prefix}ALL_SLOTS`,
-                          `${prefix}ALL`,
-                        ];
-                        for (const ek of exactKeys) {
-                          const found = window.localStorage.getItem(ek);
-                          if (found) {
-                            sigSrc = found;
-                            break;
-                          }
-                        }
-                        if (!sigSrc) {
-                          for (let iK = 0; iK < window.localStorage.length; iK++) {
-                            const kName = window.localStorage.key(iK);
-                            if (kName && kName.startsWith(prefix)) {
-                              const found = window.localStorage.getItem(kName);
-                              if (found) {
-                                sigSrc = found;
-                                break;
-                              }
-                            }
-                          }
-                        }
-                      } catch {
-                        sigSrc = '';
-                      }
-                    }
-                    const hasDigitalTag = String(matchedSlip?.received_by || '').includes('[Đã ký điện tử]');
-                    if (!sigSrc && !hasDigitalTag) return null;
-                    return (
-                      <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
-                        <div className="text-[11px] font-bold uppercase text-slate-500">
-                          Chữ ký điện tử người nhận tại khoa
-                        </div>
-                        {sigSrc ? (
-                          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 flex items-center justify-center">
-                            <img
-                              src={sigSrc}
-                              alt="Chữ ký người nhận suất ăn"
-                              className="max-h-24 w-auto object-contain"
-                            />
-                          </div>
-                        ) : (
-                          <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/60 px-3 py-2 text-xs text-amber-900">
-                            Đã xác nhận ký tay trên thiết bị giao nhận. Hãy cập nhật code mới ở cả 2 trang và ký lại để đồng bộ hình ảnh nét ký lên máy tính.
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {matchedSlip && (
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        Biên bản ngày <strong>{formatDate(matchedSlip.handover_date)}</strong> · Trạng thái: <strong>{matchedSlip.status || 'COMPLETED'}</strong>
-                      </span>
-                      <span className="font-mono font-bold">
-                        Báo: {matchedSlip.total_reported} · Giao: {matchedSlip.total_delivered}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-slate-50 border-t flex justify-end shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDeliveryMeal(null)}
-                    className="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
-                  >
-                    Đóng
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+        <DeliveryHandoverInfoModal
+          meal={selectedDeliveryMeal}
+          handoverSlips={handoverSlips}
+          qcAdjustments={qcAdjustments}
+          filterDate={filterDate}
+          formatDate={formatDate}
+          onClose={() => setSelectedDeliveryMeal(null)}
+        />
 
         {deliveryOrder && (
           <SablDeliveryDialog
