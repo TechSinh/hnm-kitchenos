@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../lib/supabase'; // Thay đổi đường dẫn nếu cần
+﻿import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase'; // Thay đổi đường dẫn nếu cần
 import { toast } from 'sonner';
 
 export const useSupplierDebts = (statusFilter = 'ALL') => {

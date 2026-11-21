@@ -1,5 +1,5 @@
-import { Edit, Trash2, ChefHat, Coins, CheckCircle2, PauseCircle } from 'lucide-react';
-import { Diet } from '../types';
+﻿import { Edit, Trash2, ChefHat, Coins, CheckCircle2, PauseCircle } from 'lucide-react';
+import { Diet } from '../../../types';
 import { Department } from '../../departments/types';
 
 export type DietWithRouting = Diet & {
@@ -140,3 +140,4 @@ export default function DietTable({ data, departments, onEdit, onDelete }: Props
     </div>
   );
 }
+

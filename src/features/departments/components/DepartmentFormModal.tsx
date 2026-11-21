@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { Department, DepartmentFormValues } from '../types';
+import { Department, DepartmentFormValues } from '../../../types';
 
 interface Props {
   isOpen: boolean;

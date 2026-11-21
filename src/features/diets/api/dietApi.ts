@@ -1,5 +1,5 @@
-import { supabase } from '../../../lib/supabase'; 
-import { Diet, DietFormValues } from '../types';
+﻿import { supabase } from '../../../lib/supabase'; 
+import { Diet, DietFormValues } from '../../../types';
 
 export const fetchDiets = async (): Promise<Diet[]> => {
   const { data, error } = await supabase

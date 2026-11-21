@@ -1,6 +1,6 @@
-import { useAuth } from '../contexts/AuthContext';
+﻿import { useAuth } from '../../contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 export const usePermission = () => {
   const { role, user } = useAuth();

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { X, Save, Utensils } from 'lucide-react';
-import { Diet, DietFormValues } from '../types';
+import { Diet, DietFormValues } from '../../../types';
 import { Department } from '../../departments/types';
 
 export const KITCHEN_STATIONS = [
@@ -237,3 +237,4 @@ export default function DietFormModal({
     </div>
   );
 }
+

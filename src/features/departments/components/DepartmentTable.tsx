@@ -1,5 +1,5 @@
-import { Edit, Trash2 } from 'lucide-react';
-import { Department } from '../types';
+﻿import { Edit, Trash2 } from 'lucide-react';
+import { Department } from '../../../types';
 
 interface DepartmentTableProps {
   data: Department[];

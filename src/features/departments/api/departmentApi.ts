@@ -1,5 +1,5 @@
-import { supabase } from '../../../lib/supabase'; 
-import { Department, DepartmentFormValues } from '../types';
+﻿import { supabase } from '../../../lib/supabase'; 
+import { Department, DepartmentFormValues } from '../../../types';
 
 export const fetchDepartments = async (): Promise<Department[]> => {
   const { data, error } = await supabase
