@@ -5,7 +5,7 @@ import {
   AlertTriangle, Zap, PenTool, RotateCcw, Layers, Users
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '../../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from './hospitalDietCatalog.mjs';
 
 export const STANDALONE_COURIERS = [

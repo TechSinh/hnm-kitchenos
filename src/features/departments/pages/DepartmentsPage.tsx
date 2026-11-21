@@ -3,7 +3,7 @@ import { Plus, Search } from 'lucide-react';
 import { useDepartments } from '../hooks/useDepartments';
 import DepartmentTable from '../components/DepartmentTable';
 import DepartmentFormModal from '../components/DepartmentFormModal';
-import { Department } from '../../../types';
+import { Department } from '../types';
 
 // 🟢 DÙNG EXPORT DEFAULT
 export default function DepartmentsPage() {

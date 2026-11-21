@@ -1,5 +1,5 @@
 ﻿import { supabase } from '../../../lib/supabase'; // Đã chỉnh lại đường dẫn lùi 3 cấp chuẩn xác
-import { IStaff } from '../../../types';
+import { IStaff } from '../types';
 
 export const staffApi = {
   // Lấy danh sách nhân viên từ bảng chính hnm_employees

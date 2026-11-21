@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { useDiets } from '../hooks/useDiets';
 import DietTable, { DietWithRouting } from '../components/DietTable';
 import DietFormModal, { KITCHEN_STATIONS } from '../components/DietFormModal';
-import { Diet } from '../../../types';
+import { Diet } from '../types';
 
 export const EXCEL_19_11_DIETS: Array<{
   diet_code: string;
