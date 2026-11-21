@@ -102,6 +102,7 @@ const RecruitmentManager = lazy(() => import('./features/staff-management/compon
 const FoodPreparationLog = lazy(() => import('./features/qa/FoodPreparationLog'));
 const SopAssessmentPreview = lazy(() => import('./features/qa/SopAssessmentPreview'));
 const FoodSafetyIncidents = lazy(() => import('./features/qa/FoodSafetyIncidents'));
+const LeftoverMealsTracker = lazy(() => import('./features/qa/LeftoverMealsTracker'));
 const SatisfactionSurvey = lazy(() => import('./features/qa/SatisfactionSurvey'));
 const CsatMonitor = lazy(() => import('./features/qa/CsatMonitor'));
 const AidetVisualTraining = lazy(() => import('./features/qa/AidetVisualTraining'));
@@ -246,6 +247,7 @@ export default function App() {
                         <Route path="/qa-inspection" element={<InspectionAndPenalty />} />
                         <Route path="/qa-sop-preview" element={<SopAssessmentPreview />} />
                         <Route path="/qa-incidents" element={<FoodSafetyIncidents />} />
+                        <Route path="/qa-leftover-meals" element={<LeftoverMealsTracker />} />
                         <Route path="/qa-survey" element={<SatisfactionSurvey />} />
                         <Route path="/qa-csat" element={<CsatMonitor />} />
                         <Route path="/qa-aidet-visual" element={<AidetVisualTraining />} />

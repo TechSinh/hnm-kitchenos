@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { 
-  LayoutDashboard, ShoppingCart, Utensils, ChefHat, ClipboardList, 
+  LayoutDashboard, ShoppingCart, Utensils, ChefHat, ClipboardList, Scale, 
   Package, Truck, Users, Banknote, FileText, ShieldAlert, 
   Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
   TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
@@ -158,6 +158,7 @@ const MENU_GROUPS: MenuGroupDef[] = [
       { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert },
       { name: 'Truy xuất Nguồn gốc', path: '/qa-traceability', icon: GitPullRequest },
       { name: 'Sự cố ATTP', path: '/qa-incidents', icon: AlertCircle },
+      { name: 'Cơm & Thức ăn thừa T2/T4', path: '/qa-leftover-meals', icon: Scale },
       { name: 'Đánh giá Nhà cung cấp', path: '/supplier-rating', icon: Award },
       { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, divider: true },
       { name: 'Quản lý Tài liệu', path: '/documents', icon: FileText },
