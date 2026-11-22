@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChefHat, RefreshCw, Calendar, CheckCircle2, ArrowRight,
-  Lock, AlertTriangle, Layers, ShieldCheck
+  Lock, ShieldCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -81,10 +81,11 @@ export default function ClinicalKitchenMobileStandalone() {
           .eq('order_date', selectedDate),
         supabase
           .from('production_batches')
-          .select('id, batch_id, dish_name, status, target_qty, therapeutic_recipe_id')
+          .select('batch_id, dish_name, status, target_qty, therapeutic_recipe_id')
           .eq('batch_date', selectedDate),
       ]);
       if (ordRes.error) throw ordRes.error;
+      if (batchRes.error) throw batchRes.error;
       setOrders((ordRes.data || []).filter((o) => !['Cancelled', 'CANCELLED'].includes(o.status)));
       setBatches(batchRes.data || []);
     } catch (err) {
