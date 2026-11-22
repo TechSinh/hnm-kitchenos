@@ -95,7 +95,9 @@ const writeCredentialsMap = (map) => {
 
 const readSessionUser = () => {
   try {
-    const raw = window.localStorage.getItem(KITCHEN_SESSION_KEY) || window.sessionStorage.getItem(KITCHEN_SESSION_KEY);
+    const raw =
+      window.localStorage.getItem(KITCHEN_SESSION_KEY) ||
+      window.sessionStorage.getItem(KITCHEN_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed?.code && isAllowedKitchenCode(parsed.code)) return parsed;
@@ -184,7 +186,7 @@ export default function ClinicalKitchenMobileStandalone() {
 
   const [credsMap, setCredsMap] = useState(() => readCredentialsMap());
   const [currentStaff, setCurrentStaff] = useState(() => readSessionUser());
-  const [authModalMode, setAuthModalMode] = useState(null); // null | 'LOGIN' | 'CHANGE_PASS' | 'FORGOT_PASS'
+  const [authModalMode, setAuthModalMode] = useState(null);
 
   const [codeInput, setCodeInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -293,7 +295,6 @@ export default function ClinicalKitchenMobileStandalone() {
       return;
     }
 
-    // Đăng ký/kích hoạt lần đầu cho mã NV bếp kèm SĐT & mật khẩu riêng
     const nextMap = {
       ...credsMap,
       [code]: { code, phone, password: pass, updatedAt: new Date().toISOString() },
@@ -304,7 +305,7 @@ export default function ClinicalKitchenMobileStandalone() {
     setCurrentStaff(userObj);
     writeSessionUser(userObj);
     setAuthModalMode(null);
-    toast.success(`Đã kích hoạt tài khoản bếp ${code} (nhớ đổi mật khẩu riêng nếu cần).`);
+    toast.success(`Đã kích hoạt tài khoản bếp ${code}.`);
   };
 
   const handleChangePasswordSubmit = (e) => {
@@ -371,11 +372,15 @@ export default function ClinicalKitchenMobileStandalone() {
     }
 
     setAuthError('');
-    setRecoveredInfo(`Mã: ${matchedEntry.code} · SĐT: ${matchedEntry.phone} · Mật khẩu hiện tại: ${matchedEntry.password}`);
+    setRecoveredInfo(
+      `Mã: ${matchedEntry.code} · SĐT: ${matchedEntry.phone} · Mật khẩu hiện tại: ${matchedEntry.password}`
+    );
   };
 
   const allSessionCards = useMemo(() => {
-    const filtered = orders.filter((o) => selectedSession === 'ALL' || o.meal_session === selectedSession);
+    const filtered = orders.filter(
+      (o) => selectedSession === 'ALL' || o.meal_session === selectedSession
+    );
     const map = {};
 
     filtered.forEach((o) => {
@@ -477,7 +482,9 @@ export default function ClinicalKitchenMobileStandalone() {
 
     if (!staffCode) {
       openAuthModal('LOGIN');
-      toast.info('Nhập mã NV bếp (BBL01–BBL10 / NVBBL01–NVBBL10), SĐT và mật khẩu trước khi thao tác.');
+      toast.info(
+        'Nhập mã NV bếp (BBL01–BBL10 / NVBBL01–NVBBL10), SĐT và mật khẩu trước khi thao tác.'
+      );
       return;
     }
 
@@ -524,14 +531,15 @@ export default function ClinicalKitchenMobileStandalone() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="h-9 w-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-              <ChefHat className="w-5 h-5"/>
+              <ChefHat className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-black truncate">
                 Bếp B1 · Chế Biến Theo Khung Giờ
               </h1>
               <p className="text-[11px] text-slate-300 truncate">
-                Tổng: <strong>{totalMealsCount} suất</strong> · {batches.length} mẻ · Đang nấu: <strong>{activeCookingCodes.join(', ') || 'Chưa gắn ca'}</strong>
+                Tổng: <strong>{totalMealsCount} suất</strong> · {batches.length} mẻ · Đang nấu:{' '}
+                <strong>{activeCookingCodes.join(', ') || 'Chưa gắn ca'}</strong>
               </p>
             </div>
           </div>
@@ -543,13 +551,13 @@ export default function ClinicalKitchenMobileStandalone() {
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
             aria-label="Làm mới"
           >
-            <RefreshCw ${loading ''}`} 'animate-spin' : ? className="{`w-4" h-4/>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1.5 text-xs border border-slate-700">
-            <Calendar className="w-3.5 h-3.5 text-amber-400"/>
+            <Calendar className="w-3.5 h-3.5 text-amber-400" />
             <input
               type="date"
               value={selectedDate}
@@ -567,7 +575,7 @@ export default function ClinicalKitchenMobileStandalone() {
                 : 'bg-amber-950 border-amber-500 text-amber-300'
             }`}
           >
-            <Lock className="w-3.5 h-3.5"/>
+            <Lock className="w-3.5 h-3.5" />
             {staffCode ? `Ca bếp: ${staffCode}` : 'Vào ca bếp'}
           </button>
 
@@ -576,7 +584,7 @@ export default function ClinicalKitchenMobileStandalone() {
             onClick={() => openAuthModal('CHANGE_PASS')}
             className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-sky-300"
           >
-            <KeyRound className="w-3.5 h-3.5"/> Đổi mật khẩu
+            <KeyRound className="w-3.5 h-3.5" /> Đổi mật khẩu
           </button>
 
           <button
@@ -584,7 +592,7 @@ export default function ClinicalKitchenMobileStandalone() {
             onClick={() => openAuthModal('FORGOT_PASS')}
             className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-amber-300"
           >
-            <PhoneCall className="w-3.5 h-3.5"/> Quên MK (SĐT)
+            <PhoneCall className="w-3.5 h-3.5" /> Quên MK (SĐT)
           </button>
         </div>
 
@@ -620,10 +628,30 @@ export default function ClinicalKitchenMobileStandalone() {
       <main className="max-w-2xl mx-auto p-3 sm:p-4 space-y-3.5">
         <div className="grid grid-cols-4 gap-2">
           {[
-            { key: 'PENDING', label: 'Chờ nấu', count: stageSummary.PENDING, activeCls: 'bg-slate-900 text-white border-slate-900' },
-            { key: 'PREPARING', label: 'Đang nấu', count: stageSummary.PREPARING, activeCls: 'bg-amber-500 text-slate-950 border-amber-500' },
-            { key: 'PACKAGED', label: 'Đã đóng khay', count: stageSummary.PACKAGED, activeCls: 'bg-sky-600 text-white border-sky-600' },
-            { key: 'DELIVERED', label: 'Đã giao', count: stageSummary.DELIVERED, activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+            {
+              key: 'PENDING',
+              label: 'Chờ nấu',
+              count: stageSummary.PENDING,
+              activeCls: 'bg-slate-900 text-white border-slate-900',
+            },
+            {
+              key: 'PREPARING',
+              label: 'Đang nấu',
+              count: stageSummary.PREPARING,
+              activeCls: 'bg-amber-500 text-slate-950 border-amber-500',
+            },
+            {
+              key: 'PACKAGED',
+              label: 'Đã đóng khay',
+              count: stageSummary.PACKAGED,
+              activeCls: 'bg-sky-600 text-white border-sky-600',
+            },
+            {
+              key: 'DELIVERED',
+              label: 'Đã giao',
+              count: stageSummary.DELIVERED,
+              activeCls: 'bg-emerald-600 text-white border-emerald-600',
+            },
           ].map((item) => {
             const isSelected = stageFilter === item.key;
             return (
@@ -638,7 +666,11 @@ export default function ClinicalKitchenMobileStandalone() {
                 }`}
               >
                 <div className="text-base font-black leading-tight">{item.count}</div>
-                <div className={`text-[10px] font-bold leading-tight mt-0.5 ${isSelected ? 'opacity-95' : 'text-slate-500'}`}>
+                <div
+                  className={`text-[10px] font-bold leading-tight mt-0.5 ${
+                    isSelected ? 'opacity-95' : 'text-slate-500'
+                  }`}
+                >
                   {item.label}
                 </div>
               </button>
@@ -647,7 +679,7 @@ export default function ClinicalKitchenMobileStandalone() {
         </div>
 
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"/>
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
@@ -662,12 +694,17 @@ export default function ClinicalKitchenMobileStandalone() {
               aria-label="Xóa từ khóa"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
             >
-              <X className="w-4 h-4"/>
+              <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        <ThreePartySwapAlertBridge 'Bếp (${staffCode})' : ? B1 B1'} `Bếp actorLabel="{staffCode" defaultSession="{selectedSession}" mode="KITCHEN_MOBILE" onDataChanged="{()" selectedDate="{selectedDate}"> fetchKitchenData(true)}
+        <ThreePartySwapAlertBridge
+          selectedDate={selectedDate}
+          defaultSession={selectedSession}
+          mode="KITCHEN_MOBILE"
+          actorLabel={staffCode ? `Bếp B1 (${staffCode})` : 'Bếp B1'}
+          onDataChanged={() => fetchKitchenData(true)}
         />
 
         <div className="space-y-2.5">
@@ -675,7 +712,8 @@ export default function ClinicalKitchenMobileStandalone() {
             const stMeta = STAGE_META[card.status] || STAGE_META.PENDING;
             const isExpanded = Boolean(expandedCards[card.key]);
             const deptArr = Array.from(card.depts);
-            const combinedNote = localNotes[card.key] || card.notesList[card.notesList.length - 1] || '';
+            const combinedNote =
+              localNotes[card.key] || card.notesList[card.notesList.length - 1] || '';
 
             return (
               <div
@@ -691,7 +729,9 @@ export default function ClinicalKitchenMobileStandalone() {
                       <span className="rounded-lg bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 text-[11px] font-bold">
                         {card.sessionLabel}
                       </span>
-                      <span className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}>
+                      <span
+                        className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}
+                      >
                         {stMeta.label}
                       </span>
                     </div>
@@ -707,7 +747,9 @@ export default function ClinicalKitchenMobileStandalone() {
 
                   <div className="flex flex-col items-end gap-2 shrink-0">
                     <div className="text-right">
-                      <div className="text-lg font-black text-slate-900 leading-none">{card.totalMeals}</div>
+                      <div className="text-lg font-black text-slate-900 leading-none">
+                        {card.totalMeals}
+                      </div>
                       <div className="text-[10px] font-bold text-slate-500 mt-0.5">SUẤT</div>
                     </div>
 
@@ -719,11 +761,11 @@ export default function ClinicalKitchenMobileStandalone() {
                         className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
                       >
                         <span>{busyKey === card.key ? 'Đang lưu...' : stMeta.actionLabel}</span>
-                        <ArrowRight className="w-3.5 h-3.5"/>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     ) : (
                       <span className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 bg-emerald-600 text-white">
-                        <CheckCircle2 className="w-3.5 h-3.5"/>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                         Đã giao
                       </span>
                     )}
@@ -736,11 +778,16 @@ export default function ClinicalKitchenMobileStandalone() {
                     onClick={() => toggleExpandCard(card.key)}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900"
                   >
-                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5"/> : <ChevronDown className="w-3.5 h-3.5"/>}
+                    {isExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
                     {isExpanded ? 'Thu gọn chi tiết khoa' : `Xem ${deptArr.length} khoa & ghi chú`}
                   </button>
                   <span className="text-[10px] font-mono text-slate-400">
-                    Chờ:{card.stageCounts.PENDING} · Nấu:{card.stageCounts.PREPARING} · Khay:{card.stageCounts.PACKAGED} · Giao:{card.stageCounts.DELIVERED}
+                    Chờ:{card.stageCounts.PENDING} · Nấu:{card.stageCounts.PREPARING} · Khay:
+                    {card.stageCounts.PACKAGED} · Giao:{card.stageCounts.DELIVERED}
                   </span>
                 </div>
 
@@ -775,7 +822,7 @@ export default function ClinicalKitchenMobileStandalone() {
           <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-amber-400 p-5 shadow-xl space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-amber-600"/>
+                <ShieldCheck className="w-5 h-5 text-amber-600" />
                 <h2 className="text-sm font-black text-slate-900">
                   {authModalMode === 'LOGIN'
                     ? 'Ca Bếp B1 (BBL01–BBL10 / NVBBL01–NVBBL10)'
@@ -789,7 +836,7 @@ export default function ClinicalKitchenMobileStandalone() {
                 onClick={() => setAuthModalMode(null)}
                 className="p-1 text-slate-400 hover:text-slate-700"
               >
-                <X className="w-4 h-4"/>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -798,7 +845,9 @@ export default function ClinicalKitchenMobileStandalone() {
                 type="button"
                 onClick={() => openAuthModal('LOGIN')}
                 className={`flex-1 py-1.5 rounded-lg border ${
-                  authModalMode === 'LOGIN' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700'
+                  authModalMode === 'LOGIN'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Vào ca
@@ -807,7 +856,9 @@ export default function ClinicalKitchenMobileStandalone() {
                 type="button"
                 onClick={() => openAuthModal('CHANGE_PASS')}
                 className={`flex-1 py-1.5 rounded-lg border ${
-                  authModalMode === 'CHANGE_PASS' ? 'bg-sky-700 text-white border-sky-700' : 'bg-slate-100 text-slate-700'
+                  authModalMode === 'CHANGE_PASS'
+                    ? 'bg-sky-700 text-white border-sky-700'
+                    : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Đổi MK
@@ -816,7 +867,9 @@ export default function ClinicalKitchenMobileStandalone() {
                 type="button"
                 onClick={() => openAuthModal('FORGOT_PASS')}
                 className={`flex-1 py-1.5 rounded-lg border ${
-                  authModalMode === 'FORGOT_PASS' ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-100 text-slate-700'
+                  authModalMode === 'FORGOT_PASS'
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 Quên MK (SĐT)
