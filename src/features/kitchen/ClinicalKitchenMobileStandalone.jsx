@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ChefHat, RefreshCw, Calendar, CheckCircle2, ArrowRight,
-  Lock, ShieldCheck
+  ChefHat,
+  RefreshCw,
+  Calendar,
+  CheckCircle2,
+  ArrowRight,
+  Lock,
+  ShieldCheck,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Truck,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -13,6 +23,7 @@ import {
 import ThreePartySwapAlertBridge from './ThreePartySwapAlertBridge';
 
 const KITCHEN_CODE_KEY = 'hnm.clinical_kitchen_mobile.staff_code';
+const KITCHEN_ACTION_LOG_KEY = 'hnm.clinical_kitchen_mobile.action_logs';
 
 const SLOT_SHORT = {
   SESSION_01: '06h Sáng',
@@ -23,11 +34,85 @@ const SLOT_SHORT = {
   SESSION_06: '21h Tối',
 };
 
-const STAGE_NEXT = {
-  PENDING: { next: 'PREPARING', label: 'Bắt đầu nấu', cls: 'bg-amber-500 hover:bg-amber-600 text-slate-950' },
-  PREPARING: { next: 'PACKAGED', label: 'Đã đóng khay', cls: 'bg-sky-600 hover:bg-sky-700 text-white' },
-  PACKAGED: { next: null, label: 'Chờ giao nhận', cls: 'bg-emerald-100 text-emerald-900' },
-  DELIVERED: { next: null, label: 'Đã bàn giao', cls: 'bg-emerald-600 text-white' },
+const STAGE_META = {
+  PENDING: {
+    label: 'Chờ nấu',
+    badgeCls: 'bg-slate-100 text-slate-700 border-slate-200',
+    next: 'PREPARING',
+    actionLabel: 'Bắt đầu nấu',
+    actionCls: 'bg-amber-500 hover:bg-amber-600 text-slate-950',
+  },
+  PREPARING: {
+    label: 'Đang nấu',
+    badgeCls: 'bg-amber-100 text-amber-900 border-amber-300',
+    next: 'PACKAGED',
+    actionLabel: 'Đã đóng khay',
+    actionCls: 'bg-sky-600 hover:bg-sky-700 text-white',
+  },
+  PACKAGED: {
+    label: 'Đã đóng khay',
+    badgeCls: 'bg-sky-100 text-sky-900 border-sky-300',
+    next: 'DELIVERED',
+    actionLabel: 'Xác nhận đã giao',
+    actionCls: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+  },
+  DELIVERED: {
+    label: 'Đã giao',
+    badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    next: null,
+    actionLabel: 'Đã giao',
+    actionCls: 'bg-emerald-600 text-white',
+  },
+};
+
+const normalizeOrderStage = (rawStatus) => {
+  const st = String(rawStatus || 'PENDING').trim().toUpperCase();
+  if (st === 'DELIVERED' || st === 'COMPLETED' || st === 'DONE') return 'DELIVERED';
+  if (st === 'PACKAGED' || st === 'PACKED' || st === 'READY') return 'PACKAGED';
+  if (st === 'PREPARING' || st === 'PROCESSING' || st === 'COOKING') return 'PREPARING';
+  return 'PENDING';
+};
+
+const readSavedStaffCode = () => {
+  try {
+    return String(
+      window.localStorage.getItem(KITCHEN_CODE_KEY) ||
+        window.sessionStorage.getItem(KITCHEN_CODE_KEY) ||
+        ''
+    )
+      .trim()
+      .toUpperCase();
+  } catch {
+    return '';
+  }
+};
+
+const writeSavedStaffCode = (val) => {
+  try {
+    window.localStorage.setItem(KITCHEN_CODE_KEY, val);
+    window.sessionStorage.setItem(KITCHEN_CODE_KEY, val);
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+const readActionLogs = () => {
+  try {
+    const raw = window.localStorage.getItem(KITCHEN_ACTION_LOG_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeActionLog = (cardKey, text) => {
+  try {
+    const current = readActionLogs();
+    current[cardKey] = text;
+    window.localStorage.setItem(KITCHEN_ACTION_LOG_KEY, JSON.stringify(current));
+  } catch {
+    // ignore storage quota errors
+  }
 };
 
 const detectNearestSession = () => {
@@ -56,58 +141,70 @@ const detectNearestSession = () => {
 export default function ClinicalKitchenMobileStandalone() {
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSession());
+  const [stageFilter, setStageFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedCards, setExpandedCards] = useState({});
+  const [localNotes, setLocalNotes] = useState(() => readActionLogs());
+
   const [orders, setOrders] = useState([]);
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState('');
 
-  const [staffCode, setStaffCode] = useState(() => {
-    try {
-      return String(sessionStorage.getItem(KITCHEN_CODE_KEY) || '').trim().toUpperCase();
-    } catch {
-      return '';
-    }
-  });
-  const [codeInput, setCodeInput] = useState('');
+  const [staffCode, setStaffCode] = useState(() => readSavedStaffCode());
+  const [codeInput, setCodeInput] = useState(() => readSavedStaffCode());
   const [showCodeModal, setShowCodeModal] = useState(false);
 
-  const fetchKitchenData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const [ordRes, batchRes] = await Promise.all([
-        supabase
-          .from('hnm_therapeutic_orders')
-          .select('id, order_date, department, patient_name, room_bed, quantity, status, meal_session, hospital_diet_code, diet_code, notes')
-          .eq('order_date', selectedDate),
-        supabase
-          .from('production_batches')
-          .select('batch_id, dish_name, status, target_qty, therapeutic_recipe_id')
-          .eq('batch_date', selectedDate),
-      ]);
-      if (ordRes.error) throw ordRes.error;
-      if (batchRes.error) throw batchRes.error;
-      setOrders((ordRes.data || []).filter((o) => !['Cancelled', 'CANCELLED'].includes(o.status)));
-      setBatches(batchRes.data || []);
-    } catch (err) {
-      toast.error('Lỗi tải danh sách nấu Bệnh lý: ' + (err?.message || 'Không xác định'));
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [selectedDate]);
+  const fetchKitchenData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const [ordRes, batchRes] = await Promise.all([
+          supabase
+            .from('hnm_therapeutic_orders')
+            .select(
+              'id, order_date, department, patient_name, room_bed, quantity, status, meal_session, hospital_diet_code, diet_code, production_batch_id, notes'
+            )
+            .eq('order_date', selectedDate),
+          supabase
+            .from('production_batches')
+            .select('batch_id, dish_name, status, target_qty, therapeutic_recipe_id')
+            .eq('batch_date', selectedDate),
+        ]);
+        if (ordRes.error) throw ordRes.error;
+        if (batchRes.error) throw batchRes.error;
+        setOrders((ordRes.data || []).filter((o) => !['Cancelled', 'CANCELLED'].includes(o.status)));
+        setBatches(batchRes.data || []);
+      } catch (err) {
+        toast.error('Lỗi tải danh sách nấu Bệnh lý: ' + (err?.message || 'Không xác định'));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [selectedDate]
+  );
 
   useEffect(() => {
     fetchKitchenData(false);
     const ch = supabase
       .channel(`clinical-kitchen-mobile-${selectedDate}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, () => fetchKitchenData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, () => fetchKitchenData(true))
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' },
+        () => fetchKitchenData(true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'production_batches' },
+        () => fetchKitchenData(true)
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
   }, [selectedDate, fetchKitchenData]);
 
-  const groupedDietCards = useMemo(() => {
+  const allSessionCards = useMemo(() => {
     const filtered = orders.filter((o) => selectedSession === 'ALL' || o.meal_session === selectedSession);
     const map = {};
 
@@ -115,7 +212,8 @@ export default function ClinicalKitchenMobileStandalone() {
       const meta = parseHospitalDietCode(o.hospital_diet_code || o.diet_code || 'BT01');
       const baseCode = meta.baseCode || 'BT01';
       const grp = DIET_PATHOLOGY_GROUPS[meta.groupCode] || DIET_PATHOLOGY_GROUPS.BT;
-      const key = `${baseCode}__${o.meal_session || 'SESSION_03'}`;
+      const batchUuid = o.production_batch_id || '';
+      const key = `${baseCode}__${o.meal_session || 'SESSION_03'}__${batchUuid || 'NO_BATCH'}`;
 
       if (!map[key]) {
         map[key] = {
@@ -125,76 +223,138 @@ export default function ClinicalKitchenMobileStandalone() {
           station: grp?.defaultStation || meta.station || 'Tổ Bếp Bệnh lý',
           sessionCode: o.meal_session || 'SESSION_03',
           sessionLabel: SLOT_SHORT[o.meal_session] || o.meal_session || 'Khung giờ',
+          batchId: o.production_batch_id || null,
           totalMeals: 0,
-          orderIds: [],
+          orders: [],
           depts: new Set(),
+          notesList: [],
+          stageCounts: { PENDING: 0, PREPARING: 0, PACKAGED: 0, DELIVERED: 0 },
           status: 'PENDING',
         };
       }
 
       const qty = Number(o.quantity) || 1;
+      const normSt = normalizeOrderStage(o.status);
       map[key].totalMeals += qty;
-      if (o.id) map[key].orderIds.push(o.id);
+      map[key].stageCounts[normSt] += qty;
+      map[key].orders.push({
+        id: o.id,
+        status: normSt,
+        batchId: o.production_batch_id || null,
+      });
       if (o.department) map[key].depts.add(String(o.department).replace(' (CSNB)', ''));
-
-      const st = String(o.status || 'Pending').toUpperCase();
-      if (st === 'DELIVERED') map[key].status = 'DELIVERED';
-      else if (st === 'PACKAGED' && map[key].status !== 'DELIVERED') map[key].status = 'PACKAGED';
-      else if ((st === 'PREPARING' || st === 'PROCESSING') && !['DELIVERED', 'PACKAGED'].includes(map[key].status)) {
-        map[key].status = 'PREPARING';
+      if (o.notes && String(o.notes).trim()) {
+        map[key].notesList.push(String(o.notes).trim());
       }
     });
 
-    return Object.values(map).sort((a, b) => a.baseCode.localeCompare(b.baseCode, 'vi'));
+    return Object.values(map)
+      .map((card) => {
+        let dominantStatus = 'PENDING';
+        if (card.stageCounts.PENDING > 0) dominantStatus = 'PENDING';
+        else if (card.stageCounts.PREPARING > 0) dominantStatus = 'PREPARING';
+        else if (card.stageCounts.PACKAGED > 0) dominantStatus = 'PACKAGED';
+        else if (card.stageCounts.DELIVERED > 0) dominantStatus = 'DELIVERED';
+        return { ...card, status: dominantStatus };
+      })
+      .sort((a, b) => a.baseCode.localeCompare(b.baseCode, 'vi'));
   }, [orders, selectedSession]);
 
+  const stageSummary = useMemo(() => {
+    const sums = { PENDING: 0, PREPARING: 0, PACKAGED: 0, DELIVERED: 0 };
+    allSessionCards.forEach((c) => {
+      sums.PENDING += c.stageCounts.PENDING;
+      sums.PREPARING += c.stageCounts.PREPARING;
+      sums.PACKAGED += c.stageCounts.PACKAGED;
+      sums.DELIVERED += c.stageCounts.DELIVERED;
+    });
+    return sums;
+  }, [allSessionCards]);
+
+  const visibleDietCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allSessionCards.filter((card) => {
+      if (stageFilter !== 'ALL' && card.status !== stageFilter) return false;
+      if (!q) return true;
+      const deptStr = Array.from(card.depts).join(' ').toLowerCase();
+      return (
+        card.baseCode.toLowerCase().includes(q) ||
+        card.groupName.toLowerCase().includes(q) ||
+        card.station.toLowerCase().includes(q) ||
+        deptStr.includes(q)
+      );
+    });
+  }, [allSessionCards, stageFilter, searchQuery]);
+
   const totalMealsCount = useMemo(
-    () => groupedDietCards.reduce((sum, c) => sum + c.totalMeals, 0),
-    [groupedDietCards]
+    () => allSessionCards.reduce((sum, c) => sum + c.totalMeals, 0),
+    [allSessionCards]
   );
+
+  const handleOpenCodeModal = () => {
+    setCodeInput(staffCode || '');
+    setShowCodeModal(true);
+  };
 
   const handleSaveStaffCode = (e) => {
     e.preventDefault();
     const cleaned = String(codeInput || '').trim().toUpperCase();
     if (!cleaned) {
-      toast.warning('Vui lòng nhập mã ca / mã nhân viên bếp.');
+      toast.warning('Vui lòng nhập mã ca hoặc tên/mã bếp.');
       return;
     }
     setStaffCode(cleaned);
-    try {
-      sessionStorage.setItem(KITCHEN_CODE_KEY, cleaned);
-    } catch {
-      // ignore
-    }
+    writeSavedStaffCode(cleaned);
     setShowCodeModal(false);
-    setCodeInput('');
-    toast.success(`Đã gắn mã ca bếp: ${cleaned}`);
+    toast.success(`Đã gắn mã ca/NV bếp: ${cleaned}`);
   };
 
   const handleAdvanceStage = async (card) => {
-    const nextMeta = STAGE_NEXT[card.status];
-    if (!nextMeta?.next || !card.orderIds.length) return;
+    const meta = STAGE_META[card.status];
+    if (!meta?.next) return;
+
     if (!staffCode) {
+      setCodeInput('');
       setShowCodeModal(true);
-      toast.info('Nhập mã ca / mã bếp trước khi xác nhận tiến độ.');
+      toast.info('Vui lòng gắn mã ca/NV bếp trước khi cập nhật tiến độ.');
       return;
     }
 
-    const dbStatus = nextMeta.next === 'PREPARING' ? 'Processing' : 'PACKAGED';
+    const eligibleOrders = card.orders.filter((o) => o.status === card.status && o.id);
+    if (!eligibleOrders.length) {
+      toast.warning('Không có y lệnh ở trạng thái hiện tại để chuyển tiếp.');
+      return;
+    }
+
+    const orderIds = eligibleOrders.map((o) => o.id);
+    const targetStatus = meta.next; // 'PREPARING' | 'PACKAGED' | 'DELIVERED'
+
     setBusyKey(card.key);
     try {
-      const { error } = await supabase
-        .from('hnm_therapeutic_orders')
-        .update({ status: dbStatus })
-        .in('id', card.orderIds);
+      const { error } = await supabase.rpc('fn_mobile_set_therapeutic_order_status', {
+        p_order_ids: orderIds,
+        p_target_status: targetStatus,
+      });
       if (error) throw error;
-      toast.success(`Đã cập nhật ${card.baseCode} (${card.sessionLabel}) → ${nextMeta.label} [${staffCode}]`);
+
+      const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      const stampNote = `[BẾP ${staffCode} ${nowTime} → ${STAGE_META[targetStatus].label}]`;
+      writeActionLog(card.key, stampNote);
+      setLocalNotes((prev) => ({ ...prev, [card.key]: stampNote }));
+
+      toast.success(
+        `Đã cập nhật ${card.baseCode} (${card.sessionLabel}) → ${STAGE_META[targetStatus].label} [${staffCode}]`
+      );
       await fetchKitchenData(true);
     } catch (err) {
       toast.error('Lỗi cập nhật tiến độ bếp: ' + (err?.message || 'Không xác định'));
     } finally {
       setBusyKey('');
     }
+  };
+
+  const toggleExpandCard = (key) => {
+    setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   return (
@@ -207,10 +367,10 @@ export default function ClinicalKitchenMobileStandalone() {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-black truncate">
-                Tổ Bếp Bệnh Lý · Chế Biến Theo Khung Giờ
+                Bếp trưởng Bệnh lý · Chế Biến Theo Khung Giờ
               </h1>
               <p className="text-[11px] text-slate-300 truncate">
-                Không cần đăng nhập · Tổng chế độ: <strong>{totalMealsCount} suất</strong> · {batches.length} mẻ trong ngày
+                Không cần đăng nhập · Tổng khung: <strong>{totalMealsCount} suất</strong> · {batches.length} mẻ trong ngày
               </p>
             </div>
           </div>
@@ -219,44 +379,63 @@ export default function ClinicalKitchenMobileStandalone() {
             type="button"
             onClick={() => fetchKitchenData(false)}
             disabled={loading}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
             aria-label="Làm mới"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1.5 text-xs border border-slate-700">
-            <Calendar className="w-3.5 h-3.5 text-amber-400" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent font-bold text-white outline-none"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1.5 text-xs border border-slate-700">
+              <Calendar className="w-3.5 h-3.5 text-amber-400" />
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-transparent font-bold text-white outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenCodeModal}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold border ${
+                staffCode
+                  ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
+                  : 'bg-amber-950 border-amber-500 text-amber-300'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5" />
+              {staffCode ? `Ca/NV: ${staffCode}` : 'Gắn mã ca/NV bếp'}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowCodeModal(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-extrabold border ${
-              staffCode
-                ? 'bg-emerald-950 border-emerald-700 text-emerald-300'
-                : 'bg-amber-950 border-amber-500 text-amber-300'
-            }`}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            {staffCode ? `Ca/NV Bếp: ${staffCode}` : 'Gắn mã ca/NV bếp'}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <a
+              href="/ward-delivery-mobile"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-sky-300"
+            >
+              <Truck className="w-3.5 h-3.5" /> Giao nhận
+            </a>
+            <a
+              href="/b1-routing"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200"
+            >
+              Điều phối B1
+            </a>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => setSelectedSession('ALL')}
-            className={`min-h-[36px] rounded-xl px-3 py-1 text-xs font-extrabold whitespace-nowrap ${
-              selectedSession === 'ALL' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200 border border-slate-700'
+            className={`min-h-[38px] rounded-xl px-3 py-1 text-xs font-extrabold whitespace-nowrap ${
+              selectedSession === 'ALL'
+                ? 'bg-amber-400 text-slate-950'
+                : 'bg-slate-800 text-slate-200 border border-slate-700'
             }`}
           >
             Tất cả khung
@@ -266,8 +445,10 @@ export default function ClinicalKitchenMobileStandalone() {
               key={s.sessionCode}
               type="button"
               onClick={() => setSelectedSession(s.sessionCode)}
-              className={`min-h-[36px] rounded-xl px-3 py-1 text-xs font-extrabold whitespace-nowrap ${
-                selectedSession === s.sessionCode ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200 border border-slate-700'
+              className={`min-h-[38px] rounded-xl px-3 py-1 text-xs font-extrabold whitespace-nowrap ${
+                selectedSession === s.sessionCode
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-slate-800 text-slate-200 border border-slate-700'
               }`}
             >
               {SLOT_SHORT[s.sessionCode] || s.label}
@@ -276,7 +457,56 @@ export default function ClinicalKitchenMobileStandalone() {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto p-3 sm:p-4 space-y-4">
+      <main className="max-w-2xl mx-auto p-3 sm:p-4 space-y-3.5">
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { key: 'PENDING', label: 'Chờ nấu', count: stageSummary.PENDING, activeCls: 'bg-slate-900 text-white border-slate-900' },
+            { key: 'PREPARING', label: 'Đang nấu', count: stageSummary.PREPARING, activeCls: 'bg-amber-500 text-slate-950 border-amber-500' },
+            { key: 'PACKAGED', label: 'Đã đóng khay', count: stageSummary.PACKAGED, activeCls: 'bg-sky-600 text-white border-sky-600' },
+            { key: 'DELIVERED', label: 'Đã giao', count: stageSummary.DELIVERED, activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+          ].map((item) => {
+            const isSelected = stageFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setStageFilter((prev) => (prev === item.key ? 'ALL' : item.key))}
+                className={`rounded-xl border p-2 text-center transition shadow-2xs ${
+                  isSelected
+                    ? item.activeCls
+                    : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-base font-black leading-tight">{item.count}</div>
+                <div className={`text-[10px] font-bold leading-tight mt-0.5 ${isSelected ? 'opacity-95' : 'text-slate-500'}`}>
+                  {item.label}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm nhanh mã (BT01, DD06A...), chế độ hoặc khoa..."
+            className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 py-2 text-xs sm:text-sm font-medium text-slate-800 shadow-2xs focus:border-sky-500 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Xóa từ khóa"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         <ThreePartySwapAlertBridge
           selectedDate={selectedDate}
           defaultSession={selectedSession}
@@ -286,69 +516,100 @@ export default function ClinicalKitchenMobileStandalone() {
         />
 
         <div className="space-y-2.5">
-          {groupedDietCards.map((card) => {
-            const stMeta = STAGE_NEXT[card.status] || STAGE_NEXT.PENDING;
+          {visibleDietCards.map((card) => {
+            const stMeta = STAGE_META[card.status] || STAGE_META.PENDING;
+            const isExpanded = Boolean(expandedCards[card.key]);
+            const deptArr = Array.from(card.depts);
+            const combinedNote = localNotes[card.key] || card.notesList[card.notesList.length - 1] || '';
+
             return (
               <div
                 key={card.key}
-                className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs flex items-center justify-between gap-3"
+                className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-2xs space-y-2.5"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-lg bg-slate-900 text-amber-300 px-2.5 py-0.5 font-mono text-xs font-black">
-                      {card.baseCode}
-                    </span>
-                    <span className="rounded-lg bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 text-[11px] font-bold">
-                      {card.sessionLabel}
-                    </span>
-                    <span className="text-xs font-black text-slate-900 truncate">
-                      {card.groupName}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-600">
-                    <strong>{card.station}</strong> · Khoa: {Array.from(card.depts).slice(0, 4).join(', ')}
-                    {card.depts.size > 4 ? ` +${card.depts.size - 4}` : ''}
-                  </div>
-                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-lg bg-slate-900 text-amber-300 px-2.5 py-0.5 font-mono text-xs font-black">
+                        {card.baseCode}
+                      </span>
+                      <span className="rounded-lg bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 text-[11px] font-bold">
+                        {card.sessionLabel}
+                      </span>
+                      <span className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}>
+                        {stMeta.label}
+                      </span>
+                    </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="text-right">
-                    <div className="text-base font-black text-slate-900">{card.totalMeals} suất</div>
-                    <div className="text-[10px] font-bold text-slate-500">
-                      {card.status === 'DELIVERED'
-                        ? 'Đã bàn giao'
-                        : card.status === 'PACKAGED'
-                          ? 'Đã đóng khay'
-                          : card.status === 'PREPARING'
-                            ? 'Đang nấu'
-                            : 'Chờ sơ chế'}
+                    <div className="text-sm font-black text-slate-900 leading-snug">
+                      {card.groupName}
+                    </div>
+
+                    <div className="text-[11px] text-slate-600 font-medium">
+                      {card.station} · {deptArr.length} khoa
                     </div>
                   </div>
 
-                  {stMeta.next ? (
-                    <button
-                      type="button"
-                      disabled={busyKey === card.key}
-                      onClick={() => handleAdvanceStage(card)}
-                      className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-xs transition ${stMeta.cls}`}
-                    >
-                      <span>{busyKey === card.key ? '...' : stMeta.label}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <span className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 ${stMeta.cls}`}>
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {stMeta.label}
-                    </span>
-                  )}
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <div className="text-right">
+                      <div className="text-lg font-black text-slate-900 leading-none">{card.totalMeals}</div>
+                      <div className="text-[10px] font-bold text-slate-500 mt-0.5">SUẤT</div>
+                    </div>
+
+                    {stMeta.next ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === card.key}
+                        onClick={() => handleAdvanceStage(card)}
+                        className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
+                      >
+                        <span>{busyKey === card.key ? 'Đang lưu...' : stMeta.actionLabel}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 bg-emerald-600 text-white">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Đã giao
+                      </span>
+                    )}
+                  </div>
                 </div>
+
+                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandCard(card.key)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900"
+                  >
+                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    {isExpanded ? 'Thu gọn chi tiết khoa' : `Xem ${deptArr.length} khoa & ghi chú`}
+                  </button>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    Chờ:{card.stageCounts.PENDING} · Nấu:{card.stageCounts.PREPARING} · Khay:{card.stageCounts.PACKAGED} · Giao:{card.stageCounts.DELIVERED}
+                  </span>
+                </div>
+
+                {isExpanded && (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700 space-y-1.5">
+                    <div>
+                      <span className="font-bold text-slate-900">Các khoa: </span>
+                      {deptArr.length > 0 ? deptArr.join(', ') : 'Chưa rõ khoa'}
+                    </div>
+                    {combinedNote && (
+                      <div>
+                        <span className="font-bold text-slate-900">Ghi chú gần nhất: </span>
+                        <span>{combinedNote}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
 
-          {groupedDietCards.length === 0 && !loading && (
+          {visibleDietCards.length === 0 && !loading && (
             <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center text-xs text-slate-500">
-              Chưa có chế độ bệnh lý nào cho ngày <strong>{selectedDate}</strong> hoặc khung giờ đang chọn.
+              Không có chế độ bệnh lý nào khớp bộ lọc cho ngày <strong>{selectedDate}</strong>.
             </div>
           )}
         </div>
@@ -362,7 +623,7 @@ export default function ClinicalKitchenMobileStandalone() {
           >
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-amber-600" />
-              <h2 className="text-sm font-black text-slate-900">Mã ca / nhân viên Tổ Bếp Bệnh lý</h2>
+              <h2 className="text-sm font-black text-slate-900">Mã ca / nhân viên Bếp trưởng Bệnh lý</h2>
             </div>
             <p className="text-xs text-slate-600">
               Nhập mã ca hoặc tên/mã bếp (VD: <code>BEP_BL01</code>) để ghi nhận người xác nhận trên điện thoại.
@@ -379,13 +640,13 @@ export default function ClinicalKitchenMobileStandalone() {
               <button
                 type="button"
                 onClick={() => setShowCodeModal(false)}
-                className="flex-1 min-h-[40px] rounded-xl bg-slate-100 text-xs font-bold text-slate-700"
+                className="flex-1 min-h-[42px] rounded-xl bg-slate-100 text-xs font-bold text-slate-700"
               >
                 Đóng
               </button>
               <button
                 type="submit"
-                className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 text-xs font-black text-white"
+                className="flex-1 min-h-[42px] rounded-xl bg-emerald-600 text-xs font-black text-white"
               >
                 Xác nhận mã
               </button>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
-  Syringe, CheckCircle, Clock, Plus, Search, Printer, ClipboardCheck,
-  X, Save, Truck, FileText, Upload, Download, Receipt, Trash2,
+  Syringe, CheckCircle, Plus, Search, Printer, ClipboardCheck,
+  X, Save, Truck, FileText, Upload, Receipt, Trash2,
   RefreshCw, FileSpreadsheet, Lock
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -138,6 +138,20 @@ export default function ClinicalMealsManager() {
   }, [dismissedHandoverIds]);
   const [fetchError, setFetchError] = useState(null);
 
+  const [qaTab, setQaTab] = useState('ORDERS'); // 'ORDERS' | 'SWAP_3PARTY' | 'CCP_SAMPLE' | 'TRACEABILITY'
+  const [swapFilterType, setSwapFilterType] = useState('ALL'); // 'ALL' | 'SWAP' | 'QTY_CHANGE'
+  const [ccpLogs, setCcpLogs] = useState([]);
+  const [threeStepLogs, setThreeStepLogs] = useState([]);
+  const [qaLoadingExtras, setQaLoadingExtras] = useState(false);
+
+  const [swapAlertType, setSwapAlertType] = useState('ĐỔI MÓN');
+  const [swapAlertDept, setSwapAlertDept] = useState(DEPARTMENT_ORDER[0]);
+  const [swapAlertSession, setSwapAlertSession] = useState('SESSION_05');
+  const [swapAlertDietCode, setSwapAlertDietCode] = useState('BT01');
+  const [swapAlertQty, setSwapAlertQty] = useState(0);
+  const [swapAlertContent, setSwapAlertContent] = useState('');
+  const [savingSwapAlert, setSavingSwapAlert] = useState(false);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('ALL');
   const [filterSession, setFilterSession] = useState('ALL');
@@ -253,6 +267,42 @@ export default function ClinicalMealsManager() {
     }
   }, []);
 
+  const fetchQaQualityLogs = useCallback(async (targetDate) => {
+    setQaLoadingExtras(true);
+    try {
+      const [ccpRes, inspRes] = await Promise.all([
+        supabase
+          .from('hnm_cooking_ccp_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('hnm_three_step_inspections')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100),
+      ]);
+
+      const ccpRows = ccpRes.error ? [] : ccpRes.data || [];
+      const inspRows = inspRes.error ? [] : inspRes.data || [];
+
+      setCcpLogs(
+        targetDate
+          ? ccpRows.filter((r) => !r.created_at || String(r.created_at).slice(0, 10) === targetDate)
+          : ccpRows
+      );
+      setThreeStepLogs(
+        targetDate
+          ? inspRows.filter((r) => !r.created_at || String(r.created_at).slice(0, 10) === targetDate)
+          : inspRows
+      );
+    } catch (err) {
+      console.error('Lỗi tải dữ liệu QA CCP/Kiểm thực:', err);
+    } finally {
+      setQaLoadingExtras(false);
+    }
+  }, []);
+
   const fetchMeals = useCallback(async () => {
     setLoading(true);
     setFetchError(null);
@@ -264,13 +314,13 @@ export default function ClinicalMealsManager() {
         .order('created_at', { ascending: false });
       if (error) throw error;
       setMeals((data || []).map(normalizeTherapeuticOrder));
-      await fetchQcAdjustments(filterDate);
+      await Promise.all([fetchQcAdjustments(filterDate), fetchQaQualityLogs(filterDate)]);
     } catch (error) {
       setFetchError(error.message);
     } finally {
       setLoading(false);
     }
-  }, [fetchQcAdjustments, filterDate]);
+  }, [fetchQcAdjustments, fetchQaQualityLogs, filterDate]);
 
   useEffect(() => {
     fetchMeals();
@@ -300,6 +350,76 @@ export default function ClinicalMealsManager() {
     );
     return () => unsubscribe();
   }, [fetchMeals, filterDate]);
+
+  const sendTelegramRawMessage = async (customText) => {
+    try {
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text: customText,
+          parse_mode: 'Markdown',
+        }),
+      });
+    } catch (err) {
+      console.error('Lỗi gửi Telegram:', err);
+    }
+  };
+
+  const sendTelegramOrderAlert = async ({ orderDate, ...rest }) => {
+    await sendTelegramRawMessage(
+      buildDefaultTelegramSummary({
+        ...rest,
+        orderDateStr: formatDate(orderDate),
+      })
+    );
+  };
+
+  const handleCreateThreePartyAlert = async (e) => {
+    e.preventDefault();
+    const contentClean = String(swapAlertContent || '').trim();
+    if (!contentClean) {
+      toast.warning('Nhập nội dung cảnh báo đổi món / đổi nguyên liệu.');
+      return;
+    }
+
+    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === swapAlertSession);
+    const sessLabel = sessObj?.label || swapAlertSession;
+    const codeClean = String(swapAlertDietCode || '').trim().toUpperCase();
+    const qtyNum = Number(swapAlertQty) || 0;
+    const targetDept = swapAlertDept === 'ALL' ? DEPARTMENT_ORDER[0] : swapAlertDept;
+
+    setSavingSwapAlert(true);
+    try {
+      const payload = {
+        adjustment_date: filterDate || todayIso(),
+        department_name: targetDept,
+        meal_type: `${sessLabel}${codeClean ? ` [${codeClean}]` : ''} · ${swapAlertType}`,
+        quantity: qtyNum,
+        reason: `[CẢNH BÁO 3 BÊN - ${swapAlertType}] ${contentClean}`,
+      };
+
+      const { error } = await supabase.from('hnm_meal_adjustments').insert([payload]);
+      if (error) throw error;
+
+      await sendTelegramRawMessage(
+        `*[CẢNH BÁO 3 BÊN: ${swapAlertType}]*\n` +
+        `📅 *Ngày:* ${formatDate(payload.adjustment_date)} · *Khung:* ${sessLabel}\n` +
+        `🏥 *Khoa:* ${targetDept}${codeClean ? ` · *Mã CĐ:* \`${codeClean}\`` : ''}\n` +
+        `📢 *Nội dung:* ${contentClean}`
+      );
+
+      toast.success('Đã phát cảnh báo 3 bên & đồng bộ dữ liệu!');
+      setSwapAlertContent('');
+      setSwapAlertQty(0);
+      await fetchMeals();
+    } catch (err) {
+      toast.error('Lỗi gửi cảnh báo 3 bên: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setSavingSwapAlert(false);
+    }
+  };
 
   const dateMeals = useMemo(
     () => meals.filter((m) => !filterDate || m.order_date === filterDate),
@@ -389,7 +509,7 @@ export default function ClinicalMealsManager() {
     if (el) {
       setTableScrollWidth(el.scrollWidth || 1200);
     }
-  }, [filteredMeals.length, loading]);
+  }, [filteredMeals.length, loading, qaTab]);
 
   const deptAuditInfo = useMemo(() => {
     const currentQtyMap = {};
@@ -491,13 +611,80 @@ export default function ClinicalMealsManager() {
     };
   }, [meals, qcAdjustments, filterDate, filterSession]);
 
-  const deptMealCounts = useMemo(() => {
-    const map = {};
-    Object.entries(deptAuditInfo.byDept || {}).forEach(([k, v]) => {
-      map[k] = v.count;
-    });
-    return map;
-  }, [deptAuditInfo]);
+  const filteredThreePartyAlerts = useMemo(() => {
+    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
+    return (qcAdjustments || [])
+      .filter((adj) => {
+        if (filterDate && adj.adjustment_date && adj.adjustment_date !== filterDate) return false;
+        if (filterDept !== 'ALL' && adj.department_name && adj.department_name !== filterDept) return false;
+        if (filterSession !== 'ALL') {
+          const hay = `${adj.meal_type || ''} ${adj.reason || ''}`.toUpperCase();
+          if (
+            sessObj &&
+            !hay.includes(filterSession.toUpperCase()) &&
+            !hay.includes(String(sessObj.hourCode || '')) &&
+            !hay.includes(String(sessObj.label || '').toUpperCase())
+          ) {
+            return false;
+          }
+        }
+        const hayText = `${adj.meal_type || ''} ${adj.reason || ''}`.toLowerCase();
+        const isSwap =
+          hayText.includes('đổi món') ||
+          hayText.includes('đổi nguyên liệu') ||
+          hayText.includes('thay thế') ||
+          hayText.includes('swap') ||
+          Number(adj.quantity) === 0;
+        if (swapFilterType === 'SWAP' && !isSwap) return false;
+        if (swapFilterType === 'QTY_CHANGE' && isSwap) return false;
+        return true;
+      })
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+  }, [qcAdjustments, filterDate, filterDept, filterSession, swapFilterType]);
+
+  const traceabilityRows = useMemo(() => {
+    const kw = searchTerm.trim().toLowerCase();
+    return sessionMeals
+      .filter((m) => {
+        if (filterDept !== 'ALL' && m.dept !== filterDept) return false;
+        if (!kw) return true;
+        return (
+          String(m.patient_name || '').toLowerCase().includes(kw) ||
+          String(m.patient_pid || '').toLowerCase().includes(kw) ||
+          String(m.hospital_diet_code || '').toLowerCase().includes(kw) ||
+          String(m.dept || '').toLowerCase().includes(kw) ||
+          String(m.room_bed || '').toLowerCase().includes(kw) ||
+          String(m.production_batch_id || '').toLowerCase().includes(kw)
+        );
+      })
+      .map((m) => {
+        const dietMeta = parseHospitalDietCode(m.hospital_diet_code || m.diet_code || 'BT01');
+        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.meal_session);
+        const matchingAdj = (qcAdjustments || []).filter(
+          (a) =>
+            (!filterDate || a.adjustment_date === filterDate) &&
+            (!a.department_name || a.department_name === m.dept) &&
+            String(a.reason || '').toLowerCase().includes(String(m.patient_name || '').toLowerCase())
+        );
+        const matchingSlip = (handoverSlips || []).find(
+          (s) =>
+            (!filterDate || s.handover_date === filterDate) &&
+            s.department_name === m.dept &&
+            (!s.meal_session || s.meal_session === m.meal_session || s.meal_session === 'ALL_SLOTS')
+        );
+        return {
+          ...m,
+          sessionShort: sessObj ? `${sessObj.hourCode}h` : m.meal_session,
+          stationName: dietMeta.station || 'Tổ Bếp Bệnh lý',
+          hasAdj: matchingAdj.length > 0,
+          handoverInfo: matchingSlip
+            ? `${matchingSlip.actual_time || ''} · Giao: ${matchingSlip.delivered_by || '---'} · Nhận: ${matchingSlip.received_by || '---'}`
+            : m.status === 'DELIVERED'
+              ? 'Đã giao (chưa ghi biên bản)'
+              : 'Chưa bàn giao',
+        };
+      });
+  }, [sessionMeals, filterDept, searchTerm, qcAdjustments, handoverSlips, filterDate]);
 
   const remainingTableMeals = useMemo(
     () => sessionMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
@@ -755,31 +942,6 @@ export default function ClinicalMealsManager() {
     return { rows: Object.values(map), totalQty, totalPrice, cancelledQty };
   }, [filteredMeals]);
 
-  const sendTelegramRawMessage = async (customText) => {
-    try {
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text: customText,
-          parse_mode: 'Markdown',
-        }),
-      });
-    } catch (err) {
-      console.error('Lỗi gửi Telegram:', err);
-    }
-  };
-
-  const sendTelegramOrderAlert = async ({ orderDate, ...rest }) => {
-    await sendTelegramRawMessage(
-      buildDefaultTelegramSummary({
-        ...rest,
-        orderDateStr: formatDate(orderDate),
-      })
-    );
-  };
-
   const handleParseNutritionMessage = () => {
     const res = parseNutritionMessageRows({
       rawText: nutritionRawText,
@@ -965,6 +1127,7 @@ export default function ClinicalMealsManager() {
         .select('id');
       if (error) throw error;
 
+      const first = records[0];
       const fileNamesSummary = modalPdfFiles.map((f) => f.name).join(', ');
       const fileDetails = parsed.fileDetails || modalPdfFiles.map((f) => ({
         fileName: f.name,
@@ -995,7 +1158,6 @@ export default function ClinicalMealsManager() {
         ...prev,
       ]);
 
-      const first = records[0];
       const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === first.meal_session);
       await sendTelegramOrderAlert({
         modeTitle: 'PDF PHIẾU BÁO THÊM',
@@ -1357,7 +1519,7 @@ export default function ClinicalMealsManager() {
         <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-              <Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý (Bạch Mai CS2)
+              <Syringe className="w-7 h-7 text-rose-600" /> Quản lý Suất ăn Bệnh lý &amp; QA (Bạch Mai CS2)
             </h1>
           </div>
 
@@ -1530,6 +1692,62 @@ export default function ClinicalMealsManager() {
           </div>
         </div>
 
+        {/* Thanh 4 tab chuyên trách cho QA Bệnh lý trên máy tính */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setQaTab('ORDERS')}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'ORDERS'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              1. Y lệnh &amp; +/- Suất / In tem ({filteredMeals.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQaTab('SWAP_3PARTY')}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'SWAP_3PARTY'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              2. Cảnh báo 3 bên · Đổi món/NL ({filteredThreePartyAlerts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQaTab('CCP_SAMPLE')}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'CCP_SAMPLE'
+                  ? 'bg-sky-700 text-white shadow-xs'
+                  : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'
+              }`}
+            >
+              3. Nhiệt độ CCP &amp; Lưu mẫu ({ccpLogs.length} CCP · {threeStepLogs.length} KTTB)
+            </button>
+            <button
+              type="button"
+              onClick={() => setQaTab('TRACEABILITY')}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'TRACEABILITY'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              4. Truy xuất nguồn gốc ({traceabilityRows.length})
+            </button>
+          </div>
+
+          <div className="text-[11px] font-semibold text-slate-500 px-2">
+            Ngữ cảnh: <strong className="text-slate-800">{formatDate(filterDate)}</strong> ·{' '}
+            <strong className="text-sky-700">{filterSession === 'ALL' ? '6 bữa' : filterSession}</strong> ·{' '}
+            <strong className="text-slate-800">{filterDept === 'ALL' ? '22 khoa' : filterDept.replace(' (CSNB)', '')}</strong>
+          </div>
+        </div>
+
         {(() => {
           const activeHandovers = (recentHandoverAlerts || []).filter((s) => {
             const keyId = s.id || `${s.handover_date}__${s.department_name}__${s.meal_session}__${s.actual_time}`;
@@ -1559,6 +1777,7 @@ export default function ClinicalMealsManager() {
                   <button
                     type="button"
                     onClick={() => {
+                      setQaTab('ORDERS');
                       setFilterDept(latest.department_name);
                       if (latest.meal_session && latest.meal_session !== 'ALL' && latest.meal_session !== 'ALL_SLOTS') {
                         setFilterSession(latest.meal_session);
@@ -1593,6 +1812,7 @@ export default function ClinicalMealsManager() {
                         key={sl.id || idxS}
                         type="button"
                         onClick={() => {
+                          setQaTab('ORDERS');
                           setFilterDept(sl.department_name);
                           setFilterStatus('DELIVERED');
                         }}
@@ -1796,190 +2016,172 @@ export default function ClinicalMealsManager() {
           </div>
         )}
 
-        {fetchError ? (
-          <ErrorState
-            title="Không thể tải danh sách y lệnh"
-            message={fetchError}
-            onRetry={fetchMeals}
-            className="bg-white rounded-xl border-slate-200 shadow-sm"
-          />
-        ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-            <div
-              ref={topScrollRef}
-              onScroll={handleTopScroll}
-              className="overflow-x-auto w-full border-b border-slate-200 bg-slate-100/80 h-3.5"
-              title="Thanh trượt ngang bảng y lệnh"
-            >
-              <div style={{ width: `${Math.max(tableScrollWidth, 1200)}px`, height: '1px' }} />
+        {/* TAB 2: CẢNH BÁO ĐỔI MÓN / ĐỔI NGUYÊN LIỆU 3 BÊN */}
+        {qaTab === 'SWAP_3PARTY' && (
+          <div className="bg-white rounded-2xl border border-amber-300 shadow-sm overflow-hidden mb-6">
+            <div className="bg-amber-50 px-4 py-3 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Cảnh báo Đổi món / Đổi nguyên liệu &amp; Biến động 3 bên (QA – Bếp – Giao nhận)
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Theo dõi đồng bộ theo ngày <strong>{formatDate(filterDate)}</strong> để QA xử lý trước khi đóng khay/giao suất.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  ['ALL', 'Tất cả biến động'],
+                  ['SWAP', 'Đổi món / Đổi NL'],
+                  ['QTY_CHANGE', 'Tăng / Giảm suất'],
+                ].map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setSwapFilterType(val)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold ${
+                      swapFilterType === val
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white text-slate-700 border border-slate-300'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                <a
+                  href="/b1-routing"
+                  className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 text-xs font-bold"
+                >
+                  Mở Bếp B1
+                </a>
+                <a
+                  href="/ward-delivery-mobile"
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold"
+                >
+                  Mở Giao nhận
+                </a>
+              </div>
             </div>
-            <div ref={tableScrollRef} onScroll={handleTableScroll} className="overflow-x-auto w-full">
+
+            <form
+              onSubmit={handleCreateThreePartyAlert}
+              className="p-3.5 bg-amber-50/40 border-b border-amber-200 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
+            >
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Loại cảnh báo</label>
+                <select
+                  value={swapAlertType}
+                  onChange={(e) => setSwapAlertType(e.target.value)}
+                  className={INPUT_CLS + ' bg-white font-bold text-xs py-1.5'}
+                >
+                  <option value="ĐỔI MÓN">Đổi món</option>
+                  <option value="ĐỔI NGUYÊN LIỆU">Đổi nguyên liệu</option>
+                  <option value="CẢNH BÁO 3 BÊN">Cảnh báo 3 bên</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Khung giờ</label>
+                <select
+                  value={swapAlertSession}
+                  onChange={(e) => setSwapAlertSession(e.target.value)}
+                  className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5'}
+                >
+                  {CLINICAL_MEAL_SESSIONS.map((s) => (
+                    <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Khoa lâm sàng</label>
+                <select
+                  value={swapAlertDept}
+                  onChange={(e) => setSwapAlertDept(e.target.value)}
+                  className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5'}
+                >
+                  {DEPARTMENT_ORDER.map((d) => (
+                    <option key={d} value={d}>{d.replace(' (CSNB)', '')}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-1">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Mã CĐ</label>
+                <input
+                  type="text"
+                  value={swapAlertDietCode}
+                  onChange={(e) => setSwapAlertDietCode(e.target.value.toUpperCase())}
+                  placeholder="BT01"
+                  className={INPUT_CLS + ' bg-white font-mono font-bold text-xs py-1.5'}
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nội dung cảnh báo cho QA – Bếp – Giao nhận *</label>
+                <input
+                  type="text"
+                  value={swapAlertContent}
+                  onChange={(e) => setSwapAlertContent(e.target.value)}
+                  placeholder="VD: Đổi cá lóc sang ức gà hấp, lưu ý không hành..."
+                  className={INPUT_CLS + ' bg-white text-xs py-1.5'}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <button
+                  type="submit"
+                  disabled={savingSwapAlert}
+                  className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black text-xs py-2 px-3 shadow-xs transition"
+                >
+                  {savingSwapAlert ? 'Đang gửi...' : 'Phát cảnh báo 3 bên'}
+                </button>
+              </div>
+            </form>
+
+            <div className="overflow-x-auto w-full">
               <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-                <thead className="bg-slate-50 border-b text-slate-600">
+                <thead className="bg-slate-50 border-b text-slate-600 text-xs uppercase">
                   <tr>
-                    <th className="px-3 py-3 w-10 text-center">
-                      <input
-                        type="checkbox"
-                        className="w-4 h-4 cursor-pointer accent-blue-600"
-                        checked={allSelectableChecked}
-                        onChange={handleSelectAll}
-                      />
-                    </th>
-                    <th className="px-3 py-3 font-semibold text-center w-12">STT</th>
-                    <th className="px-3 py-3 font-semibold text-center w-32">Nguồn / Mã ĐT</th>
-                    <th className="px-3 py-3 font-semibold">Họ tên bệnh nhân / Khoa</th>
-                    <th className="px-3 py-3 font-semibold text-center w-16">SL</th>
-                    <th className="px-3 py-3 font-semibold text-center">Khung giờ</th>
-                    <th className="px-3 py-3 font-semibold">Buồng/Giường</th>
-                    <th className="px-3 py-3 font-semibold">Mã Chế độ & Dinh dưỡng</th>
-                    <th className="px-3 py-3 font-semibold text-right min-w-[105px]">Đơn giá</th>
-                    <th className="px-3 py-3 font-semibold text-center">Trạng thái</th>
-                    <th className="px-3 py-3 font-semibold text-right sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)]">Thao tác</th>
+                    <th className="px-4 py-3">Giờ ghi nhận</th>
+                    <th className="px-4 py-3">Khoa lâm sàng</th>
+                    <th className="px-4 py-3">Khung bữa / Chế độ</th>
+                    <th className="px-4 py-3 text-center">Mức thay đổi</th>
+                    <th className="px-4 py-3">Nội dung đổi món / nguyên liệu / lý do</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading ? (
+                <tbody className="divide-y text-xs">
+                  {filteredThreePartyAlerts.map((adj, idx) => {
+                    const q = Number(adj.quantity) || 0;
+                    return (
+                      <tr key={adj.id || idx} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-mono font-bold text-slate-600">
+                          {adj.created_at ? new Date(adj.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '---'}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900">{adj.department_name || 'Khoa lâm sàng'}</td>
+                        <td className="px-4 py-3 font-semibold text-sky-800">{adj.meal_type || '---'}</td>
+                        <td className="px-4 py-3 text-center">
+                          <span
+                            className={`inline-block rounded-lg px-2.5 py-1 font-black ${
+                              q < 0
+                                ? 'bg-rose-100 text-rose-700'
+                                : q > 0
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {q > 0 ? `+${q} suất` : q < 0 ? `${q} suất` : 'Đổi món / NL'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 font-medium">{adj.reason || '---'}</td>
+                      </tr>
+                    );
+                  })}
+                  {filteredThreePartyAlerts.length === 0 && (
                     <tr>
-                      <td colSpan="11" className="p-8">
-                        <LoadingState rows={5} variant="row" label="Đang tải y lệnh..." />
+                      <td colSpan="5" className="py-10 text-center text-slate-400 italic">
+                        Không có cảnh báo đổi món / đổi nguyên liệu / biến động nào theo bộ lọc hiện tại.
                       </td>
                     </tr>
-                  ) : filteredMeals.length === 0 ? (
-                    <tr>
-                      <td colSpan="11" className="p-12">
-                        <EmptyState icon={FileText} title="Chưa có y lệnh nào" description="Không tìm thấy y lệnh phù hợp." />
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredMeals.map((meal, index) => {
-                      const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
-                      const isDelivered = meal.status === 'DELIVERED';
-                      const isCancelled = Number(meal.quantity) === 0 || meal.status === 'CANCELLED';
-                      const rowBg = isDelivered
-                        ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
-                        : isCancelled
-                          ? 'bg-rose-50/40 text-slate-400'
-                          : 'hover:bg-slate-50';
-
-                      return (
-                        <tr key={meal.id} className={`group transition-colors ${rowBg}`}>
-                          <td className="px-3 py-3 text-center">
-                            <input
-                              type="checkbox"
-                              disabled={isDelivered}
-                              className="w-4 h-4 cursor-pointer accent-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                              checked={selectedIds.includes(meal.id)}
-                              onChange={() => handleSelectOne(meal)}
-                            />
-                          </td>
-                          <td className="px-3 py-3 text-center font-semibold text-slate-500">{index + 1}</td>
-                          <td className="px-3 py-3 text-center font-mono text-xs">
-                            {meal.isAggregated ? (
-                              <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded border border-amber-300">
-                                <FileSpreadsheet size={12} /> EXCEL
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded border border-sky-300">
-                                <FileText size={12} /> {meal.patient_pid}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3">
-                            <div className="font-bold text-slate-800 flex items-center gap-2">
-                              {isDelivered && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedDeliveryMeal(meal);
-                                  }}
-                                  title="Xem chi tiết thông tin tổ bàn giao"
-                                  className="shrink-0 inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white cursor-pointer hover:ring-2 hover:ring-emerald-300 transition shadow-2xs"
-                                >
-                                  <Lock className="w-2.5 h-2.5" /> ĐÃ GIAO
-                                </button>
-                              )}
-                              <span className="truncate">
-                                {meal.isAggregated ? <span className="text-amber-800">[TỔNG HỢP KHOA]</span> : meal.patient_name}
-                              </span>
-                            </div>
-                            <div className="text-[11px] font-semibold text-sky-700 mt-0.5">{meal.dept}</div>
-                          </td>
-                          <td className="px-3 py-3 text-center">
-                            <span className="bg-blue-100 text-blue-800 font-black px-2.5 py-1 rounded-xl border border-blue-200">
-                              {meal.quantity}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3 text-center text-xs font-bold text-sky-700">
-                            {sessionObj ? `${sessionObj.hourCode}h` : meal.meal_session}
-                          </td>
-                          <td className="px-3 py-3 text-slate-600 font-medium">{meal.room_bed}</td>
-                          <td className="px-3 py-3">
-                            <div
-                              title={`${meal.hospital_diet_code}${meal.notes ? ` — ${meal.notes}` : ''}`}
-                              className="inline-flex items-center gap-1.5 bg-amber-50/90 text-amber-950 px-2.5 py-1 rounded-xl border border-amber-200/90 text-xs max-w-[400px]"
-                            >
-                              <span className="font-mono font-extrabold text-amber-900 shrink-0">
-                                {meal.hospital_diet_code}
-                              </span>
-                              {meal.notes && (
-                                <span className="text-slate-700 font-medium truncate">
-                                  · {meal.notes}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-3 py-3 text-right font-semibold text-emerald-600 min-w-[105px]">
-                            {formatMoney(meal.unit_price)}
-                          </td>
-                          <td className="px-3 py-3 text-center">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold ${
-                                isCancelled
-                                  ? STATUS.CANCELLED.color
-                                  : STATUS[meal.status]?.color || STATUS.PENDING.color
-                              }`}
-                            >
-                              {isDelivered && <CheckCircle className="w-3.5 h-3.5" />}
-                              {isCancelled ? 'Đã hủy' : (STATUS[meal.status]?.label || meal.status)}
-                            </span>
-                          </td>
-                          <td className={`px-3 py-3 text-right sticky right-0 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)] ${isDelivered ? 'bg-emerald-50' : 'bg-white group-hover:bg-slate-50'}`}>
-                            <div className="flex items-center justify-end gap-1">
-                              {!meal.isAggregated && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handlePrintTicket(meal)}
-                                    className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                                    title="In Phiếu"
-                                  >
-                                    <Receipt className="w-4 h-4" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handlePrintLabel(meal)}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-                                    title="In tem dán khay (75x50mm)"
-                                  >
-                                    <Printer className="w-4 h-4" />
-                                  </button>
-
-                                </>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(meal)}
-                                className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                                title="Xóa"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
                   )}
                 </tbody>
               </table>
@@ -1987,70 +2189,441 @@ export default function ClinicalMealsManager() {
           </div>
         )}
 
-        {!loading && filteredMeals.length > 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-            <div className="bg-slate-100 px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
-              <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-indigo-600" /> Tổng hợp suất ăn thực tế (Định tuyến Bếp B1)
-              </h3>
-              <div className="text-sm font-semibold text-slate-700">
-                Thực nấu: <span className="text-blue-600 text-lg font-black">{groupedSummary.totalQty}</span> suất
-                {groupedSummary.cancelledQty > 0 && (
-                  <span className="ml-2 text-rose-600 font-bold">(Đã trừ {groupedSummary.cancelledQty} suất QC hủy)</span>
-                )}{' '}
-                | Thành tiền: <span className="text-emerald-600 text-lg font-black">{formatMoney(groupedSummary.totalPrice)} đ</span>
+        {/* TAB 3: NHIỆT ĐỘ CHẾ BIẾN & LƯU MẪU (CCP / HACCP / KIỂM THỰC 3 BƯỚC) */}
+        {qaTab === 'CCP_SAMPLE' && (
+          <div className="space-y-4 mb-6">
+            <div className="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+              <div className="bg-sky-50 px-4 py-3 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Kiểm soát Nhiệt độ chế biến (CCP) &amp; Lưu mẫu / Kiểm thực 3 bước ({formatDate(filterDate)})
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Rà nhanh bản ghi nhiệt độ và lưu mẫu trước khi bàn giao suất ăn bệnh lý.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => fetchQaQualityLogs(filterDate)}
+                    className="rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    {qaLoadingExtras ? 'Đang tải...' : 'Tải lại CCP/Mẫu'}
+                  </button>
+                  <a href="/qa-ccp" className="rounded-xl bg-sky-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-sky-800">
+                    Giám sát CCP
+                  </a>
+                  <a href="/qa-haccp-samples" className="rounded-xl bg-indigo-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-indigo-800">
+                    Lưu mẫu HACCP
+                  </a>
+                  <a href="/qa-three-step" className="rounded-xl bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-emerald-800">
+                    Kiểm thực 3 bước
+                  </a>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                <div className="p-4 space-y-2">
+                  <div className="text-xs font-black uppercase text-slate-700">
+                    Nhiệt độ chế biến CCP ({ccpLogs.length} bản ghi)
+                  </div>
+                  {ccpLogs.length === 0 ? (
+                    <div className="rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-400 italic">
+                      Chưa có bản ghi nhiệt độ CCP cho ngày {formatDate(filterDate)}.
+                    </div>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto divide-y text-xs border rounded-xl">
+                      {ccpLogs.map((row, i) => (
+                        <div key={row.id || i} className="p-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-800 truncate">
+                              {row.dish_name || row.batch_key || 'Mẻ chế biến'}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              Mã mẻ: <span className="font-mono">{row.batch_key || '---'}</span>
+                            </div>
+                          </div>
+                          <span className="rounded-lg bg-sky-100 text-sky-900 px-2.5 py-1 font-mono font-black shrink-0">
+                            {row.temperature ?? row.temp_c ?? '---'}°C
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 space-y-2">
+                  <div className="text-xs font-black uppercase text-slate-700">
+                    Lưu mẫu &amp; Kiểm thực 3 bước ({threeStepLogs.length} bản ghi)
+                  </div>
+                  {threeStepLogs.length === 0 ? (
+                    <div className="rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-400 italic">
+                      Chưa có bản ghi lưu mẫu / kiểm thực 3 bước cho ngày {formatDate(filterDate)}.
+                    </div>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto divide-y text-xs border rounded-xl">
+                      {threeStepLogs.map((row, i) => (
+                        <div key={row.id || i} className="p-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-800 truncate">
+                              Bước {row.step_type || '-'} · {row.dish_name || 'Suất ăn bệnh lý'}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              Mẫu: {row.sample_weight_ml || 250}ml · Nhiệt lưu: {row.storage_temp ?? 4}°C
+                            </div>
+                          </div>
+                          <span className="rounded-lg bg-emerald-100 text-emerald-800 px-2.5 py-1 font-black shrink-0">
+                            {row.status || 'PASS'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB 4: TRUY XUẤT NGUỒN GỐC */}
+        {qaTab === 'TRACEABILITY' && (
+          <div className="bg-white rounded-2xl border border-emerald-300 shadow-sm overflow-hidden mb-6">
+            <div className="bg-emerald-50 px-4 py-3 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Truy xuất nguồn gốc Suất ăn Bệnh lý ({formatDate(filterDate)})
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Tra cứu chuỗi Y lệnh → Tổ Bếp chế biến → Biến động điều chỉnh → Bàn giao khoa lâm sàng.
+                </p>
+              </div>
+              <a
+                href="/qa-traceability"
+                className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-1.5 text-xs font-bold"
+              >
+                Mở trang Truy xuất chi tiết
+              </a>
+            </div>
+
             <div className="overflow-x-auto w-full">
               <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-                <thead className="bg-slate-50 border-b text-slate-600">
+                <thead className="bg-slate-50 border-b text-slate-600 text-xs uppercase">
                   <tr>
-                    <th className="px-4 py-2 font-semibold text-center w-12">STT</th>
-                    <th className="px-4 py-2 font-semibold">Mã & Định mức dinh dưỡng</th>
-                    <th className="px-4 py-2 font-semibold">Tổ Bếp B1 phụ trách</th>
-                    <th className="px-4 py-2 font-semibold text-center w-24">Số lượng</th>
-                    <th className="px-4 py-2 font-semibold text-right w-32">Tổng tiền</th>
+                    <th className="px-4 py-3">Khung / Mã CĐ</th>
+                    <th className="px-4 py-3">Bệnh nhân / Mã ĐT</th>
+                    <th className="px-4 py-3">Khoa / Buồng giường</th>
+                    <th className="px-4 py-3">Tổ Bếp / Mẻ</th>
+                    <th className="px-4 py-3">Biến động &amp; Giao nhận</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
-                  {groupedSummary.rows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50">
-                      <td className="px-4 py-2 text-center font-semibold text-slate-500">{idx + 1}</td>
-                      <td className="px-4 py-2 font-medium text-slate-800">
-                        <span className="font-mono font-bold text-amber-800 mr-2">[{row.code}]</span>
-                        {row.nutrition}
+                <tbody className="divide-y text-xs">
+                  {traceabilityRows.slice(0, 100).map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-900">
+                        {r.sessionShort} · {r.hospital_diet_code} ({r.quantity} suất)
                       </td>
-                      <td className="px-4 py-2 text-xs font-bold text-sky-700">{row.station}</td>
-                      <td className="px-4 py-2 text-center">
-                        <span className="bg-blue-100 text-blue-800 font-black px-2 py-1 rounded-xl border border-blue-200">
-                          {row.qty}
-                        </span>
+                      <td className="px-4 py-3">
+                        <div className="font-bold text-slate-800">{r.patient_name}</div>
+                        <div className="font-mono text-[11px] text-slate-500">{r.patient_pid}</div>
                       </td>
-                      <td className="px-4 py-2 text-right font-bold text-emerald-600">{formatMoney(row.total)}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-sky-800">{r.dept}</div>
+                        <div className="text-[11px] text-slate-500">{r.room_bed}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-800">{r.stationName}</div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          Batch: {r.production_batch_id ? String(r.production_batch_id).slice(0, 8) : 'Chưa gán'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 space-y-1">
+                        <div>
+                          {r.hasAdj ? (
+                            <span className="inline-block rounded bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
+                              Có biến động điều chỉnh
+                            </span>
+                          ) : (
+                            <span className="inline-block rounded bg-slate-100 text-slate-600 px-2 py-0.5 font-semibold">
+                              Theo y lệnh gốc
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-600">{r.handoverInfo}</div>
+                      </td>
                     </tr>
                   ))}
-                  <tr className="bg-slate-50 font-bold border-t-2 border-slate-300">
-                    <td colSpan="3" className="px-4 py-3 text-center uppercase text-slate-700">Tổng cộng thực tế</td>
-                    <td className="px-4 py-3 text-center text-blue-700 text-base">{groupedSummary.totalQty}</td>
-                    <td className="px-4 py-3 text-right text-emerald-600 text-base">{formatMoney(groupedSummary.totalPrice)}</td>
-                  </tr>
+                  {traceabilityRows.length === 0 && (
+                    <tr>
+                      <td colSpan="5" className="py-10 text-center text-slate-400 italic">
+                        Không có dữ liệu truy xuất phù hợp bộ lọc hiện tại.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         )}
 
-        {!loading && filteredMeals.length > 0 && (
-          <div className="mb-6">
-            <HandoverAndLabelsPro
-              orders={meals}
-              adjustments={qcAdjustments}
-              orderDate={filterDate}
-              selectedDept={filterDept}
-              selectedSession={filterSession}
-              onHandoverSaved={fetchMeals}
-            />
-          </div>
+        {/* TAB 1: Y LỆNH, +/- SUẤT, IN PHIẾU & IN TEM, TỔNG HỢP BẾP B1 & GIAO NHẬN */}
+        {qaTab === 'ORDERS' && (
+          <>
+            {fetchError ? (
+              <ErrorState
+                title="Không thể tải danh sách y lệnh"
+                message={fetchError}
+                onRetry={fetchMeals}
+                className="bg-white rounded-xl border-slate-200 shadow-sm"
+              />
+            ) : (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                <div
+                  ref={topScrollRef}
+                  onScroll={handleTopScroll}
+                  className="overflow-x-auto w-full border-b border-slate-200 bg-slate-100/80 h-3.5"
+                  title="Thanh trượt ngang bảng y lệnh"
+                >
+                  <div style={{ width: `${Math.max(tableScrollWidth, 1200)}px`, height: '1px' }} />
+                </div>
+                <div ref={tableScrollRef} onScroll={handleTableScroll} className="overflow-x-auto w-full">
+                  <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
+                    <thead className="bg-slate-50 border-b text-slate-600">
+                      <tr>
+                        <th className="px-3 py-3 w-10 text-center">
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 cursor-pointer accent-blue-600"
+                            checked={allSelectableChecked}
+                            onChange={handleSelectAll}
+                          />
+                        </th>
+                        <th className="px-3 py-3 font-semibold text-center w-12">STT</th>
+                        <th className="px-3 py-3 font-semibold text-center w-32">Nguồn / Mã ĐT</th>
+                        <th className="px-3 py-3 font-semibold">Họ tên bệnh nhân / Khoa</th>
+                        <th className="px-3 py-3 font-semibold text-center w-16">SL</th>
+                        <th className="px-3 py-3 font-semibold text-center">Khung giờ</th>
+                        <th className="px-3 py-3 font-semibold">Buồng/Giường</th>
+                        <th className="px-3 py-3 font-semibold">Mã Chế độ &amp; Dinh dưỡng</th>
+                        <th className="px-3 py-3 font-semibold text-right min-w-[105px]">Đơn giá</th>
+                        <th className="px-3 py-3 font-semibold text-center">Trạng thái</th>
+                        <th className="px-3 py-3 font-semibold text-right sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)]">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {loading ? (
+                        <tr>
+                          <td colSpan="11" className="p-8">
+                            <LoadingState rows={5} variant="row" label="Đang tải y lệnh..." />
+                          </td>
+                        </tr>
+                      ) : filteredMeals.length === 0 ? (
+                        <tr>
+                          <td colSpan="11" className="p-12">
+                            <EmptyState icon={FileText} title="Chưa có y lệnh nào" description="Không tìm thấy y lệnh phù hợp." />
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredMeals.map((meal, index) => {
+                          const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
+                          const isDelivered = meal.status === 'DELIVERED';
+                          const isCancelled = Number(meal.quantity) === 0 || meal.status === 'CANCELLED';
+                          const rowBg = isDelivered
+                            ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
+                            : isCancelled
+                              ? 'bg-rose-50/40 text-slate-400'
+                              : 'hover:bg-slate-50';
+
+                          return (
+                            <tr key={meal.id} className={`group transition-colors ${rowBg}`}>
+                              <td className="px-3 py-3 text-center">
+                                <input
+                                  type="checkbox"
+                                  disabled={isDelivered}
+                                  className="w-4 h-4 cursor-pointer accent-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                                  checked={selectedIds.includes(meal.id)}
+                                  onChange={() => handleSelectOne(meal)}
+                                />
+                              </td>
+                              <td className="px-3 py-3 text-center font-semibold text-slate-500">{index + 1}</td>
+                              <td className="px-3 py-3 text-center font-mono text-xs">
+                                {meal.isAggregated ? (
+                                  <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded border border-amber-300">
+                                    <FileSpreadsheet size={12} /> EXCEL
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded border border-sky-300">
+                                    <FileText size={12} /> {meal.patient_pid}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="font-bold text-slate-800 flex items-center gap-2">
+                                  {isDelivered && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedDeliveryMeal(meal);
+                                      }}
+                                      title="Xem chi tiết thông tin tổ bàn giao"
+                                      className="shrink-0 inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white cursor-pointer hover:ring-2 hover:ring-emerald-300 transition shadow-2xs"
+                                    >
+                                      <Lock className="w-2.5 h-2.5" /> ĐÃ GIAO
+                                    </button>
+                                  )}
+                                  <span className="truncate">
+                                    {meal.isAggregated ? <span className="text-amber-800">[TỔNG HỢP KHOA]</span> : meal.patient_name}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-semibold text-sky-700 mt-0.5">{meal.dept}</div>
+                              </td>
+                              <td className="px-3 py-3 text-center">
+                                <span className="bg-blue-100 text-blue-800 font-black px-2.5 py-1 rounded-xl border border-blue-200">
+                                  {meal.quantity}
+                                </span>
+                              </td>
+                              <td className="px-3 py-3 text-center text-xs font-bold text-sky-700">
+                                {sessionObj ? `${sessionObj.hourCode}h` : meal.meal_session}
+                              </td>
+                              <td className="px-3 py-3 text-slate-600 font-medium">{meal.room_bed}</td>
+                              <td className="px-3 py-3">
+                                <div
+                                  title={`${meal.hospital_diet_code}${meal.notes ? ` — ${meal.notes}` : ''}`}
+                                  className="inline-flex items-center gap-1.5 bg-amber-50/90 text-amber-950 px-2.5 py-1 rounded-xl border border-amber-200/90 text-xs max-w-[400px]"
+                                >
+                                  <span className="font-mono font-extrabold text-amber-900 shrink-0">
+                                    {meal.hospital_diet_code}
+                                  </span>
+                                  {meal.notes && (
+                                    <span className="text-slate-700 font-medium truncate">
+                                      · {meal.notes}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-3 py-3 text-right font-semibold text-emerald-600 min-w-[105px]">
+                                {formatMoney(meal.unit_price)}
+                              </td>
+                              <td className="px-3 py-3 text-center">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold ${
+                                    isCancelled
+                                      ? STATUS.CANCELLED.color
+                                      : STATUS[meal.status]?.color || STATUS.PENDING.color
+                                  }`}
+                                >
+                                  {isDelivered && <CheckCircle className="w-3.5 h-3.5" />}
+                                  {isCancelled ? 'Đã hủy' : (STATUS[meal.status]?.label || meal.status)}
+                                </span>
+                              </td>
+                              <td className={`px-3 py-3 text-right sticky right-0 z-20 border-l border-slate-200 shadow-[-6px_0_12px_-6px_rgba(15,23,42,0.12)] ${isDelivered ? 'bg-emerald-50' : 'bg-white group-hover:bg-slate-50'}`}>
+                                <div className="flex items-center justify-end gap-1">
+                                  {!meal.isAggregated && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePrintTicket(meal)}
+                                        className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                                        title="In Phiếu"
+                                      >
+                                        <Receipt className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePrintLabel(meal)}
+                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                        title="In tem dán khay (75x50mm)"
+                                      >
+                                        <Printer className="w-4 h-4" />
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(meal)}
+                                    className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                                    title="Xóa"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {!loading && filteredMeals.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                <div className="bg-slate-100 px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-indigo-600" /> Tổng hợp suất ăn thực tế (Định tuyến Bếp B1)
+                  </h3>
+                  <div className="text-sm font-semibold text-slate-700">
+                    Thực nấu: <span className="text-blue-600 text-lg font-black">{groupedSummary.totalQty}</span> suất
+                    {groupedSummary.cancelledQty > 0 && (
+                      <span className="ml-2 text-rose-600 font-bold">(Đã trừ {groupedSummary.cancelledQty} suất QC hủy)</span>
+                    )}{' '}
+                    | Thành tiền: <span className="text-emerald-600 text-lg font-black">{formatMoney(groupedSummary.totalPrice)} đ</span>
+                  </div>
+                </div>
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
+                    <thead className="bg-slate-50 border-b text-slate-600">
+                      <tr>
+                        <th className="px-4 py-2 font-semibold text-center w-12">STT</th>
+                        <th className="px-4 py-2 font-semibold">Mã &amp; Định mức dinh dưỡng</th>
+                        <th className="px-4 py-2 font-semibold">Tổ Bếp B1 phụ trách</th>
+                        <th className="px-4 py-2 font-semibold text-center w-24">Số lượng</th>
+                        <th className="px-4 py-2 font-semibold text-right w-32">Tổng tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {groupedSummary.rows.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 text-center font-semibold text-slate-500">{idx + 1}</td>
+                          <td className="px-4 py-2 font-medium text-slate-800">
+                            <span className="font-mono font-bold text-amber-800 mr-2">[{row.code}]</span>
+                            {row.nutrition}
+                          </td>
+                          <td className="px-4 py-2 text-xs font-bold text-sky-700">{row.station}</td>
+                          <td className="px-4 py-2 text-center">
+                            <span className="bg-blue-100 text-blue-800 font-black px-2 py-1 rounded-xl border border-blue-200">
+                              {row.qty}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2 text-right font-bold text-emerald-600">{formatMoney(row.total)}</td>
+                        </tr>
+                      ))}
+                      <tr className="bg-slate-50 font-bold border-t-2 border-slate-300">
+                        <td colSpan="3" className="px-4 py-3 text-center uppercase text-slate-700">Tổng cộng thực tế</td>
+                        <td className="px-4 py-3 text-center text-blue-700 text-base">{groupedSummary.totalQty}</td>
+                        <td className="px-4 py-3 text-right text-emerald-600 text-base">{formatMoney(groupedSummary.totalPrice)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {!loading && filteredMeals.length > 0 && (
+              <div className="mb-6">
+                <HandoverAndLabelsPro
+                  orders={meals}
+                  adjustments={qcAdjustments}
+                  orderDate={filterDate}
+                  selectedDept={filterDept}
+                  selectedSession={filterSession}
+                  onHandoverSaved={fetchMeals}
+                />
+              </div>
+            )}
+          </>
         )}
 
         {showOrderModal && (
@@ -2506,7 +3079,7 @@ export default function ClinicalMealsManager() {
                           onClick={handleParseNutritionMessage}
                           className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
                         >
-                          Bóc tách & Đối khớp bảng y lệnh
+                          Bóc tách &amp; Đối khớp bảng y lệnh
                         </button>
                       </div>
                     </div>
@@ -2758,7 +3331,7 @@ export default function ClinicalMealsManager() {
                     onClick={handleSave}
                     className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm flex items-center gap-1.5"
                   >
-                    <Save className="w-4 h-4" /> Lưu & Báo Telegram
+                    <Save className="w-4 h-4" /> Lưu &amp; Báo Telegram
                   </button>
                 )}
 
