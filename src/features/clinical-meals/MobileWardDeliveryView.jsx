@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   Truck, CheckCircle2, Clock, Thermometer, Building2,
   RefreshCw, Calendar, UserCheck, ChevronRight, ArrowLeft, ShieldCheck, Route, Lock,
@@ -7,6 +7,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from './hospitalDietCatalog.mjs';
+import { decodeChangeRecord } from '../kitchen/mealSwapAndAlertHelper.mjs';
 
 export const ALLOWED_COURIER_CODES = [
   'HNM_GN01',
@@ -837,26 +838,37 @@ export default function MobileWardDeliveryView() {
       }`}
     >
       {card.alerts && card.alerts.length > 0 && !card.allVisibleDone && (
-        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1">
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1.5">
           <div className="font-black text-rose-800 flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-            <span>Biến động suất ăn trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
+            <span>Biến động / Đổi món trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {card.alerts.slice(0, 4).map((al, iAl) => (
-              <span
-                key={al.id || iAl}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border ${
-                  al.delta < 0
-                    ? 'bg-white text-rose-800 border-rose-200'
-                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                }`}
-              >
-                <span>{al.delta > 0 ? `+${al.delta}` : al.delta} suất</span>
-                {al.patientName && <span>· {al.patientName}</span>}
-                {al.timeLabel && <span className="font-mono text-slate-500">({al.timeLabel})</span>}
-              </span>
-            ))}
+          <div className="space-y-1">
+            {card.alerts.slice(0, 5).map((al, iAl) => {
+              const dec = decodeChangeRecord(al);
+              return (
+                <div
+                  key={al.id || iAl}
+                  className="rounded-lg bg-white/90 border border-rose-200 px-2.5 py-1 text-[11px] flex flex-wrap items-center gap-1.5"
+                >
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${dec.pillClass}`}>
+                    {dec.shortLabel}
+                  </span>
+                  {(dec.fromItem || dec.toItem) && (
+                    <span className="font-black text-purple-950">
+                      {dec.fromItem || 'Món cũ'} → {dec.toItem || 'Món mới'}
+                    </span>
+                  )}
+                  {al.delta !== 0 && (
+                    <span className="font-mono font-bold text-rose-800">
+                      ({al.delta > 0 ? `+${al.delta}` : al.delta} suất)
+                    </span>
+                  )}
+                  {al.patientName && <span className="font-bold text-slate-800">· {al.patientName}</span>}
+                  {al.timeLabel && <span className="font-mono text-slate-500">({al.timeLabel})</span>}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
