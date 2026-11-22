@@ -20,7 +20,7 @@ const SLOT_LABELS = {
   SESSION_03: 'Trưa chính (11h)',
   SESSION_04: 'Phụ chiều (15h)',
   SESSION_05: 'Chiều chính (17h)',
-  SESSION_06: 'Tá»‘i / Sonde (21h)',
+  SESSION_06: 'Tối / Sonde (21h)',
 };
 
 const SHIFT_COURIER_CODE_KEY = 'hnm.ward_delivery.courier_code';
@@ -69,15 +69,15 @@ const getSlotSlaBadge = (slotCode, isDone) => {
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
   if (nowMins > win.deadlineMinutes) {
-    return { text: `Trá»… má»‘c (${win.targetLabel})`, cls: 'bg-rose-100 text-rose-800 border-rose-300' };
+    return { text: `Trễ mốc (${win.targetLabel})`, cls: 'bg-rose-100 text-rose-800 border-rose-300' };
   }
   if (nowMins >= win.startMinutes && nowMins <= win.deadlineMinutes) {
     return { text: `Giờ vàng (${win.targetLabel})`, cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' };
   }
   if (win.startMinutes - nowMins <= 30) {
-    return { text: `Sắp tá»›i (${win.targetLabel})`, cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+    return { text: `Sắp tới (${win.targetLabel})`, cls: 'bg-amber-100 text-amber-900 border-amber-300' };
   }
-  return { text: `Chưa tá»›i giờ (${win.targetLabel})`, cls: 'bg-slate-100 text-slate-600 border-slate-300' };
+  return { text: `Chưa tới giờ (${win.targetLabel})`, cls: 'bg-slate-100 text-slate-600 border-slate-300' };
 };
 
 const detectNearestSlotCode = () => {
@@ -109,8 +109,8 @@ const extractFloorAndRoomCue = (roomBedStr) => {
 
   const bracketMatch = raw.match(/\[([^\]]+)\]/);
   const floorCodeMatch = raw.match(/(?:^|\s|BB\s*)([1-9][A-Z0-9]{0,2})(?:\s|-|$)/i);
-  const roomMatch = raw.match(/(?:buá»“ng|phòng|p\.?|b\.?|\s-\s*)\s*([0-9]{1,4})/i);
-  const bedMatch = raw.match(/(?:giường|cáng|g\.?|sá»‘)\s*([0-9]{1,4})/i);
+  const roomMatch = raw.match(/(?:buồng|phòng|p\.?|b\.?|\s-\s*)\s*([0-9]{1,4})/i);
+  const bedMatch = raw.match(/(?:giường|cáng|g\.?|số)\s*([0-9]{1,4})/i);
 
   const floorCode = floorCodeMatch ? floorCodeMatch[1].toUpperCase() : '';
   const floorNumMatch = floorCode.match(/^([1-9])/);
@@ -118,7 +118,7 @@ const extractFloorAndRoomCue = (roomBedStr) => {
 
   const floorParts = [];
   if (floorCode) floorParts.push(floorCode);
-  if (roomMatch) floorParts.push(`Buá»“ng ${roomMatch[1]}`);
+  if (roomMatch) floorParts.push(`Buồng ${roomMatch[1]}`);
   if (!floorParts.length && bracketMatch) floorParts.push(bracketMatch[1].trim());
 
   return {
@@ -276,7 +276,7 @@ export default function MobileWardDeliveryView() {
     setVerifiedCourierName('');
     saveCourierSession('', '');
     setActiveSelection(null);
-    toast.info('Đã Ä‘Äƒng xuất mã NV giao của phiên hiá»‡n tại.');
+    toast.info('Đã đăng xuất mã NV giao của phiên hiện tại.');
   };
 
   const handleCourierCodeFieldChange = (rawVal) => {
@@ -328,7 +328,7 @@ export default function MobileWardDeliveryView() {
       setCompletedSlips(slipMap);
       setDeptReceiverSuggestions(deptRecMap);
     } catch (err) {
-      toast.error('Lá»—i tải danh sách giao nhận: ' + (err?.message || 'Không xác Ä‘á»‹nh'));
+      toast.error('Lỗi tải danh sách giao nhận: ' + (err?.message || 'Không xác định'));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -435,13 +435,13 @@ export default function MobileWardDeliveryView() {
       if (!deptMap[dept].slots[sess].dietPatients[shortCode]) {
         deptMap[dept].slots[sess].dietPatients[shortCode] = [];
       }
-      const roomStr = o.room_bed || 'Chưa ghi buá»“ng/giường';
+      const roomStr = o.room_bed || 'Chưa ghi buồng/giường';
       const cue = extractFloorAndRoomCue(roomStr);
       deptMap[dept].floorCounts[cue.floorGroup] = (deptMap[dept].floorCounts[cue.floorGroup] || 0) + qty;
 
       deptMap[dept].slots[sess].dietPatients[shortCode].push({
         id: o.id,
-        patientName: o.patient_name || 'Bá»‡nh nhân',
+        patientName: o.patient_name || 'Bệnh nhân',
         roomBed: roomStr,
         floorCue: cue.floorCue,
         fullCode: o.hospital_diet_code || o.diet_code || shortCode,
@@ -670,7 +670,7 @@ export default function MobileWardDeliveryView() {
     if (!receivedBy.trim()) {
       setReceivedBy(suggestions[0] || 'Điều dưỡng trực khoa');
     }
-    toast.success('Đã Ä‘iền nhanh giờ giao chuẩn & nhiá»‡t Ä‘á»™ 65°C!');
+    toast.success('Đã điền nhanh giờ giao chuẩn & nhiệt độ 65°C!');
   };
 
   const handleSaveCodeModalSubmit = (e) => {
@@ -680,15 +680,15 @@ export default function MobileWardDeliveryView() {
     const pass = String(passInputModal || '').trim();
 
     if (!isAllowedCourierCode(cleaned)) {
-      setCodeErrorModal('Mã không hợp lá»‡. Chá»‰ chấp nhận từ GNBL01 tá»›i GNBL10.');
+      setCodeErrorModal('Mã không hợp lệ. Chỉ chấp nhận từ GNBL01 tới GNBL10.');
       return;
     }
     if (phone.length < 9) {
-      setCodeErrorModal('Vui lòng nhập sá»‘ Ä‘iá»‡n thoại cá nhân (tá»‘i thiá»ƒu 9 sá»‘).');
+      setCodeErrorModal('Vui lòng nhập số điện thoại cá nhân (tối thiểu 9 số).');
       return;
     }
     if (pass.length < 4) {
-      setCodeErrorModal('Mật khẩu cá nhân tá»‘i thiá»ƒu 4 ký tự.');
+      setCodeErrorModal('Mật khẩu cá nhân tối thiểu 4 ký tự.');
       return;
     }
 
@@ -696,11 +696,11 @@ export default function MobileWardDeliveryView() {
     let nextCreds = credsMap;
     if (existing) {
       if (existing.phone && existing.phone !== phone) {
-        setCodeErrorModal('Sá»‘ Ä‘iá»‡n thoại không khá»›p vá»›i mã NV giao này.');
+        setCodeErrorModal('Số điện thoại không khớp với mã NV giao này.');
         return;
       }
       if (existing.password !== pass) {
-        setCodeErrorModal('Mật khẩu không Ä‘úng.');
+        setCodeErrorModal('Mật khẩu không đúng.');
         return;
       }
     } else {
@@ -734,20 +734,20 @@ export default function MobileWardDeliveryView() {
     const confirmP = String(confirmPassInputModal || '').trim();
 
     if (!isAllowedCourierCode(cleaned)) {
-      setCodeErrorModal('Mã NV giao phải thuá»™c GNBL01–GNBL10.');
+      setCodeErrorModal('Mã NV giao phải thuộc GNBL01–GNBL10.');
       return;
     }
     if (newP.length < 4) {
-      setCodeErrorModal('Mật khẩu má»›i tá»‘i thiá»ƒu 4 ký tự.');
+      setCodeErrorModal('Mật khẩu mới tối thiểu 4 ký tự.');
       return;
     }
     if (newP !== confirmP) {
-      setCodeErrorModal('Xác nhận mật khẩu má»›i chưa khá»›p.');
+      setCodeErrorModal('Xác nhận mật khẩu mới chưa khớp.');
       return;
     }
     const existing = credsMap[cleaned];
     if (existing?.password && existing.password !== oldP) {
-      setCodeErrorModal('Mật khẩu hiá»‡n tại không Ä‘úng.');
+      setCodeErrorModal('Mật khẩu hiện tại không đúng.');
       return;
     }
 
@@ -763,7 +763,7 @@ export default function MobileWardDeliveryView() {
     setCredsMap(nextMap);
     writeDeliveryCreds(nextMap);
     setAuthModalMode(null);
-    toast.success(`Đã Ä‘á»•i mật khẩu cho ${cleaned}.`);
+    toast.success(`Đã đổi mật khẩu cho ${cleaned}.`);
   };
 
   const handleResetDeliveryPasswordByPhone = (e) => {
@@ -774,29 +774,29 @@ export default function MobileWardDeliveryView() {
     const confirmP = String(confirmPassInputModal || '').trim();
 
     if (!isAllowedCourierCode(cleaned)) {
-      setCodeErrorModal('Nhập Ä‘úng mã NV giao (GNBL01–GNBL10).');
+      setCodeErrorModal('Nhập đúng mã NV giao (GNBL01–GNBL10).');
       return;
     }
     if (phone.length < 9) {
-      setCodeErrorModal('Nhập Ä‘úng sá»‘ Ä‘iá»‡n thoại cá nhân Ä‘ã Ä‘Äƒng ký.');
+      setCodeErrorModal('Nhập đúng số điện thoại cá nhân đã đăng ký.');
       return;
     }
 
     const existing = credsMap[cleaned];
     if (!existing) {
-      setCodeErrorModal('Mã NV giao này chưa kích hoạt. Chọn tab "Vào ca" Ä‘á»ƒ tạo lần Ä‘ầu.');
+      setCodeErrorModal('Mã NV giao này chưa kích hoạt. Chọn tab "Vào ca" để tạo lần đầu.');
       return;
     }
     if (normalizePhone(existing.phone) !== phone) {
-      setCodeErrorModal('Mã NV giao và Sá»‘ Ä‘iá»‡n thoại không khá»›p nhau.');
+      setCodeErrorModal('Mã NV giao và Số điện thoại không khớp nhau.');
       return;
     }
     if (newP.length < 4) {
-      setCodeErrorModal('Mật khẩu má»›i tá»‘i thiá»ƒu 4 ký tự.');
+      setCodeErrorModal('Mật khẩu mới tối thiểu 4 ký tự.');
       return;
     }
     if (newP !== confirmP) {
-      setCodeErrorModal('Xác nhận mật khẩu má»›i chưa khá»›p.');
+      setCodeErrorModal('Xác nhận mật khẩu mới chưa khớp.');
       return;
     }
 
@@ -813,7 +813,7 @@ export default function MobileWardDeliveryView() {
     setCourierCode(cleaned);
     saveCourierSession(cleaned, '');
     setAuthModalMode(null);
-    toast.success(`Đã Ä‘ặt lại mật khẩu má»›i cho ${cleaned} và vào ca thành công!`);
+    toast.success(`Đã đặt lại mật khẩu mới cho ${cleaned} và vào ca thành công!`);
   };
 
   const handleInspectDietCode = (codeKey, patientsList = []) => {
@@ -841,13 +841,13 @@ export default function MobileWardDeliveryView() {
       return;
     }
     if (!receivedBy.trim()) {
-      toast.warning('Vui lòng nhập họ tên người nhận suất Äƒn tại khoa.');
+      toast.warning('Vui lòng nhập họ tên người nhận suất ăn tại khoa.');
       return;
     }
 
     const prevSlip = activeConfirmPayload.existingSlip;
     if (prevSlip && prevSlip.status === 'COMPLETED') {
-      const warnMsg = `Khung giờ này Ä‘ã Ä‘ược chá»‘t giao lúc ${prevSlip.actual_time || '--:--'} bá»Ÿi ${prevSlip.delivered_by || 'NV giao'}, người nhận ${prevSlip.received_by || '---'}. Bạn có chắc muá»‘n ghi Ä‘è cập nhật má»›i không?`;
+      const warnMsg = `Khung giờ này đã được chốt giao lúc ${prevSlip.actual_time || '--:--'} bởi ${prevSlip.delivered_by || 'NV giao'}, người nhận ${prevSlip.received_by || '---'}. Bạn có chắc muốn ghi đè cập nhật mới không?`;
       if (!window.confirm(warnMsg)) {
         return;
       }
@@ -872,10 +872,10 @@ export default function MobileWardDeliveryView() {
       }
 
       const baseReceiverClean = String(receivedBy || '')
-        .replace(/\s*\[Đã ký Ä‘iá»‡n tử\]/gi, '')
+        .replace(/\s*\[Đã ký điện tử\]/gi, '')
         .trim();
       const finalReceiver = hasSignature
-        ? `${baseReceiverClean} [Đã ký Ä‘iá»‡n tử]`
+        ? `${baseReceiverClean} [Đã ký điện tử]`
         : baseReceiverClean;
 
       const { data: confirmedByName, error: rpcErr } = await supabase.rpc(
@@ -886,7 +886,7 @@ export default function MobileWardDeliveryView() {
           p_handover_date: selectedDate,
           p_department_name: activeConfirmPayload.deptName,
           p_meal_session: activeConfirmPayload.slotCode,
-          p_floor_label: floorLabel.trim() || 'Theo buá»“ng/giường',
+          p_floor_label: floorLabel.trim() || 'Theo buồng/giường',
           p_total_reported: Number(activeConfirmPayload.totalMeals) || 0,
           p_total_delivered: Number(activeConfirmPayload.totalMeals) || 0,
           p_actual_time: actualTime,
@@ -968,7 +968,7 @@ export default function MobileWardDeliveryView() {
       setHasSignature(false);
       await loadDeliveryData(true);
     } catch (err) {
-      toast.error('Lá»—i xác thực / lưu bàn giao: ' + (err?.message || 'Không xác Ä‘á»‹nh'));
+      toast.error('Lỗi xác thực / lưu bàn giao: ' + (err?.message || 'Không xác định'));
     } finally {
       setSubmitting(false);
     }
@@ -984,8 +984,8 @@ export default function MobileWardDeliveryView() {
       {card.alerts && card.alerts.length > 0 && !card.allVisibleDone && (
         <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1.5">
           <div className="font-black text-rose-800 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0"/>
-            <span>Biến Ä‘á»™ng / Đá»•i món trong ngày ({card.alerts.length} mục) — Kiá»ƒm tra kỹ khay:</span>
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            <span>Biến động / Đổi món trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
           </div>
           <div className="space-y-1">
             {card.alerts.slice(0, 5).map((al, iAl) => {
@@ -1000,7 +1000,7 @@ export default function MobileWardDeliveryView() {
                   </span>
                   {(dec.fromItem || dec.toItem) && (
                     <span className="font-black text-purple-950">
-                      {dec.fromItem || 'Món cũ'} → {dec.toItem || 'Món má»›i'}
+                      {dec.fromItem || 'Món cũ'} → {dec.toItem || 'Món mới'}
                     </span>
                   )}
                   {al.delta !== 0 && (
@@ -1028,7 +1028,7 @@ export default function MobileWardDeliveryView() {
             </span>
             {card.allVisibleDone ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                <CheckCircle2 className="w-3 h-3"/> Đã giao
+                <CheckCircle2 className="w-3 h-3" /> Đã giao
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-black text-white">
@@ -1037,7 +1037,7 @@ export default function MobileWardDeliveryView() {
             )}
           </div>
           <p className="text-[11px] text-slate-600 mt-0.5 font-medium">
-            Tá»•ng cả ngày: <strong>{card.totalAllMeals}</strong> suất ·{' '}
+            Tổng cả ngày: <strong>{card.totalAllMeals}</strong> suất ·{' '}
             Đã giao: <strong className="text-emerald-700">{card.deliveredMeals}</strong> ·{' '}
             Còn chờ: <strong className="text-amber-700">{card.pendingMeals}</strong>
           </p>
@@ -1075,7 +1075,7 @@ export default function MobileWardDeliveryView() {
                   <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${sla.cls}`}>
                     {sla.text}
                   </span>
-                  {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0"/>}
+                  {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {slot.dietTags.map((tagObj) => {
@@ -1116,7 +1116,7 @@ export default function MobileWardDeliveryView() {
                 <span className="rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-xs font-black text-slate-900">
                   {slot.totalMeals} suất
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-400"/>
+                <ChevronRight className="w-4 h-4 text-slate-400" />
               </div>
             </button>
           );
@@ -1133,7 +1133,7 @@ export default function MobileWardDeliveryView() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
-              <Truck className="w-5 h-5"/>
+              <Truck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -1141,11 +1141,11 @@ export default function MobileWardDeliveryView() {
                   Giao nhận theo 6 Khung giờ
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-700 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Realtime · Đá»™c lập
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Realtime · Độc lập
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-snug mt-0.5">
-                Tá»•ng: <strong className="text-white">{deliveryStats.totalMeals}</strong> suất ·{' '}
+                Tổng: <strong className="text-white">{deliveryStats.totalMeals}</strong> suất ·{' '}
                 Đã giao: <strong className="text-emerald-400">{deliveryStats.deliveredMeals}</strong> ·{' '}
                 Còn chờ: <strong className="text-amber-300">{deliveryStats.pendingMeals}</strong> ·{' '}
                 Khoa chờ: <strong className="text-amber-300">{deliveryStats.pendingWards}/{deliveryStats.totalWards}</strong>
@@ -1166,7 +1166,7 @@ export default function MobileWardDeliveryView() {
 
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs border border-slate-700">
-            <Calendar className="w-3.5 h-3.5 text-sky-400"/>
+            <Calendar className="w-3.5 h-3.5 text-sky-400" />
             <input
               type="date"
               value={selectedDate}
@@ -1185,7 +1185,7 @@ export default function MobileWardDeliveryView() {
                 onClick={handleClearCourierSession}
                 className="underline text-amber-300 hover:text-amber-200"
               >
-                Đá»•i mã
+                Đổi mã
               </button>
             </div>
           ) : (
@@ -1194,7 +1194,7 @@ export default function MobileWardDeliveryView() {
               onClick={() => openDeliveryAuthModal('LOGIN')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500 bg-amber-950/90 px-3 py-1.5 text-[11px] font-extrabold text-amber-300 hover:bg-amber-900"
             >
-              <Lock className="w-3.5 h-3.5"/> Nhập mã NV giao (GNBL01–GNBL10)
+              <Lock className="w-3.5 h-3.5" /> Nhập mã NV giao (GNBL01–GNBL10)
             </button>
           )}
 
@@ -1203,7 +1203,7 @@ export default function MobileWardDeliveryView() {
             onClick={() => openDeliveryAuthModal('CHANGE_PASS')}
             className="min-h-[34px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-sky-300"
           >
-            <KeyRound className="w-3.5 h-3.5"/> Đá»•i MK
+            <KeyRound className="w-3.5 h-3.5" /> Đổi MK
           </button>
 
           <button
@@ -1211,7 +1211,7 @@ export default function MobileWardDeliveryView() {
             onClick={() => openDeliveryAuthModal('FORGOT_PASS')}
             className="min-h-[34px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-amber-300"
           >
-            <PhoneCall className="w-3.5 h-3.5"/> Đặt lại MK (SĐT)
+            <PhoneCall className="w-3.5 h-3.5" /> Đặt lại MK (SĐT)
           </button>
         </div>
 
@@ -1223,7 +1223,7 @@ export default function MobileWardDeliveryView() {
             ['SESSION_03', '11h Trưa'],
             ['SESSION_04', '15h Phụ'],
             ['SESSION_05', '17h Chiều'],
-            ['SESSION_06', '21h Tá»‘i'],
+            ['SESSION_06', '21h Tối'],
           ].map(([code, label]) => (
             <button
               key={code}
@@ -1255,7 +1255,7 @@ export default function MobileWardDeliveryView() {
               }}
               className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-extrabold text-slate-800"
             >
-              <ArrowLeft className="w-4 h-4"/> Quay lại
+              <ArrowLeft className="w-4 h-4" /> Quay lại
             </button>
 
             <div className="flex items-center gap-2">
@@ -1264,7 +1264,7 @@ export default function MobileWardDeliveryView() {
                 onClick={handleQuickAutoFill}
                 className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-extrabold text-amber-900"
               >
-                <Zap className="w-3.5 h-3.5 text-amber-600"/> Điền nhanh chuẩn
+                <Zap className="w-3.5 h-3.5 text-amber-600" /> Điền nhanh chuẩn
               </button>
               <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
                 {activeConfirmPayload.totalMeals} suất · {activeConfirmPayload.slotTitle}
@@ -1275,8 +1275,8 @@ export default function MobileWardDeliveryView() {
           {activeConfirmPayload.alerts?.length > 0 && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950 space-y-1">
               <div className="font-black text-rose-800 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0"/>
-                <span>Lưu ý biến Ä‘á»™ng suất Äƒn tại {activeConfirmPayload.deptName}:</span>
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>Lưu ý biến động suất ăn tại {activeConfirmPayload.deptName}:</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {activeConfirmPayload.alerts.map((al, iAl) => (
@@ -1312,7 +1312,7 @@ export default function MobileWardDeliveryView() {
                         : 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
                     }`}
                   >
-                    {labelText} · Lá»™ trình phòng/giường
+                    {labelText} · Lộ trình phòng/giường
                   </button>
                 );
               })}
@@ -1322,7 +1322,7 @@ export default function MobileWardDeliveryView() {
               <div className="mt-3 rounded-xl border-2 border-sky-300 bg-sky-50/80 p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-sky-950 uppercase flex items-center gap-1">
-                    <Route className="w-3.5 h-3.5 text-sky-700"/> Lá»™ trình giao mã {inspectedCode} (Tầng → Buá»“ng → Giường)
+                    <Route className="w-3.5 h-3.5 text-sky-700" /> Lộ trình giao mã {inspectedCode} (Tầng → Buồng → Giường)
                   </span>
                   <button
                     type="button"
@@ -1345,7 +1345,7 @@ export default function MobileWardDeliveryView() {
                           <span className="font-mono text-sky-800">({p.fullCode})</span> · SL: {p.qty}
                         </div>
                         <div className="text-slate-700 font-semibold">
-                          Vá»‹ trí giao: <span className="text-rose-700 font-black">{p.roomBed}</span>
+                          Vị trí giao: <span className="text-rose-700 font-black">{p.roomBed}</span>
                         </div>
                       </div>
                     ))}
@@ -1357,20 +1357,20 @@ export default function MobileWardDeliveryView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
               <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5 text-sky-600"/> Tầng / Buá»“ng giao (Tự gợi ý theo lá»™ trình)
+                <Building2 className="w-3.5 h-3.5 text-sky-600" /> Tầng / Buồng giao (Tự gợi ý theo lộ trình)
               </span>
               <input
                 type="text"
                 value={floorLabel}
                 onChange={(e) => setFloorLabel(e.target.value)}
-                placeholder="VD: 3B · Buá»“ng 245 hoặc 4E+4F"
+                placeholder="VD: 3B · Buồng 245 hoặc 4E+4F"
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900"
               />
             </label>
 
             <label className="space-y-1">
               <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-amber-600"/> Giờ giao thực tế
+                <Clock className="w-3.5 h-3.5 text-amber-600" /> Giờ giao thực tế
               </span>
               <input
                 type="text"
@@ -1382,7 +1382,7 @@ export default function MobileWardDeliveryView() {
 
             <label className="space-y-1">
               <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Thermometer className="w-3.5 h-3.5 text-rose-600"/> Nhiá»‡t Ä‘á»™ bàn giao
+                <Thermometer className="w-3.5 h-3.5 text-rose-600" /> Nhiệt độ bàn giao
               </span>
               <input
                 type="text"
@@ -1412,14 +1412,14 @@ export default function MobileWardDeliveryView() {
           <div className="space-y-2 text-xs">
             <label className="block space-y-1">
               <span className="font-extrabold text-slate-900 flex items-center gap-1">
-                <UserCheck className="w-4 h-4 text-emerald-600"/> Người nhận suất Äƒn tại khoa *
+                <UserCheck className="w-4 h-4 text-emerald-600" /> Người nhận suất ăn tại khoa *
               </span>
               <input
                 type="text"
                 required
                 value={receivedBy}
                 onChange={(e) => setReceivedBy(e.target.value)}
-                placeholder="Nhập hoặc chọn Ä‘iều dưỡng / người nhận tại khoa..."
+                placeholder="Nhập hoặc chọn điều dưỡng / người nhận tại khoa..."
                 className="min-h-[46px] w-full rounded-xl border-2 border-emerald-400 bg-emerald-50/30 px-3 py-2 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
@@ -1446,7 +1446,7 @@ export default function MobileWardDeliveryView() {
             <div className="pt-1 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-700 flex items-center gap-1">
-                  <PenTool className="w-3.5 h-3.5 text-sky-700"/> Chữ ký Ä‘iều dưỡng khoa (ký bằng ngón tay nếu cần)
+                  <PenTool className="w-3.5 h-3.5 text-sky-700" /> Chữ ký điều dưỡng khoa (ký bằng ngón tay nếu cần)
                 </span>
                 {hasSignature && (
                   <button
@@ -1454,7 +1454,7 @@ export default function MobileWardDeliveryView() {
                     onClick={clearSignaturePad}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                   >
-                    <RotateCcw className="w-3 h-3"/> Xóa chữ ký
+                    <RotateCcw className="w-3 h-3" /> Xóa chữ ký
                   </button>
                 )}
               </div>
@@ -1477,7 +1477,7 @@ export default function MobileWardDeliveryView() {
 
             {activeConfirmPayload.existingSlip?.status === 'COMPLETED' && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
-                Đã chá»‘t trưá»›c Ä‘ó lúc {activeConfirmPayload.existingSlip.actual_time || '--:--'} · Người giao: {activeConfirmPayload.existingSlip.delivered_by || '---'} · Người nhận: {activeConfirmPayload.existingSlip.received_by || '---'}. Lưu lại sẽ ghi Ä‘è biên bản cũ.
+                Đã chốt trước đó lúc {activeConfirmPayload.existingSlip.actual_time || '--:--'} · Người giao: {activeConfirmPayload.existingSlip.delivered_by || '---'} · Người nhận: {activeConfirmPayload.existingSlip.received_by || '---'}. Lưu lại sẽ ghi đè biên bản cũ.
               </div>
             )}
           </div>
@@ -1488,8 +1488,8 @@ export default function MobileWardDeliveryView() {
               disabled={submitting}
               className="min-h-[52px] w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-3 text-sm sm:text-base font-black text-white shadow-lg transition"
             >
-              <ShieldCheck className="w-5 h-5"/>
-              {submitting ? 'Đang lưu biên bản...' : `XÁC NHẬN ĐÃƒ GIAO (${activeConfirmPayload.totalMeals} SUẤT)`}
+              <ShieldCheck className="w-5 h-5" />
+              {submitting ? 'Đang lưu biên bản...' : `XÁC NHẬN ĐÃ GIAO (${activeConfirmPayload.totalMeals} SUẤT)`}
             </button>
           </div>
         </form>
@@ -1499,7 +1499,7 @@ export default function MobileWardDeliveryView() {
             <div className="flex flex-wrap items-center gap-1.5">
               {[
                 ['PENDING_FIRST', `Ưu tiên chờ giao (${deliveryStats.pendingWards})`],
-                ['ONLY_PENDING', `Chá»‰ chưa giao (${deliveryStats.pendingWards})`],
+                ['ONLY_PENDING', `Chỉ chưa giao (${deliveryStats.pendingWards})`],
                 ['ONLY_DONE', `Đã giao (${deliveryStats.completedWards})`],
               ].map(([fKey, fLabel]) => (
                 <button
@@ -1534,7 +1534,7 @@ export default function MobileWardDeliveryView() {
                   groupMode === 'FLOOR' ? 'bg-sky-600 text-white shadow-2xs' : 'text-slate-600'
                 }`}
               >
-                <Layers className="w-3 h-3"/> Gom Tầng
+                <Layers className="w-3 h-3" /> Gom Tầng
               </button>
             </div>
           </div>
@@ -1545,10 +1545,10 @@ export default function MobileWardDeliveryView() {
                 <div key={sec.floorName} className="space-y-2.5">
                   <div className="flex items-center justify-between rounded-xl bg-sky-900 text-white px-3.5 py-2 text-xs font-extrabold shadow-2xs">
                     <span className="flex items-center gap-1.5">
-                      <Building2 className="w-4 h-4 text-sky-300"/> {sec.floorName} ({sec.cards.length} khoa)
+                      <Building2 className="w-4 h-4 text-sky-300" /> {sec.floorName} ({sec.cards.length} khoa)
                     </span>
                     <span>
-                      Tá»•ng: <strong>{sec.totalMeals}</strong> suất · Chờ giao: <strong className="text-amber-300">{sec.pendingMeals}</strong>
+                      Tổng: <strong>{sec.totalMeals}</strong> suất · Chờ giao: <strong className="text-amber-300">{sec.pendingMeals}</strong>
                     </span>
                   </div>
                   <div className="space-y-3">
@@ -1563,7 +1563,7 @@ export default function MobileWardDeliveryView() {
 
           {filteredSortedCards.length === 0 && !loading && (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-              Chưa có suất Äƒn nào cho ngày <strong>{selectedDate}</strong> hoặc bá»™ lọc Ä‘ang chọn.
+              Chưa có suất ăn nào cho ngày <strong>{selectedDate}</strong> hoặc bộ lọc đang chọn.
             </div>
           )}
         </div>
@@ -1574,13 +1574,13 @@ export default function MobileWardDeliveryView() {
           <div className="w-full max-w-sm rounded-2xl border-2 border-amber-400 bg-white p-5 shadow-xl space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Lock className="w-5 h-5 text-amber-700"/>
+                <Lock className="w-5 h-5 text-amber-700" />
                 <h3 className="text-sm font-black text-slate-900">
                   {authModalMode === 'LOGIN'
                     ? 'Mã NV giao (GNBL01–GNBL10)'
                     : authModalMode === 'CHANGE_PASS'
-                      ? 'Đá»•i mật khẩu NV giao'
-                      : 'Đặt lại mật khẩu má»›i bằng SĐT'}
+                      ? 'Đổi mật khẩu NV giao'
+                      : 'Đặt lại mật khẩu mới bằng SĐT'}
                 </h3>
               </div>
               <button
@@ -1588,7 +1588,7 @@ export default function MobileWardDeliveryView() {
                 onClick={() => setAuthModalMode(null)}
                 className="p-1 text-slate-400 hover:text-slate-700"
               >
-                <X className="w-4 h-4"/>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1609,7 +1609,7 @@ export default function MobileWardDeliveryView() {
                   authModalMode === 'CHANGE_PASS' ? 'bg-sky-700 text-white border-sky-700' : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                Đá»•i MK
+                Đổi MK
               </button>
               <button
                 type="button"
@@ -1642,7 +1642,7 @@ export default function MobileWardDeliveryView() {
                     setPhoneInputModal(e.target.value);
                     if (codeErrorModal) setCodeErrorModal('');
                   }}
-                  placeholder="Sá»‘ Ä‘iá»‡n thoại cá nhân..."
+                  placeholder="Số điện thoại cá nhân..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
                 />
                 <input
@@ -1679,28 +1679,28 @@ export default function MobileWardDeliveryView() {
                   type="tel"
                   value={phoneInputModal}
                   onChange={(e) => setPhoneInputModal(e.target.value)}
-                  placeholder="Sá»‘ Ä‘iá»‡n thoại của bạn..."
+                  placeholder="Số điện thoại của bạn..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
                 />
                 <input
                   type="password"
                   value={oldPassInputModal}
                   onChange={(e) => setOldPassInputModal(e.target.value)}
-                  placeholder="Mật khẩu hiá»‡n tại..."
+                  placeholder="Mật khẩu hiện tại..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
                 />
                 <input
                   type="password"
                   value={newPassInputModal}
                   onChange={(e) => setNewPassInputModal(e.target.value)}
-                  placeholder="Mật khẩu má»›i (tá»‘i thiá»ƒu 4 ký tự)..."
+                  placeholder="Mật khẩu mới (tối thiểu 4 ký tự)..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
                   type="password"
                   value={confirmPassInputModal}
                   onChange={(e) => setConfirmPassInputModal(e.target.value)}
-                  placeholder="Nhập lại mật khẩu má»›i..."
+                  placeholder="Nhập lại mật khẩu mới..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
@@ -1708,7 +1708,7 @@ export default function MobileWardDeliveryView() {
                   type="submit"
                   className="min-h-[42px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 text-xs font-extrabold text-white"
                 >
-                  Lưu mật khẩu má»›i
+                  Lưu mật khẩu mới
                 </button>
               </form>
             )}
@@ -1727,21 +1727,21 @@ export default function MobileWardDeliveryView() {
                   type="tel"
                   value={phoneInputModal}
                   onChange={(e) => setPhoneInputModal(e.target.value)}
-                  placeholder="Sá»‘ Ä‘iá»‡n thoại cá nhân Ä‘ã Ä‘Äƒng ký..."
+                  placeholder="Số điện thoại cá nhân đã đăng ký..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
                   type="password"
                   value={newPassInputModal}
                   onChange={(e) => setNewPassInputModal(e.target.value)}
-                  placeholder="Nhập mật khẩu má»›i (tá»‘i thiá»ƒu 4 ký tự)..."
+                  placeholder="Nhập mật khẩu mới (tối thiểu 4 ký tự)..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
                   type="password"
                   value={confirmPassInputModal}
                   onChange={(e) => setConfirmPassInputModal(e.target.value)}
-                  placeholder="Nhập lại mật khẩu má»›i..."
+                  placeholder="Nhập lại mật khẩu mới..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
@@ -1749,7 +1749,7 @@ export default function MobileWardDeliveryView() {
                   type="submit"
                   className="min-h-[42px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-extrabold text-white"
                 >
-                  Xác minh SĐT &amp; Đặt mật khẩu má»›i
+                  Xác minh SĐT &amp; Đặt mật khẩu mới
                 </button>
               </form>
             )}
