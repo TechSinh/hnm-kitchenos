@@ -2,24 +2,17 @@
 import {
   Truck, CheckCircle2, Clock, Thermometer, Building2,
   RefreshCw, Calendar, UserCheck, ChevronRight, ArrowLeft, ShieldCheck, Route, Lock,
-  AlertTriangle, Zap, PenTool, RotateCcw, Layers, Users
+  AlertTriangle, Zap, PenTool, RotateCcw, Layers, KeyRound, PhoneCall, X
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from './hospitalDietCatalog.mjs';
+import { decodeChangeRecord } from '../kitchen/mealSwapAndAlertHelper.mjs';
 
-export const STANDALONE_COURIERS = [
-  { code: 'HNM_GN01', name: 'NV Giao nhận 01 (HNM_GN01)', zone: 'Tầng 1 - Khu lâm sàng' },
-  { code: 'HNM_GN02', name: 'NV Giao nhận 02 (HNM_GN02)', zone: 'Tầng 2 - Khu lâm sàng' },
-  { code: 'HNM_GN03', name: 'NV Giao nhận 03 (HNM_GN03)', zone: 'Tầng 3 - Khu lâm sàng' },
-  { code: 'HNM_GN04', name: 'NV Giao nhận 04 (HNM_GN04)', zone: 'Tầng 4 - Khu lâm sàng' },
-  { code: 'HNM_GN05', name: 'NV Giao nhận 05 (HNM_GN05)', zone: 'Tầng 5 - Khu lâm sàng' },
-  { code: 'HNM_GN06', name: 'NV Giao nhận 06 (HNM_GN06)', zone: 'Tầng 6 - Khu lâm sàng' },
-  { code: 'HNM_GN07', name: 'NV Giao nhận 07 (HNM_GN07)', zone: 'Tầng 7 - Khu lâm sàng' },
-  { code: 'HNM_GN08', name: 'NV Giao nhận 08 (HNM_GN08)', zone: 'Khu hồi sức / Đặc biệt' },
-  { code: 'HNM_GN09', name: 'NV Giao nhận 09 (HNM_GN09)', zone: 'Tuyến dự phòng / Phụ' },
-  { code: 'HNM_GN10', name: 'NV Giao nhận 10 (HNM_GN10)', zone: 'Tuyến dự phòng / Tổng hợp' },
-];
+export const ALLOWED_COURIER_CODES = Array.from(
+  { length: 10 },
+  (_, i) => `GNBL${String(i + 1).padStart(2, '0')}`
+);
 
 const SLOT_LABELS = {
   SESSION_01: 'Sáng chính (06h)',
@@ -32,6 +25,7 @@ const SLOT_LABELS = {
 
 const SHIFT_COURIER_CODE_KEY = 'hnm.ward_delivery.courier_code';
 const SHIFT_COURIER_NAME_KEY = 'hnm.ward_delivery.courier_name';
+const DELIVERY_CREDS_KEY = 'hnm.ward_delivery.credentials_v1';
 
 const SLOT_SLA_WINDOWS = {
   SESSION_01: { targetLabel: '05:45 - 06:00', startMinutes: 5 * 60 + 45, deadlineMinutes: 6 * 60 },
@@ -43,10 +37,24 @@ const SLOT_SLA_WINDOWS = {
 };
 
 const normalizeCourierCode = (raw) => String(raw || '').trim().toUpperCase();
+const normalizePhone = (raw) => String(raw || '').replace(/\D/g, '');
+const isAllowedCourierCode = (rawCode) => ALLOWED_COURIER_CODES.includes(normalizeCourierCode(rawCode));
 
-const findCourierByCode = (rawCode) => {
-  const norm = normalizeCourierCode(rawCode);
-  return STANDALONE_COURIERS.find((item) => item.code.toUpperCase() === norm) || null;
+const readDeliveryCreds = () => {
+  try {
+    const raw = window.localStorage.getItem(DELIVERY_CREDS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeDeliveryCreds = (map) => {
+  try {
+    window.localStorage.setItem(DELIVERY_CREDS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
 };
 
 const getSlotSlaBadge = (slotCode, isDone) => {
@@ -151,25 +159,38 @@ export default function MobileWardDeliveryView() {
     return now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   });
   const [tempValue, setTempValue] = useState('65°C');
+
+  const [credsMap, setCredsMap] = useState(() => readDeliveryCreds());
   const [courierCode, setCourierCode] = useState(() => {
     try {
-      return sessionStorage.getItem(SHIFT_COURIER_CODE_KEY) || '';
+      const savedCode = normalizeCourierCode(sessionStorage.getItem(SHIFT_COURIER_CODE_KEY) || '');
+      return isAllowedCourierCode(savedCode) ? savedCode : '';
     } catch {
       return '';
     }
   });
   const [verifiedCourierName, setVerifiedCourierName] = useState(() => {
     try {
-      return sessionStorage.getItem(SHIFT_COURIER_NAME_KEY) || '';
+      const savedCode = normalizeCourierCode(sessionStorage.getItem(SHIFT_COURIER_CODE_KEY) || '');
+      if (!isAllowedCourierCode(savedCode)) return '';
+      return String(sessionStorage.getItem(SHIFT_COURIER_NAME_KEY) || '').trim();
     } catch {
       return '';
     }
   });
+
   const [receivedBy, setReceivedBy] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [inspectedCode, setInspectedCode] = useState(null);
-  const [showCodeModal, setShowCodeModal] = useState(false);
+
+  const [authModalMode, setAuthModalMode] = useState(null); // null | 'LOGIN' | 'CHANGE_PASS' | 'FORGOT_PASS'
   const [codeInputModal, setCodeInputModal] = useState('');
+  const [phoneInputModal, setPhoneInputModal] = useState('');
+  const [passInputModal, setPassInputModal] = useState('');
+  const [oldPassInputModal, setOldPassInputModal] = useState('');
+  const [newPassInputModal, setNewPassInputModal] = useState('');
+  const [recoveredPassText, setRecoveredPassText] = useState('');
+  const [codeErrorModal, setCodeErrorModal] = useState('');
   const [pendingAfterCode, setPendingAfterCode] = useState(null);
 
   const sigCanvasRef = useRef(null);
@@ -225,23 +246,29 @@ export default function MobileWardDeliveryView() {
 
   const saveCourierSession = (codeVal, nameVal) => {
     try {
-      if (codeVal) sessionStorage.setItem(SHIFT_COURIER_CODE_KEY, codeVal);
-      else sessionStorage.removeItem(SHIFT_COURIER_CODE_KEY);
-      if (nameVal) sessionStorage.setItem(SHIFT_COURIER_NAME_KEY, nameVal);
-      else sessionStorage.removeItem(SHIFT_COURIER_NAME_KEY);
+      if (codeVal && isAllowedCourierCode(codeVal)) {
+        sessionStorage.setItem(SHIFT_COURIER_CODE_KEY, codeVal);
+        if (nameVal) sessionStorage.setItem(SHIFT_COURIER_NAME_KEY, nameVal);
+        else sessionStorage.removeItem(SHIFT_COURIER_NAME_KEY);
+      } else {
+        sessionStorage.removeItem(SHIFT_COURIER_CODE_KEY);
+        sessionStorage.removeItem(SHIFT_COURIER_NAME_KEY);
+      }
     } catch {
       // ignore storage errors
     }
   };
 
-  const applyCourierSelection = (rawCode, customName = '') => {
-    const cleanCode = normalizeCourierCode(rawCode);
-    const matched = findCourierByCode(cleanCode);
-    const resolvedName = customName || matched?.name || (cleanCode ? `NV ${cleanCode}` : '');
-    setCourierCode(cleanCode);
-    setVerifiedCourierName(resolvedName);
-    saveCourierSession(cleanCode, resolvedName);
-    return { cleanCode, resolvedName };
+  const openDeliveryAuthModal = (mode, afterAction = null) => {
+    setCodeErrorModal('');
+    setRecoveredPassText('');
+    setCodeInputModal(courierCode || '');
+    setPhoneInputModal(credsMap[courierCode]?.phone || '');
+    setPassInputModal('');
+    setOldPassInputModal('');
+    setNewPassInputModal('');
+    if (afterAction) setPendingAfterCode(afterAction);
+    setAuthModalMode(mode);
   };
 
   const handleClearCourierSession = () => {
@@ -249,7 +276,18 @@ export default function MobileWardDeliveryView() {
     setVerifiedCourierName('');
     saveCourierSession('', '');
     setActiveSelection(null);
-    toast.info('Đã xóa mã nhân viên giao của phiên hiện tại.');
+    toast.info('Đã đăng xuất mã NV giao của phiên hiện tại.');
+  };
+
+  const handleCourierCodeFieldChange = (rawVal) => {
+    const cleaned = normalizeCourierCode(rawVal);
+    setCourierCode(cleaned);
+    if (!isAllowedCourierCode(cleaned)) {
+      setVerifiedCourierName('');
+      saveCourierSession('', '');
+    } else {
+      saveCourierSession(cleaned, verifiedCourierName);
+    }
   };
 
   const loadDeliveryData = useCallback(async (silent = false) => {
@@ -616,10 +654,8 @@ export default function MobileWardDeliveryView() {
   };
 
   const openConfirmModal = (deptName, slotCode, focusCode = null) => {
-    if (!normalizeCourierCode(courierCode)) {
-      setPendingAfterCode({ type: 'OPEN_MODAL', deptName, slotCode, focusCode });
-      setCodeInputModal('');
-      setShowCodeModal(true);
+    if (!isAllowedCourierCode(courierCode)) {
+      openDeliveryAuthModal('LOGIN', { type: 'OPEN_MODAL', deptName, slotCode, focusCode });
       return;
     }
     proceedOpenConfirmModal(deptName, slotCode, focusCode);
@@ -640,18 +676,113 @@ export default function MobileWardDeliveryView() {
   const handleSaveCodeModalSubmit = (e) => {
     e.preventDefault();
     const cleaned = normalizeCourierCode(codeInputModal);
-    if (!cleaned) {
-      toast.warning('Vui lòng chọn hoặc nhập mã nhân viên giao (HNM_GN01 - HNM_GN10).');
+    const phone = normalizePhone(phoneInputModal);
+    const pass = String(passInputModal || '').trim();
+
+    if (!isAllowedCourierCode(cleaned)) {
+      setCodeErrorModal('Mã không hợp lệ. Chỉ chấp nhận từ GNBL01 tới GNBL10.');
       return;
     }
-    applyCourierSelection(cleaned);
-    setShowCodeModal(false);
+    if (phone.length < 9) {
+      setCodeErrorModal('Vui lòng nhập số điện thoại cá nhân (tối thiểu 9 số).');
+      return;
+    }
+    if (!pass) {
+      setCodeErrorModal('Vui lòng nhập mật khẩu cá nhân.');
+      return;
+    }
+
+    const existing = credsMap[cleaned];
+    let nextCreds = credsMap;
+    if (existing) {
+      if (existing.phone && existing.phone !== phone) {
+        setCodeErrorModal('Số điện thoại không khớp với mã NV giao này.');
+        return;
+      }
+      if (existing.password !== pass) {
+        setCodeErrorModal('Mật khẩu không đúng.');
+        return;
+      }
+    } else {
+      nextCreds = {
+        ...credsMap,
+        [cleaned]: { code: cleaned, phone, password: pass, updatedAt: new Date().toISOString() },
+      };
+      setCredsMap(nextCreds);
+      writeDeliveryCreds(nextCreds);
+    }
+
+    setCourierCode(cleaned);
+    setVerifiedCourierName('');
+    saveCourierSession(cleaned, '');
+    setAuthModalMode(null);
     setCodeInputModal('');
+    setCodeErrorModal('');
     const nextAction = pendingAfterCode;
     setPendingAfterCode(null);
     if (nextAction?.type === 'OPEN_MODAL') {
       proceedOpenConfirmModal(nextAction.deptName, nextAction.slotCode, nextAction.focusCode);
     }
+  };
+
+  const handleChangeDeliveryPassword = (e) => {
+    e.preventDefault();
+    const cleaned = normalizeCourierCode(codeInputModal || courierCode);
+    const phone = normalizePhone(phoneInputModal);
+    const oldP = String(oldPassInputModal || '').trim();
+    const newP = String(newPassInputModal || '').trim();
+
+    if (!isAllowedCourierCode(cleaned)) {
+      setCodeErrorModal('Mã NV giao phải thuộc GNBL01–GNBL10.');
+      return;
+    }
+    if (newP.length < 4) {
+      setCodeErrorModal('Mật khẩu mới tối thiểu 4 ký tự.');
+      return;
+    }
+    const existing = credsMap[cleaned];
+    if (existing?.password && existing.password !== oldP) {
+      setCodeErrorModal('Mật khẩu hiện tại không đúng.');
+      return;
+    }
+
+    const nextMap = {
+      ...credsMap,
+      [cleaned]: {
+        code: cleaned,
+        phone: phone || existing?.phone || '',
+        password: newP,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+    setCredsMap(nextMap);
+    writeDeliveryCreds(nextMap);
+    setAuthModalMode(null);
+    toast.success(`Đã đổi mật khẩu cho ${cleaned}.`);
+  };
+
+  const handleForgotDeliveryPassword = (e) => {
+    e.preventDefault();
+    const phone = normalizePhone(phoneInputModal);
+    const codeHint = normalizeCourierCode(codeInputModal);
+    if (phone.length < 9) {
+      setCodeErrorModal('Nhập đúng số điện thoại của bạn để tìm mật khẩu.');
+      return;
+    }
+
+    const found = Object.values(credsMap).find((item) => {
+      const samePhone = item.phone && normalizePhone(item.phone) === phone;
+      if (!samePhone) return false;
+      if (codeHint) return normalizeCourierCode(item.code) === codeHint;
+      return true;
+    });
+
+    if (!found) {
+      setCodeErrorModal('Không tìm thấy tài khoản giao nhận khớp với số điện thoại này.');
+      return;
+    }
+    setCodeErrorModal('');
+    setRecoveredPassText(`Mã: ${found.code} · SĐT: ${found.phone} · Mật khẩu: ${found.password}`);
   };
 
   const handleInspectDietCode = (codeKey, patientsList = []) => {
@@ -674,9 +805,8 @@ export default function MobileWardDeliveryView() {
     e.preventDefault();
     if (!activeConfirmPayload) return;
     const activeCode = normalizeCourierCode(courierCode);
-    if (!activeCode) {
-      setCodeInputModal('');
-      setShowCodeModal(true);
+    if (!isAllowedCourierCode(activeCode)) {
+      openDeliveryAuthModal('LOGIN', { type: 'SUBMIT_FORM' });
       return;
     }
     if (!receivedBy.trim()) {
@@ -794,12 +924,13 @@ export default function MobileWardDeliveryView() {
         }
       }
 
-      const matchedStaff = findCourierByCode(activeCode);
-      const resolvedName = confirmedByName || matchedStaff?.name || verifiedCourierName || activeCode;
-      applyCourierSelection(activeCode, resolvedName);
+      const resolvedName = String(confirmedByName || '').trim();
+      setCourierCode(activeCode);
+      setVerifiedCourierName(resolvedName);
+      saveCourierSession(activeCode, resolvedName);
 
       toast.success(
-        `Đã xác nhận giao ${activeConfirmPayload.totalMeals} suất (${activeConfirmPayload.slotTitle}) — Người giao: ${resolvedName}!`
+        `Đã xác nhận giao ${activeConfirmPayload.totalMeals} suất (${activeConfirmPayload.slotTitle}) — Mã NV: ${activeCode}${resolvedName ? ` (${resolvedName})` : ''}!`
       );
       setActiveSelection(null);
       setInspectedCode(null);
@@ -820,26 +951,37 @@ export default function MobileWardDeliveryView() {
       }`}
     >
       {card.alerts && card.alerts.length > 0 && !card.allVisibleDone && (
-        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1">
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1.5">
           <div className="font-black text-rose-800 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-            <span>Biến động suất ăn trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0"/>
+            <span>Biến động / Đổi món trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {card.alerts.slice(0, 4).map((al, iAl) => (
-              <span
-                key={al.id || iAl}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border ${
-                  al.delta < 0
-                    ? 'bg-white text-rose-800 border-rose-200'
-                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                }`}
-              >
-                <span>{al.delta > 0 ? `+${al.delta}` : al.delta} suất</span>
-                {al.patientName && <span>· {al.patientName}</span>}
-                {al.timeLabel && <span className="font-mono text-slate-500">({al.timeLabel})</span>}
-              </span>
-            ))}
+          <div className="space-y-1">
+            {card.alerts.slice(0, 5).map((al, iAl) => {
+              const dec = decodeChangeRecord(al);
+              return (
+                <div
+                  key={al.id || iAl}
+                  className="rounded-lg bg-white/90 border border-rose-200 px-2.5 py-1 text-[11px] flex flex-wrap items-center gap-1.5"
+                >
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${dec.pillClass}`}>
+                    {dec.shortLabel}
+                  </span>
+                  {(dec.fromItem || dec.toItem) && (
+                    <span className="font-black text-purple-950">
+                      {dec.fromItem || 'Món cũ'} → {dec.toItem || 'Món mới'}
+                    </span>
+                  )}
+                  {al.delta !== 0 && (
+                    <span className="font-mono font-bold text-rose-800">
+                      ({al.delta > 0 ? `+${al.delta}` : al.delta} suất)
+                    </span>
+                  )}
+                  {al.patientName && <span className="font-bold text-slate-800">· {al.patientName}</span>}
+                  {al.timeLabel && <span className="font-mono text-slate-500">({al.timeLabel})</span>}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -855,7 +997,7 @@ export default function MobileWardDeliveryView() {
             </span>
             {card.allVisibleDone ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                <CheckCircle2 className="w-3 h-3" /> Đã giao
+                <CheckCircle2 className="w-3 h-3"/> Đã giao
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-black text-white">
@@ -902,7 +1044,7 @@ export default function MobileWardDeliveryView() {
                   <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${sla.cls}`}>
                     {sla.text}
                   </span>
-                  {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />}
+                  {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0"/>}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {slot.dietTags.map((tagObj) => {
@@ -943,7 +1085,7 @@ export default function MobileWardDeliveryView() {
                 <span className="rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-xs font-black text-slate-900">
                   {slot.totalMeals} suất
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
+                <ChevronRight className="w-4 h-4 text-slate-400"/>
               </div>
             </button>
           );
@@ -952,13 +1094,15 @@ export default function MobileWardDeliveryView() {
     </div>
   );
 
+  const hasValidCourierSession = isAllowedCourierCode(courierCode);
+
   return (
     <div className="min-h-screen bg-slate-100 p-3 sm:p-5 pb-24 font-sans">
       <div className="mb-4 rounded-2xl bg-slate-900 p-3.5 sm:p-4 text-white shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
-              <Truck className="w-5 h-5" />
+              <Truck className="w-5 h-5"/>
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -985,13 +1129,13 @@ export default function MobileWardDeliveryView() {
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
             aria-label="Làm mới"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw ${loading ''}`} 'animate-spin' : ? className="{`w-4" h-4/>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs border border-slate-700">
-            <Calendar className="w-3.5 h-3.5 text-sky-400" />
+            <Calendar className="w-3.5 h-3.5 text-sky-400"/>
             <input
               type="date"
               value={selectedDate}
@@ -1000,44 +1144,10 @@ export default function MobileWardDeliveryView() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1 text-xs border border-slate-700">
-            <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <select
-              value={findCourierByCode(courierCode)?.code || (courierCode ? 'CUSTOM' : '')}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (!val) {
-                  handleClearCourierSession();
-                  return;
-                }
-                if (val === 'CUSTOM') {
-                  setCodeInputModal(courierCode);
-                  setShowCodeModal(true);
-                  return;
-                }
-                applyCourierSelection(val);
-              }}
-              aria-label="Chọn nhân viên giao nhận"
-              className="bg-transparent font-bold text-white outline-none pr-1 max-w-[230px]"
-            >
-              <option value="" className="bg-slate-900 text-slate-200">-- Chọn NV giao (10 người) --</option>
-              {STANDALONE_COURIERS.map((c) => (
-                <option key={c.code} value={c.code} className="bg-slate-900 text-white">
-                  {c.code} · {c.zone}
-                </option>
-              ))}
-              {courierCode && !findCourierByCode(courierCode) && (
-                <option value="CUSTOM" className="bg-slate-900 text-amber-300">
-                  Mã khác: {courierCode}
-                </option>
-              )}
-            </select>
-          </div>
-
-          {courierCode ? (
+          {hasValidCourierSession ? (
             <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-950 border border-emerald-700 px-3 py-1.5 text-[11px] font-bold text-emerald-300">
               <span>
-                NV giao: {verifiedCourierName || courierCode}
+                Mã NV giao: {courierCode}{verifiedCourierName ? ` · ${verifiedCourierName}` : ''}
               </span>
               <button
                 type="button"
@@ -1050,15 +1160,28 @@ export default function MobileWardDeliveryView() {
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setCodeInputModal('');
-                setShowCodeModal(true);
-              }}
+              onClick={() => openDeliveryAuthModal('LOGIN')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500 bg-amber-950/90 px-3 py-1.5 text-[11px] font-extrabold text-amber-300 hover:bg-amber-900"
             >
-              <Lock className="w-3.5 h-3.5" /> Nhập mã NV giao
+              <Lock className="w-3.5 h-3.5"/> Nhập mã NV giao (GNBL01–GNBL10)
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => openDeliveryAuthModal('CHANGE_PASS')}
+            className="min-h-[34px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-sky-300"
+          >
+            <KeyRound className="w-3.5 h-3.5"/> Đổi MK
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openDeliveryAuthModal('FORGOT_PASS')}
+            className="min-h-[34px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-amber-300"
+          >
+            <PhoneCall className="w-3.5 h-3.5"/> Quên MK (SĐT)
+          </button>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -1101,7 +1224,7 @@ export default function MobileWardDeliveryView() {
               }}
               className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-extrabold text-slate-800"
             >
-              <ArrowLeft className="w-4 h-4" /> Quay lại
+              <ArrowLeft className="w-4 h-4"/> Quay lại
             </button>
 
             <div className="flex items-center gap-2">
@@ -1110,7 +1233,7 @@ export default function MobileWardDeliveryView() {
                 onClick={handleQuickAutoFill}
                 className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-extrabold text-amber-900"
               >
-                <Zap className="w-3.5 h-3.5 text-amber-600" /> Điền nhanh chuẩn
+                <Zap className="w-3.5 h-3.5 text-amber-600"/> Điền nhanh chuẩn
               </button>
               <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
                 {activeConfirmPayload.totalMeals} suất · {activeConfirmPayload.slotTitle}
@@ -1121,7 +1244,7 @@ export default function MobileWardDeliveryView() {
           {activeConfirmPayload.alerts?.length > 0 && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950 space-y-1">
               <div className="font-black text-rose-800 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0"/>
                 <span>Lưu ý biến động suất ăn tại {activeConfirmPayload.deptName}:</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1168,7 +1291,7 @@ export default function MobileWardDeliveryView() {
               <div className="mt-3 rounded-xl border-2 border-sky-300 bg-sky-50/80 p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-sky-950 uppercase flex items-center gap-1">
-                    <Route className="w-3.5 h-3.5 text-sky-700" /> Lộ trình giao mã {inspectedCode} (Tầng → Buồng → Giường)
+                    <Route className="w-3.5 h-3.5 text-sky-700"/> Lộ trình giao mã {inspectedCode} (Tầng → Buồng → Giường)
                   </span>
                   <button
                     type="button"
@@ -1203,7 +1326,7 @@ export default function MobileWardDeliveryView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
               <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5 text-sky-600" /> Tầng / Buồng giao (Tự gợi ý theo lộ trình)
+                <Building2 className="w-3.5 h-3.5 text-sky-600"/> Tầng / Buồng giao (Tự gợi ý theo lộ trình)
               </span>
               <input
                 type="text"
@@ -1216,7 +1339,7 @@ export default function MobileWardDeliveryView() {
 
             <label className="space-y-1">
               <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-amber-600" /> Giờ giao thực tế
+                <Clock className="w-3.5 h-3.5 text-amber-600"/> Giờ giao thực tế
               </span>
               <input
                 type="text"
@@ -1228,7 +1351,7 @@ export default function MobileWardDeliveryView() {
 
             <label className="space-y-1">
               <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Thermometer className="w-3.5 h-3.5 text-rose-600" /> Nhiệt độ bàn giao
+                <Thermometer className="w-3.5 h-3.5 text-rose-600"/> Nhiệt độ bàn giao
               </span>
               <input
                 type="text"
@@ -1238,50 +1361,27 @@ export default function MobileWardDeliveryView() {
               />
             </label>
 
-            <div className="space-y-1">
-              <span className="font-bold text-slate-700">Nhân viên giao nhận (HNM_GN01 - HNM_GN10) *</span>
-              <select
-                value={findCourierByCode(courierCode)?.code || (courierCode ? 'CUSTOM' : '')}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === 'CUSTOM') return;
-                  if (!val) {
-                    applyCourierSelection('');
-                    return;
-                  }
-                  applyCourierSelection(val);
-                }}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
-              >
-                <option value="">-- Chọn mã HNM_GN01..HNM_GN10 --</option>
-                {STANDALONE_COURIERS.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} ({c.zone})
-                  </option>
-                ))}
-                {courierCode && !findCourierByCode(courierCode) && (
-                  <option value="CUSTOM">Mã khác: {courierCode}</option>
-                )}
-              </select>
+            <label className="space-y-1">
+              <span className="font-bold text-slate-700">Mã NV giao (GNBL01 - GNBL10) *</span>
               <input
-                type="text"
+                type="password"
                 value={courierCode}
-                onChange={(e) => applyCourierSelection(e.target.value)}
-                placeholder="Hoặc nhập mã NV giao (VD: HNM_GN01)..."
-                className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-mono font-bold text-slate-900"
+                onChange={(e) => handleCourierCodeFieldChange(e.target.value)}
+                placeholder="Nhập mã riêng (VD: GNBL01)..."
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900"
               />
-              {verifiedCourierName && (
+              {hasValidCourierSession && verifiedCourierName && (
                 <span className="block text-[11px] font-bold text-emerald-700">
-                  Đã chọn: {verifiedCourierName}
+                  Đã xác thực: {verifiedCourierName}
                 </span>
               )}
-            </div>
+            </label>
           </div>
 
           <div className="space-y-2 text-xs">
             <label className="block space-y-1">
               <span className="font-extrabold text-slate-900 flex items-center gap-1">
-                <UserCheck className="w-4 h-4 text-emerald-600" /> Người nhận suất ăn tại khoa *
+                <UserCheck className="w-4 h-4 text-emerald-600"/> Người nhận suất ăn tại khoa *
               </span>
               <input
                 type="text"
@@ -1315,7 +1415,7 @@ export default function MobileWardDeliveryView() {
             <div className="pt-1 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-700 flex items-center gap-1">
-                  <PenTool className="w-3.5 h-3.5 text-sky-700" /> Chữ ký điều dưỡng khoa (ký bằng ngón tay nếu cần)
+                  <PenTool className="w-3.5 h-3.5 text-sky-700"/> Chữ ký điều dưỡng khoa (ký bằng ngón tay nếu cần)
                 </span>
                 {hasSignature && (
                   <button
@@ -1323,7 +1423,7 @@ export default function MobileWardDeliveryView() {
                     onClick={clearSignaturePad}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                   >
-                    <RotateCcw className="w-3 h-3" /> Xóa chữ ký
+                    <RotateCcw className="w-3 h-3"/> Xóa chữ ký
                   </button>
                 )}
               </div>
@@ -1357,7 +1457,7 @@ export default function MobileWardDeliveryView() {
               disabled={submitting}
               className="min-h-[52px] w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-3 text-sm sm:text-base font-black text-white shadow-lg transition"
             >
-              <ShieldCheck className="w-5 h-5" />
+              <ShieldCheck className="w-5 h-5"/>
               {submitting ? 'Đang lưu biên bản...' : `XÁC NHẬN ĐÃ GIAO (${activeConfirmPayload.totalMeals} SUẤT)`}
             </button>
           </div>
@@ -1403,7 +1503,7 @@ export default function MobileWardDeliveryView() {
                   groupMode === 'FLOOR' ? 'bg-sky-600 text-white shadow-2xs' : 'text-slate-600'
                 }`}
               >
-                <Layers className="w-3 h-3" /> Gom Tầng
+                <Layers className="w-3 h-3"/> Gom Tầng
               </button>
             </div>
           </div>
@@ -1414,7 +1514,7 @@ export default function MobileWardDeliveryView() {
                 <div key={sec.floorName} className="space-y-2.5">
                   <div className="flex items-center justify-between rounded-xl bg-sky-900 text-white px-3.5 py-2 text-xs font-extrabold shadow-2xs">
                     <span className="flex items-center gap-1.5">
-                      <Building2 className="w-4 h-4 text-sky-300" /> {sec.floorName} ({sec.cards.length} khoa)
+                      <Building2 className="w-4 h-4 text-sky-300"/> {sec.floorName} ({sec.cards.length} khoa)
                     </span>
                     <span>
                       Tổng: <strong>{sec.totalMeals}</strong> suất · Chờ giao: <strong className="text-amber-300">{sec.pendingMeals}</strong>
@@ -1438,73 +1538,175 @@ export default function MobileWardDeliveryView() {
         </div>
       )}
 
-      {showCodeModal && (
+      {authModalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleSaveCodeModalSubmit}
-            className="w-full max-w-md rounded-2xl border-2 border-amber-400 bg-white p-5 shadow-xl space-y-4"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                <Lock className="w-5 h-5" />
+          <div className="w-full max-w-sm rounded-2xl border-2 border-amber-400 bg-white p-5 shadow-xl space-y-3.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Lock className="w-5 h-5 text-amber-700"/>
+                <h3 className="text-sm font-black text-slate-900">
+                  {authModalMode === 'LOGIN'
+                    ? 'Mã NV giao (GNBL01–GNBL10)'
+                    : authModalMode === 'CHANGE_PASS'
+                      ? 'Đổi mật khẩu NV giao'
+                      : 'Quên mật khẩu · Tra cứu SĐT'}
+                </h3>
               </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900">Chọn hoặc nhập mã NV giao</h3>
-                <p className="text-xs text-slate-500">
-                  Danh sách nhân viên giao nhận từ <strong>HNM_GN01</strong> tới <strong>HNM_GN10</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
-              {STANDALONE_COURIERS.map((item) => {
-                const isPicked = normalizeCourierCode(codeInputModal) === item.code;
-                return (
-                  <button
-                    key={item.code}
-                    type="button"
-                    onClick={() => setCodeInputModal(item.code)}
-                    className={`rounded-xl border px-2.5 py-2 text-left transition ${
-                      isPicked
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
-                    }`}
-                  >
-                    <div className="text-xs font-mono font-black">{item.code}</div>
-                    <div className="text-[10px] text-slate-600 truncate">{item.zone}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <input
-              type="text"
-              value={codeInputModal}
-              onChange={(e) => setCodeInputModal(e.target.value)}
-              placeholder="Hoặc gõ mã NV (VD: HNM_GN01)..."
-              className="min-h-[44px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-center text-sm font-mono font-black tracking-wider text-slate-900 outline-none focus:border-amber-500"
-            />
-
-            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setShowCodeModal(false);
-                  setPendingAfterCode(null);
-                  setCodeInputModal('');
-                }}
-                className="min-h-[42px] flex-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-extrabold text-slate-700"
+                onClick={() => setAuthModalMode(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
               >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className="min-h-[42px] flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white"
-              >
-                Tiếp tục
+                <X className="w-4 h-4"/>
               </button>
             </div>
-          </form>
+
+            <div className="flex gap-1.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => openDeliveryAuthModal('LOGIN')}
+                className={`flex-1 py-1.5 rounded-lg border ${
+                  authModalMode === 'LOGIN' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Vào ca
+              </button>
+              <button
+                type="button"
+                onClick={() => openDeliveryAuthModal('CHANGE_PASS')}
+                className={`flex-1 py-1.5 rounded-lg border ${
+                  authModalMode === 'CHANGE_PASS' ? 'bg-sky-700 text-white border-sky-700' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Đổi MK
+              </button>
+              <button
+                type="button"
+                onClick={() => openDeliveryAuthModal('FORGOT_PASS')}
+                className={`flex-1 py-1.5 rounded-lg border ${
+                  authModalMode === 'FORGOT_PASS' ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Quên MK (SĐT)
+              </button>
+            </div>
+
+            {authModalMode === 'LOGIN' && (
+              <form onSubmit={handleSaveCodeModalSubmit} className="space-y-2.5 text-xs">
+                <input
+                  type="text"
+                  autoFocus
+                  value={codeInputModal}
+                  onChange={(e) => {
+                    setCodeInputModal(e.target.value);
+                    if (codeErrorModal) setCodeErrorModal('');
+                  }}
+                  placeholder="Mã NV giao (GNBL01–GNBL10)..."
+                  className="min-h-[42px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-center font-mono font-black uppercase text-slate-900"
+                />
+                <input
+                  type="tel"
+                  value={phoneInputModal}
+                  onChange={(e) => {
+                    setPhoneInputModal(e.target.value);
+                    if (codeErrorModal) setCodeErrorModal('');
+                  }}
+                  placeholder="Số điện thoại cá nhân..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
+                />
+                <input
+                  type="password"
+                  value={passInputModal}
+                  onChange={(e) => {
+                    setPassInputModal(e.target.value);
+                    if (codeErrorModal) setCodeErrorModal('');
+                  }}
+                  placeholder="Mật khẩu..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                />
+                {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
+                <button
+                  type="submit"
+                  className="min-h-[42px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-extrabold text-white"
+                >
+                  Tiếp tục
+                </button>
+              </form>
+            )}
+
+            {authModalMode === 'CHANGE_PASS' && (
+              <form onSubmit={handleChangeDeliveryPassword} className="space-y-2.5 text-xs">
+                <input
+                  type="text"
+                  autoFocus
+                  value={codeInputModal}
+                  onChange={(e) => setCodeInputModal(e.target.value)}
+                  placeholder="Mã NV giao (GNBL01–GNBL10)..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
+                />
+                <input
+                  type="tel"
+                  value={phoneInputModal}
+                  onChange={(e) => setPhoneInputModal(e.target.value)}
+                  placeholder="Số điện thoại của bạn..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
+                />
+                <input
+                  type="password"
+                  value={oldPassInputModal}
+                  onChange={(e) => setOldPassInputModal(e.target.value)}
+                  placeholder="Mật khẩu hiện tại (nếu có)..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
+                />
+                <input
+                  type="password"
+                  value={newPassInputModal}
+                  onChange={(e) => setNewPassInputModal(e.target.value)}
+                  placeholder="Mật khẩu mới (tối thiểu 4 ký tự)..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                />
+                {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
+                <button
+                  type="submit"
+                  className="min-h-[42px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 text-xs font-extrabold text-white"
+                >
+                  Lưu mật khẩu mới
+                </button>
+              </form>
+            )}
+
+            {authModalMode === 'FORGOT_PASS' && (
+              <form onSubmit={handleForgotDeliveryPassword} className="space-y-2.5 text-xs">
+                <input
+                  type="tel"
+                  autoFocus
+                  value={phoneInputModal}
+                  onChange={(e) => setPhoneInputModal(e.target.value)}
+                  placeholder="Nhập số điện thoại của bạn..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                />
+                <input
+                  type="text"
+                  value={codeInputModal}
+                  onChange={(e) => setCodeInputModal(e.target.value)}
+                  placeholder="Mã NV giao (không bắt buộc)..."
+                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono uppercase text-slate-900"
+                />
+                {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
+                {recoveredPassText && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-2.5 font-mono font-bold text-emerald-900">
+                    {recoveredPassText}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  className="min-h-[42px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-extrabold text-white"
+                >
+                  Tìm mật khẩu bằng SĐT
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>
