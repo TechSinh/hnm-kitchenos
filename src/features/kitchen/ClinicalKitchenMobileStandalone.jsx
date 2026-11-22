@@ -580,8 +580,7 @@ export default function ClinicalKitchenMobileStandalone() {
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
             aria-label="Làm mới"
           >
-            <RefreshCw ${loading ''}`} 'animate-spin' : ? className="{`w-4" h-4/>
-          </button>
+<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
