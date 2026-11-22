@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   Truck, CheckCircle2, Clock, Thermometer, Building2,
   RefreshCw, Calendar, UserCheck, ChevronRight, ArrowLeft, ShieldCheck, Route, Lock,
@@ -1158,9 +1158,9 @@ export default function MobileWardDeliveryView() {
             onClick={() => loadDeliveryData(false)}
             disabled={loading}
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
-            aria-label="LÃ m má»›i"
+            aria-label="Làm mới"
           >
-            <RefreshCw className={w-4 h-4 ${loading ? 'animate-spin' : ''}} />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
