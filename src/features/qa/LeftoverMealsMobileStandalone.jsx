@@ -105,7 +105,22 @@ const fileToBase64 = (file) =>
     reader.readAsDataURL(file);
   });
 
-const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
+const uploadToGoogleDriveWebhook = async ({
+  file,
+  fileName,
+  reportDate,
+  submitTime,
+  floorCode,
+  floorLabel,
+  mealSessionLabel,
+  leftoverCategory,
+  categoryLabel,
+  dishNote,
+  weightKg,
+  reportedBy,
+  recipientLabel,
+  durationSec,
+}) => {
   if (!GOOGLE_DRIVE_WEBHOOK_URL || !file) return { synced: false, fileUrl: '' };
   const base64Data = await fileToBase64(file);
   await fetch(GOOGLE_DRIVE_WEBHOOK_URL, {
@@ -117,6 +132,17 @@ const uploadToGoogleDriveWebhook = async ({ file, fileName, reportDate }) => {
       mimeType: file.type || 'image/jpeg',
       fileName,
       reportDate,
+      submitTime,
+      floorCode,
+      floorLabel,
+      mealSessionLabel,
+      leftoverCategory,
+      categoryLabel,
+      dishNote,
+      weightKg,
+      reportedBy,
+      recipientLabel,
+      durationSec,
     }),
   });
   return { synced: true, fileUrl: '' };
@@ -228,7 +254,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     e.target.value = '';
   };
 
-  const uploadEvidenceImage = async ({ finalReporter, submitTimeStr, parsedWeight, cleanDishNote }) => {
+  const uploadEvidenceImage = async ({
+    finalReporter,
+    submitTimeStr,
+    parsedWeight,
+    cleanDishNote,
+    recipientLabel,
+    durationSec,
+  }) => {
     if (!evidenceFile) return { url: '', drivePath: '', driveSynced: false };
     const ext = (evidenceFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const dateFolder = buildDateFolderPath(reportDate);
@@ -276,6 +309,17 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         file: evidenceFile,
         fileName: driveFileName,
         reportDate,
+        submitTime: submitTimeStr,
+        floorCode,
+        floorLabel: getFloorShortLabel(floorCode),
+        mealSessionLabel: 'Bữa tối chính',
+        leftoverCategory,
+        categoryLabel: getCategoryLabel(leftoverCategory),
+        dishNote: cleanDishNote,
+        weightKg: parsedWeight,
+        reportedBy: finalReporter,
+        recipientLabel,
+        durationSec,
       });
       driveSynced = driveRes.synced;
     }
@@ -345,6 +389,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         submitTimeStr,
         parsedWeight: fixedWeight,
         cleanDishNote,
+        recipientLabel: recInfo.label,
+        durationSec,
       });
 
       const driveStatusText = drivePath
