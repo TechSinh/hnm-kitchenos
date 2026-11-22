@@ -2,6 +2,9 @@ import { HOSPITAL_DEPARTMENTS, CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } f
 
 const DEPARTMENT_ORDER = HOSPITAL_DEPARTMENTS.map((d) => d.name);
 
+const PATIENT_TAIL_STOP_PATTERN =
+  /\b(học|do|vì|bởi|ra viện|xuất viện|nhập viện|chuyển khoa|chuyển viện|mổ|phẫu thuật|nhịn|cắt ăn|báo hủy|hủy|bổ sung|thêm|đổi|sang|thành|từ|ngày|bữa|sáng|trưa|chiều|tối|phụ|khoa|giường|buồng)\b/i;
+
 export const stripDiacritics = (str) =>
   String(str || '')
     .normalize('NFD')
@@ -75,19 +78,36 @@ export const inferDepartmentFromText = (str, fallback = '') => {
   return fallback;
 };
 
-export const cleanNutritionPatientName = (rawName) =>
-  String(rawName || '')
+export const cleanNutritionPatientName = (rawName, matchedOrderName = '') => {
+  if (matchedOrderName && String(matchedOrderName).trim()) {
+    return String(matchedOrderName).trim().replace(/\s+/g, ' ').toUpperCase();
+  }
+
+  let s = String(rawName || '')
     .replace(/\(\s*\d+\s*suất\s*\)/gi, '')
     .replace(/\b\d+\s*bữa\b.*$/i, '')
     .replace(/\bbữa\b.*$/i, '')
     .replace(/^(?:của\s*)?(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*/i, '')
     .replace(/^(?:và|cùng)\s+/i, '')
     .replace(/^(?:0?\d+\s*)+/, '')
+    .replace(/^[\s:.\-–—]+/, '')
+    .split(/[.;()\n\r\-–—]/)[0]
     .trim()
     .replace(/^\d+/, '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toUpperCase();
+    .trim();
+
+  const stopMatch = PATIENT_TAIL_STOP_PATTERN.exec(s);
+  if (stopMatch && stopMatch.index > 0) {
+    s = s.slice(0, stopMatch.index).trim();
+  }
+
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length > 5) {
+    s = words.slice(0, 5).join(' ');
+  }
+
+  return s.replace(/\s+/g, ' ').toUpperCase();
+};
 
 export const buildDefaultTelegramSummary = ({
   modeTitle,
@@ -105,21 +125,36 @@ export const buildDefaultTelegramSummary = ({
   `🍽️ *Biến động ròng:* *${totalMeals > 0 ? `+${totalMeals}` : totalMeals} suất*\n` +
   `📝 *Chi tiết:* ${detailSummary || 'Cập nhật trực tiếp vào bảng y lệnh & Bếp B1'}`;
 
-export const findMatchingOrderForPatient = (dateMeals, patientName, sessionCode, dietPrefix, hintDept) => {
+const extractBirthYearFromOrder = (order) => {
+  const rawDob = String(order?.date_of_birth || order?.dob || '').trim();
+  const m = rawDob.match(/(19\d{2}|20\d{2})/);
+  return m ? m[1] : '';
+};
+
+export const findMatchingOrderForPatient = (
+  dateMeals,
+  patientName,
+  sessionCode,
+  dietPrefix,
+  hintDept,
+  hintBirthYear = '',
+  targetOrderDate = ''
+) => {
   const normTarget = normalizeVietnameseName(patientName);
   if (!normTarget) return { order: null, matchCount: 0, totalPatientRows: 0 };
 
-  const allPatientRows = (dateMeals || []).filter((m) => {
+  // Chỉ chấp nhận khớp tên chuẩn hóa tuyệt đối để gõ sai tên không bao giờ ra Ok
+  const exactNameRows = (dateMeals || []).filter((m) => {
     if (m.isAggregated) return false;
-    const normRowName = normalizeVietnameseName(m.patient_name);
-    return normRowName === normTarget || normRowName.includes(normTarget) || normTarget.includes(normRowName);
+    if (targetOrderDate && m.order_date && m.order_date !== targetOrderDate) return false;
+    return normalizeVietnameseName(m.patient_name) === normTarget;
   });
 
-  if (!allPatientRows.length) return { order: null, matchCount: 0, totalPatientRows: 0 };
+  if (!exactNameRows.length) return { order: null, matchCount: 0, totalPatientRows: 0 };
 
   const cleanDietPrefix = String(dietPrefix || '').toUpperCase().replace(/-.*/, '');
 
-  const exactMatches = allPatientRows.filter((m) => {
+  const matchedCandidates = exactNameRows.filter((m) => {
     if (Number(m.quantity || 0) <= 0) return false;
     const sessOk = !sessionCode || m.meal_session === sessionCode;
     const dietOk =
@@ -127,20 +162,22 @@ export const findMatchingOrderForPatient = (dateMeals, patientName, sessionCode,
       String(m.hospital_diet_code || m.diet_code || '')
         .toUpperCase()
         .startsWith(cleanDietPrefix);
-    return sessOk && dietOk;
+    const deptOk = !hintDept || !m.dept || m.dept === hintDept;
+    const dobOk = !hintBirthYear || extractBirthYearFromOrder(m) === String(hintBirthYear);
+    return sessOk && dietOk && deptOk && dobOk;
   });
 
-  if (!exactMatches.length) {
-    return { order: null, matchCount: 0, totalPatientRows: allPatientRows.length };
+  if (!matchedCandidates.length) {
+    return { order: null, matchCount: 0, totalPatientRows: exactNameRows.length };
   }
 
-  const sorted = [...exactMatches].sort((a, b) => {
+  const sorted = [...matchedCandidates].sort((a, b) => {
     const score = (m) => {
       let s = 0;
-      if (normalizeVietnameseName(m.patient_name) === normTarget) s += 50;
-      if (m.meal_session === sessionCode) s += 25;
+      if (sessionCode && m.meal_session === sessionCode) s += 25;
       if (cleanDietPrefix && String(m.hospital_diet_code || '').toUpperCase().startsWith(cleanDietPrefix)) s += 20;
-      if (hintDept && m.dept === hintDept) s += 10;
+      if (hintDept && m.dept === hintDept) s += 15;
+      if (hintBirthYear && extractBirthYearFromOrder(m) === String(hintBirthYear)) s += 10;
       return s;
     };
     return score(b) - score(a);
@@ -148,8 +185,8 @@ export const findMatchingOrderForPatient = (dateMeals, patientName, sessionCode,
 
   return {
     order: sorted[0],
-    matchCount: exactMatches.length,
-    totalPatientRows: allPatientRows.length,
+    matchCount: matchedCandidates.length,
+    totalPatientRows: exactNameRows.length,
   };
 };
 
@@ -292,7 +329,15 @@ export const parseNutritionMessageRows = ({
         const matchedSessionsForPatient = targetSessions
           .map((sessItem) => ({
             sessItem,
-            matchResult: findMatchingOrderForPatient(dateMeals, pName, sessItem, pair.code, segDeptHint),
+            matchResult: findMatchingOrderForPatient(
+              dateMeals,
+              pName,
+              sessItem,
+              pair.code,
+              segDeptHint,
+              birthYear,
+              orderDate
+            ),
           }))
           .filter((entry) => Boolean(entry.matchResult.order));
 
@@ -301,7 +346,15 @@ export const parseNutritionMessageRows = ({
             ? matchedSessionsForPatient
             : targetSessions.map((sessItem) => ({
                 sessItem,
-                matchResult: findMatchingOrderForPatient(dateMeals, pName, sessItem, pair.code, segDeptHint),
+                matchResult: findMatchingOrderForPatient(
+                  dateMeals,
+                  pName,
+                  sessItem,
+                  pair.code,
+                  segDeptHint,
+                  birthYear,
+                  orderDate
+                ),
               }));
 
         const perSessionQty =
@@ -313,6 +366,11 @@ export const parseNutritionMessageRows = ({
 
         for (const { sessItem, matchResult } of activeSessionEntries) {
           const matchedOrder = matchResult.order;
+          // Chỉ lấy tên từ matchedOrder khi đã tìm được dòng khớp chính xác; sai tên thì giữ nguyên tên người dùng gõ
+          const resolvedPatientName = matchedOrder
+            ? cleanNutritionPatientName(pName, matchedOrder.patient_name)
+            : cleanNutritionPatientName(pName);
+          const resolvedBirthYear = birthYear || extractBirthYearFromOrder(matchedOrder);
           const orderedQty = matchedOrder ? Math.max(1, Number(matchedOrder.quantity) || 1) : null;
           const effectiveQty =
             actionType === 'DECREASE' && orderedQty !== null
@@ -331,15 +389,15 @@ export const parseNutritionMessageRows = ({
             department_name: resolvedDept,
             meal_type: `${sessionObj?.label || resolvedSessionCode} [${resolvedDietCode}]`,
             quantity: signedQty,
-            reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${pName}${birthYear ? ` (NS: ${birthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Ghi chú: ${statusNote} · Gốc: ${work}`,
+            reason: `[${actionType === 'DECREASE' ? 'HỦY' : 'BỔ SUNG'}] BN: ${resolvedPatientName}${resolvedBirthYear ? ` (NS: ${resolvedBirthYear})` : ''} · Mã: ${resolvedDietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty} · Ghi chú: ${statusNote} · Gốc: ${work}`,
             _meta: {
               dept: resolvedDept,
               actionType,
               dietCode: resolvedDietCode,
               sessionCode: resolvedSessionCode,
               sessionLabel: sessionObj?.label || resolvedSessionCode,
-              patientName: pName,
-              birthYear,
+              patientName: resolvedPatientName,
+              birthYear: resolvedBirthYear,
               qty: effectiveQty,
               signedQty,
               orderDate,
