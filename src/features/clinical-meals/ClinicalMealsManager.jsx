@@ -14,6 +14,7 @@ import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import { parseClinicalPdfOrZipFiles } from './clinicalMealsPdf.mjs';
 import { parseHisMatrixExcel } from './clinicalMealsExcel.mjs';
 import { exportClinicalMealsXLSX } from './clinicalMealsExportXlsx.mjs';
+import { exportBomRequisitionXLSX } from './bomRequisitionExportXlsx.mjs';
 import {
   normalizeVietnameseName,
   matchHospitalDepartment,
@@ -79,6 +80,34 @@ const isAutoFallbackLot = (lot) => {
   const code = String(lot?.batch_code || '').trim();
   if (lot?.lot_source_type === 'AUTO_FALLBACK') return true;
   return /^LOT-\d{8}-\d+$/i.test(code);
+};
+
+const dedupeImportedRecords = (records = []) => {
+  const seen = new Set();
+  const unique = [];
+  let duplicateCount = 0;
+
+  for (const r of records) {
+    const dietPrefix = String(r.hospital_diet_code || r.diet_code || '')
+      .split('-E:')[0]
+      .trim()
+      .toUpperCase();
+    const key = [
+      String(r.order_date || '').trim(),
+      String(r.meal_session || '').trim(),
+      String(r.patient_pid || '').trim(),
+      dietPrefix,
+    ].join('__');
+
+    if (seen.has(key)) {
+      duplicateCount += 1;
+      continue;
+    }
+    seen.add(key);
+    unique.push(r);
+  }
+
+  return { unique, duplicateCount };
 };
 
 const normalizeTherapeuticOrder = (order) => {
@@ -154,6 +183,7 @@ export default function ClinicalMealsManager() {
   const [batchLots, setBatchLots] = useState([]);
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [realLotCode, setRealLotCode] = useState('');
+  const [realMaterialName, setRealMaterialName] = useState('');
   const [realLotQty, setRealLotQty] = useState(10);
   const [realLotUnit, setRealLotUnit] = useState('kg');
   const [traceLotFilter, setTraceLotFilter] = useState('ALL');
@@ -174,6 +204,31 @@ export default function ClinicalMealsManager() {
   const [filterSession, setFilterSession] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterDate, setFilterDate] = useState(todayIso);
+    const [bomRequisition, setBomRequisition] = useState(null);
+  const [loadingBomReq, setLoadingBomReq] = useState(false);
+
+  const fetchBomRequisition = useCallback(async () => {
+    if (!filterDate) return;
+    setLoadingBomReq(true);
+    try {
+      const { data, error } = await supabase.rpc('calculate_material_requisition', {
+        p_order_date: filterDate,
+        p_meal_session: filterSession || 'ALL',
+      });
+      if (error) throw error;
+      setBomRequisition(data || null);
+    } catch (err) {
+      toast.error('Lỗi tính dự trù nguyên liệu: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setLoadingBomReq(false);
+    }
+  }, [filterDate, filterSession]);
+
+  useEffect(() => {
+    if (qaTab === 'BOM_REQUISITION') {
+      fetchBomRequisition();
+    }
+  }, [qaTab, fetchBomRequisition]);
 
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [deliveryOrder, setDeliveryOrder] = useState(null);
@@ -260,7 +315,7 @@ export default function ClinicalMealsManager() {
     });
   };
 
-  const fetchBatchTraceData = useCallback(async () => {
+const fetchBatchTraceData = useCallback(async () => {
     try {
       const [pbRes, hbRes] = await Promise.all([
         supabase
@@ -270,7 +325,7 @@ export default function ClinicalMealsManager() {
           .limit(300),
         supabase
           .from('hnm_batches')
-          .select('id, batch_code, batch_type, lot_source_type, production_batch_id, quantity_in, quantity_remaining, unit, inbound_date')
+          .select('batch_id, batch_code, batch_type, lot_source_type, production_batch_id, quantity_in, quantity_remaining, unit, inbound_date, material_name')
           .order('inbound_date', { ascending: false })
           .limit(400),
       ]);
@@ -280,7 +335,6 @@ export default function ClinicalMealsManager() {
       console.error('Lỗi tải danh sách mẻ / mã lô:', err);
     }
   }, []);
-
   const fetchQcAdjustments = useCallback(async (targetDate) => {
     try {
       let query = supabase.from('hnm_meal_adjustments').select('*');
@@ -474,22 +528,29 @@ export default function ClinicalMealsManager() {
     }
   }, [batchOptionsForSelect, selectedBatchId]);
 
-  const handleSelectRowToAssignLot = useCallback(
+const handleSelectRowToAssignLot = useCallback(
     (row) => {
       if (!row) return;
       setQaTab('TRACEABILITY');
+
       if (row.production_batch_id) {
         setSelectedBatchId(row.production_batch_id);
         const lotInfo = lotsByBatchId[row.production_batch_id];
-        if (lotInfo?.realLots?.length > 0) {
-          setRealLotCode(lotInfo.realLots[0].batch_code || '');
+        const existingReal = lotInfo?.realLots?.[0];
+        if (existingReal) {
+          setRealLotCode(existingReal.batch_code || '');
+          const fromCol = String(existingReal.material_name || '').trim();
+          const fromNote = String(existingReal.notes || '').match(/NVL:\s*(.+)/i)?.[1]?.trim() || '';
+          setRealMaterialName(fromCol || fromNote || row.hospital_diet_code || row.diet_code || '');
         } else {
           setRealLotCode('');
+          setRealMaterialName(row.hospital_diet_code || row.diet_code || '');
         }
         toast.info(
-          `Đã chọn mẻ cho ${row.patient_name} (${row.hospital_diet_code || ''}). Nhập mã lô thực tế rồi bấm Gắn / Cập nhật mã lô (giữ nguyên dấu vết các lô cũ).`
+          `Đã chọn mẻ cho ${row.patient_name} (${row.hospital_diet_code || ''}). Nhập mã lô thực tế & tên nguyên liệu rồi bấm Gắn / Cập nhật mã lô.`
         );
       } else {
+        setRealMaterialName(row.hospital_diet_code || row.diet_code || '');
         toast.warning(
           `Dòng của ${row.patient_name} chưa có production_batch_id. Vui lòng chọn mẻ chế biến trong danh sách.`
         );
@@ -505,6 +566,7 @@ export default function ClinicalMealsManager() {
   const handleLinkRealLot = async (e) => {
     e.preventDefault();
     const cleanCode = String(realLotCode || '').trim();
+    const cleanMaterial = String(realMaterialName || '').trim();
     if (!selectedBatchId) {
       toast.warning('Vui lòng chọn mẻ chế biến (production_batch_id).');
       return;
@@ -527,6 +589,7 @@ export default function ClinicalMealsManager() {
         p_qty: qtyVal,
         p_unit: unitVal,
         p_inbound_date: inboundVal,
+        p_material_name: cleanMaterial || null,
       });
 
       if (error) {
@@ -543,6 +606,7 @@ export default function ClinicalMealsManager() {
                 unit: unitVal,
                 inbound_date: inboundVal,
                 production_batch_id: selectedBatchId,
+                material_name: cleanMaterial || null,
               },
             ],
             { onConflict: 'batch_code' }
@@ -550,8 +614,41 @@ export default function ClinicalMealsManager() {
         if (upsertErr) throw upsertErr;
       }
 
-      toast.success(`Đã gắn mã lô thực tế ${cleanCode} vào mẻ chế biến (giữ nguyên dấu vết lô cũ)!`);
+      const { error: ingErr } = await supabase
+        .from('hnm_batch_ingredients')
+        .insert([
+          {
+            production_batch_id: selectedBatchId,
+            batch_code: cleanCode,
+            material_name: cleanMaterial || cleanCode,
+            lot_source_type: 'REAL_INPUT',
+            qty_used: qtyVal,
+            unit: unitVal,
+          },
+        ]);
+
+      if (ingErr && String(ingErr.code) !== '23505') {
+        throw ingErr;
+      }
+
+      if (ingErr && String(ingErr.code) === '23505') {
+        await supabase
+          .from('hnm_batch_ingredients')
+          .update({
+            material_name: cleanMaterial || cleanCode,
+            lot_source_type: 'REAL_INPUT',
+            qty_used: qtyVal,
+            unit: unitVal,
+          })
+          .eq('production_batch_id', selectedBatchId)
+          .ilike('batch_code', cleanCode);
+      }
+
+      toast.success(
+        `Đã gắn lô ${cleanCode}${cleanMaterial ? ` (${cleanMaterial})` : ''} vào mẻ chế biến (giữ nguyên dấu vết lô cũ)!`
+      );
       setRealLotCode('');
+      setRealMaterialName('');
       await fetchBatchTraceData();
     } catch (err) {
       toast.error('Lỗi gắn mã lô: ' + (err?.message || 'Không xác định'));
@@ -559,7 +656,6 @@ export default function ClinicalMealsManager() {
       setLinkingLot(false);
     }
   };
-
   const sendTelegramRawMessage = async (customText) => {
     try {
       await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -585,7 +681,7 @@ export default function ClinicalMealsManager() {
     );
   };
 
-  const handleCreateThreePartyAlert = async (e) => {
+const handleCreateThreePartyAlert = async (e) => {
     e.preventDefault();
     const contentClean = String(swapAlertContent || '').trim();
     if (!contentClean) {
@@ -598,15 +694,16 @@ export default function ClinicalMealsManager() {
     const codeClean = String(swapAlertDietCode || '').trim().toUpperCase();
     const qtyNum = Number(swapAlertQty) || 0;
     const targetDept = swapAlertDept === 'ALL' ? DEPARTMENT_ORDER[0] : swapAlertDept;
+    const targetDate = filterDate || todayIso();
 
     setSavingSwapAlert(true);
     try {
       const payload = {
-        adjustment_date: filterDate || todayIso(),
+        adjustment_date: targetDate,
         department_name: targetDept,
         meal_type: `${sessLabel}${codeClean ? ` [${codeClean}]` : ''} · ${swapAlertType}`,
         quantity: qtyNum,
-        reason: `[CẢNH BÁO 3 BÊN - ${swapAlertType}] ${contentClean}`,
+        reason: `[CẢNH BÁO 3 BÊN - ${swapAlertType}]${codeClean ? ` Mã: ${codeClean} ·` : ''} ${contentClean}`,
       };
 
       const { error } = await supabase.from('hnm_meal_adjustments').insert([payload]);
@@ -614,12 +711,12 @@ export default function ClinicalMealsManager() {
 
       await sendTelegramRawMessage(
         `*[CẢNH BÁO 3 BÊN: ${swapAlertType}]*\n` +
-        `📅 *Ngày:* ${formatDate(payload.adjustment_date)} · *Khung:* ${sessLabel}\n` +
+        `📅 *Ngày:* ${formatDate(targetDate)} · *Khung:* ${sessLabel}\n` +
         `🏥 *Khoa:* ${targetDept}${codeClean ? ` · *Mã CĐ:* \`${codeClean}\`` : ''}\n` +
         `📢 *Nội dung:* ${contentClean}`
       );
 
-      toast.success('Đã phát cảnh báo 3 bên & đồng bộ dữ liệu!');
+      toast.success('Đã phát cảnh báo 3 bên (QA – Bếp – Giao nhận) & gửi Telegram!');
       setSwapAlertContent('');
       setSwapAlertQty(0);
       await fetchMeals();
@@ -629,7 +726,6 @@ export default function ClinicalMealsManager() {
       setSavingSwapAlert(false);
     }
   };
-
   const dateMeals = useMemo(
     () => meals.filter((m) => !filterDate || m.order_date === filterDate),
     [meals, filterDate]
@@ -1074,16 +1170,12 @@ export default function ClinicalMealsManager() {
         recordsToInsert = parsed.records || [];
         detectedOrderDate = parsed.orderDate || filterDate;
         sourceLabel = 'Excel HIS';
-        const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
-        summaryBanner = `Excel HIS ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng)`;
       } else if (lowerName.endsWith('.zip')) {
         const parsed = await parseClinicalPdfOrZipFiles([firstFile]);
         recordsToInsert = parsed.records || [];
         detectedOrderDate = recordsToInsert[0]?.order_date || filterDate;
         sourceLabel = 'ZIP';
         fileCount = parsed.processedPdfCount || 1;
-        const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
-        summaryBanner = `Gói ZIP (${fileCount} phiếu) ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng bệnh nhân)`;
       } else if (lowerName.endsWith('.pdf')) {
         throw new Error('File PDF lẻ vui lòng nhập qua nút "+ Thêm Y lệnh" -> tab "2. Nhập PDF phiếu thêm".');
       } else {
@@ -1094,6 +1186,16 @@ export default function ClinicalMealsManager() {
         throw new Error('Không có dòng y lệnh hợp lệ để nhập.');
       }
 
+      // Tự động lọc trùng trước khi insert
+      const { unique: dedupedRecords, duplicateCount } = dedupeImportedRecords(recordsToInsert);
+      recordsToInsert = dedupedRecords;
+
+      const totalMeals = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+      summaryBanner =
+        sourceLabel === 'ZIP'
+          ? `Gói ZIP (${fileCount} phiếu) ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng bệnh nhân)`
+          : `Excel HIS ngày ${formatDate(detectedOrderDate)}: ${totalMeals} suất (${recordsToInsert.length} dòng)`;
+
       const chunkSize = 200;
       for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
         const { error } = await supabase
@@ -1102,19 +1204,21 @@ export default function ClinicalMealsManager() {
         if (error) throw error;
       }
 
-      const totalMealsImported = recordsToInsert.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
       const deptSet = new Set(recordsToInsert.map((r) => r.department || r.dept).filter(Boolean));
       setReconciliation({
         sourceLabel,
         fileCount,
         orderDate: detectedOrderDate,
         rowCount: recordsToInsert.length,
-        totalMeals: totalMealsImported,
+        totalMeals,
         deptCount: deptSet.size,
         importedAt: new Date().toLocaleTimeString('vi-VN'),
       });
 
       if (detectedOrderDate) setFilterDate(detectedOrderDate);
+      if (duplicateCount > 0) {
+        toast.info(`Đã tự động loại ${duplicateCount} dòng y lệnh trùng lặp.`);
+      }
       toast.success(`Nhập thành công ${summaryBanner}`);
       await fetchMeals();
     } catch (err) {
@@ -1348,9 +1452,10 @@ export default function ClinicalMealsManager() {
     setModalPdfBusy(true);
     try {
       const parsed = await parseClinicalPdfOrZipFiles(modalPdfFiles);
-      const records = parsed.records || [];
-      if (!records.length) throw new Error('Không đọc được dòng y lệnh hợp lệ từ các file PDF đã chọn.');
+      const rawRecords = parsed.records || [];
+      if (!rawRecords.length) throw new Error('Không đọc được dòng y lệnh hợp lệ từ các file PDF đã chọn.');
 
+      const { unique: records, duplicateCount } = dedupeImportedRecords(rawRecords);
       const totalMeals = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
       const { data: insertedRows, error } = await supabase
         .from('hnm_therapeutic_orders')
@@ -1400,6 +1505,9 @@ export default function ClinicalMealsManager() {
         detailSummary: `${fileNamesSummary} (${records.length} dòng BN)`,
       });
 
+      if (duplicateCount > 0) {
+        toast.info(`Đã tự động loại ${duplicateCount} dòng trùng trong nhóm file PDF.`);
+      }
       toast.success(`Đã chèn nối tiếp ${records.length} dòng (${totalMeals} suất) từ ${modalPdfFiles.length} file PDF & báo Telegram!`);
       if (first.order_date) setFilterDate(first.order_date);
       setModalPdfFiles([]);
@@ -1966,6 +2074,17 @@ export default function ClinicalMealsManager() {
               }`}
             >
               4. Truy xuất nguồn gốc ({traceabilityRows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQaTab('BOM_REQUISITION')}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'BOM_REQUISITION'
+                  ? 'bg-indigo-700 text-white shadow-xs'
+                  : 'bg-indigo-50 text-indigo-900 border border-indigo-200 hover:bg-indigo-100'
+              }`}
+            >
+              5. Dự trù NVL theo Định mức ({bomRequisition?.material_summary?.length || 0})
             </button>
           </div>
 
@@ -2571,7 +2690,7 @@ export default function ClinicalMealsManager() {
               onSubmit={handleLinkRealLot}
               className="p-3.5 bg-emerald-50/40 border-b border-emerald-200 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
             >
-              <div className="md:col-span-4">
+              <div className="md:col-span-3">
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                   Chọn mẻ chế biến (production_batch_id)
                 </label>
@@ -2605,7 +2724,20 @@ export default function ClinicalMealsManager() {
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Tên nguyên liệu / Món
+                </label>
+                <input
+                  type="text"
+                  value={realMaterialName}
+                  onChange={(e) => setRealMaterialName(e.target.value)}
+                  placeholder="VD: Gạo tẻ / Ức gà..."
+                  className={INPUT_CLS + ' bg-white text-xs py-1.5'}
+                />
+              </div>
+
+              <div className="md:col-span-2">
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                   Số lượng / Đơn vị
                 </label>
@@ -2622,7 +2754,7 @@ export default function ClinicalMealsManager() {
                     type="text"
                     value={realLotUnit}
                     onChange={(e) => setRealLotUnit(e.target.value)}
-                    className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5 w-20 text-center'}
+                    className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5 w-16 text-center'}
                   />
                 </div>
               </div>
@@ -2676,8 +2808,8 @@ export default function ClinicalMealsManager() {
                             {r.realLots && r.realLots.length > 0 ? (
                               r.realLots.map((lot) => (
                                 <span
-                                  key={lot.id || lot.batch_code}
-                                  title={`Lô thực tế · SL: ${lot.quantity_in || ''} ${lot.unit || ''} · Nhập: ${lot.inbound_date || ''}`}
+                                  key={lot.batch_id || lot.batch_code}
+                                  title={`Lô thực tế · SL: ${lot.quantity_in || ''} ${lot.unit || ''} · Nhập: ${lot.inbound_date || ''}${lot.notes ? ` · ${lot.notes}` : ''}`}
                                   className="inline-flex items-center gap-1 rounded bg-emerald-100 text-emerald-950 border border-emerald-300 px-2 py-0.5 font-mono font-bold text-[11px]"
                                 >
                                   <Tag className="w-3 h-3 text-emerald-700" /> {lot.batch_code}
@@ -2692,7 +2824,7 @@ export default function ClinicalMealsManager() {
                             {r.autoLots &&
                               r.autoLots.map((lot) => (
                                 <span
-                                  key={lot.id || lot.batch_code}
+                                  key={lot.batch_id || lot.batch_code}
                                   title="Mã lô dự phòng tự sinh (chỉ dùng tạm khi chưa có lô nguyên liệu thực tế)"
                                   className="inline-flex items-center gap-1 rounded bg-slate-100 text-slate-700 border border-slate-300 px-2 py-0.5 font-mono font-semibold text-[11px]"
                                 >
@@ -2745,6 +2877,170 @@ export default function ClinicalMealsManager() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {qaTab === 'BOM_REQUISITION' && (
+          <div className="space-y-4 mb-6">
+            <div className="bg-white rounded-2xl border border-indigo-300 shadow-sm overflow-hidden">
+              <div className="bg-indigo-50 px-4 py-3 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Dự trù Nguyên liệu tự động theo Định mức chuẩn ({formatDate(filterDate)} ·{' '}
+                    {filterSession === 'ALL' ? 'Tất cả 6 bữa' : filterSession})
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Tự nhân số suất thực tế (đã trừ suất hủy) với định mức từng món để xuất kho &amp; chia định lượng cho tổ bếp.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-white border border-indigo-200 px-2.5 py-1 text-xs font-bold text-indigo-900">
+                    Tổng suất tính toán: {bomRequisition?.total_portions || 0} suất
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!bomRequisition?.dish_breakdown?.length) {
+                        toast.warning('Chưa có dữ liệu định mức để xuất Excel.');
+                        return;
+                      }
+                      exportBomRequisitionXLSX({
+                        bomRequisition,
+                        filterDate,
+                        filterSession,
+                      });
+                      toast.success('Đã xuất file Excel Dự trù Định mức (.xlsx)!');
+                    }}
+                    disabled={!bomRequisition?.dish_breakdown?.length}
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3.5 py-1.5 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Excel Định mức
+                  </button>
+                  <button
+                    type="button"
+                    onClick={fetchBomRequisition}
+                    disabled={loadingBomReq}
+                    className="rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white px-3.5 py-1.5 text-xs font-bold"
+                  >
+                    {loadingBomReq ? 'Đang tính...' : 'Tính lại dự trù'}
+                  </button>
+                </div>
+              </div>
+
+              {Array.isArray(bomRequisition?.missing_diet_codes) &&
+                bomRequisition.missing_diet_codes.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 flex flex-wrap items-center gap-2">
+                    <span className="font-black text-amber-900">
+                      Cảnh báo mã chế độ chưa khai báo định mức ({bomRequisition.missing_diet_codes.length} mã):
+                    </span>
+                    {bomRequisition.missing_diet_codes.map((mc) => (
+                      <span
+                        key={mc.diet_code}
+                        className="rounded-md bg-white border border-amber-300 px-2 py-0.5 font-mono font-bold text-amber-900"
+                      >
+                        {mc.diet_code} ({mc.portions} suất)
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                <div className="lg:col-span-5 p-4 space-y-2">
+                  <div className="text-xs font-black uppercase text-indigo-900">
+                    1. Tổng hợp Xuất kho theo Nguyên liệu ({bomRequisition?.material_summary?.length || 0} mặt hàng)
+                  </div>
+                  <div className="overflow-x-auto border rounded-xl">
+                    <table className="w-full text-left text-xs whitespace-nowrap">
+                      <thead className="bg-slate-50 border-b text-slate-600 uppercase text-[11px]">
+                        <tr>
+                          <th className="px-3 py-2">Mã NVL</th>
+                          <th className="px-3 py-2">Tên nguyên liệu</th>
+                          <th className="px-3 py-2 text-right">Tổng cần xuất</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {(bomRequisition?.material_summary || []).map((item) => (
+                          <tr key={`${item.material_code}_${item.output_unit}`} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 font-mono font-bold text-slate-700">
+                              {item.material_code}
+                            </td>
+                            <td className="px-3 py-2 font-semibold text-slate-900">
+                              {item.material_name}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-black text-emerald-700">
+                              {Number(item.total_required_qty || 0).toLocaleString('vi-VN')} {item.output_unit}
+                            </td>
+                          </tr>
+                        ))}
+                        {(!bomRequisition?.material_summary ||
+                          bomRequisition.material_summary.length === 0) && (
+                          <tr>
+                            <td colSpan="3" className="py-8 text-center text-slate-400 italic">
+                              Chưa có dữ liệu định mức khớp với y lệnh của ngày/bữa đang chọn.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 p-4 space-y-2">
+                  <div className="text-xs font-black uppercase text-slate-800">
+                    2. Chi tiết Định mức theo Món &amp; Chế độ ăn ({bomRequisition?.dish_breakdown?.length || 0} dòng)
+                  </div>
+                  <div className="overflow-x-auto border rounded-xl max-h-[460px]">
+                    <table className="w-full text-left text-xs whitespace-nowrap">
+                      <thead className="bg-slate-50 border-b text-slate-600 uppercase text-[11px] sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2">Mã CĐ</th>
+                          <th className="px-3 py-2">Tên món</th>
+                          <th className="px-3 py-2">Nguyên liệu</th>
+                          <th className="px-3 py-2 text-right">ĐM/suất</th>
+                          <th className="px-3 py-2 text-center">Số suất</th>
+                          <th className="px-3 py-2 text-right">Khối lượng</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {(bomRequisition?.dish_breakdown || []).map((row, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 font-mono font-bold text-amber-900">
+                              {row.diet_code}
+                            </td>
+                            <td className="px-3 py-2 font-semibold text-slate-800">
+                              {row.dish_name}
+                            </td>
+                            <td className="px-3 py-2 text-slate-700">
+                              <span className="font-mono text-[11px] text-slate-500 mr-1">
+                                [{row.material_code}]
+                              </span>
+                              {row.material_name}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-slate-600">
+                              {row.qty_per_portion} {row.portion_unit}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono font-bold text-blue-800">
+                              {row.portions}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-black text-emerald-700">
+                              {Number(row.required_qty || 0).toLocaleString('vi-VN')} {row.output_unit}
+                            </td>
+                          </tr>
+                        ))}
+                        {(!bomRequisition?.dish_breakdown ||
+                          bomRequisition.dish_breakdown.length === 0) && (
+                          <tr>
+                            <td colSpan="6" className="py-8 text-center text-slate-400 italic">
+                              Chưa có dòng định mức chi tiết cho ngày/bữa đang chọn.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
