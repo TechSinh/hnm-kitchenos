@@ -560,7 +560,7 @@ export default function ClinicalKitchenMobileStandalone() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="h-9 w-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-              <ChefHat className="w-5 h-5"/>
+              <ChefHat className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-black truncate">
@@ -580,12 +580,13 @@ export default function ClinicalKitchenMobileStandalone() {
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
             aria-label="Làm mới"
           >
-<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />          </button>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1.5 text-xs border border-slate-700">
-            <Calendar className="w-3.5 h-3.5 text-amber-400"/>
+            <Calendar className="w-3.5 h-3.5 text-amber-400" />
             <input
               type="date"
               value={selectedDate}
@@ -603,7 +604,7 @@ export default function ClinicalKitchenMobileStandalone() {
                 : 'bg-amber-950 border-amber-500 text-amber-300'
             }`}
           >
-            <Lock className="w-3.5 h-3.5"/>
+            <Lock className="w-3.5 h-3.5" />
             {staffCode ? `Ca bếp: ${staffCode}` : 'Vào ca bếp'}
           </button>
 
@@ -612,7 +613,7 @@ export default function ClinicalKitchenMobileStandalone() {
             onClick={() => openAuthModal('CHANGE_PASS')}
             className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-sky-300"
           >
-            <KeyRound className="w-3.5 h-3.5"/> Đổi mật khẩu
+            <KeyRound className="w-3.5 h-3.5" /> Đổi mật khẩu
           </button>
 
           <button
@@ -620,7 +621,7 @@ export default function ClinicalKitchenMobileStandalone() {
             onClick={() => openAuthModal('FORGOT_PASS')}
             className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-amber-300"
           >
-            <PhoneCall className="w-3.5 h-3.5"/> Đặt lại MK (SĐT)
+            <PhoneCall className="w-3.5 h-3.5" /> Đặt lại MK (SĐT)
           </button>
         </div>
 
@@ -707,7 +708,7 @@ export default function ClinicalKitchenMobileStandalone() {
         </div>
 
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"/>
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
@@ -722,12 +723,17 @@ export default function ClinicalKitchenMobileStandalone() {
               aria-label="Xóa từ khóa"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
             >
-              <X className="w-4 h-4"/>
+              <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        <ThreePartySwapAlertBridge 'Bếp (${staffCode})` : ? B1 B1'} `Bếp actorLabel="{staffCode" defaultSession="{selectedSession}" mode="KITCHEN_MOBILE" onDataChanged="{()" selectedDate="{selectedDate}"> fetchKitchenData(true)}
+        <ThreePartySwapAlertBridge
+          selectedDate={selectedDate}
+          defaultSession={selectedSession}
+          mode="KITCHEN_MOBILE"
+          actorLabel={staffCode ? `Bếp B1 (${staffCode})` : 'Bếp B1'}
+          onDataChanged={() => fetchKitchenData(true)}
         />
 
         <div className="space-y-2.5">
@@ -784,11 +790,11 @@ export default function ClinicalKitchenMobileStandalone() {
                         className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
                       >
                         <span>{busyKey === card.key ? 'Đang lưu...' : stMeta.actionLabel}</span>
-                        <ArrowRight className="w-3.5 h-3.5"/>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     ) : (
                       <span className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 bg-emerald-600 text-white">
-                        <CheckCircle2 className="w-3.5 h-3.5"/>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                         Đã giao
                       </span>
                     )}
@@ -802,9 +808,9 @@ export default function ClinicalKitchenMobileStandalone() {
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900"
                   >
                     {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5"/>
+                      <ChevronUp className="w-3.5 h-3.5" />
                     ) : (
-                      <ChevronDown className="w-3.5 h-3.5"/>
+                      <ChevronDown className="w-3.5 h-3.5" />
                     )}
                     {isExpanded ? 'Thu gọn chi tiết khoa' : `Xem ${deptArr.length} khoa & ghi chú`}
                   </button>
@@ -845,7 +851,7 @@ export default function ClinicalKitchenMobileStandalone() {
           <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-amber-400 p-5 shadow-xl space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-amber-600"/>
+                <ShieldCheck className="w-5 h-5 text-amber-600" />
                 <h2 className="text-sm font-black text-slate-900">
                   {authModalMode === 'LOGIN'
                     ? 'Ca Bếp B1 (BBL01–BBL10 / NVBBL01–NVBBL10)'
@@ -859,7 +865,7 @@ export default function ClinicalKitchenMobileStandalone() {
                 onClick={() => setAuthModalMode(null)}
                 className="p-1 text-slate-400 hover:text-slate-700"
               >
-                <X className="w-4 h-4"/>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
