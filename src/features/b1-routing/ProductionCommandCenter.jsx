@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight, CheckCircle, ChefHat, Loader2, PackageOpen,
   RefreshCw, Truck, Users, X, BarChart3, Calculator, Save,
-  Paperclip, FileSpreadsheet, Printer, Trash2, AlertTriangle, ShieldAlert,
-  LayoutDashboard, BookOpen, Inbox, Filter, Calendar, TrendingUp, TrendingDown, UploadCloud, BookMarked, Ban, History
+  AlertTriangle, LayoutDashboard, BookOpen, Inbox, Calendar,
+  Trash2, BookMarked, Ban, History, Home, ClipboardList, Smartphone
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -39,38 +39,6 @@ const STATUS_FLOW = {
 };
 
 const THREE_STEP_PASS_STATUSES = ['PASS', 'PASSED', 'ĐẠT'];
-
-const CANTEEN_PLAN_ITEMS = [
-  { id: 'rice_lunch', name: 'Cơm trưa căng tin', unit: 'suất', session: 'Trưa', station: 'Tổ bếp cơm', sellingPrice: 40000, defaultCost: 12000 },
-  { id: 'rice_dinner', name: 'Cơm chiều căng tin', unit: 'suất', session: 'Chiều', station: 'Tổ bếp cơm', sellingPrice: 40000, defaultCost: 12000 },
-  { id: 'porridge', name: 'Cháo căng tin cả ngày', unit: 'suất', session: 'Cả ngày', station: 'Tổ bếp cháo', sellingPrice: 15000, alternativePrice: 25000, defaultCost: 4500 },
-  { id: 'noodle_soup', name: 'Bún/Phở căng tin cả ngày', unit: 'suất', session: 'Cả ngày', station: 'Tổ bếp bún - phở', sellingPrice: 40000, defaultCost: 15000 },
-  { id: 'bun_cha', name: 'Bún chả căng tin', unit: 'suất', session: 'Cả ngày', station: 'Tổ bếp bún chả', sellingPrice: 40000, defaultCost: 16000 },
-  { id: 'steamed_bun', name: 'Bánh bao căng tin', unit: 'cái', session: 'Cả ngày', station: 'Tổ bếp bánh bao', sellingPrice: 15000, defaultCost: 5000 },
-];
-
-const CANTEEN_BOM = {
-  rice_lunch: [{ name: 'Gạo tẻ căng tin', quantityPerUnit: 130 / 1000, unit: 'kg', price: 21000 }],
-  rice_dinner: [{ name: 'Gạo tẻ căng tin', quantityPerUnit: 130 / 1000, unit: 'kg', price: 21000 }],
-  porridge: [
-    { name: 'Gạo tẻ nấu cháo', quantityPerUnit: 60 / 1000, unit: 'kg', price: 21000 },
-    { name: 'Thịt heo nạc xay', quantityPerUnit: 20 / 1000, unit: 'kg', price: 110000 },
-  ],
-  noodle_soup: [
-    { name: 'Bún/Phở tươi', quantityPerUnit: 120 / 1000, unit: 'kg', price: 25000 },
-    { name: 'Thịt bò hoặc thịt heo', quantityPerUnit: 50 / 1000, unit: 'kg', price: 180000 },
-    { name: 'Rau thơm', quantityPerUnit: 20 / 1000, unit: 'kg', price: 30000 },
-  ],
-  bun_cha: [
-    { name: 'Bún tươi', quantityPerUnit: 150 / 1000, unit: 'kg', price: 25000 },
-    { name: 'Thịt heo nạc vai', quantityPerUnit: 100 / 1000, unit: 'kg', price: 115000 },
-    { name: 'Rau sống', quantityPerUnit: 50 / 1000, unit: 'kg', price: 30000 },
-  ],
-  steamed_bun: [
-    { name: 'Bột bánh bao', quantityPerUnit: 35 / 1000, unit: 'kg', price: 18000 },
-    { name: 'Thịt nhân bánh bao', quantityPerUnit: 25 / 1000, unit: 'kg', price: 115000 },
-  ],
-};
 
 const CLINICAL_PATHOLOGY_BOM = {
   BT: {
@@ -162,6 +130,14 @@ const CLINICAL_PATHOLOGY_BOM = {
   },
 };
 
+const QUICK_CLINICAL_LINKS = [
+  { label: 'Y lệnh SABL', path: '/clinical-meals', icon: ClipboardList },
+  { label: 'Bếp Bệnh lý (Mobile)', path: '/clinical-kitchen-mobile', icon: Smartphone },
+  { label: 'Giao nhận (Mobile)', path: '/ward-delivery-mobile', icon: Truck },
+  { label: 'Điều chỉnh suất', path: '/meal-adjustment', icon: Calculator },
+  { label: 'Trang chủ ERP', path: '/', icon: Home },
+];
+
 export default function ProductionCommandCenter() {
   const { user } = useAuth();
   return <ProductionCommandCenterPanel key={user?.id || 'anonymous'} userId={user?.id} />;
@@ -170,7 +146,6 @@ export default function ProductionCommandCenter() {
 function ProductionCommandCenterPanel({ userId }) {
   const [activeTab, setActiveTab] = useState('KANBAN');
   const [orders, setOrders] = useState([]);
-  const [productionBatches, setProductionBatches] = useState([]);
   const [departmentAdjustments, setDepartmentAdjustments] = useState([]);
   const [adjustmentsLog, setAdjustmentsLog] = useState([]);
   const [sablDeliveryLogs, setSablDeliveryLogs] = useState([]);
@@ -178,11 +153,9 @@ function ProductionCommandCenterPanel({ userId }) {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [productionScope, setProductionScope] = useState('ALL');
   const [updatingKey, setUpdatingKey] = useState('');
   const [submittingOt, setSubmittingOt] = useState(false);
   const [deliveryGroup, setDeliveryGroup] = useState(null);
-  const [deliveredQty, setDeliveredQty] = useState('');
   const [selectedTherapeuticOrderIds, setSelectedTherapeuticOrderIds] = useState([]);
   const [deliveryGateError, setDeliveryGateError] = useState('');
   const [deliveryIdempotencyKey, setDeliveryIdempotencyKey] = useState('');
@@ -208,7 +181,7 @@ function ProductionCommandCenterPanel({ userId }) {
     }
   }, [ackedAlertIds]);
 
-  const [alertDirectionFilter, setAlertDirectionFilter] = useState('ALL'); // 'ALL' | 'CANCEL' | 'ADD'
+  const [alertDirectionFilter, setAlertDirectionFilter] = useState('ALL');
   const [alertMealFilter, setAlertMealFilter] = useState('ALL');
 
   const [statusRecovery] = useState(() => {
@@ -221,51 +194,28 @@ function ProductionCommandCenterPanel({ userId }) {
   const [pendingStatus, setPendingStatus] = useState(statusRecovery.request);
   const [statusStorageError, setStatusStorageError] = useState(statusRecovery.error);
   const statusInFlight = useRef(false);
-  const overrideInFlight = useRef(false);
-  const [currentRole, setCurrentRole] = useState('');
-  const [overrideGateType, setOverrideGateType] = useState('CCP_TEMPERATURE');
-  const [overrideReason, setOverrideReason] = useState('');
-  const [overrideIdempotencyKey, setOverrideIdempotencyKey] = useState('');
 
-  const [productionPlan, setProductionPlan] = useState({});
-  const [productionCosts, setProductionCosts] = useState({});
   const [therapeuticCosts, setTherapeuticCosts] = useState({});
-  const [costAttachments, setCostAttachments] = useState([]);
-  const [planStream, setPlanStream] = useState('THERAPEUTIC');
-
-  const planLoadedRef = useRef(false);
 
   useEffect(() => {
-    planLoadedRef.current = false;
     let cancelled = false;
     (async () => {
       try {
         const { data, error } = await supabase
           .from('hnm_production_plans')
-          .select('plan_type, item_id, planned_quantity, unit_cost, attachments')
-          .eq('plan_date', selectedDate);
+          .select('plan_type, item_id, unit_cost')
+          .eq('plan_date', selectedDate)
+          .eq('plan_type', 'THERAPEUTIC');
         if (error) throw error;
         if (!cancelled && data && data.length > 0) {
-          const plan = {}, costs = {}, tcosts = {};
-          let attach = [];
+          const tcosts = {};
           data.forEach((row) => {
-            if (row.item_id === '__attachments__') attach = row.attachments || [];
-            else if (row.plan_type === 'GENERAL') {
-              plan[row.item_id] = Number(row.planned_quantity);
-              costs[row.item_id] = Number(row.unit_cost);
-            } else if (row.plan_type === 'THERAPEUTIC') {
-              tcosts[row.item_id] = Number(row.unit_cost);
-            }
+            tcosts[row.item_id] = Number(row.unit_cost);
           });
-          setProductionPlan(plan);
-          setProductionCosts(costs);
           setTherapeuticCosts(tcosts);
-          setCostAttachments(attach);
         }
-        if (!cancelled) planLoadedRef.current = true;
       } catch (err) {
-        console.error('[M7.4] Plan load error:', err);
-        if (!cancelled) planLoadedRef.current = true;
+        console.error('[B1 Clinical] Plan load error:', err);
       }
     })();
     return () => {
@@ -323,48 +273,25 @@ function ProductionCommandCenterPanel({ userId }) {
     return Object.values(map).filter((item) => item.quantity > 0 || ['BT', 'DD', 'HP', 'TM', 'TN'].includes(item.code));
   }, [activeTherapeuticOrders, departmentAdjustments, planSession]);
 
-  const updatePlan = (itemId, quantity) => {
-    setProductionPlan((current) => ({ ...current, [itemId]: Math.max(0, Number(quantity || 0)) }));
-  };
-  const updateProductionCost = (itemId, value) => {
-    setProductionCosts((current) => ({ ...current, [itemId]: Math.max(0, Number(value || 0)) }));
-  };
   const updateTherapeuticCost = (groupCode, value) => {
     setTherapeuticCosts((current) => ({ ...current, [groupCode]: Math.max(0, Number(value || 0)) }));
   };
 
-  const saveProductionPlan = async () => {
+  const getTherapeuticCost = useCallback(
+    (groupCode) => Number(therapeuticCosts[groupCode] ?? CLINICAL_PATHOLOGY_BOM[groupCode]?.defaultCost ?? 11500),
+    [therapeuticCosts]
+  );
+
+  const saveClinicalPlan = async () => {
     try {
-      const rows = [];
-      Object.entries(productionPlan).forEach(([id, q]) =>
-        rows.push({
-          plan_date: selectedDate,
-          plan_type: 'GENERAL',
-          item_id: id,
-          planned_quantity: Number(q) || 0,
-          unit_cost: Number(productionCosts[id]) || 0,
-          attachments: [],
-        })
-      );
-      clinicalSummaryByGroup.forEach((grp) =>
-        rows.push({
-          plan_date: selectedDate,
-          plan_type: 'THERAPEUTIC',
-          item_id: grp.code,
-          planned_quantity: Number(grp.quantity) || 0,
-          unit_cost: Number(therapeuticCosts[grp.code] ?? CLINICAL_PATHOLOGY_BOM[grp.code]?.defaultCost ?? 0),
-          attachments: [],
-        })
-      );
-      if (costAttachments.length > 0)
-        rows.push({
-          plan_date: selectedDate,
-          plan_type: 'GENERAL',
-          item_id: '__attachments__',
-          planned_quantity: 0,
-          unit_cost: 0,
-          attachments: costAttachments,
-        });
+      const rows = clinicalSummaryByGroup.map((grp) => ({
+        plan_date: selectedDate,
+        plan_type: 'THERAPEUTIC',
+        item_id: grp.code,
+        planned_quantity: Number(grp.quantity) || 0,
+        unit_cost: Number(therapeuticCosts[grp.code] ?? CLINICAL_PATHOLOGY_BOM[grp.code]?.defaultCost ?? 0),
+        attachments: [],
+      }));
 
       if (rows.length > 0) {
         const { error } = await supabase
@@ -372,43 +299,13 @@ function ProductionCommandCenterPanel({ userId }) {
           .upsert(rows, { onConflict: 'plan_date,plan_type,item_id' });
         if (error) throw error;
       }
-      toast.success(`Đã lưu dự toán Căng tin & Chốt định mức SABL ngày ${selectedDate}`);
+      toast.success(`Đã chốt định mức Suất ăn Bệnh lý ngày ${selectedDate}`);
     } catch (error) {
-      toast.error(`Không lưu được kế hoạch: ${error?.message || 'Lỗi kết nối'}`);
+      toast.error(`Không lưu được định mức SABL: ${error?.message || 'Lỗi kết nối'}`);
     }
   };
 
-  const getCanteenCost = useCallback(
-    (itemId) => Number(productionCosts[itemId] ?? CANTEEN_PLAN_ITEMS.find((item) => item.id === itemId)?.defaultCost ?? 0),
-    [productionCosts]
-  );
-
-  const getTherapeuticCost = useCallback(
-    (groupCode) => Number(therapeuticCosts[groupCode] ?? CLINICAL_PATHOLOGY_BOM[groupCode]?.defaultCost ?? 11500),
-    [therapeuticCosts]
-  );
-
-  const canteenTotals = useMemo(() => {
-    const ingredients = {};
-    let totalCost = 0;
-    let totalRevenue = 0;
-    let totalMeals = 0;
-    CANTEEN_PLAN_ITEMS.forEach((item) => {
-      const quantity = Number(productionPlan[item.id] || 0);
-      totalMeals += quantity;
-      totalCost += quantity * getCanteenCost(item.id);
-      totalRevenue += quantity * item.sellingPrice;
-      (CANTEEN_BOM[item.id] || []).forEach((ingredient) => {
-        const amount = quantity * ingredient.quantityPerUnit;
-        const key = `${ingredient.name} (${ingredient.unit})`;
-        ingredients[key] = (ingredients[key] || 0) + amount;
-      });
-    });
-    return { ingredients, totalCost, totalRevenue, grossProfit: totalRevenue - totalCost, totalMeals };
-  }, [productionPlan, getCanteenCost]);
-
   const therapeuticTotals = useMemo(() => {
-    const ingredients = {};
     let totalCost = 0;
     let totalRevenue = 0;
     let totalMeals = 0;
@@ -417,19 +314,9 @@ function ProductionCommandCenterPanel({ userId }) {
       totalMeals += quantity;
       totalCost += quantity * getTherapeuticCost(grp.code);
       totalRevenue += Number(grp.exactRevenue || 0);
-      const bomList = CLINICAL_PATHOLOGY_BOM[grp.code]?.ingredients || [];
-      bomList.forEach((ingredient) => {
-        const key = `${ingredient.name} (${ingredient.unit})`;
-        ingredients[key] = (ingredients[key] || 0) + quantity * ingredient.quantityPerUnit;
-      });
     });
-    return { ingredients, totalCost, totalRevenue, grossProfit: totalRevenue - totalCost, totalMeals };
+    return { totalCost, totalRevenue, grossProfit: totalRevenue - totalCost, totalMeals };
   }, [clinicalSummaryByGroup, getTherapeuticCost]);
-
-  const handleSyncFromClinical = async () => {
-    await fetchOrders();
-    toast.success('Đã đồng bộ thành công số liệu thực nấu & lịch sử biến động mới nhất từ Y lệnh QC!');
-  };
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -445,13 +332,6 @@ function ProductionCommandCenterPanel({ userId }) {
       const loadedOrders = data || [];
       setOrders(loadedOrders);
 
-      const { data: batchData, error: batchError } = await supabase
-        .from('production_batches')
-        .select('*')
-        .eq('batch_date', selectedDate);
-      if (batchError) throw new Error(`Lệnh nấu Bếp B1: ${batchError.message}`);
-      setProductionBatches((batchData || []).filter((batch) => !batch.therapeutic_recipe_id));
-
       const { data: adjData, error: adjError } = await supabase
         .from('hnm_meal_adjustments')
         .select('*')
@@ -459,6 +339,7 @@ function ProductionCommandCenterPanel({ userId }) {
       if (!adjError && adjData) {
         setDepartmentAdjustments(adjData);
       }
+
       const { data: logData, error: logError } = await supabase
         .from('hnm_meal_adjustments')
         .select('*')
@@ -481,10 +362,14 @@ function ProductionCommandCenterPanel({ userId }) {
     } catch (error) {
       setFetchError(error.message || 'Lỗi không xác định');
       setOrders([]);
-      setProductionBatches([]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSyncFromClinical = async () => {
+    await fetchOrders();
+    toast.success('Đã đồng bộ số liệu y lệnh & biến động Suất ăn Bệnh lý mới nhất!');
   };
 
   useEffect(() => {
@@ -494,27 +379,18 @@ function ProductionCommandCenterPanel({ userId }) {
         supabase
           .channel('clinical-production-sync')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_therapeutic_orders' }, fetchOrders),
-      { label: 'Y lệnh sản xuất realtime', onReconnect: fetchOrders }
-    );
-    const unsubBatch = subscribeWithRetry(
-      () =>
-        supabase
-          .channel('general-production-sync')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, fetchOrders),
-      { label: 'Mẻ nấu realtime', onReconnect: fetchOrders }
+      { label: 'Y lệnh bệnh lý realtime', onReconnect: fetchOrders }
     );
     const unsubQa = subscribeWithRetry(
       () =>
         supabase
           .channel('production-qa-gate-sync')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_ccp_logs' }, fetchOrders)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_three_step_inspections' }, fetchOrders)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'ccp_soft_gate_overrides' }, fetchOrders),
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'hnm_three_step_inspections' }, fetchOrders),
       { label: 'QA gate realtime', onReconnect: fetchOrders }
     );
     return () => {
       unsubClinical();
-      unsubBatch();
       unsubQa();
     };
   }, [selectedDate]);
@@ -552,10 +428,6 @@ function ProductionCommandCenterPanel({ userId }) {
   };
 
   const handleQuickCancelOrder = async (group) => {
-    if (group.key.startsWith('GENERAL__')) {
-      toast.error('Không hỗ trợ xóa mẻ nấu chung ở đây.');
-      return;
-    }
     const idsToCancel = group.orders.map((o) => o.id);
     if (idsToCancel.length === 0) return;
 
@@ -578,75 +450,21 @@ function ProductionCommandCenterPanel({ userId }) {
   };
 
   const handleClearAllAdjustments = async () => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử điều chỉnh Zalo trong ngày để đưa số liệu về mức gốc HIS không?')) return;
+    if (!window.confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử điều chỉnh trong ngày để đưa số liệu về mức gốc HIS không?')) return;
     try {
       const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', selectedDate);
       if (error) throw error;
-      toast.success('Đã xóa toàn bộ biến động Zalo, số liệu đã về mức gốc!');
+      toast.success('Đã xóa toàn bộ biến động, số liệu đã về mức gốc!');
       await fetchOrders();
     } catch (err) {
       toast.error('Lỗi xóa biến động: ' + err.message);
     }
   };
 
-  const groups = useMemo(() => groupTherapeuticOrders(activeTherapeuticOrders), [activeTherapeuticOrders]);
-  const generalGroups = useMemo(
-    () =>
-      productionBatches.map((batch) => {
-        const batchText = `${batch.target_floor || batch.delivery_floor || batch.destination || batch.notes || ''}`.toLowerCase();
-        const serviceText = `${batch.service_type || batch.customer_type || batch.notes || batch.destination || ''}`.toLowerCase();
-        const floor =
-          batchText.includes('tầng 4') || batchText.includes('floor_4') || batchText.includes('4')
-            ? 'FLOOR_4'
-            : batchText.includes('tầng 2') || batchText.includes('floor_2')
-            ? 'FLOOR_2'
-            : 'ALL';
-        const serviceType =
-          serviceText.includes('vip') || serviceText.includes('y bác sĩ') || serviceText.includes('cán bộ')
-            ? 'VIP_STAFF'
-            : serviceText.includes('khách') || serviceText.includes('customer')
-            ? 'CUSTOMER'
-            : 'NORMAL_PATIENT';
-        const mealText = `${batch.dish_name || ''}`.toLowerCase();
-        const mealCategory =
-          mealText.includes('bún') || mealText.includes('phở')
-            ? 'BUN_PHO'
-            : mealText.includes('cháo')
-            ? 'CHAO'
-            : mealText.includes('nước dùng') || mealText.includes('nước lèo') || mealText.includes('súp')
-            ? 'BROTH'
-            : 'RICE';
-        return {
-          key: `GENERAL__${batch.batch_id || batch.id}`,
-          session: batch.deadline ? `Hạn chế biến ${String(batch.deadline).slice(0, 5)}` : 'Cơm bán phần',
-          diet: batch.dish_name || 'Món nấu chung',
-          status: normalizeStatus(batch.status),
-          scope: floor,
-          serviceType,
-          mealCategory,
-          quantity: Number(batch.target_qty || batch.quantity || 0),
-          orders: [
-            {
-              id: batch.batch_id || batch.id,
-              patient_name: batch.dish_name || 'Món nấu chung',
-              room_bed: batch.destination || batch.delivery_point || 'Tầng 2/Tầng 4',
-              department: batch.unit || 'Suất',
-            },
-          ],
-        };
-      }),
-    [productionBatches]
+  const clinicalGroups = useMemo(
+    () => groupTherapeuticOrders(activeTherapeuticOrders).filter((group) => group.orders.length > 0),
+    [activeTherapeuticOrders]
   );
-
-  const combinedGroups = useMemo(() => [...groups, ...generalGroups], [groups, generalGroups]);
-  const scopeItems = useMemo(() => {
-    if (productionScope === 'THERAPEUTIC') return groups.filter((group) => group.orders.length > 0);
-    if (productionScope === 'FLOOR_2' || productionScope === 'FLOOR_4')
-      return generalGroups.filter((group) => group.scope === productionScope);
-    if (productionScope.startsWith('SERVICE_'))
-      return generalGroups.filter((group) => group.serviceType === productionScope.replace('SERVICE_', ''));
-    return combinedGroups;
-  }, [combinedGroups, generalGroups, groups, productionScope]);
 
   const sendTherapeuticStatus = async (request, isRetry) => {
     if (statusInFlight.current || !statusStorageKey || statusStorageError) return;
@@ -672,16 +490,14 @@ function ProductionCommandCenterPanel({ userId }) {
       });
       setPendingStatus(null);
       if (request.status === 'DELIVERED') {
-        setDeliveryGroup((current) =>
-          current && !current.key.startsWith('GENERAL__') && current.productionBatchId === request.batchId ? null : current
-        );
+        setDeliveryGroup((current) => (current && current.productionBatchId === request.batchId ? null : current));
         setDeliveryGateError('');
       }
       toast.success(
         request.status === 'PREPARING'
-          ? 'Đã bắt đầu mẻ lâm sàng và xuất nguyên liệu theo BOM, FEFO.'
+          ? 'Đã bắt đầu mẻ bệnh lý và xuất nguyên liệu theo BOM, FEFO.'
           : request.status === 'DELIVERED'
-          ? `Đã bàn giao ${request.orderIds.length} suất lâm sàng.`
+          ? `Đã bàn giao ${request.orderIds.length} suất bệnh lý.`
           : 'Đã cập nhật trạng thái đóng khay.'
       );
       await fetchOrders();
@@ -705,26 +521,6 @@ function ProductionCommandCenterPanel({ userId }) {
 
   const updateGroupStatus = async (group, status) => {
     setUpdatingKey(group.key);
-    if (group.key.startsWith('GENERAL__')) {
-      const batch = productionBatches.find((item) => group.key === `GENERAL__${item.batch_id || item.id}`);
-      if (!batch) {
-        setUpdatingKey('');
-        toast.error('Không xác định được mẻ sản xuất');
-        return;
-      }
-      const { error } = await supabase
-        .from('production_batches')
-        .update({ status })
-        .eq('batch_id', batch.batch_id || batch.id);
-      setUpdatingKey('');
-      if (error) {
-        toast.error(`Không cập nhật được lệnh nấu: ${error.message}`);
-      } else {
-        toast.success(`Đã chuyển ${group.diet} sang ${STATUS_FLOW[status].label.toLowerCase()}`);
-        await fetchOrders();
-      }
-      return;
-    }
     if (!group.productionBatchId || group.batchLinkMismatch) {
       setUpdatingKey('');
       toast.error('Chưa có mẻ B1 khớp tuyệt đối với chế độ ăn; không thể đưa vào sản xuất.');
@@ -747,12 +543,8 @@ function ProductionCommandCenterPanel({ userId }) {
 
   const recordThreeStepInspections = useCallback(
     async (group) => {
-      const isGeneral = group.key.startsWith('GENERAL__');
-      const batchRecord = isGeneral
-        ? productionBatches.find((b) => `GENERAL__${b.batch_id || b.id}` === group.key)
-        : null;
-      const batchUuid = isGeneral ? batchRecord?.id : group.productionBatchId;
-      const dishName = group.diet || group.orders?.[0]?.patient_name || 'Món ăn';
+      const batchUuid = group.productionBatchId;
+      const dishName = group.diet || group.orders?.[0]?.patient_name || 'Suất ăn bệnh lý';
 
       const rows = [1, 2, 3].map((step) => ({
         step_type: step,
@@ -773,14 +565,11 @@ function ProductionCommandCenterPanel({ userId }) {
       }
       return true;
     },
-    [productionBatches, userId]
+    [userId]
   );
 
   const handleNextStatus = async (group) => {
-    if (
-      !group.key.startsWith('GENERAL__') &&
-      (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)
-    ) {
+    if (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current) {
       toast.error('Cần xử lý yêu cầu lâm sàng đang chờ hoặc lỗi lưu trữ trước khi tiếp tục.');
       return;
     }
@@ -793,15 +582,8 @@ function ProductionCommandCenterPanel({ userId }) {
     }
 
     if (nextStatus === 'DELIVERED') {
-      const isGeneral = group.key.startsWith('GENERAL__');
-      const batchRecord = isGeneral
-        ? productionBatches.find((b) => `GENERAL__${b.batch_id || b.id}` === group.key)
-        : null;
-
-      const ccpBatchKey = isGeneral
-        ? batchRecord?.batch_id || batchRecord?.id || group.key.replace('GENERAL__', '')
-        : group.productionBatchId;
-      const batchUuid = isGeneral ? batchRecord?.id : group.productionBatchId;
+      const ccpBatchKey = group.productionBatchId;
+      const batchUuid = group.productionBatchId;
 
       const { data: ccpCheck, error: ccpError } = await supabase
         .from('hnm_cooking_ccp_logs')
@@ -843,32 +625,9 @@ function ProductionCommandCenterPanel({ userId }) {
 
       setDeliveryGateError('');
       setDeliveryIdempotencyKey(crypto.randomUUID());
-      setOverrideReason('');
-      setOverrideIdempotencyKey(crypto.randomUUID());
-      try {
-        const {
-          data: { user },
-          error: userError,
-        } = await supabase.auth.getUser();
-        if (userError) throw userError;
-        if (user) {
-          const { data, error } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
-          if (error) throw error;
-          setCurrentRole(data?.role || '');
-        } else {
-          setCurrentRole('');
-        }
-      } catch (error) {
-        setCurrentRole('');
-        toast.error(`Không xác định được vai trò để mở khóa QA: ${error.message}`);
-      }
-
       setDeliveryGroup(group);
-      setDeliveredQty(String(group.quantity || group.orders.length));
       setSelectedTherapeuticOrderIds(
-        group.key.startsWith('GENERAL__')
-          ? []
-          : group.orders.filter((order) => normalizeStatus(order.status) === 'PACKAGED').map((order) => order.id)
+        group.orders.filter((order) => normalizeStatus(order.status) === 'PACKAGED').map((order) => order.id)
       );
       return;
     }
@@ -876,48 +635,16 @@ function ProductionCommandCenterPanel({ userId }) {
     await updateGroupStatus(group, nextStatus);
   };
 
-  const confirmDelivery = async (fromOverride = false) => {
-    if (overrideInFlight.current && !fromOverride) return;
-    if (
-      !deliveryGroup.key.startsWith('GENERAL__') &&
-      (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)
-    ) {
+  const confirmDelivery = async () => {
+    if (!deliveryGroup) return;
+    if (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current) {
       toast.error('Cần xử lý yêu cầu lâm sàng đang chờ trước khi bàn giao.');
-      return;
-    }
-    const quantity = Number(deliveredQty);
-    if (deliveryGroup.key.startsWith('GENERAL__') && (!quantity || quantity <= 0)) {
-      toast.error('Nhập số lượng thực tế đã bàn giao');
-      return;
-    }
-    setUpdatingKey(deliveryGroup.key);
-    if (deliveryGroup.key.startsWith('GENERAL__')) {
-      const batch = productionBatches.find((item) => deliveryGroup.key === `GENERAL__${item.batch_id || item.id}`);
-      if (!batch) {
-        setUpdatingKey('');
-        toast.error('Không xác định được mẻ sản xuất');
-        return;
-      }
-      const { error } = await supabase.rpc('fn_deliver_production_batch', {
-        p_batch_id: batch.batch_id || batch.id,
-        p_delivered_qty: quantity,
-        p_idempotency_key: deliveryIdempotencyKey,
-      });
-      setUpdatingKey('');
-      if (!error) {
-        toast.success(`Đã bàn giao ${quantity} ${deliveryGroup.orders[0]?.department || 'suất'}`);
-        setDeliveryGroup(null);
-        await fetchOrders();
-        return;
-      }
-      setDeliveryGateError(error.message);
-      toast.error(`Không bàn giao được lệnh nấu: ${error.message}`);
       return;
     }
     if (!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch) {
       setUpdatingKey('');
       setDeliveryGateError('Chế độ ăn chưa khớp tuyệt đối với một món trong danh mục; chưa thể tạo mẻ và giao suất.');
-      toast.error('Không thể giao suất lâm sàng khi chưa có mẻ Bếp B1 hợp lệ.');
+      toast.error('Không thể giao suất bệnh lý khi chưa có mẻ Bếp B1 hợp lệ.');
       return;
     }
     const ids = selectedTherapeuticOrderIds;
@@ -926,67 +653,13 @@ function ProductionCommandCenterPanel({ userId }) {
       toast.error('Chọn ít nhất một y lệnh đã đóng gói để bàn giao.');
       return;
     }
-    await sendTherapeuticStatus({ batchId: deliveryGroup.productionBatchId, orderIds: ids, status: 'DELIVERED', key: crypto.randomUUID() }, false);
-  };
-
-  const handleOverrideAndDeliver = async () => {
-    if (!deliveryGroup) return;
-    if (overrideInFlight.current || statusInFlight.current) return;
-    if (
-      !deliveryGroup.key.startsWith('GENERAL__') &&
-      (pendingStatus || statusStorageError || !statusStorageKey || statusInFlight.current)
-    ) {
-      toast.error('Cần xử lý yêu cầu lâm sàng đang chờ trước khi mở khóa QA.');
-      return;
-    }
-    if (
-      !deliveryGroup.key.startsWith('GENERAL__') &&
-      (!deliveryGroup.productionBatchId || deliveryGroup.batchLinkMismatch || selectedTherapeuticOrderIds.length === 0)
-    ) {
-      toast.error('Chọn ít nhất một y lệnh đã đóng gói thuộc mẻ hợp lệ trước khi mở khóa QA.');
-      return;
-    }
-    if (!['ADMIN', 'CHEF'].includes(currentRole)) {
-      toast.error('Chỉ ADMIN hoặc CHEF được mở khóa tạm thời.');
-      return;
-    }
-    if (overrideReason.trim().length < 10) {
-      toast.error('Nhập lý do mở khóa ít nhất 10 ký tự.');
-      return;
-    }
-    const batchId = deliveryGroup.key.startsWith('GENERAL__')
-      ? productionBatches.find((item) => deliveryGroup.key === `GENERAL__${item.batch_id || item.id}`)?.batch_id ||
-        productionBatches.find((item) => deliveryGroup.key === `GENERAL__${item.batch_id || item.id}`)?.id
-      : deliveryGroup.productionBatchId;
-    if (!batchId) {
-      toast.error('Không xác định được mẻ sản xuất.');
-      return;
-    }
-    overrideInFlight.current = true;
-    setUpdatingKey(deliveryGroup.key);
-    try {
-      const { error } = await supabase.rpc('fn_override_batch_qa_gate', {
-        p_batch_id: batchId,
-        p_gate_type: overrideGateType,
-        p_override_reason: overrideReason.trim(),
-        p_idempotency_key: overrideIdempotencyKey,
-      });
-      if (error) throw error;
-      toast.success('Đã ghi nhận mở khóa tạm thời có thời hạn 30 phút.');
-      setDeliveryGateError('');
-      await confirmDelivery(true);
-    } catch (error) {
-      toast.error(`Không thể mở khóa tạm thời: ${error.message}`);
-    } finally {
-      overrideInFlight.current = false;
-      setUpdatingKey('');
-    }
+    await sendTherapeuticStatus({ batchId: deliveryGroup.productionBatchId, orderIds: ids, status: 'DELIVERED', key: deliveryIdempotencyKey || crypto.randomUUID() }, false);
   };
 
   const renderKanbanBoard = () => (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4 items-start">
       {Object.entries(STATUS_FLOW).map(([statusKey, status]) => {
-        const columnGroups = scopeItems.filter((group) => group.status === statusKey);
+        const columnGroups = clinicalGroups.filter((group) => group.status === statusKey);
         const totalCount = columnGroups.reduce((sum, group) => sum + (group.quantity || group.orders.length), 0);
         const StatusIcon = status.icon;
 
@@ -1009,46 +682,36 @@ function ProductionCommandCenterPanel({ userId }) {
                   className={`bg-white rounded-xl p-4 shadow-sm border border-slate-200 border-l-4 ${status.color} hover:shadow-md transition-shadow group relative`}
                 >
                   <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {!group.key.startsWith('GENERAL__') && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickCancelOrder(group)}
-                        className="p-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200"
-                        title="Báo hủy / Xóa suất này"
-                      >
-                        <Ban size={13} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleQuickCancelOrder(group)}
+                      className="p-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200"
+                      title="Báo hủy / Xóa suất này"
+                    >
+                      <Ban size={13} />
+                    </button>
                   </div>
 
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0 pr-4">
                       <h3 className="font-bold text-slate-800 text-[15px] leading-snug truncate">{group.diet}</h3>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {group.serviceType && (
-                          <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                            {group.serviceType === 'VIP_STAFF' ? 'VIP' : group.serviceType === 'CUSTOMER' ? 'KHÁCH' : 'BỆNH NHÂN'}
-                          </span>
-                        )}
-                        {group.mealCategory && (
-                          <span className="inline-flex rounded bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
-                            {{ RICE: 'CƠM', CHAO: 'CHÁO', BUN_PHO: 'BÚN/PHỞ', BROTH: 'NƯỚC DÙNG' }[group.mealCategory]}
-                          </span>
-                        )}
-                      </div>
+                      {group.session && (
+                        <p className="mt-1 text-[11px] font-semibold text-sky-700">{group.session}</p>
+                      )}
                     </div>
-                    <div className="flex shrink-0 flex-col items-center justify-center rounded-lg bg-slate-50 border border-slate-100 px-2.5 py-1.5 text-slate-700">
+                    <div className="flex shrink-0 flex-col items-center justify-center rounded-lg bg-rose-50 border border-rose-100 px-2.5 py-1.5 text-rose-700">
                       <span className="text-base font-black leading-none">{group.quantity || group.orders.length}</span>
-                      <span className="text-[9px] font-bold text-slate-400 mt-0.5">SUẤT</span>
+                      <span className="text-[9px] font-bold text-rose-400 mt-0.5">SUẤT</span>
                     </div>
                   </div>
 
-                  {group.orders.length > 1 && (
+                  {group.orders.length > 0 && (
                     <div className="mt-3 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                       <div className="flex items-center gap-1 truncate">
                         <Users size={12} className="shrink-0 text-slate-400" />
                         <span className="truncate">
-                          {group.orders[0].patient_name} + {group.orders.length - 1} người
+                          {group.orders[0].patient_name}
+                          {group.orders.length > 1 ? ` + ${group.orders.length - 1} người` : ''}
                         </span>
                       </div>
                     </div>
@@ -1059,12 +722,11 @@ function ProductionCommandCenterPanel({ userId }) {
                       onClick={() => handleNextStatus(group)}
                       disabled={
                         updatingKey === group.key ||
-                        (!group.key.startsWith('GENERAL__') &&
-                          (!group.productionBatchId ||
-                            group.batchLinkMismatch ||
-                            pendingStatus ||
-                            statusStorageError ||
-                            !statusStorageKey))
+                        !group.productionBatchId ||
+                        group.batchLinkMismatch ||
+                        pendingStatus ||
+                        statusStorageError ||
+                        !statusStorageKey
                       }
                       className="mt-3 min-h-[44px] w-full flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs sm:text-sm font-black text-slate-800 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-50 transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
                     >
@@ -1077,7 +739,7 @@ function ProductionCommandCenterPanel({ userId }) {
 
               {columnGroups.length === 0 &&
                 (loading ? (
-                  <LoadingState rows={2} variant="card" label="Đang tải mẻ..." />
+                  <LoadingState rows={2} variant="card" label="Đang tải mẻ bệnh lý..." />
                 ) : (
                   <EmptyState icon={Inbox} title="Trống" size="sm" />
                 ))}
@@ -1089,9 +751,6 @@ function ProductionCommandCenterPanel({ userId }) {
   );
 
   const renderPlanningTab = () => {
-    const isTherapeutic = planStream === 'THERAPEUTIC';
-    const currentTotals = isTherapeutic ? therapeuticTotals : canteenTotals;
-
     return (
       <div className="space-y-6 animate-fadeIn pb-10">
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
@@ -1130,177 +789,87 @@ function ProductionCommandCenterPanel({ userId }) {
           </div>
         </div>
 
-        <div className="flex bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm max-w-lg mx-auto">
-          <button
-            type="button"
-            onClick={() => setPlanStream('THERAPEUTIC')}
-            className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition-all ${
-              isTherapeutic ? 'bg-rose-100 text-rose-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'
-            }`}
-          >
-            Suất ăn Bệnh lý (Chốt theo HIS)
-          </button>
-          <button
-            type="button"
-            onClick={() => setPlanStream('GENERAL')}
-            className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition-all ${
-              !isTherapeutic ? 'bg-sky-100 text-sky-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'
-            }`}
-          >
-            Kinh doanh Căng tin (Dự trù bán)
-          </button>
-        </div>
-
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
           <div className="xl:col-span-2 space-y-6">
             <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap justify-between items-center gap-2">
                 <h2 className="font-bold text-slate-800 flex items-center gap-2">
-                  <Calculator className="h-5 w-5 text-sky-600" />
-                  {isTherapeutic
-                    ? 'Tổng hợp Suất ăn Bệnh lý theo Nhóm bệnh lý & Định mức Tiết chế (Không dùng BOM căng tin)'
-                    : 'Bảng dự trù món bán lẻ Căng tin (Tầng 2 / Tầng 4)'}
+                  <Calculator className="h-5 w-5 text-rose-600" />
+                  Tổng hợp Suất ăn Bệnh lý theo Nhóm bệnh lý &amp; Định mức Tiết chế (HIS)
                 </h2>
-                {isTherapeutic && (
-                  <div className="flex items-center gap-2">
-                    {departmentAdjustments.length > 0 && (
-                      <button
-                        onClick={handleClearAllAdjustments}
-                        className="flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1 rounded-lg text-xs font-bold border border-rose-200 transition"
-                      >
-                        <Trash2 size={14} /> Xóa toàn bộ biến động ({departmentAdjustments.length})
-                      </button>
-                    )}
-                    <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-800">
-                      Tổng y lệnh thực nấu: {therapeuticTotals.totalMeals} suất
-                    </span>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  {departmentAdjustments.length > 0 && (
+                    <button
+                      onClick={handleClearAllAdjustments}
+                      className="flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1 rounded-lg text-xs font-bold border border-rose-200 transition"
+                    >
+                      <Trash2 size={14} /> Xóa toàn bộ biến động ({departmentAdjustments.length})
+                    </button>
+                  )}
+                  <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-800">
+                    Tổng y lệnh thực nấu: {therapeuticTotals.totalMeals} suất
+                  </span>
+                </div>
               </div>
 
               <div className="overflow-x-auto">
-                {isTherapeutic ? (
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-100 text-xs uppercase text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="px-4 py-3">Nhóm chế độ bệnh lý (HIS)</th>
-                        <th className="px-4 py-3 text-center w-24">SL Y lệnh</th>
-                        <th className="px-4 py-3 text-right">Doanh thu HIS</th>
-                        <th className="px-4 py-3 text-right w-32">Food Cost/SP</th>
-                        <th className="px-4 py-3 text-right text-emerald-700">Tổng Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {clinicalSummaryByGroup.map((grp) => {
-                        const qty = Number(grp.quantity || 0);
-                        const cost = getTherapeuticCost(grp.code);
-                        const totalCost = qty * cost;
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-100 text-xs uppercase text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-3">Nhóm chế độ bệnh lý (HIS)</th>
+                      <th className="px-4 py-3 text-center w-24">SL Y lệnh</th>
+                      <th className="px-4 py-3 text-right">Doanh thu HIS</th>
+                      <th className="px-4 py-3 text-right w-32">Food Cost/SP</th>
+                      <th className="px-4 py-3 text-right text-emerald-700">Tổng Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {clinicalSummaryByGroup.map((grp) => {
+                      const qty = Number(grp.quantity || 0);
+                      const cost = getTherapeuticCost(grp.code);
+                      const totalCost = qty * cost;
 
-                        return (
-                          <tr key={grp.code} className="hover:bg-slate-50 transition-colors">
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-2">
-                                <span className={`rounded border px-2 py-0.5 font-mono text-xs font-black ${grp.badgeColor}`}>
-                                  {grp.code}
-                                </span>
-                                <span className="font-bold text-slate-800">{grp.name}</span>
-                              </div>
-                              <div className="text-xs text-slate-500 mt-1">
-                                {grp.station}
-                                {grp.subCodes.size > 0 && ` • Mã con: ${Array.from(grp.subCodes).join(', ')}`}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="inline-block rounded-lg bg-rose-50 border border-rose-200 px-3 py-1 font-black text-rose-700">
-                                {qty}
+                      return (
+                        <tr key={grp.code} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <span className={`rounded border px-2 py-0.5 font-mono text-xs font-black ${grp.badgeColor}`}>
+                                {grp.code}
                               </span>
-                            </td>
-                            <td className="px-4 py-3 text-right font-bold text-sky-700">
-                              {grp.exactRevenue.toLocaleString('vi-VN')}
-                            </td>
-                            <td className="px-4 py-3">
-                              <input
-                                type="number"
-                                min="0"
-                                step="100"
-                                value={therapeuticCosts[grp.code] ?? ''}
-                                placeholder={Math.round(cost).toLocaleString('vi-VN')}
-                                onChange={(e) => updateTherapeuticCost(grp.code, e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right font-bold text-emerald-600 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none placeholder:text-slate-300"
-                              />
-                            </td>
-                            <td className="px-4 py-3 text-right font-black text-emerald-700 bg-emerald-50/30">
-                              {totalCost > 0 ? totalCost.toLocaleString('vi-VN') : '-'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                ) : (
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-100 text-xs uppercase text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="px-4 py-3 w-1/3">Tên món căng tin</th>
-                        <th className="px-4 py-3 text-center w-24">Dự trù bán</th>
-                        <th className="px-4 py-3 text-right">Giá bán lẻ</th>
-                        <th className="px-4 py-3 text-right w-32">Food Cost/SP</th>
-                        <th className="px-4 py-3 text-right text-emerald-700">Tổng Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {CANTEEN_PLAN_ITEMS.map((item) => {
-                        const qty = Number(productionPlan[item.id] || 0);
-                        const cost = getCanteenCost(item.id);
-                        const totalCost = qty * cost;
-
-                        return (
-                          <tr key={item.id} className="hover:bg-slate-50 transition-colors group">
-                            <td className="px-4 py-3">
-                              <div className="font-bold text-slate-800">{item.name}</div>
-                              <div className="text-xs text-slate-500 mt-0.5">
-                                {item.session} • {item.station}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="relative">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  value={productionPlan[item.id] || ''}
-                                  onChange={(e) => updatePlan(item.id, e.target.value)}
-                                  className="w-full rounded-lg border-2 border-slate-300 px-2 py-1.5 text-center font-black text-sky-700 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none transition-all"
-                                  placeholder="0"
-                                />
-                                <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold pointer-events-none">
-                                  {item.unit}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-right font-semibold text-slate-600">
-                              {item.sellingPrice.toLocaleString('vi-VN')}
-                            </td>
-                            <td className="px-4 py-3">
-                              <input
-                                type="number"
-                                min="0"
-                                step="100"
-                                value={productionCosts[item.id] ?? ''}
-                                placeholder={Math.round(cost).toLocaleString('vi-VN')}
-                                onChange={(e) => updateProductionCost(item.id, e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right font-bold text-emerald-600 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none placeholder:text-slate-300"
-                              />
-                            </td>
-                            <td className="px-4 py-3 text-right font-black text-emerald-700 bg-emerald-50/30">
-                              {totalCost > 0 ? totalCost.toLocaleString('vi-VN') : '-'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
+                              <span className="font-bold text-slate-800">{grp.name}</span>
+                            </div>
+                            <div className="text-xs text-slate-500 mt-1">
+                              {grp.station}
+                              {grp.subCodes.size > 0 && ` • Mã con: ${Array.from(grp.subCodes).join(', ')}`}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <span className="inline-block rounded-lg bg-rose-50 border border-rose-200 px-3 py-1 font-black text-rose-700">
+                              {qty}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-sky-700">
+                            {grp.exactRevenue.toLocaleString('vi-VN')}
+                          </td>
+                          <td className="px-4 py-3">
+                            <input
+                              type="number"
+                              min="0"
+                              step="100"
+                              value={therapeuticCosts[grp.code] ?? ''}
+                              placeholder={Math.round(cost).toLocaleString('vi-VN')}
+                              onChange={(e) => updateTherapeuticCost(grp.code, e.target.value)}
+                              className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right font-bold text-emerald-600 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none placeholder:text-slate-300"
+                            />
+                          </td>
+                          <td className="px-4 py-3 text-right font-black text-emerald-700 bg-emerald-50/30">
+                            {totalCost > 0 ? totalCost.toLocaleString('vi-VN') : '-'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </section>
           </div>
@@ -1310,37 +879,35 @@ function ProductionCommandCenterPanel({ userId }) {
               <div className="bg-slate-800 p-4 text-white">
                 <h3 className="font-bold flex items-center gap-2">
                   <BarChart3 className="w-5 h-5 text-sky-400" />
-                  {isTherapeutic ? 'Tổng kết Tài chính SABL (HIS)' : 'Tổng kết Dự toán Căng tin'}
+                  Tổng kết Tài chính SABL (HIS)
                 </h3>
               </div>
               <div className="p-5 space-y-4">
                 <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                   <span className="text-slate-500 font-semibold text-sm">Tổng Food Cost:</span>
                   <span className="text-2xl font-black text-emerald-600">
-                    {Math.round(currentTotals.totalCost).toLocaleString('vi-VN')} đ
+                    {Math.round(therapeuticTotals.totalCost).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
                 <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                  <span className="text-slate-500 font-semibold text-sm">
-                    {isTherapeutic ? 'Doanh thu chốt HIS:' : 'Doanh thu kỳ vọng:'}
-                  </span>
+                  <span className="text-slate-500 font-semibold text-sm">Doanh thu chốt HIS:</span>
                   <span className="text-xl font-bold text-sky-600">
-                    {Math.round(currentTotals.totalRevenue).toLocaleString('vi-VN')} đ
+                    {Math.round(therapeuticTotals.totalRevenue).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500 font-semibold text-sm">Lãi gộp:</span>
                   <span className="text-lg font-bold text-amber-600">
-                    {Math.round(currentTotals.grossProfit).toLocaleString('vi-VN')} đ
+                    {Math.round(therapeuticTotals.grossProfit).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
               </div>
               <div className="p-4 bg-slate-50 border-t border-slate-200 space-y-3">
                 <button
-                  onClick={saveProductionPlan}
+                  onClick={saveClinicalPlan}
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-base font-bold text-white hover:bg-sky-700 shadow-md transition-all"
                 >
-                  <Save className="h-5 w-5" /> LƯU KẾ HOẠCH NGÀY
+                  <Save className="h-5 w-5" /> LƯU ĐỊNH MỨC BỆNH LÝ
                 </button>
               </div>
             </section>
@@ -1352,13 +919,33 @@ function ProductionCommandCenterPanel({ userId }) {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      {/* Thanh điều hướng nhanh sang các phân hệ bệnh lý & trang chủ */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm">
+        <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1">
+          Điều hướng nhanh:
+        </span>
+        {QUICK_CLINICAL_LINKS.map((item) => {
+          const LinkIcon = item.icon;
+          return (
+            <a
+              key={item.path}
+              href={item.path}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 transition"
+            >
+              <LinkIcon className="h-3.5 w-3.5 text-sky-600" />
+              {item.label}
+            </a>
+          );
+        })}
+      </div>
+
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-black text-slate-800">
-            <ChefHat className="h-8 w-8 text-sky-600" /> Điều hành Bếp B1
+            <ChefHat className="h-8 w-8 text-rose-600" /> Điều hành Bếp Bệnh lý (B1)
           </h1>
           <p className="mt-1 text-sm text-slate-500 font-medium">
-            Điều phối Suất ăn Bệnh lý (HIS) & Kinh doanh Căng tin cho Bệnh viện Bạch Mai CS2
+            Chuyên biệt Suất ăn Bệnh lý theo Y lệnh HIS cho Bệnh viện Bạch Mai CS2
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -1381,9 +968,9 @@ function ProductionCommandCenterPanel({ userId }) {
             onClick={handleSyncFromClinical}
             disabled={loading}
             className="flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-sm font-bold shadow-sm disabled:opacity-50 transition"
-            title="Đồng bộ ngay số liệu thực nấu và lịch sử hủy từ QC"
+            title="Đồng bộ ngay số liệu thực nấu và lịch sử biến động bệnh lý"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Đồng bộ từ Y lệnh QC
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Đồng bộ Y lệnh SABL
           </button>
           <button
             onClick={fetchOrders}
@@ -1399,18 +986,18 @@ function ProductionCommandCenterPanel({ userId }) {
         <button
           onClick={() => setActiveTab('KANBAN')}
           className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${
-            activeTab === 'KANBAN' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+            activeTab === 'KANBAN' ? 'border-rose-600 text-rose-700' : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <LayoutDashboard size={18} /> Bảng điều phối (Kanban)
+          <LayoutDashboard size={18} /> Bảng điều phối Bệnh lý (Kanban)
         </button>
         <button
           onClick={() => setActiveTab('PLANNING')}
           className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-colors ${
-            activeTab === 'PLANNING' ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+            activeTab === 'PLANNING' ? 'border-rose-600 text-rose-700' : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Calculator size={18} /> Lập kế hoạch & Dự toán
+          <Calculator size={18} /> Lập kế hoạch &amp; Định mức SABL
         </button>
       </div>
 
@@ -1425,7 +1012,7 @@ function ProductionCommandCenterPanel({ userId }) {
                       <AlertTriangle className="h-3.5 w-3.5" /> BIẾN ĐỘNG MỚI ({adjustmentsLog.length} MỤC)
                     </span>
                     <span className="text-xs sm:text-sm font-black text-rose-950">
-                      Tổng thực nấu hiện tại: {totalActiveClinicalQty} suất
+                      Tổng thực nấu bệnh lý: {totalActiveClinicalQty} suất
                     </span>
                   </div>
                   <p className="text-xs text-rose-900 font-medium">
@@ -1452,14 +1039,14 @@ function ProductionCommandCenterPanel({ userId }) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase text-slate-500">KPI Chất lượng & Định lượng</span>
+                  <span className="text-xs font-bold uppercase text-slate-500">KPI Chất lượng &amp; Định lượng</span>
                   <span className="rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-black text-emerald-800">
                     Trọng số {sablKpi.qualityWeight}%
                   </span>
                 </div>
                 <div className="mt-2 flex items-baseline justify-between">
                   <span className="text-2xl font-black text-emerald-600">{sablKpi.qualityRate}%</span>
-                  <span className="text-xs text-slate-500">Mục tiêu: 100% (CCP & Kiểm thực 3 bước)</span>
+                  <span className="text-xs text-slate-500">Mục tiêu: 100% (CCP &amp; Kiểm thực 3 bước)</span>
                 </div>
               </div>
 
@@ -1511,7 +1098,7 @@ function ProductionCommandCenterPanel({ userId }) {
 
             <section
               id="b1-alert-board"
-              aria-label="Thông báo biến động suất ăn cho Bếp B1"
+              aria-label="Thông báo biến động suất ăn bệnh lý"
               className="rounded-2xl border-2 border-amber-300 bg-white shadow-sm overflow-hidden scroll-mt-4"
             >
               <div className="bg-amber-50/90 px-3.5 py-3 border-b border-amber-200 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -1522,13 +1109,22 @@ function ProductionCommandCenterPanel({ userId }) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h2 className="text-sm sm:text-base font-black text-slate-900">
-                        Thông báo biến động Bếp B1 ({selectedDate})
+                        Thông báo biến động Bệnh lý ({selectedDate})
                       </h2>
                       <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
                         Thực nấu: {totalActiveClinicalQty} suất
                       </span>
                       <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                        {adjustmentsLog.filter((a, i) => !ackedAlertIds.includes(a.id || `${a.adjustment_date || ''}__${a.department_name || ''}__${a.meal_type || ''}__${a.quantity || 0}__${a.created_at || i}`)).length} chưa xác nhận
+                        {
+                          adjustmentsLog.filter(
+                            (a, i) =>
+                              !ackedAlertIds.includes(
+                                a.id ||
+                                  `${a.adjustment_date || ''}__${a.department_name || ''}__${a.meal_type || ''}__${a.quantity || 0}__${a.created_at || i}`
+                              )
+                          ).length
+                        }{' '}
+                        chưa xác nhận
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 mt-0.5">
@@ -1610,7 +1206,9 @@ function ProductionCommandCenterPanel({ userId }) {
                   }
 
                   return visibleAlerts.map((adj, idx) => {
-                    const rowKey = adj.id || `${adj.adjustment_date || ''}__${adj.department_name || ''}__${adj.meal_type || ''}__${adj.quantity || 0}__${adj.created_at || idx}`;
+                    const rowKey =
+                      adj.id ||
+                      `${adj.adjustment_date || ''}__${adj.department_name || ''}__${adj.meal_type || ''}__${adj.quantity || 0}__${adj.created_at || idx}`;
                     const q = Number(adj.quantity) || 0;
                     const isCancel = q < 0;
                     const isAdd = q > 0;
@@ -1627,10 +1225,10 @@ function ProductionCommandCenterPanel({ userId }) {
                           isAcked
                             ? 'border-slate-200 bg-slate-50/70 opacity-75'
                             : isCancel
-                              ? 'border-rose-300 bg-rose-50/60'
-                              : isAdd
-                                ? 'border-emerald-300 bg-emerald-50/60'
-                                : 'border-amber-200 bg-amber-50/40'
+                            ? 'border-rose-300 bg-rose-50/60'
+                            : isAdd
+                            ? 'border-emerald-300 bg-emerald-50/60'
+                            : 'border-amber-200 bg-amber-50/40'
                         }`}
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1641,8 +1239,8 @@ function ProductionCommandCenterPanel({ userId }) {
                                   isCancel
                                     ? 'bg-rose-600 text-white'
                                     : isAdd
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-amber-600 text-white'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-amber-600 text-white'
                                 }`}
                               >
                                 {q > 0 ? `BỔ SUNG +${q} SUẤT` : q < 0 ? `HỦY ${q} SUẤT` : 'ĐỔI CHẾ ĐỘ'}
@@ -1689,69 +1287,10 @@ function ProductionCommandCenterPanel({ userId }) {
               </div>
             </section>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-              {[
-                { label: 'Tổ bếp cơm', keys: ['rice_lunch', 'rice_dinner'], tone: 'bg-sky-50 border-sky-200 text-sky-900' },
-                { label: 'Tổ bếp cháo', keys: ['porridge'], tone: 'bg-amber-50 border-amber-200 text-amber-900' },
-                { label: 'Tổ bún - phở', keys: ['noodle_soup'], tone: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
-                { label: 'Tổ bún chả', keys: ['bun_cha'], tone: 'bg-indigo-50 border-indigo-200 text-indigo-900' },
-                { label: 'Tổ bánh bao', keys: ['steamed_bun'], tone: 'bg-rose-50 border-rose-200 text-rose-900' },
-              ].map((st) => {
-                const plannedQty = st.keys.reduce((acc, k) => acc + (Number(productionPlan[k]) || 0), 0);
-                return (
-                  <div
-                    key={st.label}
-                    className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 shadow-2xs ${st.tone}`}
-                  >
-                    <span className="text-xs font-extrabold truncate">{st.label}</span>
-                    <span className="text-xs font-mono font-black bg-white/85 px-2 py-0.5 rounded-md border border-black/10">
-                      {plannedQty} suất
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
-              <div className="flex flex-wrap items-center gap-1">
-                {[
-                  ['ALL', 'Tất cả'],
-                  ['THERAPEUTIC', 'Bệnh lý'],
-                  ['FLOOR_2', 'Tầng 2'],
-                  ['FLOOR_4', 'Tầng 4'],
-                ].map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setProductionScope(value)}
-                    className={`rounded-lg px-4 py-2 text-sm font-bold transition ${
-                      productionScope === value ? 'bg-sky-100 text-sky-800' : 'text-slate-500 hover:bg-slate-100'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-                <Filter size={16} className="text-slate-400" />
-                <select
-                  value={productionScope.startsWith('SERVICE_') ? productionScope : ''}
-                  onChange={(e) => setProductionScope(e.target.value || 'ALL')}
-                  className="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer"
-                >
-                  <option value="">Phân loại chung...</option>
-                  <option value="SERVICE_NORMAL_PATIENT">Bệnh nhân thường</option>
-                  <option value="SERVICE_CUSTOMER">Khách hàng</option>
-                  <option value="SERVICE_VIP_STAFF">VIP y bác sĩ</option>
-                </select>
-              </div>
-            </div>
-
-            {loading && !scopeItems.length ? (
-              <LoadingState rows={4} variant="card" label="Đang tải mẻ sản xuất..." />
+            {loading && !clinicalGroups.length ? (
+              <LoadingState rows={4} variant="card" label="Đang tải mẻ bệnh lý..." />
             ) : fetchError ? (
-              <ErrorState title="Không tải được dữ liệu Bếp B1" message={fetchError} onRetry={fetchOrders} />
+              <ErrorState title="Không tải được dữ liệu Bệnh lý Bếp B1" message={fetchError} onRetry={fetchOrders} />
             ) : (
               <>
                 {renderKanbanBoard()}
@@ -1759,7 +1298,7 @@ function ProductionCommandCenterPanel({ userId }) {
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-6">
                   <div className="bg-amber-50 px-5 py-3.5 border-b border-amber-200 flex items-center justify-between">
                     <h3 className="font-bold text-amber-900 flex items-center gap-2">
-                      <History className="w-5 h-5 text-amber-600" /> Nhật ký Biến động & Hủy suất từ QC / Zalo ({selectedDate})
+                      <History className="w-5 h-5 text-amber-600" /> Nhật ký Biến động &amp; Hủy suất Bệnh lý ({selectedDate})
                     </h3>
                     <span className="text-xs font-bold bg-amber-200 text-amber-900 px-3 py-1 rounded-xl">
                       {adjustmentsLog.length} thay đổi ghi nhận
@@ -1769,11 +1308,11 @@ function ProductionCommandCenterPanel({ userId }) {
                     <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
                       <thead className="bg-slate-50 border-b text-slate-600 text-xs uppercase">
                         <tr>
-                          <th className="px-4 py-3">Thời gian ghi nhận (Ngày, Giờ, Phút)</th>
+                          <th className="px-4 py-3">Thời gian ghi nhận</th>
                           <th className="px-4 py-3">Khoa lâm sàng</th>
                           <th className="px-4 py-3">Loại bữa / Chế độ</th>
                           <th className="px-4 py-3 text-center">Biến động số lượng</th>
-                          <th className="px-4 py-3">Lý do & Chi tiết từ QC</th>
+                          <th className="px-4 py-3">Lý do &amp; Chi tiết</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y text-xs">
@@ -1785,7 +1324,11 @@ function ProductionCommandCenterPanel({ userId }) {
                             <td className="px-4 py-3 font-bold text-slate-800">{adj.department_name}</td>
                             <td className="px-4 py-3 font-semibold text-sky-700">{adj.meal_type}</td>
                             <td className="px-4 py-3 text-center">
-                              <span className={`inline-block px-2.5 py-1 rounded-lg font-black ${Number(adj.quantity) < 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                              <span
+                                className={`inline-block px-2.5 py-1 rounded-lg font-black ${
+                                  Number(adj.quantity) < 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                                }`}
+                              >
                                 {adj.quantity} suất
                               </span>
                             </td>
@@ -1795,7 +1338,7 @@ function ProductionCommandCenterPanel({ userId }) {
                         {adjustmentsLog.length === 0 && (
                           <tr>
                             <td colSpan="5" className="text-center py-10 text-slate-400 italic">
-                              Chưa có biến động hoặc lệnh hủy nào được QC gửi sang trong ngày {selectedDate}.
+                              Chưa có biến động hoặc lệnh hủy bệnh lý nào trong ngày {selectedDate}.
                             </td>
                           </tr>
                         )}
@@ -1816,14 +1359,14 @@ function ProductionCommandCenterPanel({ userId }) {
           <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
               <h3 className="flex items-center gap-2 font-bold">
-                <BookOpen className="h-5 w-5 text-sky-400" /> Tra cứu Quy chuẩn SOP / Hướng dẫn Bếp B1
+                <BookOpen className="h-5 w-5 text-sky-400" /> Tra cứu Quy chuẩn SOP / Hướng dẫn Bệnh lý
               </h3>
               <button onClick={() => setShowSopModal(false)} aria-label="Đóng">
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="p-5 overflow-y-auto flex-1">
-              <SopQuickReference context="Điều hành nấu Bếp B1" />
+              <SopQuickReference context="Điều hành suất ăn bệnh lý Bếp B1" />
             </div>
             <div className="border-t bg-slate-50 p-4 flex justify-end">
               <button
@@ -1842,7 +1385,7 @@ function ProductionCommandCenterPanel({ userId }) {
           <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
               <h3 className="flex items-center gap-2 font-bold">
-                <Truck className="h-5 w-5 text-emerald-400" /> Xác nhận bàn giao
+                <Truck className="h-5 w-5 text-emerald-400" /> Xác nhận bàn giao bệnh lý
               </h3>
               <button onClick={() => setDeliveryGroup(null)} disabled={Boolean(updatingKey)} aria-label="Đóng">
                 <X className="h-5 w-5" />
@@ -1853,60 +1396,43 @@ function ProductionCommandCenterPanel({ userId }) {
                 <p className="font-bold text-slate-800">{deliveryGroup.diet}</p>
                 <p className="text-xs text-sky-700">{deliveryGroup.session}</p>
                 <p className="mt-1 text-sm text-slate-500">Tổng y lệnh: {deliveryGroup.orders.length} suất</p>
-                {deliveryGroup.quantity > 0 && (
-                  <p className="mt-1 text-sm font-bold text-slate-700">Khối lượng: {deliveryGroup.quantity}</p>
+                {deliveryGateError && (
+                  <p className="mt-2 text-xs font-semibold text-rose-600">{deliveryGateError}</p>
                 )}
               </div>
-              {deliveryGroup.key.startsWith('GENERAL__') ? (
-                <label className="block text-center text-xs font-bold uppercase text-slate-600">
-                  Số lượng thực tế đã giao
-                  <input
-                    type="number"
-                    min="1"
-                    max={Number(deliveryGroup.quantity) || undefined}
-                    value={deliveredQty}
-                    onChange={(event) => {
-                      setDeliveredQty(event.target.value);
-                      setDeliveryIdempotencyKey(crypto.randomUUID());
-                    }}
-                    className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-center text-2xl font-black text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </label>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-xs font-bold uppercase text-slate-600">
-                    Chọn các y lệnh đã đóng gói ({selectedTherapeuticOrderIds.length})
-                  </p>
-                  <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-3">
-                    {deliveryGroup.orders.map((order) => {
-                      const packaged = normalizeStatus(order.status) === 'PACKAGED';
-                      return (
-                        <label
-                          key={order.id}
-                          className={`flex items-start gap-2 text-sm ${packaged ? 'text-slate-700' : 'text-slate-400'}`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedTherapeuticOrderIds.includes(order.id)}
-                            disabled={!packaged || Boolean(updatingKey)}
-                            onChange={(event) => {
-                              setSelectedTherapeuticOrderIds((current) =>
-                                event.target.checked
-                                  ? [...current, order.id]
-                                  : current.filter((id) => id !== order.id)
-                              );
-                            }}
-                            className="mt-1"
-                          />
-                          <span>
-                            {order.patient_name} · {order.room_bed} · {order.department}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase text-slate-600">
+                  Chọn các y lệnh đã đóng gói ({selectedTherapeuticOrderIds.length})
+                </p>
+                <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-3">
+                  {deliveryGroup.orders.map((order) => {
+                    const packaged = normalizeStatus(order.status) === 'PACKAGED';
+                    return (
+                      <label
+                        key={order.id}
+                        className={`flex items-start gap-2 text-sm ${packaged ? 'text-slate-700' : 'text-slate-400'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedTherapeuticOrderIds.includes(order.id)}
+                          disabled={!packaged || Boolean(updatingKey)}
+                          onChange={(event) => {
+                            setSelectedTherapeuticOrderIds((current) =>
+                              event.target.checked
+                                ? [...current, order.id]
+                                : current.filter((id) => id !== order.id)
+                            );
+                          }}
+                          className="mt-1"
+                        />
+                        <span>
+                          {order.patient_name} · {order.room_bed} · {order.department}
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
             </div>
             <div className="flex justify-end gap-2 border-t bg-slate-50 p-4">
               <button
