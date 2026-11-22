@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
+import { vietnamDate } from '../../utils/vietnamDate.mjs';
+
+export default function OperationsAlerts() {
+  const { role } = useAuth();
+  const [incidents, setIncidents] = useState([]);
+  const [updates, setUpdates] = useState([]);
+  const [checks, setChecks] = useState([]);
+  const [errors, setErrors] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  
+  const canSeeIncidents = ['ADMIN', 'QA', 'CHEF', 'WAREHOUSE'].includes(role);
+  const canSeeChecks = ['ADMIN', 'QA', 'WAREHOUSE'].includes(role);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const failures = [];
+      
+      if (canSeeIncidents) {
+        const [incidentResult, updateResult] = await Promise.all([
+          supabase.from('hnm_food_safety_incidents').select('id,location,description,status,reported_at').eq('status','EMERGENCY_ACTIVE'),
+          supabase.from('hnm_food_safety_incident_updates').select('incident_id,note,created_at').order('created_at',{ ascending: false })
+        ]);
+        if (incidentResult.error || updateResult.error) failures.push(`Sự cố: ${(incidentResult.error || updateResult.error).message}`);
+        else if (active) { setIncidents(incidentResult.data || []); setUpdates(updateResult.data || []); }
+      }
+      
+      if (canSeeChecks) {
+        const result = await supabase.from('hnm_storage_checks').select('location,check_date,shift').order('created_at',{ ascending: false }).limit(200);
+        if (result.error) failures.push(`Nhật ký kho: ${result.error.message}`);
+        else if (active) setChecks(result.data || []);
+      }
+      
+      if (active) { setErrors(failures); setLoaded(true); }
+    };
+    
+    load();
+    const timer = setInterval(() => { setNow(Date.now()); load(); }, 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [canSeeIncidents, canSeeChecks]);
+
+  const today = vietnamDate();
+  const locations = [...new Set(checks.map(item => item.location))];
+
+  if (!canSeeIncidents && !canSeeChecks) return null;
+
+  return (
+    <section className="mb-6 space-y-3 rounded-xl border bg-white p-5">
+      <h2 className="font-bold">Sự cố ATTP & nhắc ca kho</h2>
+      <p className="text-sm text-slate-600">Chỉ cập nhật khi mở Dashboard; không gửi nhắc nền.</p>
+      
+      {!loaded && <p role="status">Đang tải dữ liệu vận hành…</p>}
+      {errors.map(error => <p role="alert" key={error} className="text-red-700">{error}</p>)}
+      
+      {loaded && canSeeIncidents && !errors.some(error => error.startsWith('Sự cố:')) && (
+        <div>
+          <h3 className="font-semibold">Sự cố khẩn cấp <Link className="text-blue-700" to="/qa-incidents">Xem sổ</Link></h3>
+          {incidents.filter(item => item.status === 'EMERGENCY_ACTIVE').map(item => {
+            const latest = updates.filter(entry => entry.incident_id === item.id).sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+            const overdue = now - Date.parse(latest?.created_at || item.reported_at) > 15 * 60000;
+            return <p key={item.id} className={overdue ? 'text-red-700' : ''}>{item.location}: {item.description} — {overdue ? 'Quá 15 phút chưa cập nhật' : 'Đang theo dõi'}{latest && ` · ${latest.note}`}</p>;
+          })}
+          {!errors.length && incidents.filter(item => item.status === 'EMERGENCY_ACTIVE').length === 0 && <p className="text-sm">Không có sự cố khẩn cấp đang mở.</p>}
+        </div>
+      )}
+      
+      {loaded && canSeeChecks && !errors.some(error => error.startsWith('Nhật ký kho:')) && (
+        <div>
+          <h3 className="font-semibold">Nhật ký kho ngày {today} <Link className="text-blue-700" to="/storage-monitor">Ghi nhật ký</Link></h3>
+          <p className="text-sm text-slate-600">Chỉ đối chiếu kho/tủ xuất hiện trong 200 nhật ký gần nhất; không phải danh mục đầy đủ và không có giờ chốt ca.</p>
+          {locations.map(location => (
+            <p key={location}>{location}: {['SHIFT_MORNING','SHIFT_AFTERNOON'].filter(shift => !checks.some(item => item.location === location && item.check_date === today && item.shift === shift)).map(shift => shift === 'SHIFT_MORNING' ? 'chưa thấy ca sáng' : 'chưa thấy ca chiều').join(', ') || 'đã thấy cả hai ca'}</p>
+          ))}
+          {!locations.length && <p className="text-sm">Chưa có kho/tủ trong danh sách nhật ký gần đây.</p>}
+        </div>
+      )}
+    </section>
+  );
+}

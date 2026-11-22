@@ -31,7 +31,8 @@ const PatientManager = lazy(() => import('./features/clinical-meals/PatientManag
 const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/ClinicalMealsManager'));
 const MobileWardDeliveryView = lazy(() => import('./features/clinical-meals/MobileWardDeliveryView'));
 const StandaloneWardDeliveryPage = lazy(() => import('./features/clinical-meals/StandaloneWardDeliveryPage'));
-const MealPortionAdjustment = lazy(() => import('./features/clinical-meals/MealPortionAdjustment'));
+const MealPortionAdjustment = lazy(() => import('./features/qa/MealPortionAdjustment'));
+const ClinicalKitchenMobileStandalone = lazy(() => import('./features/kitchen/ClinicalKitchenMobileStandalone'));
 const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
 const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
 
@@ -141,6 +142,23 @@ export default function App() {
                   {/* 🚚 ROUTE ĐỘC LẬP TRÊN ĐIỆN THOẠI CHO 10 NV GIAO NHẬN HNM_GN01..HNM_GN10 (KHÔNG CẦN ĐĂNG NHẬP) */}
                   <Route path="/ward-delivery-mobile" element={<StandaloneWardDeliveryPage />} />
 
+                  {/* 🍳 CÁC ROUTE BẾP & BỆNH LÝ ĐỘC LẬP (KHÔNG CẦN ĐĂNG NHẬP, KHÔNG PHỤ THUỘC QUYỀN ADMIN) */}
+                  <Route path="/clinical-kitchen-mobile" element={<ClinicalKitchenMobileStandalone />} />
+                  <Route path="/kitchen-production" element={<KitchenProduction />} />
+                  <Route path="/dishes-bom" element={<DishBomManager />} />
+                  <Route path="/waste" element={<WasteManager />} />
+                  <Route path="/dishes" element={<DishBomManager />} />
+                  <Route path="/b1-routing" element={<ProductionCommandCenter />} />
+                  <Route path="/food-preparation" element={<FoodPreparationLog />} />
+                  <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
+                  <Route path="/ward-delivery" element={<MobileWardDeliveryView />} />
+                  <Route path="/patients" element={<PatientManager />} />
+                  <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
+                  <Route path="/diets" element={<DietsPage />} />
+                  <Route path="/menu-manager" element={<MenuManager />} />
+                  <Route path="/drinks" element={<DrinkRecipeManager />} />
+                  <Route path="/menu-plan" element={<MenuOptimizationModule />} />
+
                   <Route element={<ProtectedRoute />}>
                     <Route element={<MainLayout />}>
                       <Route index element={<ExecutiveDashboard />} />
@@ -165,23 +183,7 @@ export default function App() {
                       <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
                       <Route path="/products" element={<ProductManager />} />
 
-                      {/* 2. NHÓM SẢN XUẤT & BẾP */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'BEP', 'QA']} />}>
-                        <Route path="/kitchen-production" element={<KitchenProduction />} />
-                        <Route path="/dishes-bom" element={<DishBomManager />} />
-                        <Route path="/waste" element={<WasteManager />} />
-                        <Route path="/dishes" element={<DishBomManager />} />
-                        <Route path="/b1-routing" element={<ProductionCommandCenter />} />
-                        <Route path="/food-preparation" element={<FoodPreparationLog />} />
-                        <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
-                        <Route path="/ward-delivery" element={<MobileWardDeliveryView />} />
-                        <Route path="/patients" element={<PatientManager />} />
-                        <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
-                        <Route path="/diets" element={<DietsPage />} />
-                        <Route path="/menu-manager" element={<MenuManager />} />
-                        <Route path="/drinks" element={<DrinkRecipeManager />} />
-                        <Route path="/menu-plan" element={<MenuOptimizationModule />} />
-                      </Route>
+                      {/* 2. NHÓM SẢN XUẤT & BẾP ĐÃ ĐƯA RA ROUTE ĐỘC LẬP BÊN NGOÀI (KHÔNG CẦN ĐĂNG NHẬP) */}
 
                       {/* 3. NHÓM QUẢN LÝ KHO */}
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO', 'KETOAN']} />}>
