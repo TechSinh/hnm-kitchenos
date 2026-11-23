@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Repeat, CheckCircle2, Send, Building2, Clock, Utensils,
   ShieldAlert, RefreshCw, Sparkles, ChevronDown, ChevronUp
@@ -29,10 +29,9 @@ export default function ThreePartySwapAlertBridge({
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [hasUserToggledCollapse, setHasUserToggledCollapse] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => mode === 'KITCHEN_MOBILE');
+  const userToggledRef = useRef(false);
 
-  // Form nhanh dành cho QA / Quản lý tổ Bệnh lý trên máy tính
   const [changeType, setChangeType] = useState('DISH_SWAP');
   const [deptName, setDeptName] = useState(() =>
     defaultDept && defaultDept !== 'ALL' ? defaultDept : (HOSPITAL_DEPARTMENTS[0]?.name || 'Khoa Tai mũi họng (CSNB)')
@@ -89,18 +88,18 @@ export default function ThreePartySwapAlertBridge({
       if (error) throw error;
       const decoded = (data || []).map(decodeChangeRecord);
       setRecords(decoded);
-      if (!hasUserToggledCollapse) {
-        setCollapsed(decoded.length >= 4);
+      if (!userToggledRef.current) {
+        setCollapsed(mode === 'KITCHEN_MOBILE' ? decoded.length >= 1 : decoded.length >= 4);
       }
     } catch (err) {
       console.error('Lỗi tải luồng Đổi món / Biến động:', err);
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [effectiveDate, hasUserToggledCollapse]);
+  }, [effectiveDate, mode]);
 
   useEffect(() => {
-    setHasUserToggledCollapse(false);
+    userToggledRef.current = false;
     loadDayChanges(false);
     const channel = supabase
       .channel(`swap-alert-bridge-${effectiveDate}`)
@@ -114,6 +113,11 @@ export default function ThreePartySwapAlertBridge({
       supabase.removeChannel(channel);
     };
   }, [effectiveDate, loadDayChanges]);
+
+  const handleToggleCollapse = () => {
+    userToggledRef.current = true;
+    setCollapsed((prev) => !prev);
+  };
 
   const visibleChanges = useMemo(() => {
     return records.filter((item) => {
@@ -225,50 +229,70 @@ export default function ThreePartySwapAlertBridge({
     }
   };
 
+  const isKitchenCompact = mode === 'KITCHEN_MOBILE';
+
   return (
-    <section className="rounded-2xl border-2 border-purple-200 bg-white shadow-sm overflow-hidden">
-      <div className="bg-gradient-to-r from-purple-900 via-slate-900 to-sky-900 px-4 py-3 text-white flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Repeat className="w-4 h-4 text-amber-300 shrink-0" />
-          <div>
-            <h3 className="text-xs sm:text-sm font-black tracking-wide uppercase">
-              Luồng Đổi món / Đổi nguyên liệu &amp; Cảnh báo 3 bên ({effectiveDate})
-            </h3>
-            <p className="text-[11px] text-slate-200">
-              QA &amp; Quản lý chốt lệnh → Cảnh báo tức thì tới Tổ Bếp Bệnh lý &amp; Tổ Giao nhận
-            </p>
-          </div>
+    <section className={`rounded-xl border ${isKitchenCompact ? 'border-amber-300 bg-amber-50/60' : 'rounded-2xl border-2 border-purple-200 bg-white'} shadow-2xs overflow-hidden`}>
+      <div
+        onClick={isKitchenCompact ? handleToggleCollapse : undefined}
+        className={`${
+          isKitchenCompact
+            ? 'bg-amber-50 px-3 py-2 text-slate-900 cursor-pointer flex items-center justify-between gap-2'
+            : 'bg-gradient-to-r from-purple-900 via-slate-900 to-sky-900 px-4 py-3 text-white flex flex-wrap items-center justify-between gap-2'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Repeat className={`w-4 h-4 shrink-0 ${isKitchenCompact ? 'text-amber-700' : 'text-amber-300'}`} />
+          {isKitchenCompact ? (
+            <span className="text-xs font-black truncate">
+              Cảnh báo biến động ({unackedCount} chưa xác nhận)
+            </span>
+          ) : (
+            <div>
+              <h3 className="text-xs sm:text-sm font-black tracking-wide uppercase">
+                Luồng Đổi món / Đổi nguyên liệu &amp; Cảnh báo 3 bên ({effectiveDate})
+              </h3>
+              <p className="text-[11px] text-slate-200">
+                QA &amp; Quản lý chốt lệnh → Cảnh báo tức thì tới Tổ Bếp Bệnh lý &amp; Tổ Giao nhận
+              </p>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-amber-400 text-slate-950 px-2.5 py-0.5 text-[11px] font-black">
-            {unackedCount} cảnh báo chưa xác nhận
-          </span>
+        <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => isKitchenCompact && e.stopPropagation()}>
+          {!isKitchenCompact && (
+            <span className="rounded-full bg-amber-400 text-slate-950 px-2.5 py-0.5 text-[11px] font-black">
+              {unackedCount} cảnh báo chưa xác nhận
+            </span>
+          )}
           <button
             type="button"
-            onClick={() => {
-              setHasUserToggledCollapse(true);
-              setCollapsed((c) => !c);
-            }}
-            className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] font-bold text-white transition"
+            onClick={handleToggleCollapse}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              isKitchenCompact
+                ? 'bg-white border border-amber-300 text-slate-800 hover:bg-amber-100'
+                : 'bg-white/15 hover:bg-white/25 text-white px-2.5'
+            }`}
           >
             {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
             {collapsed ? `Mở rộng (${visibleChanges.length})` : 'Thu gọn'}
           </button>
-          <button
-            type="button"
-            onClick={() => loadDayChanges(false)}
-            disabled={loading}
-            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
-            title="Cập nhật cảnh báo mới nhất"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          {!isKitchenCompact && (
+            <button
+              type="button"
+              onClick={() => loadDayChanges(false)}
+              disabled={loading}
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+              title="Cập nhật cảnh báo mới nhất"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          )}
         </div>
       </div>
 
       {!collapsed && (
-        <div className="p-4 space-y-4">
+        <div className={`${isKitchenCompact ? 'p-2.5 space-y-2 bg-white border-t border-amber-200' : 'p-4 space-y-4'}`}>
           {mode === 'QA_MANAGER' && (
             <form
               onSubmit={handleCreateSwapOrAlert}
@@ -437,7 +461,7 @@ export default function ThreePartySwapAlertBridge({
               return (
                 <div
                   key={item.id}
-                  className={`rounded-xl border p-3 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                  className={`rounded-xl border p-2.5 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                     isAcked
                       ? 'border-slate-200 bg-slate-50/70'
                       : item.isSwap
@@ -486,7 +510,7 @@ export default function ThreePartySwapAlertBridge({
                       <button
                         type="button"
                         onClick={() => handleAcknowledgeChange(item)}
-                        className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                        className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                           isAcked
                             ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                             : 'bg-slate-900 hover:bg-slate-800 text-white shadow-xs'
@@ -506,7 +530,7 @@ export default function ThreePartySwapAlertBridge({
             })}
 
             {visibleChanges.length === 0 && !loading && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-xs text-slate-500 flex items-center gap-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-500 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>Chưa có cảnh báo Đổi món / Đổi nguyên liệu / Biến động nào cho bộ lọc hiện tại.</span>
               </div>

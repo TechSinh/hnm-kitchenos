@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ArrowRight,
   Lock,
+  LogOut,
   ShieldCheck,
   Search,
   ChevronDown,
@@ -25,7 +26,7 @@ import ThreePartySwapAlertBridge from './ThreePartySwapAlertBridge';
 
 const KITCHEN_SESSION_KEY = 'hnm.clinical_kitchen_mobile.session_user';
 const KITCHEN_ACTION_LOG_KEY = 'hnm.clinical_kitchen_mobile.action_logs';
-const KITCHEN_CREDS_KEY = 'hnm.clinical_kitchen_mobile.credentials_v1';
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 const ALLOWED_KITCHEN_CODES = [
   ...Array.from({ length: 10 }, (_, i) => `BBL${String(i + 1).padStart(2, '0')}`),
@@ -44,6 +45,7 @@ const SLOT_SHORT = {
 const STAGE_META = {
   PENDING: {
     label: 'Chờ nấu',
+    shortLabel: 'Chờ',
     badgeCls: 'bg-slate-100 text-slate-700 border-slate-200',
     next: 'PREPARING',
     actionLabel: 'Bắt đầu nấu',
@@ -51,6 +53,7 @@ const STAGE_META = {
   },
   PREPARING: {
     label: 'Đang nấu',
+    shortLabel: 'Nấu',
     badgeCls: 'bg-amber-100 text-amber-900 border-amber-300',
     next: 'PACKAGED',
     actionLabel: 'Đã đóng khay',
@@ -58,6 +61,7 @@ const STAGE_META = {
   },
   PACKAGED: {
     label: 'Đã đóng khay',
+    shortLabel: 'Khay',
     badgeCls: 'bg-sky-100 text-sky-900 border-sky-300',
     next: 'DELIVERED',
     actionLabel: 'Xác nhận đã giao',
@@ -65,6 +69,7 @@ const STAGE_META = {
   },
   DELIVERED: {
     label: 'Đã giao',
+    shortLabel: 'Giao',
     badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-300',
     next: null,
     actionLabel: 'Đã giao',
@@ -76,22 +81,30 @@ const normalizeCode = (raw) => String(raw || '').trim().toUpperCase();
 const normalizePhone = (raw) => String(raw || '').replace(/\D/g, '');
 const isAllowedKitchenCode = (code) => ALLOWED_KITCHEN_CODES.includes(normalizeCode(code));
 
-const readCredentialsMap = () => {
-  try {
-    const raw = window.localStorage.getItem(KITCHEN_CREDS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
+const hashKitchenPassword = async (code, rawPass) => {
+  const text = `${normalizeCode(code)}::HNM_B1::${String(rawPass || '').trim()}`;
+  if (window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
   }
+  return btoa(unescape(encodeURIComponent(text)));
 };
 
-const writeCredentialsMap = (map) => {
-  try {
-    window.localStorage.setItem(KITCHEN_CREDS_KEY, JSON.stringify(map));
-  } catch {
-    // ignore storage errors
-  }
+const getDeviceLabel = () => {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
+  if (/Android/i.test(ua)) return 'Điện thoại Android';
+  if (/Windows/i.test(ua)) return 'Máy tính Windows';
+  if (/Mac/i.test(ua)) return 'MacBook';
+  return 'Trình duyệt web';
 };
+
+const createSessionToken = () =>
+  window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const readSessionUser = () => {
   try {
@@ -176,6 +189,7 @@ export default function ClinicalKitchenMobileStandalone() {
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSession());
   const [stageFilter, setStageFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchBar, setShowSearchBar] = useState(false);
   const [expandedCards, setExpandedCards] = useState({});
   const [localNotes, setLocalNotes] = useState(() => readActionLogs());
 
@@ -184,9 +198,10 @@ export default function ClinicalKitchenMobileStandalone() {
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState('');
 
-  const [credsMap, setCredsMap] = useState(() => readCredentialsMap());
   const [currentStaff, setCurrentStaff] = useState(() => readSessionUser());
   const [authModalMode, setAuthModalMode] = useState(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [conflictSessionInfo, setConflictSessionInfo] = useState(null);
 
   const [codeInput, setCodeInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -247,8 +262,41 @@ export default function ClinicalKitchenMobileStandalone() {
     };
   }, [selectedDate, fetchKitchenData]);
 
+  useEffect(() => {
+    if (!currentStaff?.code || !currentStaff?.sessionToken) return;
+    let cancelled = false;
+
+    const verifyActiveSession = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('hnm_kitchen_staff_accounts')
+          .select('active_session_token, active_device_label')
+          .eq('staff_code', currentStaff.code)
+          .maybeSingle();
+        if (error || !data || cancelled) return;
+        if (data.active_session_token && data.active_session_token !== currentStaff.sessionToken) {
+          setCurrentStaff(null);
+          writeSessionUser(null);
+          toast.warning(
+            `Ca làm việc ${currentStaff.code} đã được chuyển sang thiết bị khác (${data.active_device_label || 'Thiết bị mới'}).`
+          );
+        }
+      } catch {
+        // Bỏ qua nếu mất mạng tạm thời
+      }
+    };
+
+    verifyActiveSession();
+    const timer = window.setInterval(verifyActiveSession, 25000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [currentStaff?.code, currentStaff?.sessionToken]);
+
   const openAuthModal = (mode) => {
     setAuthError('');
+    setConflictSessionInfo(null);
     setCodeInput(staffCode || '');
     setPhoneInput(currentStaff?.phone || '');
     setPassInput('');
@@ -258,8 +306,28 @@ export default function ClinicalKitchenMobileStandalone() {
     setAuthModalMode(mode);
   };
 
-  const handleLoginSubmit = (e) => {
-    e.preventDefault();
+  const handleLogoutShift = async () => {
+    const code = currentStaff?.code;
+    const token = currentStaff?.sessionToken;
+    setCurrentStaff(null);
+    writeSessionUser(null);
+    setAuthModalMode(null);
+    if (code && token) {
+      try {
+        await supabase
+          .from('hnm_kitchen_staff_accounts')
+          .update({ active_session_token: null, active_device_label: null })
+          .eq('staff_code', code)
+          .eq('active_session_token', token);
+      } catch {
+        // ignore
+      }
+    }
+    toast.info(`Đã thoát ca ${code || 'Bếp B1'}.`);
+  };
+
+  const handleLoginSubmit = async (e, forceTakeover = false) => {
+    if (e?.preventDefault) e.preventDefault();
     const code = normalizeCode(codeInput);
     const phone = normalizePhone(phoneInput);
     const pass = String(passInput || '').trim();
@@ -277,38 +345,90 @@ export default function ClinicalKitchenMobileStandalone() {
       return;
     }
 
-    const existing = credsMap[code];
-    if (existing) {
-      if (existing.phone && existing.phone !== phone) {
-        setAuthError('Số điện thoại không khớp với hồ sơ mã NV này.');
-        return;
+    setAuthSubmitting(true);
+    setAuthError('');
+    try {
+      const passHash = await hashKitchenPassword(code, pass);
+      const { data: dbRow, error: fetchErr } = await supabase
+        .from('hnm_kitchen_staff_accounts')
+        .select('*')
+        .eq('staff_code', code)
+        .maybeSingle();
+
+      if (fetchErr) throw fetchErr;
+
+      if (dbRow) {
+        if (normalizePhone(dbRow.phone) !== phone) {
+          setAuthError('Số điện thoại không khớp với hồ sơ mã NV này.');
+          return;
+        }
+        if (dbRow.password_hash !== passHash) {
+          setAuthError('Mật khẩu không đúng.');
+          return;
+        }
+
+        const updatedMs = dbRow.session_updated_at ? new Date(dbRow.session_updated_at).getTime() : 0;
+        const isSessionAlive =
+          Boolean(dbRow.active_session_token) &&
+          dbRow.active_session_token !== currentStaff?.sessionToken &&
+          Date.now() - updatedMs < SESSION_TTL_MS;
+
+        if (isSessionAlive && !forceTakeover) {
+          const timeStr = new Date(updatedMs).toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          setConflictSessionInfo({
+            code,
+            device: dbRow.active_device_label || 'Thiết bị khác',
+            since: timeStr,
+          });
+          setAuthError(
+            `Mã ${code} đang giữ ca trên ${dbRow.active_device_label || 'thiết bị khác'} từ ${timeStr}. Nếu bạn đổi máy, bấm nút "Thu hồi ca cũ & Vào ca" bên dưới.`
+          );
+          return;
+        }
       }
-      if (existing.password !== pass) {
-        setAuthError('Mật khẩu không đúng.');
-        return;
-      }
-      const userObj = { code, phone };
+
+      const newToken = createSessionToken();
+      const deviceLabel = getDeviceLabel();
+      const nowIso = new Date().toISOString();
+
+      const { error: upsertErr } = await supabase
+        .from('hnm_kitchen_staff_accounts')
+        .upsert(
+          {
+            staff_code: code,
+            phone,
+            password_hash: passHash,
+            active_session_token: newToken,
+            active_device_label: deviceLabel,
+            session_updated_at: nowIso,
+            updated_at: nowIso,
+          },
+          { onConflict: 'staff_code' }
+        );
+
+      if (upsertErr) throw upsertErr;
+
+      const userObj = { code, phone, sessionToken: newToken };
       setCurrentStaff(userObj);
       writeSessionUser(userObj);
+      setConflictSessionInfo(null);
       setAuthModalMode(null);
-      toast.success(`Đã vào ca bếp B1: ${code}`);
-      return;
+      toast.success(
+        dbRow
+          ? `Đã vào ca bếp B1: ${code} (Đã khóa phiên riêng cho thiết bị này)`
+          : `Đã kích hoạt & khóa tài khoản bếp ${code} trên hệ thống!`
+      );
+    } catch (err) {
+      setAuthError('Lỗi kết nối xác thực: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setAuthSubmitting(false);
     }
-
-    const nextMap = {
-      ...credsMap,
-      [code]: { code, phone, password: pass, updatedAt: new Date().toISOString() },
-    };
-    setCredsMap(nextMap);
-    writeCredentialsMap(nextMap);
-    const userObj = { code, phone };
-    setCurrentStaff(userObj);
-    writeSessionUser(userObj);
-    setAuthModalMode(null);
-    toast.success(`Đã kích hoạt tài khoản bếp ${code}.`);
   };
 
-  const handleChangePasswordSubmit = (e) => {
+  const handleChangePasswordSubmit = async (e) => {
     e.preventDefault();
     const code = normalizeCode(codeInput || staffCode);
     const oldP = String(oldPassInput || '').trim();
@@ -328,34 +448,57 @@ export default function ClinicalKitchenMobileStandalone() {
       return;
     }
 
-    const existing = credsMap[code];
-    if (existing?.password && existing.password !== oldP) {
-      setAuthError('Mật khẩu hiện tại không đúng.');
-      return;
-    }
+    setAuthSubmitting(true);
+    setAuthError('');
+    try {
+      const { data: dbRow, error: fetchErr } = await supabase
+        .from('hnm_kitchen_staff_accounts')
+        .select('*')
+        .eq('staff_code', code)
+        .maybeSingle();
+      if (fetchErr) throw fetchErr;
+      if (!dbRow) {
+        setAuthError('Tài khoản này chưa kích hoạt. Vui lòng vào tab "Vào ca" để kích hoạt lần đầu.');
+        return;
+      }
 
-    const phoneClean = normalizePhone(phoneInput) || existing?.phone || '';
-    const nextMap = {
-      ...credsMap,
-      [code]: {
-        code,
-        phone: phoneClean,
-        password: newP,
-        updatedAt: new Date().toISOString(),
-      },
-    };
-    setCredsMap(nextMap);
-    writeCredentialsMap(nextMap);
-    if (staffCode === code) {
-      const updatedUser = { code, phone: phoneClean };
+      const oldHash = await hashKitchenPassword(code, oldP);
+      if (dbRow.password_hash !== oldHash) {
+        setAuthError('Mật khẩu hiện tại không đúng.');
+        return;
+      }
+
+      const newHash = await hashKitchenPassword(code, newP);
+      const newToken = createSessionToken();
+      const phoneClean = normalizePhone(phoneInput) || dbRow.phone || '';
+      const nowIso = new Date().toISOString();
+
+      const { error: updErr } = await supabase
+        .from('hnm_kitchen_staff_accounts')
+        .update({
+          phone: phoneClean,
+          password_hash: newHash,
+          active_session_token: newToken,
+          active_device_label: getDeviceLabel(),
+          session_updated_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('staff_code', code);
+      if (updErr) throw updErr;
+
+      const updatedUser = { code, phone: phoneClean, sessionToken: newToken };
       setCurrentStaff(updatedUser);
       writeSessionUser(updatedUser);
+      setAuthModalMode(null);
+      toast.success(`Đã đổi mật khẩu & làm mới phiên bảo mật cho ${code}!`);
+    } catch (err) {
+      setAuthError('Lỗi đổi mật khẩu: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setAuthSubmitting(false);
     }
-    setAuthModalMode(null);
-    toast.success(`Đã đổi mật khẩu thành công cho mã ${code}.`);
   };
 
-  const handleResetPasswordByPhone = (e) => {
+  const handleResetPasswordByPhone = async (e) => {
     e.preventDefault();
     const code = normalizeCode(codeInput);
     const phone = normalizePhone(phoneInput);
@@ -370,16 +513,6 @@ export default function ClinicalKitchenMobileStandalone() {
       setAuthError('Nhập đúng số điện thoại cá nhân đã đăng ký.');
       return;
     }
-
-    const existing = credsMap[code];
-    if (!existing) {
-      setAuthError('Mã NV này chưa kích hoạt tài khoản. Vui lòng chọn tab "Vào ca" để tạo lần đầu.');
-      return;
-    }
-    if (normalizePhone(existing.phone) !== phone) {
-      setAuthError('Mã NV và Số điện thoại không khớp nhau.');
-      return;
-    }
     if (newP.length < 4) {
       setAuthError('Mật khẩu mới tối thiểu 4 ký tự.');
       return;
@@ -389,21 +522,52 @@ export default function ClinicalKitchenMobileStandalone() {
       return;
     }
 
-    const nextMap = {
-      ...credsMap,
-      [code]: {
-        ...existing,
-        password: newP,
-        updatedAt: new Date().toISOString(),
-      },
-    };
-    setCredsMap(nextMap);
-    writeCredentialsMap(nextMap);
-    const userObj = { code, phone };
-    setCurrentStaff(userObj);
-    writeSessionUser(userObj);
-    setAuthModalMode(null);
-    toast.success(`Đã đặt lại mật khẩu mới cho ${code} và đăng nhập vào ca!`);
+    setAuthSubmitting(true);
+    setAuthError('');
+    try {
+      const { data: dbRow, error: fetchErr } = await supabase
+        .from('hnm_kitchen_staff_accounts')
+        .select('*')
+        .eq('staff_code', code)
+        .maybeSingle();
+      if (fetchErr) throw fetchErr;
+
+      if (!dbRow) {
+        setAuthError('Mã NV này chưa kích hoạt trên hệ thống. Vui lòng chọn tab "Vào ca" để tạo lần đầu.');
+        return;
+      }
+      if (normalizePhone(dbRow.phone) !== phone) {
+        setAuthError('Mã NV và Số điện thoại không khớp trên hồ sơ hệ thống.');
+        return;
+      }
+
+      const newHash = await hashKitchenPassword(code, newP);
+      const newToken = createSessionToken();
+      const nowIso = new Date().toISOString();
+
+      const { error: updErr } = await supabase
+        .from('hnm_kitchen_staff_accounts')
+        .update({
+          password_hash: newHash,
+          active_session_token: newToken,
+          active_device_label: getDeviceLabel(),
+          session_updated_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('staff_code', code);
+      if (updErr) throw updErr;
+
+      const userObj = { code, phone, sessionToken: newToken };
+      setCurrentStaff(userObj);
+      writeSessionUser(userObj);
+      setConflictSessionInfo(null);
+      setAuthModalMode(null);
+      toast.success(`Đã đặt lại mật khẩu mới cho ${code} và thu hồi phiên trên thiết bị cũ!`);
+    } catch (err) {
+      setAuthError('Lỗi đặt lại mật khẩu: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
   const allSessionCards = useMemo(() => {
@@ -555,94 +719,96 @@ export default function ClinicalKitchenMobileStandalone() {
   };
 
   return (
-    <div className="min-h-dvh bg-slate-100 pb-16 font-sans">
-      <header className="sticky top-0 z-30 bg-slate-900 text-white px-3.5 py-3 shadow-md space-y-2.5">
+    <div className="min-h-dvh bg-slate-100 pb-12 font-sans">
+      {/* Header 2 tầng gọn trên mobile */}
+      <header className="sticky top-0 z-30 bg-slate-900 text-white px-3 py-2 shadow-md space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-              <ChefHat className="w-5 h-5" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-8 w-8 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+              <ChefHat className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-black truncate">
-                Bếp B1 · Chế Biến Theo Khung Giờ
-              </h1>
-              <p className="text-[11px] text-slate-300 truncate">
-                Tổng: <strong>{totalMealsCount} suất</strong> · {batches.length} mẻ · Đang nấu:{' '}
-                <strong>{activeCookingCodes.join(', ') || 'Chưa gắn ca'}</strong>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-xs sm:text-sm font-black truncate">Bếp B1 · Chế Biến</h1>
+                <span className="rounded bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shrink-0">
+                  {totalMealsCount} suất
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-300 truncate">
+                {batches.length} mẻ · Ca: <strong>{activeCookingCodes.join(', ') || 'Chưa gắn'}</strong>
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => fetchKitchenData(false)}
-            disabled={loading}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700"
-            aria-label="Làm mới"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => openAuthModal(staffCode ? 'CHANGE_PASS' : 'LOGIN')}
+              className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
+                staffCode
+                  ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
+                  : 'bg-amber-950 border-amber-500 text-amber-300'
+              }`}
+              title={staffCode ? 'Quản lý ca / Đổi MK' : 'Vào ca bếp'}
+            >
+              <Lock className="w-3 h-3" />
+              <span>{staffCode || 'Vào ca'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSearchBar((v) => !v)}
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border ${
+                showSearchBar || searchQuery
+                  ? 'bg-sky-600 border-sky-500 text-white'
+                  : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+              }`}
+              aria-label="Tìm kiếm"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fetchKitchenData(false)}
+              disabled={loading}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700"
+              aria-label="Làm mới"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-2.5 py-1.5 text-xs border border-slate-700">
-            <Calendar className="w-3.5 h-3.5 text-amber-400" />
+        {/* Hàng 2: Chọn ngày + 6 khung giờ gọn */}
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] border border-slate-700 shrink-0">
+            <Calendar className="w-3 h-3 text-amber-400 shrink-0" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent font-bold text-white outline-none"
+              className="bg-transparent font-bold text-white outline-none w-[98px] text-[11px]"
             />
           </div>
 
           <button
             type="button"
-            onClick={() => openAuthModal('LOGIN')}
-            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold border ${
-              staffCode
-                ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
-                : 'bg-amber-950 border-amber-500 text-amber-300'
-            }`}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            {staffCode ? `Ca bếp: ${staffCode}` : 'Vào ca bếp'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openAuthModal('CHANGE_PASS')}
-            className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-sky-300"
-          >
-            <KeyRound className="w-3.5 h-3.5" /> Đổi mật khẩu
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openAuthModal('FORGOT_PASS')}
-            className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-amber-300"
-          >
-            <PhoneCall className="w-3.5 h-3.5" /> Đặt lại MK (SĐT)
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <button
-            type="button"
             onClick={() => setSelectedSession('ALL')}
-            className={`min-h-[38px] rounded-xl px-3 py-1 text-xs font-extrabold whitespace-nowrap ${
+            className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
               selectedSession === 'ALL'
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 text-slate-200 border border-slate-700'
             }`}
           >
-            Tất cả khung
+            Tất cả
           </button>
           {CLINICAL_MEAL_SESSIONS.map((s) => (
             <button
               key={s.sessionCode}
               type="button"
               onClick={() => setSelectedSession(s.sessionCode)}
-              className={`min-h-[38px] rounded-xl px-3 py-1 text-xs font-extrabold whitespace-nowrap ${
+              className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
                 selectedSession === s.sessionCode
                   ? 'bg-amber-400 text-slate-950'
                   : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -654,30 +820,31 @@ export default function ClinicalKitchenMobileStandalone() {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto p-3 sm:p-4 space-y-3.5">
-        <div className="grid grid-cols-4 gap-2">
+      <main className="max-w-2xl mx-auto p-2.5 sm:p-4 space-y-2.5">
+        {/* 4 chip trạng thái gọn 1 hàng */}
+        <div className="grid grid-cols-4 gap-1.5">
           {[
             {
               key: 'PENDING',
-              label: 'Chờ nấu',
+              label: 'Chờ',
               count: stageSummary.PENDING,
               activeCls: 'bg-slate-900 text-white border-slate-900',
             },
             {
               key: 'PREPARING',
-              label: 'Đang nấu',
+              label: 'Nấu',
               count: stageSummary.PREPARING,
               activeCls: 'bg-amber-500 text-slate-950 border-amber-500',
             },
             {
               key: 'PACKAGED',
-              label: 'Đã đóng khay',
+              label: 'Khay',
               count: stageSummary.PACKAGED,
               activeCls: 'bg-sky-600 text-white border-sky-600',
             },
             {
               key: 'DELIVERED',
-              label: 'Đã giao',
+              label: 'Giao',
               count: stageSummary.DELIVERED,
               activeCls: 'bg-emerald-600 text-white border-emerald-600',
             },
@@ -688,46 +855,44 @@ export default function ClinicalKitchenMobileStandalone() {
                 key={item.key}
                 type="button"
                 onClick={() => setStageFilter((prev) => (prev === item.key ? 'ALL' : item.key))}
-                className={`rounded-xl border p-2 text-center transition shadow-2xs ${
+                className={`rounded-lg border px-2 py-1.5 flex items-center justify-center gap-1 text-xs transition shadow-2xs ${
                   isSelected
                     ? item.activeCls
                     : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <div className="text-base font-black leading-tight">{item.count}</div>
-                <div
-                  className={`text-[10px] font-bold leading-tight mt-0.5 ${
-                    isSelected ? 'opacity-95' : 'text-slate-500'
-                  }`}
-                >
-                  {item.label}
-                </div>
+                <span className="text-[11px] font-bold">{item.label}:</span>
+                <span className="font-black">{item.count}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm nhanh mã (BT01, DD06A...), chế độ hoặc khoa..."
-            className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 py-2 text-xs sm:text-sm font-medium text-slate-800 shadow-2xs focus:border-sky-500 focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Xóa từ khóa"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+        {(showSearchBar || searchQuery) && (
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              autoFocus={showSearchBar}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm mã (BT01, DD06A...), chế độ hoặc khoa..."
+              className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-white pl-9 pr-8 py-1.5 text-xs font-medium text-slate-800 shadow-2xs focus:border-sky-500 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Xóa từ khóa"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
+        {/* Thanh cảnh báo biến động thu gọn mặc định */}
         <ThreePartySwapAlertBridge
           key={`${selectedDate}__${selectedSession}`}
           selectedDate={selectedDate}
@@ -737,7 +902,8 @@ export default function ClinicalKitchenMobileStandalone() {
           onDataChanged={() => fetchKitchenData(true)}
         />
 
-        <div className="space-y-2.5">
+        {/* Danh sách chế độ ăn cần chế biến */}
+        <div className="space-y-2">
           {visibleDietCards.map((card) => {
             const stMeta = STAGE_META[card.status] || STAGE_META.PENDING;
             const isExpanded = Boolean(expandedCards[card.key]);
@@ -748,39 +914,37 @@ export default function ClinicalKitchenMobileStandalone() {
             return (
               <div
                 key={card.key}
-                className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-2xs space-y-2.5"
+                className="rounded-xl bg-white border border-slate-200 p-3 shadow-2xs space-y-2"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-lg bg-slate-900 text-amber-300 px-2.5 py-0.5 font-mono text-xs font-black">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 space-y-0.5 flex-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="rounded bg-slate-900 text-amber-300 px-2 py-0.5 font-mono text-xs font-black">
                         {card.baseCode}
                       </span>
-                      <span className="rounded-lg bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 text-[11px] font-bold">
+                      <span className="rounded bg-sky-50 border border-sky-200 text-sky-900 px-1.5 py-0.5 text-[10px] font-bold">
                         {card.sessionLabel}
                       </span>
                       <span
-                        className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}
                       >
                         {stMeta.label}
                       </span>
                     </div>
 
-                    <div className="text-sm font-black text-slate-900 leading-snug">
+                    <div className="text-xs sm:text-sm font-black text-slate-900 leading-snug pt-0.5">
                       {card.groupName}
                     </div>
 
-                    <div className="text-[11px] text-slate-600 font-medium">
+                    <div className="text-[11px] text-slate-500 font-medium truncate">
                       {card.station} · {deptArr.length} khoa
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-end gap-2 shrink-0">
-                    <div className="text-right">
-                      <div className="text-lg font-black text-slate-900 leading-none">
-                        {card.totalMeals}
-                      </div>
-                      <div className="text-[10px] font-bold text-slate-500 mt-0.5">SUẤT</div>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <div className="text-right leading-none">
+                      <span className="text-base font-black text-slate-900">{card.totalMeals}</span>
+                      <span className="text-[10px] font-bold text-slate-500 ml-1">suất</span>
                     </div>
 
                     {stMeta.next ? (
@@ -788,13 +952,13 @@ export default function ClinicalKitchenMobileStandalone() {
                         type="button"
                         disabled={busyKey === card.key}
                         onClick={() => handleAdvanceStage(card)}
-                        className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
                       >
                         <span>{busyKey === card.key ? 'Đang lưu...' : stMeta.actionLabel}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     ) : (
-                      <span className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 bg-emerald-600 text-white">
+                      <span className="min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-black inline-flex items-center gap-1 bg-emerald-600 text-white">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Đã giao
                       </span>
@@ -802,34 +966,34 @@ export default function ClinicalKitchenMobileStandalone() {
                   </div>
                 </div>
 
-                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px]">
                   <button
                     type="button"
                     onClick={() => toggleExpandCard(card.key)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900"
+                    className="inline-flex items-center gap-1 font-bold text-sky-700 hover:text-sky-900"
                   >
                     {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
+                      <ChevronUp className="w-3 h-3" />
                     ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
+                      <ChevronDown className="w-3 h-3" />
                     )}
-                    {isExpanded ? 'Thu gọn chi tiết khoa' : `Xem ${deptArr.length} khoa & ghi chú`}
+                    {isExpanded ? 'Thu gọn khoa' : `${deptArr.length} khoa`}
                   </button>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="font-mono text-slate-400">
                     Chờ:{card.stageCounts.PENDING} · Nấu:{card.stageCounts.PREPARING} · Khay:
                     {card.stageCounts.PACKAGED} · Giao:{card.stageCounts.DELIVERED}
                   </span>
                 </div>
 
                 {isExpanded && (
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700 space-y-1.5">
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-[11px] text-slate-700 space-y-1">
                     <div>
-                      <span className="font-bold text-slate-900">Các khoa: </span>
+                      <span className="font-bold text-slate-900">Khoa: </span>
                       {deptArr.length > 0 ? deptArr.join(', ') : 'Chưa rõ khoa'}
                     </div>
                     {combinedNote && (
                       <div>
-                        <span className="font-bold text-slate-900">Nhật ký thao tác: </span>
+                        <span className="font-bold text-slate-900">Ghi chú: </span>
                         <span>{combinedNote}</span>
                       </div>
                     )}
@@ -840,7 +1004,7 @@ export default function ClinicalKitchenMobileStandalone() {
           })}
 
           {visibleDietCards.length === 0 && !loading && (
-            <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center text-xs text-slate-500">
+            <div className="rounded-xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500">
               Không có chế độ bệnh lý nào khớp bộ lọc cho ngày <strong>{selectedDate}</strong>.
             </div>
           )}
@@ -849,7 +1013,7 @@ export default function ClinicalKitchenMobileStandalone() {
 
       {authModalMode && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-amber-400 p-5 shadow-xl space-y-3.5">
+          <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-amber-400 p-4 sm:p-5 shadow-xl space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-amber-600" />
@@ -857,8 +1021,8 @@ export default function ClinicalKitchenMobileStandalone() {
                   {authModalMode === 'LOGIN'
                     ? 'Ca Bếp B1 (BBL01–BBL10 / NVBBL01–NVBBL10)'
                     : authModalMode === 'CHANGE_PASS'
-                      ? 'Đổi mật khẩu NV Bếp B1'
-                      : 'Đặt lại mật khẩu mới bằng SĐT'}
+                      ? 'Quản lý ca & Đổi MK'
+                      : 'Đặt lại mật khẩu bằng SĐT'}
                 </h2>
               </div>
               <button
@@ -869,6 +1033,21 @@ export default function ClinicalKitchenMobileStandalone() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {staffCode && (
+              <div className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs">
+                <span className="font-bold text-emerald-950">
+                  Đang giữ ca: <strong>{staffCode}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogoutShift}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-black text-white"
+                >
+                  <LogOut className="w-3 h-3" /> Thoát ca
+                </button>
+              </div>
+            )}
 
             <div className="flex gap-1.5 text-[11px] font-bold">
               <button
@@ -891,7 +1070,9 @@ export default function ClinicalKitchenMobileStandalone() {
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                Đổi MK
+                <span className="inline-flex items-center gap-1">
+                  <KeyRound className="w-3 h-3" /> Đổi MK
+                </span>
               </button>
               <button
                 type="button"
@@ -902,40 +1083,55 @@ export default function ClinicalKitchenMobileStandalone() {
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                Đặt lại MK
+                <span className="inline-flex items-center gap-1">
+                  <PhoneCall className="w-3 h-3" /> SĐT
+                </span>
               </button>
             </div>
 
             {authModalMode === 'LOGIN' && (
-              <form onSubmit={handleLoginSubmit} className="space-y-2.5 text-xs">
+              <form onSubmit={(e) => handleLoginSubmit(e, false)} className="space-y-2.5 text-xs">
                 <input
                   type="text"
                   autoFocus
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
                   placeholder="Mã NV (VD: BBL01 hoặc NVBBL01)..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
                 />
                 <input
                   type="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="Số điện thoại cá nhân..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
                 />
                 <input
                   type="password"
                   value={passInput}
                   onChange={(e) => setPassInput(e.target.value)}
                   placeholder="Mật khẩu..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 {authError && <p className="text-rose-600 font-bold">{authError}</p>}
+                {conflictSessionInfo && (
+                  <button
+                    type="button"
+                    disabled={authSubmitting}
+                    onClick={() => handleLoginSubmit(null, true)}
+                    className="min-h-[38px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
+                  >
+                    {authSubmitting
+                      ? 'Đang thu hồi ca cũ...'
+                      : `Thu hồi ca cũ trên ${conflictSessionInfo.device} & Vào ca`}
+                  </button>
+                )}
                 <button
                   type="submit"
-                  className="min-h-[42px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black"
+                  disabled={authSubmitting}
+                  className="min-h-[40px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black"
                 >
-                  Xác nhận vào ca
+                  {authSubmitting ? 'Đang xác thực...' : 'Xác nhận vào ca'}
                 </button>
               </form>
             )}
@@ -948,42 +1144,43 @@ export default function ClinicalKitchenMobileStandalone() {
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
                   placeholder="Mã NV (BBL01–BBL10 / NVBBL01–NVBBL10)..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
                 />
                 <input
                   type="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="Số điện thoại cá nhân..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
                 />
                 <input
                   type="password"
                   value={oldPassInput}
                   onChange={(e) => setOldPassInput(e.target.value)}
                   placeholder="Mật khẩu hiện tại..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
                 />
                 <input
                   type="password"
                   value={newPassInput}
                   onChange={(e) => setNewPassInput(e.target.value)}
                   placeholder="Mật khẩu mới (tối thiểu 4 ký tự)..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
                   type="password"
                   value={confirmPassInput}
                   onChange={(e) => setConfirmPassInput(e.target.value)}
                   placeholder="Nhập lại mật khẩu mới..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 {authError && <p className="text-rose-600 font-bold">{authError}</p>}
                 <button
                   type="submit"
-                  className="min-h-[42px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-black"
+                  disabled={authSubmitting}
+                  className="min-h-[40px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-black"
                 >
-                  Lưu mật khẩu mới
+                  {authSubmitting ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
                 </button>
               </form>
             )}
@@ -996,35 +1193,36 @@ export default function ClinicalKitchenMobileStandalone() {
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
                   placeholder="Mã NV (BBL01–BBL10 / NVBBL01–NVBBL10)..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
                 />
                 <input
                   type="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="Số điện thoại cá nhân đã đăng ký..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
                   type="password"
                   value={newPassInput}
                   onChange={(e) => setNewPassInput(e.target.value)}
                   placeholder="Nhập mật khẩu mới (tối thiểu 4 ký tự)..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
                   type="password"
                   value={confirmPassInput}
                   onChange={(e) => setConfirmPassInput(e.target.value)}
                   placeholder="Nhập lại mật khẩu mới..."
-                  className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 {authError && <p className="text-rose-600 font-bold">{authError}</p>}
                 <button
                   type="submit"
-                  className="min-h-[42px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black"
+                  disabled={authSubmitting}
+                  className="min-h-[40px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
                 >
-                  Xác minh SĐT &amp; Đặt mật khẩu mới
+                  {authSubmitting ? 'Đang xác minh...' : 'Xác minh SĐT & Đặt mật khẩu mới'}
                 </button>
               </form>
             )}
