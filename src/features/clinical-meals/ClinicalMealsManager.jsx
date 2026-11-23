@@ -14,6 +14,8 @@ import { subscribeWithRetry } from '../../lib/realtimeRetry';
 import { parseClinicalPdfOrZipFiles } from './clinicalMealsPdf.mjs';
 import { parseHisMatrixExcel } from './clinicalMealsExcel.mjs';
 import { exportClinicalMealsXLSX } from './clinicalMealsExportXlsx.mjs';
+import { exportBomRequisitionXLSX } from './bomRequisitionExportXlsx.mjs';
+import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 import BomRequisitionTab from './BomRequisitionTab.jsx';
 import {
   normalizeVietnameseName,
@@ -64,8 +66,7 @@ const EMPTY_FORM = {
 
 const INPUT_CLS = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 
-const TELEGRAM_BOT_TOKEN = '9206754591:AAGmpzpvMWEbTErWF9Eu4By7Y-3AMVF2dak';
-const TELEGRAM_CHAT_ID = '-5454686912';
+// Telegram configuration centralized in src/lib/telegramNotifier.mjs
 
 const formatDate = (dateString) => {
   if (!dateString) return '';
@@ -657,19 +658,7 @@ const handleSelectRowToAssignLot = useCallback(
     }
   };
   const sendTelegramRawMessage = async (customText) => {
-    try {
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text: customText,
-          parse_mode: 'Markdown',
-        }),
-      });
-    } catch (err) {
-      console.error('Lỗi gửi Telegram:', err);
-    }
+    await sendTelegramMessage(customText);
   };
 
   const sendTelegramOrderAlert = async ({ orderDate, ...rest }) => {
@@ -2881,7 +2870,7 @@ const handleCreateThreePartyAlert = async (e) => {
           </div>
         )}
 
-{qaTab === 'BOM_REQUISITION' && (
+        {qaTab === 'BOM_REQUISITION' && (
           <BomRequisitionTab
             bomRequisition={bomRequisition}
             loadingBomReq={loadingBomReq}
@@ -2891,6 +2880,7 @@ const handleCreateThreePartyAlert = async (e) => {
             formatDate={formatDate}
           />
         )}
+
         {qaTab === 'ORDERS' && (
           <>
             {fetchError ? (

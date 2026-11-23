@@ -1,3 +1,4 @@
+import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Scale, Camera, Image as ImageIcon, CheckCircle2, Building2, Clock, UserCheck, FileImage,
@@ -46,9 +47,6 @@ const RECIPIENT_OPTIONS = [
     detail: 'Gửi tới Bộ phận QA (đối chiếu ảnh cân & sổ ATTP)',
   },
 ];
-
-const TELEGRAM_BOT_TOKEN = '9206754591:AAGmpzpvMWEbTErWF9Eu4By7Y-3AMVF2dak';
-const TELEGRAM_CHAT_ID = '-5454686912';
 
 const DEFAULT_DRIVE_WEBHOOK_URL =
   'https://script.google.com/macros/s/AKfycbyXK0AUlfLmDz_AZTnq4F9mjJVJ2KNP2N-4bxHkMvMg9eyomXZh5jnZx_gR_-69DfeQ/exec';
@@ -338,20 +336,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       (drivePath ? `📁 *Lưu Drive:* \`${drivePath}\`\n` : '') +
       `📝 *Ghi chú món:* ${payload.notes}\n`;
 
-    try {
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text: msg,
-          parse_mode: 'Markdown',
-        }),
-      });
-    } catch (err) {
-      console.error('Lỗi gửi Telegram:', err);
-    }
-  };
+await sendTelegramMessage(msg);  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
