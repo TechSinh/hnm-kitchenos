@@ -1067,17 +1067,36 @@ export default function ClinicalMealsManager() {
 
     const baseRows = Array.isArray(res.rows) ? res.rows : [];
     const expandedRows = [];
+    const seenKeys = new Set();
     let canonicalDeptFinal = resolvedDept;
 
     for (const baseRow of baseRows) {
       const baseMeta = baseRow._meta || {};
-      const patientName = baseMeta.patientName || '';
-      const dietCode = baseMeta.dietCode || '';
+      const patientName = String(baseMeta.patientName || '').trim();
+      const dietCode = String(baseMeta.dietCode || '').trim().toUpperCase();
       const signedQty = Number(baseMeta.signedQty ?? baseRow.quantity ?? -1);
       const absQty = Math.abs(signedQty) || 1;
       const actionType = signedQty >= 0 ? 'INCREASE' : 'DECREASE';
 
-      for (const sessCode of activeSessions) {
+      const rowSessions =
+        baseRows.length > 1 && baseMeta.sessionCode
+          ? [baseMeta.sessionCode]
+          : activeSessions;
+
+      for (const sessCode of rowSessions) {
+        const dedupeKey = [
+          ordDate,
+          normalizeVietnameseName(patientName),
+          sessCode,
+          dietCode,
+          signedQty,
+        ].join('__');
+
+        if (seenKeys.has(dedupeKey)) {
+          continue;
+        }
+        seenKeys.add(dedupeKey);
+
         const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
         const sessLabel = sessObj?.label || sessCode;
         const matched = matchOrderForPatientSession({

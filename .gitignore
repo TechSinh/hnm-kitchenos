@@ -52,3 +52,7 @@ tests/e2e/.pos-device.json
 
 
 src.zip
+
+.env
+.env.*
+!.env.example

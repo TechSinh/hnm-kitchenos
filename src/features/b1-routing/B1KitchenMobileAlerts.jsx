@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { BellRing, CheckCircle2, Clock, ArrowDownCircle, ArrowUpCircle, Utensils, ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  BellRing,
+  CheckCircle2,
+  Clock,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  Utensils,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 
 const formatTimeShort = (isoOrStr) => {
   if (!isoOrStr) return '';
@@ -11,6 +20,10 @@ const formatTimeShort = (isoOrStr) => {
   return m ? m[1] : String(isoOrStr).slice(0, 5);
 };
 
+const getAlertKey = (item, idx) =>
+  item.id ||
+  `${item.adjustment_date || ''}__${item.department_name || ''}__${item.meal_type || ''}__${item.quantity || 0}__${item.created_at || idx}`;
+
 export default function B1KitchenMobileAlerts({
   adjustments = [],
   planDate = '',
@@ -20,28 +33,72 @@ export default function B1KitchenMobileAlerts({
   syncing = false,
 }) {
   const [ackedIds, setAckedIds] = useState([]);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => (Array.isArray(adjustments) ? adjustments.length >= 4 : false));
+  const [dirFilter, setDirFilter] = useState('ALL'); // 'ALL' | 'CANCEL' | 'ADD'
 
   const todayAlerts = useMemo(() => {
     const list = Array.isArray(adjustments) ? adjustments : [];
-    const filtered = planDate
-      ? list.filter((a) => !a.adjustment_date || a.adjustment_date === planDate)
-      : list;
+    const filtered = list.filter((a) => {
+      if (planDate && a.adjustment_date && a.adjustment_date !== planDate) return false;
+      if (selectedSession && selectedSession !== 'ALL') {
+        const hay = `${a.meal_type || ''} ${a.reason || ''}`.toUpperCase();
+        const sessUpper = String(selectedSession).toUpperCase();
+        if (sessUpper.includes('01') || sessUpper.includes('SANG')) {
+          if (!hay.includes('SÁNG') && !hay.includes('06H') && !hay.includes('06:00')) return false;
+        } else if (sessUpper.includes('02') || sessUpper.includes('PHU_SANG')) {
+          if (!hay.includes('PHỤ SÁNG') && !hay.includes('09H') && !hay.includes('09:00')) return false;
+        } else if (sessUpper.includes('03') || sessUpper.includes('TRUA')) {
+          if (!hay.includes('TRƯA') && !hay.includes('11H') && !hay.includes('12H')) return false;
+        } else if (sessUpper.includes('04') || sessUpper.includes('PHU_CHIEU')) {
+          if (!hay.includes('PHỤ CHIỀU') && !hay.includes('15H') && !hay.includes('15:00')) return false;
+        } else if (sessUpper.includes('05') || sessUpper.includes('CHIEU') || sessUpper.includes('TOI')) {
+          if (!hay.includes('CHIỀU') && !hay.includes('TỐI') && !hay.includes('17H') && !hay.includes('18H')) return false;
+        } else if (sessUpper.includes('06') || sessUpper.includes('PHU_TOI')) {
+          if (!hay.includes('PHỤ TỐI') && !hay.includes('21H') && !hay.includes('21:00')) return false;
+        }
+      }
+      return true;
+    });
 
     return [...filtered].sort((a, b) => {
       const ta = new Date(a.created_at || 0).getTime() || 0;
       const tb = new Date(b.created_at || 0).getTime() || 0;
       return tb - ta;
     });
-  }, [adjustments, planDate]);
+  }, [adjustments, planDate, selectedSession]);
 
-  const unackedCount = useMemo(
-    () => todayAlerts.filter((a, idx) => !ackedIds.includes(a.id || `idx-${idx}`)).length,
-    [todayAlerts, ackedIds]
-  );
+  const summaryCounts = useMemo(() => {
+    let cancelMeals = 0;
+    let addMeals = 0;
+    let unacked = 0;
+
+    todayAlerts.forEach((item, idx) => {
+      const key = getAlertKey(item, idx);
+      if (!ackedIds.includes(key)) unacked += 1;
+      const q = Number(item.quantity) || 0;
+      if (q < 0) cancelMeals += Math.abs(q);
+      if (q > 0) addMeals += q;
+    });
+
+    return { cancelMeals, addMeals, unacked };
+  }, [todayAlerts, ackedIds]);
+
+  const visibleAlerts = useMemo(() => {
+    return todayAlerts.filter((item) => {
+      const q = Number(item.quantity) || 0;
+      if (dirFilter === 'CANCEL' && q >= 0) return false;
+      if (dirFilter === 'ADD' && q <= 0) return false;
+      return true;
+    });
+  }, [todayAlerts, dirFilter]);
 
   const toggleAck = (key) => {
     setAckedIds((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
+  };
+
+  const handleAckAllVisible = () => {
+    const keys = visibleAlerts.map((item, idx) => getAlertKey(item, idx));
+    setAckedIds((prev) => Array.from(new Set([...prev, ...keys])));
   };
 
   return (
@@ -50,66 +107,113 @@ export default function B1KitchenMobileAlerts({
       className="mb-4 rounded-2xl border-2 border-amber-300 bg-white shadow-sm overflow-hidden"
     >
       {/* Thanh tóm tắt đầu bảng tối ưu cho màn hình điện thoại */}
-      <div className="bg-amber-50/90 px-3.5 py-3 border-b border-amber-200 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start sm:items-center gap-2.5">
-          <div className="mt-0.5 sm:mt-0 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm">
-            <BellRing className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="text-sm sm:text-base font-black text-slate-900">
-                Thông báo biến động Bếp B1
-              </h2>
-              <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                Thực nấu: {totalCookMeals} suất
-              </span>
-              {unackedCount > 0 && (
-                <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                  {unackedCount} mới chưa xác nhận
-                </span>
-              )}
+      <div className="bg-amber-50/90 px-3.5 py-3 border-b border-amber-200 flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="mt-0.5 sm:mt-0 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm">
+              <BellRing className="h-5 w-5" />
             </div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Ngày {planDate || 'hôm nay'} · {selectedSession === 'ALL' ? 'Đủ 6 khung bữa' : `Khung ${selectedSession}`} · Ưu tiên chữ lớn, dễ đọc trên điện thoại
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="text-sm sm:text-base font-black text-slate-900">
+                  Biến động Bếp B1 ({todayAlerts.length})
+                </h2>
+                <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  Thực nấu: {totalCookMeals} suất
+                </span>
+                {summaryCounts.cancelMeals > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-rose-100 border border-rose-200 px-2 py-0.5 text-[11px] font-black text-rose-800">
+                    Hủy -{summaryCounts.cancelMeals}
+                  </span>
+                )}
+                {summaryCounts.addMeals > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[11px] font-black text-emerald-800">
+                    Thêm +{summaryCounts.addMeals}
+                  </span>
+                )}
+                {summaryCounts.unacked > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                    {summaryCounts.unacked} chưa nắm
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Ngày {planDate || 'hôm nay'} · {selectedSession === 'ALL' ? 'Đủ 6 khung bữa' : `Khung ${selectedSession}`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {typeof onSyncNow === 'function' && (
+              <button
+                type="button"
+                onClick={onSyncNow}
+                disabled={syncing}
+                className="rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 px-3 py-2 text-xs font-bold text-white shadow-sm transition"
+              >
+                {syncing ? 'Đang cập nhật...' : 'Cập nhật ngay'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"
+            >
+              {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+              {collapsed ? `Mở (${visibleAlerts.length})` : 'Thu gọn'}
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 shrink-0">
-          {typeof onSyncNow === 'function' && (
-            <button
-              type="button"
-              onClick={onSyncNow}
-              disabled={syncing}
-              className="rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 px-3 py-2 text-xs font-bold text-white shadow-sm transition"
-            >
-              {syncing ? 'Đang cập nhật...' : 'Cập nhật ngay'}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"
-          >
-            {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-            {collapsed ? 'Mở' : 'Thu gọn'}
-          </button>
-        </div>
+        {!collapsed && todayAlerts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-amber-200/80">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                ['ALL', `Tất cả (${todayAlerts.length})`],
+                ['CANCEL', 'Chỉ báo HỦY (-)'],
+                ['ADD', 'Chỉ báo THÊM (+)'],
+              ].map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setDirFilter(val)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                    dirFilter === val
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {summaryCounts.unacked > 0 && (
+              <button
+                type="button"
+                onClick={handleAckAllVisible}
+                className="rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-1 text-xs font-bold text-white transition"
+              >
+                Bếp đã nắm tất cả
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {!collapsed && (
         <div className="p-3 sm:p-4">
-          {todayAlerts.length === 0 ? (
+          {visibleAlerts.length === 0 ? (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-xs sm:text-sm font-semibold text-emerald-900 flex items-center gap-2.5">
               <Utensils className="h-5 w-5 text-emerald-700 shrink-0" />
               <span>
-                Chưa có tin nhắn hủy hay bổ sung mới. Bếp nấu đúng theo bảng tổng hợp y lệnh hiện tại.
+                Chưa có tin nhắn hủy hay bổ sung mới theo bộ lọc hiện tại. Bếp nấu đúng theo bảng tổng hợp y lệnh.
               </span>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2.5">
-              {todayAlerts.map((item, idx) => {
-                const rowKey = item.id || `alert-${idx}`;
+              {visibleAlerts.map((item, idx) => {
+                const rowKey = getAlertKey(item, idx);
                 const qty = Number(item.quantity) || 0;
                 const isCancel = qty < 0;
                 const isIncrease = qty > 0;
