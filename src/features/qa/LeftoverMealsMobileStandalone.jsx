@@ -362,8 +362,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const [tareKg, setTareKg] = useState('0');
   const [weightKg, setWeightKg] = useState('');
   const [notes, setNotes] = useState('');
-  const [evidenceFile, setEvidenceFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('');
+  const [evidenceFiles, setEvidenceFiles] = useState([]);
+  const [previewUrls, setPreviewUrls] = useState([]);
   const [recipientCode, setRecipientCode] = useState('ACCOUNTING_AND_ALL');
   const [zoomImageUrl, setZoomImageUrl] = useState('');
 
@@ -411,15 +411,17 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   };
 
   useEffect(() => {
-    if (!evidenceFile) {
-      setPreviewUrl('');
+    if (!evidenceFiles.length) {
+      setPreviewUrls([]);
       return;
     }
-    const url = URL.createObjectURL(evidenceFile);
-    setPreviewUrl(url);
+    const urls = evidenceFiles.map((f) => URL.createObjectURL(f));
+    setPreviewUrls(urls);
     formOpenedAtRef.current = Date.now();
-    return () => URL.revokeObjectURL(url);
-  }, [evidenceFile]);
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [evidenceFiles]);
 
   const fetchTodaySubmissions = useCallback(async () => {
     try {
@@ -486,11 +488,24 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     RECIPIENT_OPTIONS.find((r) => r.code === code) || RECIPIENT_OPTIONS[0];
 
   const handleFilePicked = (e) => {
-    const picked = e.target.files?.[0] || null;
-    if (picked) {
-      setEvidenceFile(picked);
+    const filesArr = Array.from(e.target.files || []).filter(Boolean);
+    if (filesArr.length > 0) {
+      setEvidenceFiles((prev) => {
+        const merged = [...prev, ...filesArr];
+        const seen = new Set();
+        return merged.filter((f) => {
+          const k = `${f.name}__${f.size}__${f.lastModified}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+      });
     }
     e.target.value = '';
+  };
+
+  const handleRemovePhotoAt = (idxToRemove) => {
+    setEvidenceFiles((prev) => prev.filter((_, i) => i !== idxToRemove));
   };
 
   const parsedNetWeight = useMemo(() => {
@@ -512,90 +527,98 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     recipientLabel,
     durationSec,
   }) => {
-    if (!evidenceFile) return { url: '', drivePath: '', driveSynced: false };
-    const { uploadFile, ext, mimeType } = await prepareImageForUpload(evidenceFile);
+    if (!evidenceFiles.length) return { url: '', urls: [], driveSynced: false };
     const dateFolder = buildDateFolderPath(reportDate);
+    const uploadedUrls = [];
+    let anyDriveSynced = false;
 
-    const storageFileName = buildStorageSafeFileName({
-      areaCode: floorCode,
-      weightKg: netWeight,
-      reporter: finalReporter,
-      timeStr: submitTimeStr,
-      ext,
-    });
+    for (let i = 0; i < evidenceFiles.length; i += 1) {
+      const fileItem = evidenceFiles[i];
+      const suffixTag = evidenceFiles.length > 1 ? `_${i + 1}` : '';
+      const { uploadFile, ext, mimeType } = await prepareImageForUpload(fileItem);
 
-    const driveFileName = buildDriveReadableFileName({
-      areaCode: floorCode,
-      streamCode: streamType,
-      weightKg: netWeight,
-      dishNote: cleanDishNote,
-      reporter: finalReporter,
-      timeStr: submitTimeStr,
-      ext,
-    });
-
-    const storagePath = `leftover-meals/${dateFolder}/${storageFileName}`;
-    const driveRelativePath = `${dateFolder}/${driveFileName}`;
-
-    const { error: upErr } = await supabase.storage
-      .from('qa_evidences')
-      .upload(storagePath, uploadFile, { contentType: mimeType, upsert: true });
-
-    if (upErr) {
-      throw new Error('Không tải được ảnh lên máy chủ: ' + upErr.message);
-    }
-
-    const { data: signedData } = await supabase.storage
-      .from('qa_evidences')
-      .createSignedUrl(storagePath, 60 * 60 * 24 * 30);
-
-    const finalUrl =
-      signedData?.signedUrl ||
-      supabase.storage.from('qa_evidences').getPublicUrl(storagePath)?.data?.publicUrl ||
-      '';
-
-    let driveSynced = false;
-    if (GOOGLE_DRIVE_WEBHOOK_URL) {
-      const driveRes = await uploadToGoogleDriveWebhook({
-        file: uploadFile,
-        fileName: driveFileName,
-        reportDate,
-        submitTime: submitTimeStr,
-        streamType,
-        streamLabel: getStreamShortLabel(streamType),
-        floorCode,
-        floorLabel: getFloorShortLabel(floorCode),
-        mealSessionLabel: getSessionShortLabel(mealSession),
-        leftoverCategory,
-        categoryLabel: getCategoryLabel(leftoverCategory),
-        subReasonLabel,
-        wardName: wardName.trim(),
-        tareKg: tareWeight,
-        grossKg: grossWeight,
-        dishNote: cleanDishNote,
+      const storageFileName = buildStorageSafeFileName({
+        areaCode: floorCode,
         weightKg: netWeight,
-        reportedBy: finalReporter,
-        recipientLabel,
-        durationSec,
+        reporter: finalReporter,
+        timeStr: `${submitTimeStr}${suffixTag}`,
+        ext,
       });
-      driveSynced = driveRes.synced;
+
+      const driveFileName = buildDriveReadableFileName({
+        areaCode: floorCode,
+        streamCode: streamType,
+        weightKg: netWeight,
+        dishNote: evidenceFiles.length > 1 ? `${cleanDishNote} (${i + 1}/${evidenceFiles.length})` : cleanDishNote,
+        reporter: finalReporter,
+        timeStr: `${submitTimeStr}${suffixTag}`,
+        ext,
+      });
+
+      const storagePath = `leftover-meals/${dateFolder}/${storageFileName}`;
+
+      const { error: upErr } = await supabase.storage
+        .from('qa_evidences')
+        .upload(storagePath, uploadFile, { contentType: mimeType, upsert: true });
+
+      if (upErr) {
+        throw new Error('Không tải được ảnh lên máy chủ: ' + upErr.message);
+      }
+
+      const { data: signedData } = await supabase.storage
+        .from('qa_evidences')
+        .createSignedUrl(storagePath, 60 * 60 * 24 * 30);
+
+      const finalUrl =
+        signedData?.signedUrl ||
+        supabase.storage.from('qa_evidences').getPublicUrl(storagePath)?.data?.publicUrl ||
+        '';
+      if (finalUrl) uploadedUrls.push(finalUrl);
+
+      if (GOOGLE_DRIVE_WEBHOOK_URL) {
+        const driveRes = await uploadToGoogleDriveWebhook({
+          file: uploadFile,
+          fileName: driveFileName,
+          reportDate,
+          submitTime: submitTimeStr,
+          streamType,
+          streamLabel: getStreamShortLabel(streamType),
+          floorCode,
+          floorLabel: getFloorShortLabel(floorCode),
+          mealSessionLabel: getSessionShortLabel(mealSession),
+          leftoverCategory,
+          categoryLabel: getCategoryLabel(leftoverCategory),
+          subReasonLabel,
+          wardName: wardName.trim(),
+          tareKg: tareWeight,
+          grossKg: grossWeight,
+          dishNote: cleanDishNote,
+          reporter: finalReporter,
+          recipient: recipientLabel,
+          weightKg: netWeight,
+          durationSec,
+          storagePath,
+        });
+        if (driveRes?.ok) anyDriveSynced = true;
+      }
     }
 
-    return { url: finalUrl, drivePath: driveRelativePath, driveSynced };
+    return {
+      url: uploadedUrls[0] || '',
+      urls: uploadedUrls,
+      driveSynced: anyDriveSynced,
+    };
   };
 
-  const notifyTelegramSummary = async (payload, submitTimeStr, durationSec, drivePath, metaInfo) => {
+  const notifyTelegramSummary = async (payload, submitTimeStr, photoCount, metaInfo) => {
     const recInfo = getRecipientInfo(recipientCode);
     const msg =
       `*[BÁO CÁO CƠM & THỨC ĂN THỪA]*\n` +
-      `📌 *Luồng:* ${getStreamShortLabel(streamType)}\n` +
-      `🏢 *Khu vực:* ${getFloorShortLabel(payload.floor_code)}${metaInfo.wardText ? ` (${metaInfo.wardText})` : ''} · *Bữa:* ${getSessionShortLabel(mealSession)}\n` +
-      `⚖️ *Thực dư:* *${payload.weight_kg} kg* (Cân: ${metaInfo.grossWeight} kg · Bì: ${metaInfo.tareWeight} kg) · *${getCategoryLabel(leftoverCategory)}*\n` +
-      (streamType === 'TYPE_3_THERAPEUTIC' ? `🩺 *Phân định BL:* ${metaInfo.subReasonLabel}\n` : '') +
-      `👤 *Người gửi:* ${payload.reported_by} · *Lúc:* ${submitTimeStr} (${durationSec}s)\n` +
-      `📨 *Nơi nhận:* ${recInfo.label}\n` +
-      (drivePath ? `📁 *Lưu Drive:* \`${drivePath}\`\n` : '') +
-      `📝 *Món / Ghi chú:* ${metaInfo.cleanDishNote}\n`;
+      `📌 *Luồng:* ${getStreamShortLabel(streamType)} · *Bữa:* ${getSessionShortLabel(mealSession)}\n` +
+      `🏢 *Khu vực:* ${getFloorShortLabel(payload.floor_code)}${metaInfo.wardText ? ` (${metaInfo.wardText})` : ''}\n` +
+      `⚖️ *Thực dư:* *${payload.weight_kg} kg* (Cân ${metaInfo.grossWeight} - Bì ${metaInfo.tareWeight} kg) · *${photoCount} ảnh*\n` +
+      `👤 *Người gửi:* ${payload.reported_by} · *Lúc:* ${submitTimeStr} · *Nơi nhận:* ${recInfo.label}\n` +
+      `📝 *Món / Ghi chú:* ${metaInfo.cleanDishNote}`;
 
     await sendTelegramMessage(msg);
   };
@@ -622,8 +645,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       toast.warning('Vui lòng nhập tên món / ghi chú chi tiết để bếp & kế toán đối soát.');
       return;
     }
-    if (!evidenceFile) {
-      toast.warning('Vui lòng chụp ảnh mới hoặc chọn ảnh mặt cân minh chứng.');
+    if (!evidenceFiles.length) {
+      toast.warning('Vui lòng chụp ảnh mới hoặc chọn ít nhất 1 ảnh mặt cân minh chứng.');
       return;
     }
     const finalReporter = (reportedBy || '').trim();
@@ -645,7 +668,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
     setSubmitting(true);
     try {
-      const { url: uploadedUrl, drivePath, driveSynced } = await uploadEvidenceImage({
+      const { url: uploadedUrl, urls: uploadedUrls } = await uploadEvidenceImage({
         finalReporter,
         submitTimeStr,
         netWeight: fixedNet,
@@ -657,20 +680,19 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         durationSec,
       });
 
-      const driveStatusText = drivePath
-        ? (driveSynced ? ` | Drive: ${drivePath}` : ` | Storage: ${drivePath}`)
-        : '';
-
       const extraParts = [
-        `Loại chi tiết: ${detailedCategoryLabel}`,
-        `Bữa: ${getSessionShortLabel(mealSession)}`,
-        `Cân: ${fixedGross}kg - Bì: ${cleanTare}kg`,
-        cleanWard ? `Khoa: ${cleanWard}` : '',
-        subReasonLabel ? `BL: ${subReasonLabel}` : '',
+        getSessionShortLabel(mealSession),
+        `Cân ${fixedGross} - Bì ${cleanTare}kg`,
+        cleanWard ? `Khoa ${cleanWard}` : '',
+        subReasonLabel || '',
+        evidenceFiles.length > 1 ? `${evidenceFiles.length} ảnh` : '',
       ].filter(Boolean);
 
-      const historyTag = `[LUỒNG: ${getStreamShortLabel(streamType)} | ${extraParts.join(' | ')} | Người gửi: ${finalReporter} | Lúc: ${submitDateStr} ${submitTimeStr} | ${durationSec}s | Nơi nhận: ${recInfo.label}${driveStatusText}]`;
-      const mergedNotes = `${cleanDishNote} ${historyTag}`;
+      const extraUrlsTag =
+        uploadedUrls && uploadedUrls.length > 1
+          ? ` [ẢNH_PHỤ: ${uploadedUrls.slice(1).join(' | ')}]`
+          : '';
+      const mergedNotes = `${cleanDishNote} (${extraParts.join(' · ')}, ${submitTimeStr})${extraUrlsTag}`;
 
       const safeDbCategory = DB_SAFE_CATEGORY_MAP[leftoverCategory] || 'UNSOLD_PORTION';
       const safeDbSession = 'DINNER_MAIN';
@@ -690,7 +712,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
       if (error) throw error;
 
-      await notifyTelegramSummary(payload, submitTimeStr, durationSec, drivePath, {
+      await notifyTelegramSummary(payload, submitTimeStr, evidenceFiles.length, {
         cleanDishNote,
         grossWeight: fixedGross,
         tareWeight: cleanTare,
@@ -705,7 +727,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       setTareKg('0');
       setNotes('');
       setWardName('');
-      setEvidenceFile(null);
+      setEvidenceFiles([]);
       formOpenedAtRef.current = Date.now();
       await fetchTodaySubmissions();
     } catch (err) {
@@ -749,7 +771,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           <div className="min-w-0">
             <h1 className="text-sm font-black truncate">Báo Cáo Cơm &amp; Thức Ăn Thừa</h1>
             <p className="text-[11px] text-slate-300 truncate">
-              {reportDate.split('-').reverse().join('/')} · {reportedBy} · {getStreamShortLabel(streamType)}
+              {reportDate.split('-').reverse().join('/')} · {reportedBy} · {getStreamShortLabel(streamType)} · v2.3
             </p>
           </div>
         </div>
@@ -963,7 +985,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
           <div className="pt-0.5 space-y-2">
             <span className="block text-xs font-bold text-slate-700">
-              Ảnh mặt cân minh chứng * {evidenceFile ? `(${evidenceFile.name})` : ''}
+              Ảnh mặt cân minh chứng *{' '}
+              {evidenceFiles.length > 0 ? `(${evidenceFiles.length} ảnh)` : '(chọn được nhiều ảnh)'}
             </span>
 
             <input
@@ -978,6 +1001,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               ref={galleryInputRef}
               type="file"
               accept="image/*"
+              multiple
               className="sr-only"
               onChange={handleFilePicked}
             />
@@ -998,23 +1022,37 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 className="flex-1 min-h-[48px] cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 text-xs sm:text-sm font-extrabold text-indigo-950 transition"
               >
                 <ImageIcon className="h-4 w-4 text-indigo-700 shrink-0" />
-                <span>Chọn ảnh đã chụp</span>
+                <span>Chọn ảnh đã chụp{evidenceFiles.length > 0 ? ` (${evidenceFiles.length})` : ''}</span>
               </button>
-
-              {previewUrl && (
-                <button
-                  type="button"
-                  onClick={() => setZoomImageUrl(previewUrl)}
-                  className="relative shrink-0 rounded-xl overflow-hidden border border-slate-300"
-                  title="Phóng to ảnh"
-                >
-                  <img src={previewUrl} alt="Ảnh mặt cân" className="h-[48px] w-[48px] object-cover" />
-                  <span className="absolute inset-0 bg-black/25 flex items-center justify-center text-white">
-                    <ZoomIn className="h-4 w-4" />
-                  </span>
-                </button>
-              )}
             </div>
+
+            {previewUrls.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {previewUrls.map((u, idx) => (
+                  <div key={u} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setZoomImageUrl(u)}
+                      className="relative block rounded-xl overflow-hidden border border-slate-300"
+                      title={`Phóng to ảnh ${idx + 1}`}
+                    >
+                      <img src={u} alt={`Ảnh mặt cân ${idx + 1}`} className="h-[52px] w-[52px] object-cover" />
+                      <span className="absolute inset-0 bg-black/20 flex items-center justify-center text-white">
+                        <ZoomIn className="h-3.5 w-3.5" />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhotoAt(idx)}
+                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center shadow"
+                      title="Xóa ảnh này"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <button
@@ -1096,7 +1134,35 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                         <span className="ml-1.5 text-emerald-700 font-bold">· Đã xác nhận</span>
                       )}
                     </div>
-                    {item.notes && <div className="text-[11px] text-slate-700 break-words">{item.notes}</div>}
+                    {(() => {
+                      const rawN = String(item.notes || '');
+                      const matchExtra = rawN.match(/\[ẢNH_PHỤ:\s*([^\]]+)\]/);
+                      const cleanDisplayNote = rawN.replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, '').trim();
+                      const extraList = matchExtra ? matchExtra[1].split(' | ').map((s) => s.trim()).filter(Boolean) : [];
+                      return (
+                        <>
+                          {cleanDisplayNote && (
+                            <div className="text-[11px] text-slate-700 break-words">{cleanDisplayNote}</div>
+                          )}
+                          {extraList.length > 0 && (
+                            <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                              {extraList.map((u, uIdx) => (
+                                <button
+                                  key={u}
+                                  type="button"
+                                  onClick={() => setZoomImageUrl(u)}
+                                  className="rounded-lg overflow-hidden border border-slate-200 inline-flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-50"
+                                  title={`Xem ảnh ${uIdx + 2}`}
+                                >
+                                  <img src={u} alt={`Ảnh ${uIdx + 2}`} className="h-6 w-6 object-cover rounded" />
+                                  <span>Ảnh {uIdx + 2}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               );

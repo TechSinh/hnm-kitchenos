@@ -19,98 +19,124 @@ const formatDateDdMmYyyy = (isoDate) => {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 };
 
+const round3 = (num) => Math.round((Number(num) || 0) * 1000) / 1000;
+
 const BORDER_THIN = {
-  top: { style: 'thin', color: { rgb: '334155' } },
-  bottom: { style: 'thin', color: { rgb: '334155' } },
-  left: { style: 'thin', color: { rgb: '334155' } },
-  right: { style: 'thin', color: { rgb: '334155' } },
+  top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  right: { style: 'thin', color: { rgb: 'CBD5E1' } },
+};
+
+const BORDER_GROUP_TOP = {
+  top: { style: 'medium', color: { rgb: '64748B' } },
+  bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  right: { style: 'thin', color: { rgb: 'CBD5E1' } },
 };
 
 const BORDER_TOTAL = {
-  top: { style: 'medium', color: { rgb: '0F172A' } },
-  bottom: { style: 'double', color: { rgb: '0F172A' } },
-  left: { style: 'thin', color: { rgb: '334155' } },
-  right: { style: 'thin', color: { rgb: '334155' } },
+  top: { style: 'medium', color: { rgb: '1E293B' } },
+  bottom: { style: 'double', color: { rgb: '1E293B' } },
+  left: { style: 'thin', color: { rgb: '94A3B8' } },
+  right: { style: 'thin', color: { rgb: '94A3B8' } },
 };
 
 const STYLES = {
   companyBanner: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '0F172A' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E293B' } },
+    fill: { fgColor: { rgb: 'F8FAFC' } },
     alignment: { horizontal: 'left', vertical: 'center' },
   },
   titleBanner: {
     font: { name: 'Times New Roman', sz: 14, bold: true, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'F1F5F9' } },
     alignment: { horizontal: 'center', vertical: 'center' },
   },
   subMeta: {
-    font: { name: 'Times New Roman', sz: 11, italic: true, color: { rgb: '334155' } },
-    alignment: { horizontal: 'center', vertical: 'center' },
+    font: { name: 'Times New Roman', sz: 11, italic: true, color: { rgb: '475569' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
+    border: BORDER_THIN,
+    alignment: { horizontal: 'right', vertical: 'center' },
   },
   badgeBlue: {
-    font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '1E3A8A' } },
-    fill: { fgColor: { rgb: 'DBEAFE' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E3A8A' } },
+    fill: { fgColor: { rgb: 'EFF6FF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
   },
   badgeGreen: {
-    font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '065F46' } },
-    fill: { fgColor: { rgb: 'D1FAE5' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E293B' } },
+    fill: { fgColor: { rgb: 'F1F5F9' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
   },
   tableHeader: {
     font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { fgColor: { rgb: '1E293B' } },
+    fill: { fgColor: { rgb: '1E3A5F' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
   },
   cellCode: {
     font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'F8FAFC' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
   },
   cellDishFirst: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '991B1B' } },
-    fill: { fgColor: { rgb: 'FFFBEB' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E293B' } },
+    fill: { fgColor: { rgb: 'F8FAFC' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
   },
   cellDishSub: {
-    font: { name: 'Times New Roman', sz: 11, color: { rgb: '334155' } },
+    font: { name: 'Times New Roman', sz: 11, color: { rgb: '475569' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
   },
   cellMatCode: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E40AF' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '334155' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
   },
   cellText: {
     font: { name: 'Times New Roman', sz: 11, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
   },
   cellCenter: {
-    font: { name: 'Times New Roman', sz: 11, color: { rgb: '0F172A' } },
+    font: { name: 'Times New Roman', sz: 11, color: { rgb: '334155' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
   },
   cellNumber: {
     font: { name: 'Times New Roman', sz: 11, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'right', vertical: 'center' },
     numFmt: '#,##0.###',
   },
-  cellPortionHighlight: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '92400E' } },
-    fill: { fgColor: { rgb: 'FEF08A' } },
+  cellPortionFirst: {
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E3A8A' } },
+    fill: { fgColor: { rgb: 'EFF6FF' } },
+    border: BORDER_THIN,
+    alignment: { horizontal: 'center', vertical: 'center' },
+    numFmt: '#,##0',
+  },
+  cellPortionBlank: {
+    font: { name: 'Times New Roman', sz: 11, color: { rgb: '94A3B8' } },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
     numFmt: '#,##0',
   },
   cellQtyResult: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '065F46' } },
-    fill: { fgColor: { rgb: 'ECFDF5' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'F8FAFC' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'right', vertical: 'center' },
     numFmt: '#,##0.000',
@@ -122,41 +148,41 @@ const STYLES = {
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
   },
   totalRowPortion: {
-    font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '92400E' } },
-    fill: { fgColor: { rgb: 'FEF08A' } },
+    font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '1E3A8A' } },
+    fill: { fgColor: { rgb: 'DBEAFE' } },
     border: BORDER_TOTAL,
     alignment: { horizontal: 'center', vertical: 'center' },
     numFmt: '#,##0',
   },
   totalRowNumber: {
-    font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '065F46' } },
-    fill: { fgColor: { rgb: 'D1FAE5' } },
+    font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'E2E8F0' } },
     border: BORDER_TOTAL,
     alignment: { horizontal: 'right', vertical: 'center' },
     numFmt: '#,##0.000',
   },
   reconcileLabel: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E3A8A' } },
-    fill: { fgColor: { rgb: 'EFF6FF' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E293B' } },
+    fill: { fgColor: { rgb: 'F8FAFC' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
   },
   reconcilePortion: {
     font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: '1E3A8A' } },
-    fill: { fgColor: { rgb: 'DBEAFE' } },
+    fill: { fgColor: { rgb: 'EFF6FF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'center', vertical: 'center' },
     numFmt: '#,##0',
   },
   reconcileNote: {
-    font: { name: 'Times New Roman', sz: 10, italic: true, color: { rgb: '334155' } },
-    fill: { fgColor: { rgb: 'EFF6FF' } },
+    font: { name: 'Times New Roman', sz: 10, italic: true, color: { rgb: '475569' } },
+    fill: { fgColor: { rgb: 'F8FAFC' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
   },
   warnBanner: {
-    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '92400E' } },
-    fill: { fgColor: { rgb: 'FEF3C7' } },
+    font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '7C2D12' } },
+    fill: { fgColor: { rgb: 'FFF7ED' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
   },
@@ -169,6 +195,11 @@ const STYLES = {
     alignment: { horizontal: 'center', vertical: 'center' },
   },
 };
+
+const withGroupTopBorder = (styleObj) => ({
+  ...styleObj,
+  border: BORDER_GROUP_TOP,
+});
 
 const applyStyleToRange = (ws, startRow, startCol, endRow, endCol, styleObj) => {
   for (let r = startRow; r <= endRow; r += 1) {
@@ -187,7 +218,6 @@ const resolveDishName = (row) => {
   return fallback || 'Chưa đặt tên món';
 };
 
-// Khử trùng dòng trùng lặp hoàn toàn (cùng mã bữa + tên món + mã NVL)
 const dedupeBreakdownRows = (rows = []) => {
   const seen = new Set();
   const out = [];
@@ -255,11 +285,6 @@ export function exportBomRequisitionXLSX({
   const sessionLabel = filterSession === 'ALL' ? 'Tất cả 6 bữa' : filterSession;
   const totalPortions = Number(bomRequisition?.total_portions) || 0;
 
-  // Tính trước vị trí hàng tổng của sheet Canh_Bao_Thieu_DM để liên kết công thức đối soát
-  const missFirstRowExcel = 4;
-  const missTotalRowExcel = missFirstRowExcel + missingCodes.length;
-
-  // SHEET 1: CHI TIẾT ĐỊNH MỨC THEO BỮA ĂN & MÓN
   const aoaDetail = [
     ['CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH', '', '', '', '', '', '', ''],
     ['BẢNG DỰ TRÙ ĐỊNH MỨC NGUYÊN LIỆU SUẤT ĂN BỆNH LÝ', '', '', '', '', '', '', ''],
@@ -277,28 +302,35 @@ export function exportBomRequisitionXLSX({
   ];
 
   const headerRowIdx = 3;
-  const firstDataRowExcel = 5;
+  let prevDietKey = '';
   let prevGroupKey = '';
+  let currentGroupPortions = 0;
+  let totalBomPortions = 0;
+  let totalCalculatedMass = 0;
   const rowMetaList = [];
   const seenDietCodes = new Set();
-  const firstDietExcelRows = [];
 
-  breakdown.forEach((row, idx) => {
-    const excelRowNum = firstDataRowExcel + idx;
+  breakdown.forEach((row) => {
     const dietCode = row.diet_code;
     const dishName = row.dish_name;
     const dietKey = String(dietCode || '').trim().toUpperCase();
-    const isFirstRowOfDiet = Boolean(dietKey) && !seenDietCodes.has(dietKey);
+
+    const isFirstRowOfDiet = Boolean(dietKey) && dietKey !== prevDietKey && !seenDietCodes.has(dietKey);
+    const portionsVal = Number(row.portions) || 0;
     if (isFirstRowOfDiet) {
       seenDietCodes.add(dietKey);
-      firstDietExcelRows.push(`F${excelRowNum}`);
+      currentGroupPortions = portionsVal;
+      totalBomPortions += portionsVal;
+    } else if (portionsVal > 0 && currentGroupPortions === 0) {
+      currentGroupPortions = portionsVal;
     }
+    prevDietKey = dietKey;
+
     const groupKey = `${dietKey}__${dishName.toUpperCase()}`;
     const isFirstRowOfDish = groupKey !== prevGroupKey;
     prevGroupKey = groupKey;
 
     const qtyPerPortion = Number(row.qty_per_portion) || 0;
-    const portions = Number(row.portions) || 0;
     const outputUnit = String(row.output_unit || 'kg').trim();
     const portionUnit = String(row.portion_unit || 'g').trim();
 
@@ -307,11 +339,13 @@ export function exportBomRequisitionXLSX({
       (portionUnit.toLowerCase() === 'ml' &&
         ['lít', 'lit', 'l'].includes(outputUnit.toLowerCase()));
 
-    const formulaCell = needDivide1000
-      ? { t: 'n', f: `ROUND((E${excelRowNum}*F${excelRowNum})/1000,3)` }
-      : { t: 'n', f: `ROUND(E${excelRowNum}*F${excelRowNum},3)` };
+    // Tính trực tiếp giá trị số để tuyệt đối không xảy ra lỗi #VALUE! khi mở trên mọi phần mềm bảng tính
+    const lineQty = needDivide1000
+      ? round3((qtyPerPortion * currentGroupPortions) / 1000)
+      : round3(qtyPerPortion * currentGroupPortions);
 
-    rowMetaList.push({ isFirstRowOfDish });
+    totalCalculatedMass = round3(totalCalculatedMass + lineQty);
+    rowMetaList.push({ isFirstRowOfDiet, isFirstRowOfDish });
 
     aoaDetail.push([
       isFirstRowOfDiet ? dietCode : '',
@@ -319,26 +353,14 @@ export function exportBomRequisitionXLSX({
       row.material_code,
       String(row.material_name || '').trim(),
       qtyPerPortion,
-      portions,
-      formulaCell,
+      isFirstRowOfDiet ? portionsVal : '',
+      lineQty,
       outputUnit,
     ]);
   });
 
-  const lastDataRowExcel = firstDataRowExcel + breakdown.length - 1;
   const totalRowIdx = aoaDetail.length;
-  const totalRowExcelNum = totalRowIdx + 1;
-
-  // Tổng số suất ăn đã có định mức BOM (tránh cộng lặp theo từng nguyên liệu)
-  const totalPortionsFormula =
-    firstDietExcelRows.length > 0
-      ? { t: 'n', f: `SUM(${firstDietExcelRows.join(',')})` }
-      : 0;
-
-  const totalMassFormula =
-    breakdown.length > 0
-      ? { t: 'n', f: `ROUND(SUM(G${firstDataRowExcel}:G${lastDataRowExcel}),3)` }
-      : 0;
+  const missingPortionsTotal = missingCodes.reduce((acc, mc) => acc + (Number(mc.portions) || 0), 0);
 
   aoaDetail.push([
     'TỔNG SUẤT ĐÃ TÍNH ĐỊNH MỨC (BOM) & KHỐI LƯỢNG NVL',
@@ -346,12 +368,11 @@ export function exportBomRequisitionXLSX({
     '',
     '',
     '',
-    totalPortionsFormula,
-    totalMassFormula,
+    totalBomPortions,
+    totalCalculatedMass,
     'suất / kg',
   ]);
 
-  // Dòng đối soát tổng suất toàn ngày nếu có mã chế độ chưa khai báo định mức BOM
   const hasMissingCodes = missingCodes.length > 0;
   const reconcileRowIdx = hasMissingCodes ? aoaDetail.length : -1;
   if (hasMissingCodes) {
@@ -361,7 +382,7 @@ export function exportBomRequisitionXLSX({
       '',
       '',
       '',
-      { t: 'n', f: `F${totalRowExcelNum}+Canh_Bao_Thieu_DM!C${missTotalRowExcel}` },
+      totalBomPortions + missingPortionsTotal,
       `Gồm ${seenDietCodes.size} mã có BOM + ${missingCodes.length} mã thiếu BOM (xem sheet Canh_Bao_Thieu_DM)`,
       '',
     ]);
@@ -377,7 +398,6 @@ export function exportBomRequisitionXLSX({
   const mergesDetail = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 7 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } },
-    // Gộp A:E cho nhãn tổng BOM, cột F hiển thị Tổng suất có BOM, cột G hiển thị Tổng khối lượng NVL
     { s: { r: totalRowIdx, c: 0 }, e: { r: totalRowIdx, c: 4 } },
     { s: { r: signStartIdx, c: 0 }, e: { r: signStartIdx, c: 1 } },
     { s: { r: signStartIdx, c: 2 }, e: { r: signStartIdx, c: 3 } },
@@ -403,7 +423,7 @@ export function exportBomRequisitionXLSX({
     if (wsDetail[addr]) wsDetail[addr].s = STYLES.subMeta;
   });
   if (wsDetail['B3']) wsDetail['B3'].s = STYLES.badgeBlue;
-  if (wsDetail['D3']) wsDetail['D3'].s = STYLES.badgeGreen;
+  if (wsDetail['D3']) wsDetail['D3'].s = STYLES.badgeBlue;
   if (wsDetail['F3']) wsDetail['F3'].s = STYLES.badgeBlue;
   if (wsDetail['H3']) wsDetail['H3'].s = STYLES.badgeGreen;
 
@@ -411,17 +431,22 @@ export function exportBomRequisitionXLSX({
 
   breakdown.forEach((_, idx) => {
     const r = headerRowIdx + 1 + idx;
-    const isFirst = rowMetaList[idx]?.isFirstRowOfDish;
+    const meta = rowMetaList[idx] || {};
+    const isGroupStart = Boolean(meta.isFirstRowOfDiet);
+    const isFirstDish = Boolean(meta.isFirstRowOfDish);
+
+    const wrap = (st) => (isGroupStart ? withGroupTopBorder(st) : st);
     const setCellStyle = (c, style) => {
       const addr = XLSX.utils.encode_cell({ r, c });
-      if (wsDetail[addr]) wsDetail[addr].s = style;
+      if (wsDetail[addr]) wsDetail[addr].s = wrap(style);
     };
+
     setCellStyle(0, STYLES.cellCode);
-    setCellStyle(1, isFirst ? STYLES.cellDishFirst : STYLES.cellDishSub);
+    setCellStyle(1, isFirstDish ? STYLES.cellDishFirst : STYLES.cellDishSub);
     setCellStyle(2, STYLES.cellMatCode);
     setCellStyle(3, STYLES.cellText);
     setCellStyle(4, STYLES.cellNumber);
-    setCellStyle(5, STYLES.cellPortionHighlight);
+    setCellStyle(5, isGroupStart ? STYLES.cellPortionFirst : STYLES.cellPortionBlank);
     setCellStyle(6, STYLES.cellQtyResult);
     setCellStyle(7, STYLES.cellCenter);
   });
@@ -464,7 +489,10 @@ export function exportBomRequisitionXLSX({
   ];
   wsDetail['!rows'] = [{ hpt: 22 }, { hpt: 28 }, { hpt: 24 }, { hpt: 28 }];
 
-  // SHEET 2: TỔNG HỢP XUẤT KHO NGUYÊN LIỆU
+  const totalSummaryMass = round3(
+    summary.reduce((acc, item) => acc + (Number(item.total_required_qty) || 0), 0)
+  );
+
   const aoaSummary = [
     ['CÔNG TY CỔ PHẦN THƯƠNG MẠI HOÀNG NHẬT MINH', '', '', '', '', ''],
     [`PHIẾU TỔNG HỢP XUẤT KHO NGUYÊN LIỆU (${weekdayLabel} - ${dateLabel})`, '', '', '', '', ''],
@@ -475,20 +503,18 @@ export function exportBomRequisitionXLSX({
       String(item.material_code || '').trim(),
       String(item.material_name || '').trim(),
       Number(item.diet_code_count) || 1,
-      Number(item.total_required_qty) || 0,
+      round3(Number(item.total_required_qty) || 0),
       String(item.output_unit || 'kg').trim(),
     ]),
   ];
 
-  const sumFirstRow = 5;
-  const sumLastRow = sumFirstRow + summary.length - 1;
   const sumTotalIdx = aoaSummary.length;
   aoaSummary.push([
     'TỔNG CỘNG XUẤT KHO',
     '',
     '',
     '',
-    summary.length > 0 ? { t: 'n', f: `ROUND(SUM(E${sumFirstRow}:E${sumLastRow}),3)` } : 0,
+    totalSummaryMass,
     'kg / ĐVT',
   ]);
 
@@ -540,7 +566,6 @@ export function exportBomRequisitionXLSX({
   XLSX.utils.book_append_sheet(wb, wsDetail, 'Dinh_Muc_Chi_Tiet');
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Tong_Hop_Xuat_Kho');
 
-  // SHEET 3: CẢNH BÁO MÃ CHẾ ĐỘ CHƯA KHAI BÁO ĐỊNH MỨC
   if (hasMissingCodes) {
     const aoaMissing = [
       ['CẢNH BÁO ĐỐI SOÁT: CÁC MÃ CHẾ ĐỘ ĂN CHƯA KHAI BÁO ĐỊNH MỨC NGUYÊN LIỆU', '', '', ''],
@@ -554,13 +579,11 @@ export function exportBomRequisitionXLSX({
       ]),
     ];
 
-    const missFirstRow = 4;
-    const missLastRow = missFirstRow + missingCodes.length - 1;
     const missTotalIdx = aoaMissing.length;
     aoaMissing.push([
       'TỔNG SUẤT CHƯA TÍNH ĐỊNH MỨC',
       '',
-      { t: 'n', f: `SUM(C${missFirstRow}:C${missLastRow})` },
+      missingPortionsTotal,
       '',
     ]);
 
@@ -583,13 +606,13 @@ export function exportBomRequisitionXLSX({
       };
       setCell(0, STYLES.cellCenter);
       setCell(1, STYLES.cellCode);
-      setCell(2, STYLES.cellPortionHighlight);
+      setCell(2, STYLES.cellPortionFirst);
       setCell(3, STYLES.cellText);
     });
 
     applyStyleToRange(wsMissing, missTotalIdx, 0, missTotalIdx, 1, STYLES.totalRowLabel);
     if (wsMissing[XLSX.utils.encode_cell({ r: missTotalIdx, c: 2 })]) {
-      wsMissing[XLSX.utils.encode_cell({ r: missTotalIdx, c: 2 })].s = STYLES.cellPortionHighlight;
+      wsMissing[XLSX.utils.encode_cell({ r: missTotalIdx, c: 2 })].s = STYLES.cellPortionFirst;
     }
     if (wsMissing[XLSX.utils.encode_cell({ r: missTotalIdx, c: 3 })]) {
       wsMissing[XLSX.utils.encode_cell({ r: missTotalIdx, c: 3 })].s = STYLES.totalRowLabel;
