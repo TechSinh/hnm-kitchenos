@@ -30,25 +30,58 @@ export const matchHospitalDepartment = (rawDept, fallbackDept) => {
   return partial ? partial.name : String(rawDept).trim();
 };
 
+const hourToSessionCode = (hRaw) => {
+  const h = parseInt(hRaw, 10);
+  if (Number.isNaN(h)) return null;
+  if (h <= 7) return 'SESSION_01';
+  if (h <= 10) return 'SESSION_02';
+  if (h <= 13) return 'SESSION_03';
+  if (h <= 16) return 'SESSION_04';
+  if (h <= 19) return 'SESSION_05';
+  return 'SESSION_06';
+};
+
 export const inferSessionsFromText = (str, fallback = 'SESSION_05') => {
   const low = stripDiacritics(str).toLowerCase();
-  const parts = low.split(/[^a-z]+/);
-  const found = [];
-  if (parts.includes('sang')) found.push('SESSION_01');
-  if (parts.includes('trua')) found.push('SESSION_03');
-  if (parts.includes('chieu')) found.push('SESSION_05');
-  if (parts.includes('toi')) found.push('SESSION_06');
-  if (found.length > 0) return found;
+  const hits = [];
+  const pushHit = (code, index) => {
+    if (!code) return;
+    if (!hits.some((h) => h.code === code)) {
+      hits.push({ code, index });
+    }
+  };
 
-  const hourMatch = low.match(/(\d{1,2})\s*(?:h|giờ|gio)/);
-  if (hourMatch) {
-    const h = parseInt(hourMatch[1], 10);
-    if (h <= 7) return ['SESSION_01'];
-    if (h <= 10) return ['SESSION_02'];
-    if (h <= 13) return ['SESSION_03'];
-    if (h <= 16) return ['SESSION_04'];
-    if (h <= 19) return ['SESSION_05'];
-    return ['SESSION_06'];
+  if (/\bca\s*ngay\b|\btat\s*ca\s*cac\s*bua\b|\btoan\s*bo\b/i.test(low)) {
+    return CLINICAL_MEAL_SESSIONS.map((s) => s.sessionCode);
+  }
+
+  // Bắt tất cả mốc giờ cụ thể trong câu (VD: 15h, 17h, 21h hoặc 6h, 11h30...)
+  const hourRe = /\b(\d{1,2})\s*(?:h|giờ|gio)(?:\d{1,2})?\b/gi;
+  let hm;
+  while ((hm = hourRe.exec(low)) !== null) {
+    const sc = hourToSessionCode(hm[1]);
+    if (sc) pushHit(sc, hm.index);
+  }
+
+  // Bắt các từ khóa bữa trong câu (sáng, phụ sáng, trưa, phụ chiều, chiều, tối, phụ tối)
+  const wordMatchers = [
+    { code: 'SESSION_02', re: /\bphu\s*sang\b/gi },
+    { code: 'SESSION_04', re: /\bphu\s*chieu\b/gi },
+    { code: 'SESSION_06', re: /\bphu\s*toi\b/gi },
+    { code: 'SESSION_01', re: /(?<!phu\s)\bsang\b/gi },
+    { code: 'SESSION_03', re: /\btrua\b/gi },
+    { code: 'SESSION_05', re: /(?<!phu\s)\b(?:chieu|toi)\b/gi },
+  ];
+  for (const wm of wordMatchers) {
+    let m;
+    while ((m = wm.re.exec(low)) !== null) {
+      pushHit(wm.code, m.index);
+    }
+  }
+
+  if (hits.length > 0) {
+    hits.sort((a, b) => a.index - b.index);
+    return hits.map((h) => h.code);
   }
   return [fallback];
 };
@@ -59,11 +92,11 @@ export const inferDepartmentFromText = (str, fallback = '') => {
   const lower = raw.toLowerCase();
 
   const rules = [
-    [/hstc|hồi sức|chống độc|cấp cứu/i, /hồi sức|chống độc/i],
+    [/\bhstc\b|\bhscc\b|hồi sức|chống độc|cấp cứu/i, /hồi sức|chống độc/i],
     [/nội tiết/i, /nội tiết/i],
     [/tim mạch/i, /tim mạch/i],
     [/thần kinh/i, /thần kinh/i],
-    [/\bmắt\b/i, /mắt/i],
+    [/\bmắt\b|\brhm\b/i, /mắt/i],
   ];
   for (const [pattern, deptRe] of rules) {
     if (pattern.test(lower)) {
@@ -87,6 +120,7 @@ export const cleanNutritionPatientName = (rawName, matchedOrderName = '') => {
     .replace(/\(\s*\d+\s*suất\s*\)/gi, '')
     .replace(/\b\d+\s*bữa\b.*$/i, '')
     .replace(/\bbữa\b.*$/i, '')
+    .replace(/\b\d{1,2}\s*(?:h|giờ|gio)(?:\d{1,2})?\b/gi, ' ')
     .replace(/^(?:của\s*)?(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*/i, '')
     .replace(/^(?:và|cùng)\s+/i, '')
     .replace(/^(?:0?\d+\s*)+/, '')
@@ -106,7 +140,12 @@ export const cleanNutritionPatientName = (rawName, matchedOrderName = '') => {
     s = words.slice(0, 5).join(' ');
   }
 
-  return s.replace(/\s+/g, ' ').toUpperCase();
+  const cleaned = s.replace(/\s+/g, ' ').trim();
+  // Tên bệnh nhân tiếng Việt hợp lệ phải có ít nhất 2 ký tự chữ cái (tránh rác 1 chữ cái như "H")
+  const letterCount = (cleaned.match(/[A-Za-zÀ-Ỹà-ỹ]/g) || []).length;
+  if (letterCount < 2) return '';
+
+  return cleaned.toUpperCase();
 };
 
 export const buildDefaultTelegramSummary = ({
@@ -143,7 +182,6 @@ export const findMatchingOrderForPatient = (
   const normTarget = normalizeVietnameseName(patientName);
   if (!normTarget) return { order: null, matchCount: 0, totalPatientRows: 0 };
 
-  // Chỉ chấp nhận khớp tên chuẩn hóa tuyệt đối để gõ sai tên không bao giờ ra Ok
   const exactNameRows = (dateMeals || []).filter((m) => {
     if (m.isAggregated) return false;
     if (targetOrderDate && m.order_date && m.order_date !== targetOrderDate) return false;
@@ -223,6 +261,18 @@ export const parseNutritionMessageRows = ({
   const hasShortBtRe = /(?:^|[^A-Za-z0-9])0?\d*\s*BT(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ])/i;
   const hasPatientMarkerRe = /(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*[A-Za-zÀ-Ỹa-zà-ỹ]/i;
 
+  const stripNonNameTokens = (str) =>
+    String(str || '')
+      .replace(/^(?:khoa\s+)?(?:hstc|hscc|hồi sức(?:\s*tích cực)?|cấp cứu|chống độc|tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt|rhm)\s+/i, '')
+      .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/gi, ' ')
+      .replace(/[-+]?\s*0?\d*\s*BT\b/gi, ' ')
+      .replace(/\b\d+\s*bữa\b/gi, ' ')
+      .replace(/\b\d{1,2}\s*(?:h|giờ|gio)(?:\d{1,2})?\b/gi, ' ')
+      .replace(/\b(?:sáng|trưa|chiều|tối|phụ)\b/gi, ' ')
+      .replace(/\bcủa\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   let idxPart = 0;
   while (idxPart < rawParts.length) {
     const pC = rawParts[idxPart].replace(/^(?:và|cùng)\s+/i, '').trim();
@@ -230,16 +280,13 @@ export const parseNutritionMessageRows = ({
       idxPart += 1;
       continue;
     }
-    const startsWithMeal = /^(?:sáng|trưa|chiều|tối)\b/i.test(pC);
+    const startsWithMealOrHour = /^(?:sáng|trưa|chiều|tối|phụ|\d{1,2}\s*(?:h|giờ|gio))\b/i.test(pC);
     const hasCode = hasExplicitCodeRe.test(pC) || hasShortBtRe.test(pC);
-    const stripCodeFromCurrent = pC
-      .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
-      .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/gi, '')
-      .replace(/[-+]?\s*0?\d*\s*BT\b/gi, '')
-      .trim();
-    const currentHasNoPatientName = !stripCodeFromCurrent && !hasPatientMarkerRe.test(pC);
+    const remainingNameText = stripNonNameTokens(pC);
+    const currentHasNoPatientName = !remainingNameText && !hasPatientMarkerRe.test(pC);
 
-    if (startsWithMeal && !hasCode && clauses.length > 0) {
+    if (startsWithMealOrHour && !hasCode && clauses.length > 0) {
+      // Nối các mốc giờ/bữa bị tách bởi dấu phẩy (VD: "17h", "21h của BN Trần Văn Vận") vào mệnh đề trước
       clauses[clauses.length - 1] = `${clauses[clauses.length - 1]}, ${pC}`;
     } else if (hasCode && currentHasNoPatientName && idxPart + 1 < rawParts.length) {
       rawParts[idxPart + 1] = `${pC} ${rawParts[idxPart + 1].trim()}`;
@@ -253,10 +300,10 @@ export const parseNutritionMessageRows = ({
   const rows = [];
 
   for (const cl of clauses) {
+    const segDeptHint = inferDepartmentFromText(cl, globalDeptHint);
     const work = cl
-      .replace(/^(?:khoa\s+)?(?:tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt)\s+/i, '')
+      .replace(/^(?:khoa\s+)?(?:hstc|hscc|hồi sức(?:\s*tích cực)?|cấp cứu|chống độc|tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt|rhm)\s+/i, '')
       .trim();
-    const segDeptHint = inferDepartmentFromText(work, globalDeptHint);
 
     let birthYear = '';
     const dobMatch = work.match(/(?:\b|ns\s*|sinh\s*)(19\d{2}|20\d{2})(?:\b|\))/i);
@@ -267,7 +314,7 @@ export const parseNutritionMessageRows = ({
       birthYear = lastKnownBirthYear;
     }
 
-    const bnMatch = work.match(/(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*(.+)$/i);
+    const bnMatch = work.match(/(?:^|\s)(?:của\s+)?(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*(.+)$/i);
     const prefix = bnMatch ? work.slice(0, bnMatch.index) : work;
     let suffixAfterBn = bnMatch ? bnMatch[1] : '';
 
@@ -366,10 +413,11 @@ export const parseNutritionMessageRows = ({
 
         for (const { sessItem, matchResult } of activeSessionEntries) {
           const matchedOrder = matchResult.order;
-          // Chỉ lấy tên từ matchedOrder khi đã tìm được dòng khớp chính xác; sai tên thì giữ nguyên tên người dùng gõ
           const resolvedPatientName = matchedOrder
             ? cleanNutritionPatientName(pName, matchedOrder.patient_name)
             : cleanNutritionPatientName(pName);
+          if (!resolvedPatientName) continue;
+
           const resolvedBirthYear = birthYear || extractBirthYearFromOrder(matchedOrder);
           const orderedQty = matchedOrder ? Math.max(1, Number(matchedOrder.quantity) || 1) : null;
           const effectiveQty =
@@ -402,7 +450,7 @@ export const parseNutritionMessageRows = ({
               signedQty,
               orderDate,
               matchedOrderId: matchedOrder?.id || null,
-              matchedOrderCurrentQty: matchedOrder ? Number(matchedOrder.quantity) || 0 : null,
+              matchedOrderCurrentQty: matchedOrder ? Number(matchedOrder.quantity) || 0 : 0,
               matchedOrderNotes: matchedOrder?.notes || '',
               matchCount: matchResult.matchCount,
               totalPatientRows: matchResult.totalPatientRows,

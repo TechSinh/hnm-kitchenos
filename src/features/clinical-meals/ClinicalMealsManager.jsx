@@ -839,7 +839,7 @@ export default function ClinicalMealsManager() {
       { re: /\bthan\s*tiet\s*nieu\b|\bloc\s*mau\b/i, target: 'Khoa Thận - Tiết niệu (CSNB)' },
       { re: /\bchan\s*thuong\b|\bchinh\s*hinh\b/i, target: 'Khoa Chấn thương chỉnh hình (CSNB)' },
       { re: /\bngoai\s*tong\s*hop\b/i, target: 'Khoa Ngoại tổng hợp (CSNB)' },
-      { re: /\bhoi\s*suc\b|\bicu\b/i, target: 'Khoa Hồi sức tích cực (CSNB)' },
+      { re: /\bhstc\b|\bhscc\b|\bhoi\s*suc\b|\bchong\s*doc\b|\bicu\b/i, target: 'Khoa Hồi sức – Cấp cứu – Chống độc (CSNB)' },
       { re: /\btruyen\s*nhiem\b/i, target: 'Khoa Truyền nhiễm (CSNB)' },
       { re: /\bnhi\b/i, target: 'Khoa Nhi (CSNB)' },
       { re: /\bsan\b/i, target: 'Khoa Sản (CSNB)' },
@@ -892,8 +892,8 @@ export default function ClinicalMealsManager() {
     }
 
     const tokenMatchers = [
-      { code: 'SESSION_01', re: /\bsang\s*(chinh)?\b|\b06\s*h\b/i },
-      { code: 'SESSION_02', re: /\bphu\s*sang\b|\b09\s*h\b/i },
+      { code: 'SESSION_01', re: /\bsang\s*(chinh)?\b|\b0?6\s*h\b/i },
+      { code: 'SESSION_02', re: /\bphu\s*sang\b|\b0?9\s*h\b/i },
       { code: 'SESSION_03', re: /\btrua\s*(chinh)?\b|\b11\s*h\b|\b12\s*h\b/i },
       { code: 'SESSION_04', re: /\bphu\s*chieu\b|\b15\s*h\b/i },
       { code: 'SESSION_05', re: /\bchieu\s*(chinh)?\b|\btoi\s*(chinh)?\b|\b17\s*h\b|\b18\s*h\b/i },
@@ -1370,10 +1370,37 @@ export default function ClinicalMealsManager() {
       const importedAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const insertedIdList = (insertedRows || []).map((x) => x.id).filter(Boolean);
 
+      // Ghi nhận dòng biến động dương (+suất) vào hnm_meal_adjustments để hiển thị ở Bổ sung (+) trên trang Điều chỉnh Suất ăn
+      // Gắn cờ [ĐÃ ĐỒNG BỘ Y LỆNH] vì suất ăn đã được chèn vào hnm_therapeutic_orders ở bước trên (tránh cộng đúp vào đối chiếu)
+      const adjDate = first?.order_date || filterDate || todayIso();
+      const adjPayloads = records.map((rec) => {
+        const recQty = Math.max(1, Number(rec.quantity) || 1);
+        const recDept = rec.department || rec.dept || matchHospitalDepartment('', filterDept);
+        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === rec.meal_session);
+        const sessLbl = sessObj?.label || rec.meal_session || 'Khung bữa';
+        const dietLbl = rec.hospital_diet_code || rec.diet_code || 'BT01';
+        const bnLbl = rec.patient_name || 'Bệnh nhân PDF';
+        const srcFileLbl = rec._sourceFile || fileNamesSummary;
+        return {
+          adjustment_date: rec.order_date || adjDate,
+          department_name: recDept,
+          meal_type: `${sessLbl} [${dietLbl}]`,
+          quantity: recQty,
+          reason: `[PHIẾU THÊM PDF · ${sessLbl}] BN: ${bnLbl} · Mã: ${dietLbl} · SL: +${recQty} · Tệp: ${srcFileLbl} · [ĐÃ ĐỒNG BỘ Y LỆNH]`,
+        };
+      });
+      const { error: adjInsertErr } = await supabase
+        .from('hnm_meal_adjustments')
+        .insert(adjPayloads);
+      if (adjInsertErr) {
+        console.error('Lỗi ghi biến động [PHIẾU THÊM PDF]:', adjInsertErr);
+        toast.warning('Đã chèn Y lệnh nhưng chưa ghi được dòng biến động Bổ sung: ' + adjInsertErr.message);
+      }
+
       setLastPdfBatch({
         batchId,
         ids: insertedIdList,
-        label: `${modalPdfFiles.length} file PDF (${records.length} dòng / ${totalMeals} suất)`,
+        label: `${modalPdfFiles.length} file PDF (${records.length} dòng / +${totalMeals} suất)`,
         fileDetails,
       });
 
