@@ -364,21 +364,55 @@ export default function MobileWardDeliveryView() {
   const deptAlertsMap = useMemo(() => {
     const map = {};
     const nowMs = Date.now();
+    const targetSessObj =
+      selectedSession && selectedSession !== 'ALL'
+        ? CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === selectedSession)
+        : null;
+
+    const inferSessionCodeFromAdj = (adj) => {
+      const rawHay = `${adj.meal_type || ''} ${adj.reason || ''}`.toLowerCase();
+      for (const s of CLINICAL_MEAL_SESSIONS) {
+        if (
+          rawHay.includes(s.sessionCode.toLowerCase()) ||
+          rawHay.includes(s.label.toLowerCase()) ||
+          (s.hourCode && rawHay.includes(`${s.hourCode}h`))
+        ) {
+          return s.sessionCode;
+        }
+      }
+      if (/trưa|11h|12h/i.test(rawHay)) return 'SESSION_03';
+      if (/chiều|tối|17h|18h/i.test(rawHay)) return 'SESSION_05';
+      if (/sáng|06h/i.test(rawHay)) return 'SESSION_01';
+      return '';
+    };
+
     (recentAdjustments || []).forEach((adj) => {
       const q = Number(adj.quantity) || 0;
       if (q === 0) return;
       const dept = adj.department_name || '';
       if (!dept) return;
+
+      const inferredCode = inferSessionCodeFromAdj(adj);
+      if (selectedSession && selectedSession !== 'ALL' && inferredCode && inferredCode !== selectedSession) {
+        return;
+      }
+
       if (!map[dept]) map[dept] = [];
       const createdMs = adj.created_at ? new Date(adj.created_at).getTime() : 0;
       const isUrgent = createdMs > 0 && nowMs - createdMs <= 45 * 60 * 1000;
       const reasonStr = String(adj.reason || '');
       const bnMatch = /BN:\s*([^·]+)/i.exec(reasonStr);
       const patientLabel = bnMatch ? bnMatch[1].trim() : '';
+      const matchedSess = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === (inferredCode || selectedSession));
+
       map[dept].push({
         id: adj.id,
         delta: q,
         mealType: adj.meal_type || '',
+        sessionCode: inferredCode || (selectedSession !== 'ALL' ? selectedSession : ''),
+        sessionShort: matchedSess?.hourCode
+          ? `${matchedSess.hourCode}h`
+          : (matchedSess?.label || targetSessObj?.label || ''),
         patientName: patientLabel,
         isUrgent,
         timeLabel: createdMs
@@ -387,7 +421,7 @@ export default function MobileWardDeliveryView() {
       });
     });
     return map;
-  }, [recentAdjustments]);
+  }, [recentAdjustments, selectedSession]);
 
   const wardCards = useMemo(() => {
     const deptMap = {};
@@ -985,10 +1019,16 @@ export default function MobileWardDeliveryView() {
         <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 space-y-1.5">
           <div className="font-black text-rose-800 flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-            <span>Biến động / Đổi món trong ngày ({card.alerts.length} mục) — Kiểm tra kỹ khay:</span>
+            <span>
+              Biến động / Đổi món ({card.alerts.length} mục
+              {selectedSession && selectedSession !== 'ALL'
+                ? ` · ${SLOT_LABELS[selectedSession] || selectedSession}`
+                : ' · Trong ngày'}
+              ) — Kiểm tra kỹ khay:
+            </span>
           </div>
           <div className="space-y-1">
-            {card.alerts.slice(0, 5).map((al, iAl) => {
+            {card.alerts.slice(0, 6).map((al, iAl) => {
               const dec = decodeChangeRecord(al);
               return (
                 <div
@@ -998,6 +1038,11 @@ export default function MobileWardDeliveryView() {
                   <span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${dec.pillClass}`}>
                     {dec.shortLabel}
                   </span>
+                  {al.sessionShort && (
+                    <span className="rounded bg-sky-100 border border-sky-200 px-1.5 py-0.5 text-[10px] font-mono font-bold text-sky-900">
+                      {al.sessionShort}
+                    </span>
+                  )}
                   {(dec.fromItem || dec.toItem) && (
                     <span className="font-black text-purple-950">
                       {dec.fromItem || 'Món cũ'} → {dec.toItem || 'Món mới'}

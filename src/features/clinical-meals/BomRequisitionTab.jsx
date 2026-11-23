@@ -2,6 +2,73 @@ import React from 'react';
 import { RefreshCw, FileSpreadsheet } from 'lucide-react';
 import { exportBomRequisitionXLSX } from './bomRequisitionExportXlsx.mjs';
 
+const formatMissingDietLabel = (entry) => {
+  if (typeof entry === 'string' || typeof entry === 'number') {
+    return String(entry).trim();
+  }
+  if (entry && typeof entry === 'object') {
+    return (
+      entry.diet_code ||
+      entry.hospital_diet_code ||
+      entry.code ||
+      entry.name ||
+      ''
+    );
+  }
+  return '';
+};
+
+const parseNumericLoose = (raw) => {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const normalized =
+      trimmed.includes(',') && !trimmed.includes('.')
+        ? trimmed.replace(',', '.')
+        : trimmed.replace(/\s+/g, '');
+    const num = Number(normalized);
+    return Number.isFinite(num) ? num : null;
+  }
+  return null;
+};
+
+const resolveMaterialQty = (item) => {
+  if (!item || typeof item !== 'object') return 0;
+
+  const priorityKeys = [
+    'total_qty',
+    'required_qty',
+    'total_quantity',
+    'total_needed',
+    'needed_qty',
+    'total_amount',
+    'sum_qty',
+    'quantity',
+    'qty',
+    'amount',
+    'value',
+  ];
+
+  for (const key of priorityKeys) {
+    if (key in item) {
+      const parsed = parseNumericLoose(item[key]);
+      if (parsed !== null) return parsed;
+    }
+  }
+
+  for (const [key, val] of Object.entries(item)) {
+    if (/qty|quantity|need|total|weight|mass|amount/i.test(key)) {
+      const parsed = parseNumericLoose(val);
+      if (parsed !== null) return parsed;
+    }
+  }
+
+  return 0;
+};
+
 export default function BomRequisitionTab({
   bomRequisition,
   loadingBomReq,
@@ -13,9 +80,18 @@ export default function BomRequisitionTab({
   const summaryRows = Array.isArray(bomRequisition?.material_summary)
     ? bomRequisition.material_summary
     : [];
-  const missingDiets = Array.isArray(bomRequisition?.missing_diet_codes)
-    ? bomRequisition.missing_diet_codes
-    : [];
+
+  const missingDiets = Array.from(
+    new Set(
+      (Array.isArray(bomRequisition?.missing_diet_codes)
+        ? bomRequisition.missing_diet_codes
+        : []
+      )
+        .map(formatMissingDietLabel)
+        .map((s) => String(s || '').trim())
+        .filter(Boolean)
+    )
+  );
 
   return (
     <div className="space-y-4 mb-6">
@@ -27,7 +103,8 @@ export default function BomRequisitionTab({
               {filterSession === 'ALL' ? 'Tất cả 6 bữa' : filterSession})
             </h3>
             <p className="text-xs text-slate-600">
-              Tổng hợp từ y lệnh thực tế nhân định mức nguyên liệu trong bảng <code className="font-mono">hnm_diet_bom_items</code>.
+              Tổng hợp từ y lệnh thực tế nhân định mức nguyên liệu trong bảng{' '}
+              <code className="font-mono">hnm_diet_bom_items</code>.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -60,7 +137,8 @@ export default function BomRequisitionTab({
 
         {missingDiets.length > 0 && (
           <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 font-semibold">
-            Mã chế độ ăn chưa có định mức BOM: <span className="font-mono font-bold">{missingDiets.join(', ')}</span>
+            Mã chế độ ăn chưa có định mức BOM:{' '}
+            <span className="font-mono font-bold">{missingDiets.join(', ')}</span>
           </div>
         )}
 
@@ -89,19 +167,22 @@ export default function BomRequisitionTab({
                   </td>
                 </tr>
               ) : (
-                summaryRows.map((item, idx) => (
-                  <tr key={item.material_name || idx} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 text-center font-semibold text-slate-500">{idx + 1}</td>
-                    <td className="px-4 py-2.5 font-bold text-slate-800">{item.material_name || '---'}</td>
-                    <td className="px-4 py-2.5 text-center font-semibold text-slate-600">{item.unit || 'kg'}</td>
-                    <td className="px-4 py-2.5 text-right font-mono font-black text-indigo-800">
-                      {Number(item.total_qty || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 })}
-                    </td>
-                    <td className="px-4 py-2.5 text-center font-mono text-slate-600">
-                      {item.diet_count ?? '---'}
-                    </td>
-                  </tr>
-                ))
+                summaryRows.map((item, idx) => {
+                  const qty = resolveMaterialQty(item);
+                  return (
+                    <tr key={item.material_name || idx} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 text-center font-semibold text-slate-500">{idx + 1}</td>
+                      <td className="px-4 py-2.5 font-bold text-slate-800">{item.material_name || '---'}</td>
+                      <td className="px-4 py-2.5 text-center font-semibold text-slate-600">{item.unit || 'kg'}</td>
+                      <td className="px-4 py-2.5 text-right font-mono font-black text-indigo-800">
+                        {qty.toLocaleString('vi-VN', { maximumFractionDigits: 3 })}
+                      </td>
+                      <td className="px-4 py-2.5 text-center font-mono text-slate-600">
+                        {item.diet_count ?? item.diet_codes?.length ?? '---'}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

@@ -826,15 +826,237 @@ export default function ClinicalMealsManager() {
     return { rows: Object.values(map), totalQty, totalPrice, cancelledQty };
   }, [filteredMeals]);
 
+  const resolveCanonicalDeptName = (rawText, currentFilterDept) => {
+    const textNorm = normalizeVietnameseName(rawText || '');
+    // Quy đổi tên viết tắt phổ biến trước khi gọi matchHospitalDepartment
+    const aliasMap = [
+      { re: /\brhm\b|\blien\s*khoa\s*mat\b/i, target: 'Liên khoa Mắt - RHM (CSNB)' },
+      { re: /\bthan\s*kinh\b/i, target: 'Khoa Thần kinh (CSNB)' },
+      { re: /\btim\s*mach\b/i, target: 'Khoa Tim mạch (CSNB)' },
+      { re: /\btieu\s*hoa\b/i, target: 'Khoa Tiêu hóa (CSNB)' },
+      { re: /\bho\s*hap\b/i, target: 'Khoa Hô hấp (CSNB)' },
+      { re: /\bnoi\s*tiet\b/i, target: 'Khoa Nội tiết (CSNB)' },
+      { re: /\bthan\s*tiet\s*nieu\b|\bloc\s*mau\b/i, target: 'Khoa Thận - Tiết niệu (CSNB)' },
+      { re: /\bchan\s*thuong\b|\bchinh\s*hinh\b/i, target: 'Khoa Chấn thương chỉnh hình (CSNB)' },
+      { re: /\bngoai\s*tong\s*hop\b/i, target: 'Khoa Ngoại tổng hợp (CSNB)' },
+      { re: /\bhoi\s*suc\b|\bicu\b/i, target: 'Khoa Hồi sức tích cực (CSNB)' },
+      { re: /\btruyen\s*nhiem\b/i, target: 'Khoa Truyền nhiễm (CSNB)' },
+      { re: /\bnhi\b/i, target: 'Khoa Nhi (CSNB)' },
+      { re: /\bsan\b/i, target: 'Khoa Sản (CSNB)' },
+      { re: /\btai\s*mui\s*hong\b|\btmh\b/i, target: 'Khoa Tai Mũi Họng (CSNB)' },
+      { re: /\bphu\s*khoa\b/i, target: 'Khoa Phụ khoa (CSNB)' },
+      { re: /\bda\s*lieu\b/i, target: 'Khoa Da liễu (CSNB)' },
+      { re: /\bung\s*buou\b/i, target: 'Khoa Ung bướu (CSNB)' },
+      { re: /\bhuyet\s*hoc\b/i, target: 'Khoa Huyết học (CSNB)' },
+      { re: /\blao\b/i, target: 'Khoa Lao (CSNB)' },
+      { re: /\by\s*hoc\s*co\s*truyen\b|\byhct\b/i, target: 'Khoa Y học cổ truyền (CSNB)' },
+      { re: /\bphuc\s*hoi\s*chuc\s*nang\b|\bphcn\b/i, target: 'Khoa Phục hồi chức năng (CSNB)' },
+      { re: /\bcap\s*cuu\b/i, target: 'Khoa Cấp cứu (CSNB)' },
+    ];
+
+    for (const item of aliasMap) {
+      if (item.re.test(textNorm) && DEPARTMENT_ORDER.includes(item.target)) {
+        return item.target;
+      }
+    }
+
+    const matchedFromHelper = matchHospitalDepartment(rawText || '', '');
+    if (matchedFromHelper && DEPARTMENT_ORDER.includes(matchedFromHelper)) {
+      return matchedFromHelper;
+    }
+
+    if (currentFilterDept && currentFilterDept !== 'ALL' && DEPARTMENT_ORDER.includes(currentFilterDept)) {
+      return currentFilterDept;
+    }
+
+    return matchedFromHelper || currentFilterDept || 'Khoa lâm sàng';
+  };
+
+  const extractMultiSessionsFromText = (rawText) => {
+    const text = String(rawText || '').trim();
+    if (!text) return [];
+    const headerPart = text.split(':')[0] || text;
+    const normHeader = normalizeVietnameseName(headerPart);
+    const normFull = normalizeVietnameseName(text);
+
+    const matched = [];
+    const pushSession = (code) => {
+      if (!code || matched.includes(code)) return;
+      const exists = CLINICAL_MEAL_SESSIONS.some((s) => s.sessionCode === code);
+      if (exists) matched.push(code);
+    };
+
+    if (/\bca\s*ngay\b|\btat\s*ca\s*cac\s*bua\b|\btoan\s*bo\b/i.test(normHeader)) {
+      CLINICAL_MEAL_SESSIONS.forEach((s) => pushSession(s.sessionCode));
+      return matched;
+    }
+
+    const tokenMatchers = [
+      { code: 'SESSION_01', re: /\bsang\s*(chinh)?\b|\b06\s*h\b/i },
+      { code: 'SESSION_02', re: /\bphu\s*sang\b|\b09\s*h\b/i },
+      { code: 'SESSION_03', re: /\btrua\s*(chinh)?\b|\b11\s*h\b|\b12\s*h\b/i },
+      { code: 'SESSION_04', re: /\bphu\s*chieu\b|\b15\s*h\b/i },
+      { code: 'SESSION_05', re: /\bchieu\s*(chinh)?\b|\btoi\s*(chinh)?\b|\b17\s*h\b|\b18\s*h\b/i },
+      { code: 'SESSION_06', re: /\bphu\s*toi\b|\b21\s*h\b/i },
+    ];
+
+    const hits = [];
+    for (const tm of tokenMatchers) {
+      const m1 = tm.re.exec(normHeader);
+      const m2 = m1 || tm.re.exec(normFull);
+      if (m2) {
+        hits.push({ code: tm.code, index: m2.index });
+      }
+    }
+
+    hits.sort((a, b) => a.index - b.index);
+    for (const h of hits) {
+      pushSession(h.code);
+    }
+    return matched;
+  };
+
+  const matchOrderForPatientSession = ({
+    patientName,
+    dietCode,
+    sessionCode,
+    deptName,
+    orderDate,
+  }) => {
+    const targetNormName = normalizeVietnameseName(patientName);
+    const targetCode = String(dietCode || '').trim().toUpperCase();
+    const targetNormDept = normalizeVietnameseName(deptName || '');
+
+    const allOrders = (meals || []).filter((m) => m && !m.isAggregated);
+    const sameDate = orderDate
+      ? allOrders.filter((m) => !m.order_date || m.order_date === orderDate)
+      : allOrders;
+
+    const nameMatches = (pool) =>
+      pool.filter((m) => {
+        const mName = normalizeVietnameseName(m.patient_name || '');
+        return (
+          targetNormName &&
+          (mName === targetNormName ||
+            mName.includes(targetNormName) ||
+            targetNormName.includes(mName))
+        );
+      });
+
+    const pickBestByCode = (pool) => {
+      if (!pool || pool.length === 0) return null;
+      if (targetCode) {
+        const exactCode = pool.find((m) => {
+          const hCode = String(m.hospital_diet_code || '').toUpperCase();
+          const dCode = String(m.diet_code || '').toUpperCase();
+          return (
+            hCode === targetCode ||
+            hCode.startsWith(`${targetCode}-`) ||
+            dCode.includes(targetCode)
+          );
+        });
+        if (exactCode) return exactCode;
+      }
+      return pool[0];
+    };
+
+    // Tầng 1: Khớp đúng ngày + khung bữa + khoa + tên BN
+    const tier1 = nameMatches(
+      sameDate.filter((m) => {
+        if (sessionCode && m.meal_session !== sessionCode) return false;
+        if (targetNormDept && targetNormDept !== 'all' && m.dept) {
+          const mDeptNorm = normalizeVietnameseName(m.dept);
+          if (mDeptNorm !== targetNormDept && !mDeptNorm.includes(targetNormDept) && !targetNormDept.includes(mDeptNorm)) {
+            return false;
+          }
+        }
+        return true;
+      })
+    );
+    if (tier1.length > 0) return pickBestByCode(tier1);
+
+    // Tầng 2: Khớp đúng ngày + khung bữa + tên BN (không ép chặt tên khoa viết tắt)
+    const tier2 = nameMatches(
+      sameDate.filter((m) => !sessionCode || m.meal_session === sessionCode)
+    );
+    if (tier2.length > 0) return pickBestByCode(tier2);
+
+    // Tầng 3: Khớp khung bữa + tên BN trên toàn bộ danh sách đang tải (phòng trường hợp lệch ngày)
+    const tier3 = nameMatches(
+      allOrders.filter((m) => !sessionCode || m.meal_session === sessionCode)
+    );
+    if (tier3.length > 0) return pickBestByCode(tier3);
+
+    return null;
+  };
+
+  const buildMultiSessionTelegramText = ({
+    rows,
+    rawText,
+    orderDate,
+    sessionCodes,
+    resolvedDept,
+  }) => {
+    const list = Array.isArray(rows) ? rows : [];
+    const netChange = list.reduce((acc, r) => acc + (Number(r.quantity) || 0), 0);
+    const derivedSessions = Array.from(
+      new Set([
+        ...(sessionCodes || []),
+        ...list.map((r) => r._meta?.sessionCode).filter(Boolean),
+      ])
+    );
+    const sessionLabels = derivedSessions.map(
+      (code) => CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === code)?.label || code
+    );
+    const sessionsDisplay = sessionLabels.length > 0 ? sessionLabels.join(' + ') : 'Khung bữa';
+    const deptDisplay =
+      list[0]?._meta?.dept && DEPARTMENT_ORDER.includes(list[0]._meta.dept)
+        ? list[0]._meta.dept
+        : resolvedDept || 'Khoa lâm sàng';
+
+    const linesDetail = list.map((r, idx) => {
+      const m = r._meta || {};
+      const signed = Number(r.quantity ?? m.signedQty ?? 0);
+      const signStr = signed > 0 ? `+${signed}` : `${signed}`;
+      const sShort =
+        CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.sessionCode)?.label ||
+        m.sessionLabel ||
+        '';
+      const matchDetail = m.matchedOrderId
+        ? m.statusNote || `Khớp lệnh · Trùng tên BN · ${m.dietCode || ''} · ${sShort}`
+        : m.statusNote || 'Lỗi không có danh sách';
+      return `${idx + 1}. *${m.patientName || 'BN'}* · \`${m.dietCode || ''}\` · *${signStr} suất* (${sShort}) — [${matchDetail}]`;
+    });
+
+    return [
+      `*BIẾN ĐỘNG / BỔ SUNG SUẤT ĂN (TIN NHẮN DINH DƯỠNG)*`,
+      `🏥 *Khoa:* ${deptDisplay}`,
+      `📅 *Ngày ăn:* ${formatDate(orderDate)} · *Khung:* ${sessionsDisplay}`,
+      `🔢 *Tổng mục bóc tách:* *${list.length} mục* · *Biến động ròng:* *${netChange > 0 ? `+${netChange}` : netChange} suất*`,
+      `📝 *Nội dung gốc:* ${String(rawText || '').trim()}`,
+      `📋 *Chi tiết đối khớp:*`,
+      ...linesDetail,
+    ].join('\n');
+  };
+
   const handleParseNutritionMessage = () => {
+    const detectedSessions = extractMultiSessionsFromText(nutritionRawText);
+    const activeSessions =
+      detectedSessions.length > 0
+        ? detectedSessions
+        : [filterSession && filterSession !== 'ALL' ? filterSession : 'SESSION_05'];
+
+    const ordDate = filterDate || todayIso();
+    const resolvedDept = resolveCanonicalDeptName(nutritionRawText, filterDept);
+
     const res = parseNutritionMessageRows({
       rawText: nutritionRawText,
       dateMeals,
-      orderDate: filterDate || todayIso(),
-      orderDateFormatted: formatDate(filterDate || todayIso()),
-      filterDept,
-      filterSession,
-      defaultSessionCode: 'SESSION_05',
+      orderDate: ordDate,
+      orderDateFormatted: formatDate(ordDate),
+      filterDept: resolvedDept,
+      filterSession: activeSessions[0],
+      defaultSessionCode: activeSessions[0],
     });
 
     if (res.error) {
@@ -843,14 +1065,112 @@ export default function ClinicalMealsManager() {
       return;
     }
 
+    const baseRows = Array.isArray(res.rows) ? res.rows : [];
+    const expandedRows = [];
+    let canonicalDeptFinal = resolvedDept;
+
+    for (const baseRow of baseRows) {
+      const baseMeta = baseRow._meta || {};
+      const patientName = baseMeta.patientName || '';
+      const dietCode = baseMeta.dietCode || '';
+      const signedQty = Number(baseMeta.signedQty ?? baseRow.quantity ?? -1);
+      const absQty = Math.abs(signedQty) || 1;
+      const actionType = signedQty >= 0 ? 'INCREASE' : 'DECREASE';
+
+      for (const sessCode of activeSessions) {
+        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
+        const sessLabel = sessObj?.label || sessCode;
+        const matched = matchOrderForPatientSession({
+          patientName,
+          dietCode,
+          sessionCode: sessCode,
+          deptName: resolvedDept,
+          orderDate: ordDate,
+        });
+
+        const isMatched = Boolean(matched?.id);
+        const itemDept = matched?.dept || resolvedDept;
+        if (matched?.dept && (!canonicalDeptFinal || canonicalDeptFinal === 'Khoa lâm sàng')) {
+          canonicalDeptFinal = matched.dept;
+        }
+
+        const matchedDietCode = String(matched?.hospital_diet_code || '').trim();
+        const matchedPid = String(matched?.patient_pid || '').trim();
+        const matchedBed = String(matched?.room_bed || matched?.bed || '').trim();
+        const matchedParts = [];
+        if (isMatched) {
+          matchedParts.push('tên BN');
+          if (dietCode && matchedDietCode.toUpperCase().includes(dietCode.toUpperCase())) {
+            matchedParts.push(`mã CĐ ${matchedDietCode}`);
+          } else if (matchedDietCode) {
+            matchedParts.push(matchedDietCode);
+          }
+          matchedParts.push(sessObj?.hourCode ? `khung ${sessObj.hourCode}h` : sessLabel);
+          if (matchedPid && !matchedPid.startsWith('TH-')) {
+            matchedParts.push(`Mã ĐT ${matchedPid}`);
+          }
+        }
+
+        expandedRows.push({
+          ...baseRow,
+          adjustment_date: ordDate,
+          department_name: itemDept,
+          meal_type: `${sessLabel}${dietCode ? ` [${dietCode}]` : ''}`,
+          quantity: signedQty,
+          reason: `[TIN NHẮN DD · ${sessLabel}] BN: ${patientName} · Mã: ${dietCode} · SL: ${signedQty > 0 ? `+${signedQty}` : signedQty}`,
+          _meta: {
+            ...baseMeta,
+            dept: itemDept,
+            actionType,
+            dietCode,
+            sessionCode: sessCode,
+            sessionLabel: sessLabel,
+            patientName,
+            qty: absQty,
+            signedQty,
+            orderDate: ordDate,
+            matchedOrderId: isMatched ? matched.id : null,
+            matchedOrderCurrentQty: isMatched ? Number(matched.quantity) || 0 : 0,
+            matchedOrderNotes: isMatched ? matched.notes || '' : '',
+            matchedOrderPid: matchedPid,
+            matchedOrderBed: matchedBed,
+            matchedOrderDietCode: matchedDietCode,
+            matchSummary: isMatched ? `Trùng ${matchedParts.join(' · ')}` : '',
+            statusNote: isMatched
+              ? `Khớp lệnh · Trùng ${matchedParts.join(' · ')}`
+              : `Lỗi không có danh sách (${sessObj?.hourCode ? `${sessObj.hourCode}h` : sessLabel})`,
+          },
+        });
+      }
+    }
+
+    const finalRows = expandedRows.length > 0 ? expandedRows : baseRows;
+    const netChange = finalRows.reduce((acc, r) => acc + (Number(r.quantity) || 0), 0);
+
     setParseTimestampLabel(
-      new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      new Date().toLocaleString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
     );
     setShowAddMissingPatient(false);
-    setParsedNutritionRows(res.rows);
+    setParsedNutritionRows(finalRows);
     setEditingNutritionIndex(null);
-    setTelegramPreviewText(res.telegramText);
-    toast.success(`Đã bóc tách ${res.rows.length} mục.`);
+    setTelegramPreviewText(
+      buildMultiSessionTelegramText({
+        rows: finalRows,
+        rawText: nutritionRawText,
+        orderDate: ordDate,
+        sessionCodes: activeSessions,
+        resolvedDept: canonicalDeptFinal,
+      })
+    );
+    toast.success(
+      `Đã bóc tách ${finalRows.length} mục (${activeSessions.length} khung bữa · biến động ${netChange > 0 ? `+${netChange}` : netChange} suất).`
+    );
   };
 
   const handleConfirmNutritionInsert = async () => {
@@ -865,8 +1185,9 @@ export default function ClinicalMealsManager() {
         const m = row._meta || {};
         if (m.matchedOrderId) {
           const prevQty = Number(m.matchedOrderCurrentQty) || 0;
-          const nextQty = Math.max(0, prevQty + (Number(m.signedQty) || 0));
-          const updatedNotes = `[DD ${nowStr}: ${m.signedQty > 0 ? `+${m.signedQty}` : m.signedQty} suất] ${m.matchedOrderNotes || ''}`.trim();
+          const deltaVal = Number(m.signedQty ?? row.quantity ?? 0);
+          const nextQty = Math.max(0, prevQty + deltaVal);
+          const updatedNotes = `[DD ${nowStr}: ${deltaVal > 0 ? `+${deltaVal}` : deltaVal} suất] ${m.matchedOrderNotes || ''}`.trim();
 
           const { data: fullRowData } = await supabase
             .from('hnm_therapeutic_orders')
@@ -896,7 +1217,7 @@ export default function ClinicalMealsManager() {
         } else if (m.actionType === 'INCREASE' && Number(m.qty) > 0) {
           const dietMeta = parseHospitalDietCode(m.dietCode);
           newOrdersToInsert.push({
-            patient_pid: `DD-${Date.now().toString().slice(-6)}`,
+            patient_pid: `DD-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
             patient_name: m.patientName,
             department: m.dept,
             room_bed: 'Bổ sung Dinh Dưỡng',
@@ -930,18 +1251,23 @@ export default function ClinicalMealsManager() {
         .select('id');
       if (adjErr) throw adjErr;
 
+      const uniqueNames = Array.from(
+        new Set(parsedNutritionRows.map((r) => r._meta?.patientName).filter(Boolean))
+      );
+      const netChange = parsedNutritionRows.reduce((acc, r) => acc + (Number(r.quantity) || 0), 0);
+
       setLastNutritionSnapshot({
         orderBackups,
         insertedOrderIds,
         adjustmentIds: (insAdj || []).map((x) => x.id).filter(Boolean),
-        label: `${parsedNutritionRows.length} mục (${parsedNutritionRows.map((r) => r._meta?.patientName).join(', ')})`,
+        label: `${parsedNutritionRows.length} mục (${netChange > 0 ? `+${netChange}` : netChange} suất · ${uniqueNames.join(', ')})`,
       });
 
       if (telegramPreviewText?.trim()) {
         await sendTelegramRawMessage(telegramPreviewText.trim());
       }
 
-      toast.success('Đã cập nhật bảng y lệnh & gửi Telegram!');
+      toast.success(`Đã cập nhật ${parsedNutritionRows.length} mục y lệnh & gửi Telegram!`);
       setParsedNutritionRows([]);
       setNutritionRawText('');
       setTelegramPreviewText('');
@@ -2778,7 +3104,10 @@ export default function ClinicalMealsManager() {
                                             : 'bg-rose-50 text-rose-700 border-rose-200'
                                         }`}
                                       >
-                                        Ghi chú: {m.statusNote || (m.matchedOrderId ? 'Ok' : 'Lỗi không có danh sách')}
+                                        {m.matchedOrderId
+                                          ? m.statusNote ||
+                                            `Khớp lệnh · Trùng tên BN · ${m.dietCode || ''} · ${m.sessionLabel || ''}`
+                                          : m.statusNote || 'Lỗi không có danh sách'}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2 font-mono">

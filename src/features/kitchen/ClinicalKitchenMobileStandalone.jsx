@@ -729,6 +729,7 @@ export default function ClinicalKitchenMobileStandalone() {
         </div>
 
         <ThreePartySwapAlertBridge
+          key={`${selectedDate}__${selectedSession}`}
           selectedDate={selectedDate}
           defaultSession={selectedSession}
           mode="KITCHEN_MOBILE"
