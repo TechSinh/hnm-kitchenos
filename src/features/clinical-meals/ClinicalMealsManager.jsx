@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
   Syringe, CheckCircle, Plus, Search, Printer, ClipboardCheck,
   X, Save, Truck, FileText, Upload, Receipt, Trash2,
-  RefreshCw, FileSpreadsheet, Lock, Tag, Link2, AlertTriangle, ExternalLink
+  RefreshCw, FileSpreadsheet, Lock, ExternalLink
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -76,12 +76,6 @@ const formatDate = (dateString) => {
 };
 
 const formatMoney = (amount) => Number(amount || 0).toLocaleString('vi-VN');
-
-const isAutoFallbackLot = (lot) => {
-  const code = String(lot?.batch_code || '').trim();
-  if (lot?.lot_source_type === 'AUTO_FALLBACK') return true;
-  return /^LOT-\d{8}-\d+$/i.test(code);
-};
 
 const dedupeImportedRecords = (records = []) => {
   const seen = new Set();
@@ -175,30 +169,6 @@ export default function ClinicalMealsManager() {
   const [fetchError, setFetchError] = useState(null);
 
   const [qaTab, setQaTab] = useState('ORDERS');
-  const [swapFilterType, setSwapFilterType] = useState('ALL');
-  const [ccpLogs, setCcpLogs] = useState([]);
-  const [threeStepLogs, setThreeStepLogs] = useState([]);
-  const [qaLoadingExtras, setQaLoadingExtras] = useState(false);
-
-  const [productionBatches, setProductionBatches] = useState([]);
-  const [batchLots, setBatchLots] = useState([]);
-  const [selectedBatchId, setSelectedBatchId] = useState('');
-  const [realLotCode, setRealLotCode] = useState('');
-  const [realMaterialName, setRealMaterialName] = useState('');
-  const [realLotQty, setRealLotQty] = useState(10);
-  const [realLotUnit, setRealLotUnit] = useState('kg');
-  const [traceLotFilter, setTraceLotFilter] = useState('ALL');
-  const [linkingLot, setLinkingLot] = useState(false);
-  const lotCodeInputRef = useRef(null);
-  const lotAssignBoxRef = useRef(null);
-
-  const [swapAlertType, setSwapAlertType] = useState('ĐỔI MÓN');
-  const [swapAlertDept, setSwapAlertDept] = useState(DEPARTMENT_ORDER[0]);
-  const [swapAlertSession, setSwapAlertSession] = useState('SESSION_05');
-  const [swapAlertDietCode, setSwapAlertDietCode] = useState('BT01');
-  const [swapAlertQty, setSwapAlertQty] = useState(0);
-  const [swapAlertContent, setSwapAlertContent] = useState('');
-  const [savingSwapAlert, setSavingSwapAlert] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('ALL');
@@ -316,26 +286,6 @@ export default function ClinicalMealsManager() {
     });
   };
 
-const fetchBatchTraceData = useCallback(async () => {
-    try {
-      const [pbRes, hbRes] = await Promise.all([
-        supabase
-          .from('production_batches')
-          .select('batch_id, dish_name, batch_date, therapeutic_meal_session, therapeutic_diet_code, status')
-          .order('batch_date', { ascending: false })
-          .limit(300),
-        supabase
-          .from('hnm_batches')
-          .select('batch_id, batch_code, batch_type, lot_source_type, production_batch_id, quantity_in, quantity_remaining, unit, inbound_date, material_name')
-          .order('inbound_date', { ascending: false })
-          .limit(400),
-      ]);
-      if (!pbRes.error) setProductionBatches(pbRes.data || []);
-      if (!hbRes.error) setBatchLots(hbRes.data || []);
-    } catch (err) {
-      console.error('Lỗi tải danh sách mẻ / mã lô:', err);
-    }
-  }, []);
   const fetchQcAdjustments = useCallback(async (targetDate) => {
     try {
       let query = supabase.from('hnm_meal_adjustments').select('*');
@@ -360,41 +310,6 @@ const fetchBatchTraceData = useCallback(async () => {
     }
   }, []);
 
-  const fetchQaQualityLogs = useCallback(async (targetDate) => {
-    setQaLoadingExtras(true);
-    try {
-      const [ccpRes, inspRes] = await Promise.all([
-        supabase
-          .from('hnm_cooking_ccp_logs')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(100),
-        supabase
-          .from('hnm_three_step_inspections')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(100),
-      ]);
-
-      const ccpRows = ccpRes.error ? [] : ccpRes.data || [];
-      const inspRows = inspRes.error ? [] : inspRes.data || [];
-
-      setCcpLogs(
-        targetDate
-          ? ccpRows.filter((r) => !r.created_at || String(r.created_at).slice(0, 10) === targetDate)
-          : ccpRows
-      );
-      setThreeStepLogs(
-        targetDate
-          ? inspRows.filter((r) => !r.created_at || String(r.created_at).slice(0, 10) === targetDate)
-          : inspRows
-      );
-    } catch (err) {
-      console.error('Lỗi tải dữ liệu QA CCP/Kiểm thực:', err);
-    } finally {
-      setQaLoadingExtras(false);
-    }
-  }, []);
 
   const fetchMeals = useCallback(async () => {
     setLoading(true);
@@ -407,13 +322,13 @@ const fetchBatchTraceData = useCallback(async () => {
         .order('created_at', { ascending: false });
       if (error) throw error;
       setMeals((data || []).map(normalizeTherapeuticOrder));
-      await Promise.all([fetchQcAdjustments(filterDate), fetchQaQualityLogs(filterDate), fetchBatchTraceData()]);
+      await fetchQcAdjustments(filterDate);
     } catch (error) {
       setFetchError(error.message);
     } finally {
       setLoading(false);
     }
-  }, [fetchQcAdjustments, fetchQaQualityLogs, fetchBatchTraceData, filterDate]);
+  }, [fetchQcAdjustments, filterDate]);
 
   useEffect(() => {
     fetchMeals();
@@ -444,219 +359,6 @@ const fetchBatchTraceData = useCallback(async () => {
     return () => unsubscribe();
   }, [fetchMeals, filterDate]);
 
-  const lotsByBatchId = useMemo(() => {
-    const map = {};
-    (batchLots || []).forEach((lot) => {
-      if (!lot.production_batch_id) return;
-      if (!map[lot.production_batch_id]) {
-        map[lot.production_batch_id] = {
-          allLots: [],
-          realLots: [],
-          autoLots: [],
-        };
-      }
-      const entry = {
-        ...lot,
-        isAuto: isAutoFallbackLot(lot),
-      };
-      map[lot.production_batch_id].allLots.push(entry);
-      if (entry.isAuto) {
-        map[lot.production_batch_id].autoLots.push(entry);
-      } else {
-        map[lot.production_batch_id].realLots.push(entry);
-      }
-    });
-    return map;
-  }, [batchLots]);
-
-  const batchOptionsForSelect = useMemo(() => {
-    const pbMap = new Map();
-    (productionBatches || []).forEach((pb) => {
-      pbMap.set(pb.batch_id, pb);
-    });
-
-    const dateFiltered = (meals || []).filter(
-      (m) => (!filterDate || m.order_date === filterDate) && m.production_batch_id
-    );
-
-    const uniqueIds = [];
-    const seen = new Set();
-
-    dateFiltered.forEach((m) => {
-      if (!seen.has(m.production_batch_id)) {
-        seen.add(m.production_batch_id);
-        uniqueIds.push(m.production_batch_id);
-      }
-    });
-
-    if (uniqueIds.length === 0) {
-      (productionBatches || []).slice(0, 60).forEach((pb) => {
-        if (!seen.has(pb.batch_id)) {
-          seen.add(pb.batch_id);
-          uniqueIds.push(pb.batch_id);
-        }
-      });
-    }
-
-    return uniqueIds.map((id) => {
-      const pb = pbMap.get(id);
-      const sampleOrder = dateFiltered.find((m) => m.production_batch_id === id);
-      const sessCode = pb?.therapeutic_meal_session || sampleOrder?.meal_session || '';
-      const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === sessCode);
-      const hourLbl = sessObj ? `${sessObj.hourCode}h` : sessCode || 'Ca';
-      const dietLbl = pb?.therapeutic_diet_code || pb?.dish_name || sampleOrder?.hospital_diet_code || 'Mẻ nấu';
-      const dateLbl = pb?.batch_date || sampleOrder?.order_date || filterDate || '';
-      const lotInfo = lotsByBatchId[id] || { allLots: [], realLots: [], autoLots: [] };
-      const realText =
-        lotInfo.realLots.length > 0
-          ? `Lô thật: ${lotInfo.realLots.map((l) => l.batch_code).join(', ')}`
-          : 'Chưa có lô thật';
-      const autoText =
-        lotInfo.autoLots.length > 0
-          ? ` · Tạm: ${lotInfo.autoLots.map((l) => l.batch_code).join(', ')}`
-          : '';
-      return {
-        batch_id: id,
-        label: `${dateLbl} · ${hourLbl} · ${dietLbl} [${realText}${autoText}]`,
-        lotInfo,
-      };
-    });
-  }, [productionBatches, meals, filterDate, lotsByBatchId]);
-
-  useEffect(() => {
-    if (!selectedBatchId && batchOptionsForSelect.length > 0) {
-      setSelectedBatchId(batchOptionsForSelect[0].batch_id);
-    }
-  }, [batchOptionsForSelect, selectedBatchId]);
-
-const handleSelectRowToAssignLot = useCallback(
-    (row) => {
-      if (!row) return;
-      setQaTab('TRACEABILITY');
-
-      if (row.production_batch_id) {
-        setSelectedBatchId(row.production_batch_id);
-        const lotInfo = lotsByBatchId[row.production_batch_id];
-        const existingReal = lotInfo?.realLots?.[0];
-        if (existingReal) {
-          setRealLotCode(existingReal.batch_code || '');
-          const fromCol = String(existingReal.material_name || '').trim();
-          const fromNote = String(existingReal.notes || '').match(/NVL:\s*(.+)/i)?.[1]?.trim() || '';
-          setRealMaterialName(fromCol || fromNote || row.hospital_diet_code || row.diet_code || '');
-        } else {
-          setRealLotCode('');
-          setRealMaterialName(row.hospital_diet_code || row.diet_code || '');
-        }
-        toast.info(
-          `Đã chọn mẻ cho ${row.patient_name} (${row.hospital_diet_code || ''}). Nhập mã lô thực tế & tên nguyên liệu rồi bấm Gắn / Cập nhật mã lô.`
-        );
-      } else {
-        setRealMaterialName(row.hospital_diet_code || row.diet_code || '');
-        toast.warning(
-          `Dòng của ${row.patient_name} chưa có production_batch_id. Vui lòng chọn mẻ chế biến trong danh sách.`
-        );
-      }
-      setTimeout(() => {
-        lotAssignBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        lotCodeInputRef.current?.focus();
-      }, 80);
-    },
-    [lotsByBatchId]
-  );
-
-  const handleLinkRealLot = async (e) => {
-    e.preventDefault();
-    const cleanCode = String(realLotCode || '').trim();
-    const cleanMaterial = String(realMaterialName || '').trim();
-    if (!selectedBatchId) {
-      toast.warning('Vui lòng chọn mẻ chế biến (production_batch_id).');
-      return;
-    }
-    if (!cleanCode) {
-      toast.warning('Vui lòng nhập mã lô nguyên liệu thực tế.');
-      lotCodeInputRef.current?.focus();
-      return;
-    }
-
-    setLinkingLot(true);
-    try {
-      const qtyVal = Math.max(0.001, Number(realLotQty) || 10);
-      const unitVal = String(realLotUnit || 'kg').trim() || 'kg';
-      const inboundVal = filterDate || todayIso();
-
-      const { error } = await supabase.rpc('link_real_batch_to_production', {
-        p_production_batch_id: selectedBatchId,
-        p_real_batch_code: cleanCode,
-        p_qty: qtyVal,
-        p_unit: unitVal,
-        p_inbound_date: inboundVal,
-        p_material_name: cleanMaterial || null,
-      });
-
-      if (error) {
-        const { error: upsertErr } = await supabase
-          .from('hnm_batches')
-          .upsert(
-            [
-              {
-                batch_code: cleanCode,
-                batch_type: 'NVL',
-                lot_source_type: 'REAL_INPUT',
-                quantity_in: qtyVal,
-                quantity_remaining: qtyVal,
-                unit: unitVal,
-                inbound_date: inboundVal,
-                production_batch_id: selectedBatchId,
-                material_name: cleanMaterial || null,
-              },
-            ],
-            { onConflict: 'batch_code' }
-          );
-        if (upsertErr) throw upsertErr;
-      }
-
-      const { error: ingErr } = await supabase
-        .from('hnm_batch_ingredients')
-        .insert([
-          {
-            production_batch_id: selectedBatchId,
-            batch_code: cleanCode,
-            material_name: cleanMaterial || cleanCode,
-            lot_source_type: 'REAL_INPUT',
-            qty_used: qtyVal,
-            unit: unitVal,
-          },
-        ]);
-
-      if (ingErr && String(ingErr.code) !== '23505') {
-        throw ingErr;
-      }
-
-      if (ingErr && String(ingErr.code) === '23505') {
-        await supabase
-          .from('hnm_batch_ingredients')
-          .update({
-            material_name: cleanMaterial || cleanCode,
-            lot_source_type: 'REAL_INPUT',
-            qty_used: qtyVal,
-            unit: unitVal,
-          })
-          .eq('production_batch_id', selectedBatchId)
-          .ilike('batch_code', cleanCode);
-      }
-
-      toast.success(
-        `Đã gắn lô ${cleanCode}${cleanMaterial ? ` (${cleanMaterial})` : ''} vào mẻ chế biến (giữ nguyên dấu vết lô cũ)!`
-      );
-      setRealLotCode('');
-      setRealMaterialName('');
-      await fetchBatchTraceData();
-    } catch (err) {
-      toast.error('Lỗi gắn mã lô: ' + (err?.message || 'Không xác định'));
-    } finally {
-      setLinkingLot(false);
-    }
-  };
   const sendTelegramRawMessage = async (customText) => {
     await sendTelegramMessage(customText);
   };
@@ -670,51 +372,6 @@ const handleSelectRowToAssignLot = useCallback(
     );
   };
 
-const handleCreateThreePartyAlert = async (e) => {
-    e.preventDefault();
-    const contentClean = String(swapAlertContent || '').trim();
-    if (!contentClean) {
-      toast.warning('Nhập nội dung cảnh báo đổi món / đổi nguyên liệu.');
-      return;
-    }
-
-    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === swapAlertSession);
-    const sessLabel = sessObj?.label || swapAlertSession;
-    const codeClean = String(swapAlertDietCode || '').trim().toUpperCase();
-    const qtyNum = Number(swapAlertQty) || 0;
-    const targetDept = swapAlertDept === 'ALL' ? DEPARTMENT_ORDER[0] : swapAlertDept;
-    const targetDate = filterDate || todayIso();
-
-    setSavingSwapAlert(true);
-    try {
-      const payload = {
-        adjustment_date: targetDate,
-        department_name: targetDept,
-        meal_type: `${sessLabel}${codeClean ? ` [${codeClean}]` : ''} · ${swapAlertType}`,
-        quantity: qtyNum,
-        reason: `[CẢNH BÁO 3 BÊN - ${swapAlertType}]${codeClean ? ` Mã: ${codeClean} ·` : ''} ${contentClean}`,
-      };
-
-      const { error } = await supabase.from('hnm_meal_adjustments').insert([payload]);
-      if (error) throw error;
-
-      await sendTelegramRawMessage(
-        `*[CẢNH BÁO 3 BÊN: ${swapAlertType}]*\n` +
-        `📅 *Ngày:* ${formatDate(targetDate)} · *Khung:* ${sessLabel}\n` +
-        `🏥 *Khoa:* ${targetDept}${codeClean ? ` · *Mã CĐ:* \`${codeClean}\`` : ''}\n` +
-        `📢 *Nội dung:* ${contentClean}`
-      );
-
-      toast.success('Đã phát cảnh báo 3 bên (QA – Bếp – Giao nhận) & gửi Telegram!');
-      setSwapAlertContent('');
-      setSwapAlertQty(0);
-      await fetchMeals();
-    } catch (err) {
-      toast.error('Lỗi gửi cảnh báo 3 bên: ' + (err?.message || 'Không xác định'));
-    } finally {
-      setSavingSwapAlert(false);
-    }
-  };
   const dateMeals = useMemo(
     () => meals.filter((m) => !filterDate || m.order_date === filterDate),
     [meals, filterDate]
@@ -904,103 +561,6 @@ const handleCreateThreePartyAlert = async (e) => {
       totalDecreaseSum,
     };
   }, [meals, qcAdjustments, filterDate, filterSession]);
-
-  const filteredThreePartyAlerts = useMemo(() => {
-    const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
-    return (qcAdjustments || [])
-      .filter((adj) => {
-        if (filterDate && adj.adjustment_date && adj.adjustment_date !== filterDate) return false;
-        if (filterDept !== 'ALL' && adj.department_name && adj.department_name !== filterDept) return false;
-        if (filterSession !== 'ALL') {
-          const hay = `${adj.meal_type || ''} ${adj.reason || ''}`.toUpperCase();
-          if (
-            sessObj &&
-            !hay.includes(filterSession.toUpperCase()) &&
-            !hay.includes(String(sessObj.hourCode || '')) &&
-            !hay.includes(String(sessObj.label || '').toUpperCase())
-          ) {
-            return false;
-          }
-        }
-        const hayText = `${adj.meal_type || ''} ${adj.reason || ''}`.toLowerCase();
-        const isSwap =
-          hayText.includes('đổi món') ||
-          hayText.includes('đổi nguyên liệu') ||
-          hayText.includes('thay thế') ||
-          hayText.includes('swap') ||
-          Number(adj.quantity) === 0;
-        if (swapFilterType === 'SWAP' && !isSwap) return false;
-        if (swapFilterType === 'QTY_CHANGE' && isSwap) return false;
-        return true;
-      })
-      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-  }, [qcAdjustments, filterDate, filterDept, filterSession, swapFilterType]);
-
-  const traceabilityRows = useMemo(() => {
-    const kw = searchTerm.trim().toLowerCase();
-    return sessionMeals
-      .filter((m) => {
-        if (filterDept !== 'ALL' && m.dept !== filterDept) return false;
-        const lotInfo = lotsByBatchId[m.production_batch_id] || { allLots: [], realLots: [], autoLots: [] };
-        if (traceLotFilter === 'HAS_REAL_LOT' && lotInfo.realLots.length === 0) return false;
-        if (traceLotFilter === 'MISSING_REAL_LOT' && lotInfo.realLots.length > 0) return false;
-
-        const lotCodesStr = lotInfo.allLots.map((l) => l.batch_code || '').join(' ').toLowerCase();
-        if (!kw) return true;
-        return (
-          String(m.patient_name || '').toLowerCase().includes(kw) ||
-          String(m.patient_pid || '').toLowerCase().includes(kw) ||
-          String(m.hospital_diet_code || '').toLowerCase().includes(kw) ||
-          String(m.dept || '').toLowerCase().includes(kw) ||
-          String(m.room_bed || '').toLowerCase().includes(kw) ||
-          String(m.production_batch_id || '').toLowerCase().includes(kw) ||
-          lotCodesStr.includes(kw)
-        );
-      })
-      .map((m) => {
-        const dietMeta = parseHospitalDietCode(m.hospital_diet_code || m.diet_code || 'BT01');
-        const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === m.meal_session);
-        const matchingAdj = (qcAdjustments || []).filter(
-          (a) =>
-            (!filterDate || a.adjustment_date === filterDate) &&
-            (!a.department_name || a.department_name === m.dept) &&
-            String(a.reason || '').toLowerCase().includes(String(m.patient_name || '').toLowerCase())
-        );
-        const matchingSlip = (handoverSlips || []).find(
-          (s) =>
-            (!filterDate || s.handover_date === filterDate) &&
-            s.department_name === m.dept &&
-            (!s.meal_session || s.meal_session === m.meal_session || s.meal_session === 'ALL_SLOTS')
-        );
-        const lotInfo = lotsByBatchId[m.production_batch_id] || { allLots: [], realLots: [], autoLots: [] };
-        return {
-          ...m,
-          sessionShort: sessObj ? `${sessObj.hourCode}h` : m.meal_session,
-          stationName: dietMeta.station || 'Tổ Bếp Bệnh lý',
-          allLots: lotInfo.allLots,
-          realLots: lotInfo.realLots,
-          autoLots: lotInfo.autoLots,
-          hasAdj: matchingAdj.length > 0,
-          handoverInfo: matchingSlip
-            ? `${matchingSlip.actual_time || ''} · Giao: ${matchingSlip.delivered_by || '---'} · Nhận: ${matchingSlip.received_by || '---'}`
-            : m.status === 'DELIVERED'
-              ? 'Đã giao (chưa ghi biên bản)'
-              : 'Chưa bàn giao',
-        };
-      });
-  }, [sessionMeals, filterDept, searchTerm, qcAdjustments, handoverSlips, filterDate, lotsByBatchId, traceLotFilter]);
-
-  const traceabilityStats = useMemo(() => {
-    let withReal = 0;
-    let missingReal = 0;
-    sessionMeals.forEach((m) => {
-      if (filterDept !== 'ALL' && m.dept !== filterDept) return;
-      const lotInfo = lotsByBatchId[m.production_batch_id] || { realLots: [] };
-      if (lotInfo.realLots.length > 0) withReal += 1;
-      else missingReal += 1;
-    });
-    return { withReal, missingReal, total: withReal + missingReal };
-  }, [sessionMeals, filterDept, lotsByBatchId]);
 
   const remainingTableMeals = useMemo(
     () => sessionMeals.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0),
@@ -2033,39 +1593,6 @@ const handleCreateThreePartyAlert = async (e) => {
             </button>
             <button
               type="button"
-              onClick={() => setQaTab('SWAP_3PARTY')}
-              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
-                qaTab === 'SWAP_3PARTY'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
-              }`}
-            >
-              2. Cảnh báo 3 bên · Đổi món/NL ({filteredThreePartyAlerts.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setQaTab('CCP_SAMPLE')}
-              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
-                qaTab === 'CCP_SAMPLE'
-                  ? 'bg-sky-700 text-white shadow-xs'
-                  : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'
-              }`}
-            >
-              3. Nhiệt độ CCP &amp; Lưu mẫu ({ccpLogs.length} CCP · {threeStepLogs.length} KTTB)
-            </button>
-            <button
-              type="button"
-              onClick={() => setQaTab('TRACEABILITY')}
-              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
-                qaTab === 'TRACEABILITY'
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
-              }`}
-            >
-              4. Truy xuất nguồn gốc ({traceabilityRows.length})
-            </button>
-            <button
-              type="button"
               onClick={() => setQaTab('BOM_REQUISITION')}
               className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
                 qaTab === 'BOM_REQUISITION'
@@ -2073,8 +1600,46 @@ const handleCreateThreePartyAlert = async (e) => {
                   : 'bg-indigo-50 text-indigo-900 border border-indigo-200 hover:bg-indigo-100'
               }`}
             >
-              5. Dự trù NVL theo Định mức ({bomRequisition?.material_summary?.length || 0})
+              2. Dự trù NVL theo Định mức ({bomRequisition?.material_summary?.length || 0})
             </button>
+
+            <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
+
+            <a
+              href="/meal-adjustment"
+              className="rounded-xl bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 transition"
+              title="Mở phân hệ Điều chỉnh Suất ăn"
+            >
+              Điều chỉnh suất <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href="/qa-ccp"
+              className="rounded-xl bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100 px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 transition"
+              title="Mở Giám sát CCP trong menu An toàn thực phẩm (QA)"
+            >
+              Giám sát CCP <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href="/qa-haccp-samples"
+              className="rounded-xl bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100 px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 transition"
+              title="Mở Lưu mẫu HACCP trong menu An toàn thực phẩm (QA)"
+            >
+              Lưu mẫu <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href="/qa-three-step"
+              className="rounded-xl bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100 px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 transition"
+              title="Mở Kiểm thực 3 bước trong menu An toàn thực phẩm (QA)"
+            >
+              Kiểm thực 3 bước <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href="/qa-traceability"
+              className="rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 transition"
+              title="Mở Truy xuất Nguồn gốc trong menu An toàn thực phẩm (QA)"
+            >
+              Truy xuất nguồn gốc <ExternalLink className="w-3 h-3" />
+            </a>
           </div>
 
           <div className="text-[11px] font-semibold text-slate-500 px-2">
@@ -2349,524 +1914,6 @@ const handleCreateThreePartyAlert = async (e) => {
                 )}
               </div>
             )}
-          </div>
-        )}
-
-        {qaTab === 'SWAP_3PARTY' && (
-          <div className="bg-white rounded-2xl border border-amber-300 shadow-sm overflow-hidden mb-6">
-            <div className="bg-amber-50 px-4 py-3 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">
-                  Cảnh báo Đổi món / Đổi nguyên liệu &amp; Biến động 3 bên (QA – Bếp – Giao nhận)
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Theo dõi đồng bộ theo ngày <strong>{formatDate(filterDate)}</strong> để QA xử lý trước khi đóng khay/giao suất.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  ['ALL', 'Tất cả biến động'],
-                  ['SWAP', 'Đổi món / Đổi NL'],
-                  ['QTY_CHANGE', 'Tăng / Giảm suất'],
-                ].map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setSwapFilterType(val)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold ${
-                      swapFilterType === val
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-white text-slate-700 border border-slate-300'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-                <a
-                  href="/b1-routing"
-                  className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 text-xs font-bold"
-                >
-                  Mở Bếp B1
-                </a>
-                <a
-                  href="/ward-delivery-mobile"
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold"
-                >
-                  Mở Giao nhận
-                </a>
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleCreateThreePartyAlert}
-              className="p-3.5 bg-amber-50/40 border-b border-amber-200 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
-            >
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Loại cảnh báo</label>
-                <select
-                  value={swapAlertType}
-                  onChange={(e) => setSwapAlertType(e.target.value)}
-                  className={INPUT_CLS + ' bg-white font-bold text-xs py-1.5'}
-                >
-                  <option value="ĐỔI MÓN">Đổi món</option>
-                  <option value="ĐỔI NGUYÊN LIỆU">Đổi nguyên liệu</option>
-                  <option value="CẢNH BÁO 3 BÊN">Cảnh báo 3 bên</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Khung giờ</label>
-                <select
-                  value={swapAlertSession}
-                  onChange={(e) => setSwapAlertSession(e.target.value)}
-                  className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5'}
-                >
-                  {CLINICAL_MEAL_SESSIONS.map((s) => (
-                    <option key={s.sessionCode} value={s.sessionCode}>{s.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Khoa lâm sàng</label>
-                <select
-                  value={swapAlertDept}
-                  onChange={(e) => setSwapAlertDept(e.target.value)}
-                  className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5'}
-                >
-                  {DEPARTMENT_ORDER.map((d) => (
-                    <option key={d} value={d}>{d.replace(' (CSNB)', '')}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-1">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Mã CĐ</label>
-                <input
-                  type="text"
-                  value={swapAlertDietCode}
-                  onChange={(e) => setSwapAlertDietCode(e.target.value.toUpperCase())}
-                  placeholder="BT01"
-                  className={INPUT_CLS + ' bg-white font-mono font-bold text-xs py-1.5'}
-                />
-              </div>
-
-              <div className="md:col-span-3">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nội dung cảnh báo cho QA – Bếp – Giao nhận *</label>
-                <input
-                  type="text"
-                  value={swapAlertContent}
-                  onChange={(e) => setSwapAlertContent(e.target.value)}
-                  placeholder="VD: Đổi cá lóc sang ức gà hấp, lưu ý không hành..."
-                  className={INPUT_CLS + ' bg-white text-xs py-1.5'}
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <button
-                  type="submit"
-                  disabled={savingSwapAlert}
-                  className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black text-xs py-2 px-3 shadow-xs transition"
-                >
-                  {savingSwapAlert ? 'Đang gửi...' : 'Phát cảnh báo 3 bên'}
-                </button>
-              </div>
-            </form>
-
-            <div className="overflow-x-auto w-full">
-              <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-                <thead className="bg-slate-50 border-b text-slate-600 text-xs uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Giờ ghi nhận</th>
-                    <th className="px-4 py-3">Khoa lâm sàng</th>
-                    <th className="px-4 py-3">Khung bữa / Chế độ</th>
-                    <th className="px-4 py-3 text-center">Mức thay đổi</th>
-                    <th className="px-4 py-3">Nội dung đổi món / nguyên liệu / lý do</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y text-xs">
-                  {filteredThreePartyAlerts.map((adj, idx) => {
-                    const q = Number(adj.quantity) || 0;
-                    return (
-                      <tr key={adj.id || idx} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-mono font-bold text-slate-600">
-                          {adj.created_at ? new Date(adj.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '---'}
-                        </td>
-                        <td className="px-4 py-3 font-bold text-slate-900">{adj.department_name || 'Khoa lâm sàng'}</td>
-                        <td className="px-4 py-3 font-semibold text-sky-800">{adj.meal_type || '---'}</td>
-                        <td className="px-4 py-3 text-center">
-                          <span
-                            className={`inline-block rounded-lg px-2.5 py-1 font-black ${
-                              q < 0
-                                ? 'bg-rose-100 text-rose-700'
-                                : q > 0
-                                  ? 'bg-emerald-100 text-emerald-700'
-                                  : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {q > 0 ? `+${q} suất` : q < 0 ? `${q} suất` : 'Đổi món / NL'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-700 font-medium">{adj.reason || '---'}</td>
-                      </tr>
-                    );
-                  })}
-                  {filteredThreePartyAlerts.length === 0 && (
-                    <tr>
-                      <td colSpan="5" className="py-10 text-center text-slate-400 italic">
-                        Không có cảnh báo đổi món / đổi nguyên liệu / biến động nào theo bộ lọc hiện tại.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {qaTab === 'CCP_SAMPLE' && (
-          <div className="space-y-4 mb-6">
-            <div className="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
-              <div className="bg-sky-50 px-4 py-3 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Kiểm soát Nhiệt độ chế biến (CCP) &amp; Lưu mẫu / Kiểm thực 3 bước ({formatDate(filterDate)})
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    Rà nhanh bản ghi nhiệt độ và lưu mẫu trước khi bàn giao suất ăn bệnh lý.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => fetchQaQualityLogs(filterDate)}
-                    className="rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                  >
-                    {qaLoadingExtras ? 'Đang tải...' : 'Tải lại CCP/Mẫu'}
-                  </button>
-                  <a href="/qa-ccp" className="rounded-xl bg-sky-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-sky-800">
-                    Giám sát CCP
-                  </a>
-                  <a href="/qa-haccp-samples" className="rounded-xl bg-indigo-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-indigo-800">
-                    Lưu mẫu HACCP
-                  </a>
-                  <a href="/qa-three-step" className="rounded-xl bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-emerald-800">
-                    Kiểm thực 3 bước
-                  </a>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-                <div className="p-4 space-y-2">
-                  <div className="text-xs font-black uppercase text-slate-700">
-                    Nhiệt độ chế biến CCP ({ccpLogs.length} bản ghi)
-                  </div>
-                  {ccpLogs.length === 0 ? (
-                    <div className="rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-400 italic">
-                      Chưa có bản ghi nhiệt độ CCP cho ngày {formatDate(filterDate)}.
-                    </div>
-                  ) : (
-                    <div className="max-h-72 overflow-y-auto divide-y text-xs border rounded-xl">
-                      {ccpLogs.map((row, i) => (
-                        <div key={row.id || i} className="p-2.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-800 truncate">
-                              {row.dish_name || row.batch_key || 'Mẻ chế biến'}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              Mã mẻ: <span className="font-mono">{row.batch_key || '---'}</span>
-                            </div>
-                          </div>
-                          <span className="rounded-lg bg-sky-100 text-sky-900 px-2.5 py-1 font-mono font-black shrink-0">
-                            {row.temperature ?? row.temp_c ?? '---'}°C
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-4 space-y-2">
-                  <div className="text-xs font-black uppercase text-slate-700">
-                    Lưu mẫu &amp; Kiểm thực 3 bước ({threeStepLogs.length} bản ghi)
-                  </div>
-                  {threeStepLogs.length === 0 ? (
-                    <div className="rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-400 italic">
-                      Chưa có bản ghi lưu mẫu / kiểm thực 3 bước cho ngày {formatDate(filterDate)}.
-                    </div>
-                  ) : (
-                    <div className="max-h-72 overflow-y-auto divide-y text-xs border rounded-xl">
-                      {threeStepLogs.map((row, i) => (
-                        <div key={row.id || i} className="p-2.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-800 truncate">
-                              Bước {row.step_type || '-'} · {row.dish_name || 'Suất ăn bệnh lý'}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              Mẫu: {row.sample_weight_ml || 250}ml · Nhiệt lưu: {row.storage_temp ?? 4}°C
-                            </div>
-                          </div>
-                          <span className="rounded-lg bg-emerald-100 text-emerald-800 px-2.5 py-1 font-black shrink-0">
-                            {row.status || 'PASS'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {qaTab === 'TRACEABILITY' && (
-          <div className="bg-white rounded-2xl border border-emerald-300 shadow-sm overflow-hidden mb-6">
-            <div className="bg-emerald-50 px-4 py-3 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">
-                  Truy xuất nguồn gốc Suất ăn Bệnh lý ({formatDate(filterDate)}) — Song song khoanh vùng BN &amp; đối chiếu Lô
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Mũi 1: Lọc theo tên BN / mã ĐT / chế độ ăn / lô để khoanh vùng nhóm cùng mẻ. Mũi 2: Gắn mã lô thực tế giữ dấu vết lô cũ &amp; mở tra cứu 3 bước.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-lg bg-white border border-emerald-300 px-2.5 py-1 text-[11px] font-bold text-emerald-900">
-                  Đã có lô thật: {traceabilityStats.withReal}/{traceabilityStats.total}
-                </span>
-                {traceabilityStats.missingReal > 0 && (
-                  <span className="rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-1 text-[11px] font-bold text-amber-900">
-                    Chưa có lô thật: {traceabilityStats.missingReal}
-                  </span>
-                )}
-                <a
-                  href="/qa-traceability"
-                  className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-1.5 text-xs font-bold"
-                >
-                  Mở trang Truy xuất 3 bước
-                </a>
-              </div>
-            </div>
-
-            <div className="px-4 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  ['ALL', `Tất cả dòng (${traceabilityStats.total})`],
-                  ['MISSING_REAL_LOT', `Chưa có lô thực tế (${traceabilityStats.missingReal})`],
-                  ['HAS_REAL_LOT', `Đã gắn lô thực tế (${traceabilityStats.withReal})`],
-                ].map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setTraceLotFilter(val)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                      traceLotFilter === val
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-50 text-slate-700 border border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-              <span className="text-[11px] text-slate-500">
-                Gắn lô mới sẽ <strong>giữ nguyên</strong> lô dự phòng / lô đã gắn trước đó để không mất dấu vết.
-              </span>
-            </div>
-
-            <form
-              ref={lotAssignBoxRef}
-              onSubmit={handleLinkRealLot}
-              className="p-3.5 bg-emerald-50/40 border-b border-emerald-200 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
-            >
-              <div className="md:col-span-3">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Chọn mẻ chế biến (production_batch_id)
-                </label>
-                <select
-                  value={selectedBatchId}
-                  onChange={(e) => setSelectedBatchId(e.target.value)}
-                  className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5'}
-                >
-                  {batchOptionsForSelect.map((opt) => (
-                    <option key={opt.batch_id} value={opt.batch_id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                  {batchOptionsForSelect.length === 0 && (
-                    <option value="">Chưa có mẻ chế biến nào</option>
-                  )}
-                </select>
-              </div>
-
-              <div className="md:col-span-3">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Mã lô nguyên liệu thực tế *
-                </label>
-                <input
-                  ref={lotCodeInputRef}
-                  type="text"
-                  value={realLotCode}
-                  onChange={(e) => setRealLotCode(e.target.value)}
-                  placeholder="VD: HNM-NVL-20261122-0001"
-                  className={INPUT_CLS + ' bg-white font-mono font-bold text-xs py-1.5'}
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Tên nguyên liệu / Món
-                </label>
-                <input
-                  type="text"
-                  value={realMaterialName}
-                  onChange={(e) => setRealMaterialName(e.target.value)}
-                  placeholder="VD: Gạo tẻ / Ức gà..."
-                  className={INPUT_CLS + ' bg-white text-xs py-1.5'}
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Số lượng / Đơn vị
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min="0.1"
-                    step="0.1"
-                    value={realLotQty}
-                    onChange={(e) => setRealLotQty(e.target.value)}
-                    className={INPUT_CLS + ' bg-white font-mono font-bold text-xs py-1.5 text-center'}
-                  />
-                  <input
-                    type="text"
-                    value={realLotUnit}
-                    onChange={(e) => setRealLotUnit(e.target.value)}
-                    className={INPUT_CLS + ' bg-white font-semibold text-xs py-1.5 w-16 text-center'}
-                  />
-                </div>
-              </div>
-
-              <div className="md:col-span-2">
-                <button
-                  type="submit"
-                  disabled={linkingLot || !selectedBatchId}
-                  className="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-black text-xs py-2 px-3 shadow-xs flex items-center justify-center gap-1.5 transition"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  {linkingLot ? 'Đang gắn...' : 'Gắn / Cập nhật mã lô'}
-                </button>
-              </div>
-            </form>
-
-            <div className="overflow-x-auto w-full">
-              <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-                <thead className="bg-slate-50 border-b text-slate-600 text-xs uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Khung / Mã CĐ</th>
-                    <th className="px-4 py-3">Bệnh nhân / Mã ĐT</th>
-                    <th className="px-4 py-3">Khoa / Buồng giường</th>
-                    <th className="px-4 py-3">Tổ Bếp / Mẻ &amp; Dấu vết Lô</th>
-                    <th className="px-4 py-3">Biến động &amp; Giao nhận</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y text-xs">
-                  {traceabilityRows.slice(0, 100).map((r) => {
-                    const primaryTraceLot = r.realLots?.[0]?.batch_code || r.autoLots?.[0]?.batch_code || '';
-                    return (
-                      <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-mono font-bold text-slate-900">
-                          {r.sessionShort} · {r.hospital_diet_code} ({r.quantity} suất)
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-bold text-slate-800">{r.patient_name}</div>
-                          <div className="font-mono text-[11px] text-slate-500">{r.patient_pid}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-sky-800">{r.dept}</div>
-                          <div className="text-[11px] text-slate-500">{r.room_bed}</div>
-                        </td>
-                        <td className="px-4 py-3 space-y-1">
-                          <div className="font-semibold text-slate-800">{r.stationName}</div>
-                          <div className="font-mono text-[11px] text-slate-500">
-                            Batch: {r.production_batch_id ? String(r.production_batch_id).slice(0, 8) : 'Chưa gán'}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            {r.realLots && r.realLots.length > 0 ? (
-                              r.realLots.map((lot) => (
-                                <span
-                                  key={lot.batch_id || lot.batch_code}
-                                  title={`Lô thực tế · SL: ${lot.quantity_in || ''} ${lot.unit || ''} · Nhập: ${lot.inbound_date || ''}${lot.notes ? ` · ${lot.notes}` : ''}`}
-                                  className="inline-flex items-center gap-1 rounded bg-emerald-100 text-emerald-950 border border-emerald-300 px-2 py-0.5 font-mono font-bold text-[11px]"
-                                >
-                                  <Tag className="w-3 h-3 text-emerald-700" /> {lot.batch_code}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 font-bold text-[11px]">
-                                <AlertTriangle className="w-3 h-3 text-amber-700" /> Chưa có lô thực tế
-                              </span>
-                            )}
-
-                            {r.autoLots &&
-                              r.autoLots.map((lot) => (
-                                <span
-                                  key={lot.batch_id || lot.batch_code}
-                                  title="Mã lô dự phòng tự sinh (chỉ dùng tạm khi chưa có lô nguyên liệu thực tế)"
-                                  className="inline-flex items-center gap-1 rounded bg-slate-100 text-slate-700 border border-slate-300 px-2 py-0.5 font-mono font-semibold text-[11px]"
-                                >
-                                  Tạm: {lot.batch_code}
-                                </span>
-                              ))}
-
-                            <button
-                              type="button"
-                              onClick={() => handleSelectRowToAssignLot(r)}
-                              className="rounded bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-800 px-2 py-0.5 text-[11px] font-bold transition"
-                            >
-                              {r.realLots?.length > 0 ? '+ Thêm lô' : 'Chọn gắn lô'}
-                            </button>
-
-                            {primaryTraceLot && (
-                              <a
-                                href={`/qa-traceability?batchCode=${encodeURIComponent(primaryTraceLot)}`}
-                                className="inline-flex items-center gap-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 px-2 py-0.5 text-[11px] font-bold transition"
-                                title="Tra cứu toàn bộ bệnh nhân cùng lô/mẻ này trên trang 3 bước"
-                              >
-                                Tra 3 bước <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 space-y-1">
-                          <div>
-                            {r.hasAdj ? (
-                              <span className="inline-block rounded bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
-                                Có biến động điều chỉnh
-                              </span>
-                            ) : (
-                              <span className="inline-block rounded bg-slate-100 text-slate-600 px-2 py-0.5 font-semibold">
-                                Theo y lệnh gốc
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-600">{r.handoverInfo}</div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {traceabilityRows.length === 0 && (
-                    <tr>
-                      <td colSpan="5" className="py-10 text-center text-slate-400 italic">
-                        Không có dữ liệu truy xuất phù hợp bộ lọc hiện tại.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
         )}
 
