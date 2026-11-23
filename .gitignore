@@ -50,3 +50,5 @@ tests/e2e/05_Issue_log.xlsx
 # M7.7 - Playwright test device (contains secret)
 tests/e2e/.pos-device.json
 
+
+src.zip
