@@ -34,15 +34,23 @@ export async function extractTextFromPDF(file) {
 
 /**
  * Bóc tách nội dung 1 phiếu báo ăn PDF chuẩn Bạch Mai CS2
- * Hỗ trợ cả dòng theo ngày sinh (dd/mm/yyyy) lẫn mẫu phiếu ghi tuổi (XX tuổi),
- * đồng thời giữ nguyên từng dòng riêng biệt (kể cả cùng 1 BN có 2 suất trùng mã/bữa)
+ * - Tách từng bản ghi theo mốc <STT> <Mã điều trị> để tránh gãy regex khi dính chữ/số hoặc nhiều trang
+ * - Hỗ trợ cả dòng theo ngày sinh (dd/mm/yyyy) lẫn mẫu phiếu ghi tuổi (XX tuổi)
+ * - Giữ nguyên từng dòng riêng biệt (kể cả cùng 1 BN có 2 suất trùng mã/bữa)
+ * - Trả về cả thông tin đối soát số lượng bóc tách so với "Tổng suất" trên phiếu PDF
  */
-export function parseSingleClinicalPdfText(rawText, filePathHint = '') {
+export function parseSingleClinicalPdfText(rawText, filePathHint = '', metaCollector = null) {
   const cleanText = String(rawText ?? '').replace(/\s+/g, ' ').trim();
   if (!cleanText) return [];
 
   const ticketMatch = /Số phiếu:\s*(\d+)/i.exec(cleanText);
   const ticketNumber = ticketMatch ? ticketMatch[1] : `PDF-${Date.now().toString().slice(-6)}`;
+
+  const declaredMatches = Array.from(cleanText.matchAll(/Tổng suất:\s*(\d+)/gi));
+  const declaredTotalMeals =
+    declaredMatches.length > 0
+      ? Math.max(...declaredMatches.map((m) => parseInt(m[1], 10) || 0))
+      : null;
 
   const dateMatch = /Ngày ăn:\s*(\d{2})\/(\d{2})\/(\d{4})/i.exec(cleanText);
   const orderDate = dateMatch
@@ -67,39 +75,77 @@ export function parseSingleClinicalPdfText(rawText, filePathHint = '') {
   const defaultSession = normalizeMealSession(rawSessionHint);
   const hasExplicitSourceSession = Boolean(folderHourMatch || mealWordMatch);
 
-  const detailSection = cleanText.split(/Tổng suất:|Tổng hợp suất ăn/i)[0] || cleanText;
+  // Loại bỏ dòng tiêu đề/chân trang lặp lại giữa các trang PDF
+  const noBannerText = cleanText.replace(
+    /Thời gian in:\s*\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2}\s+Số phiếu:\s*\d+\s+Trang\s*\d+\/\s*\d+/gi,
+    ' '
+  );
 
-  // Mẫu 1: có ngày sinh dd/mm/yyyy
-  const dobRowRegex =
-    /(\d{1,3})\s+(\d{8,15})\s+([A-ZÀ-Ỹ\s\.]+?)\s+(\d{2}\/\d{2}\/\d{4})\s+(.*?)\s+((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)\d{2}[A-Z0-9-]*\s*-.*?)\s+(\d+)\s+(\d{1,3}(?:\.\d{3})+)/g;
+  // Cắt phần bảng tổng hợp cuối phiếu, chỉ giữ phần chi tiết bệnh nhân
+  let detailSection = noBannerText.split(/Tổng suất:|Tổng hợp suất ăn/i)[0] || noBannerText;
+  detailSection = detailSection.replace(/^.*?Ghi chú\s+/i, ' ');
 
-  // Mẫu 2: ghi tuổi (VD: "69 tuổi", "40 tuổi")
-  const ageRowRegex =
-    /(\d{1,3})\s+(\d{8,15})\s+([A-ZÀ-Ỹ\s\.]+?)\s+(\d{1,3})\s*tuổi\s+(.*?)\s+((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)\d{2}[A-Z0-9-]*\s*-.*?)\s+(\d+)\s+(\d{1,3}(?:\.\d{3})+)/gi;
+  // Tìm vị trí bắt đầu từng dòng bệnh nhân: <STT 1..3 chữ số> <Mã điều trị 8..15 chữ số>
+  const rowStartRegex = /(?:^|\s)(\d{1,3})\s+(\d{8,15})(?=\S|\s)/g;
+  const starts = [];
+  let sMatch;
+  while ((sMatch = rowStartRegex.exec(detailSection)) !== null) {
+    starts.push({
+      index: sMatch.index,
+      stt: sMatch[1].trim(),
+      pid: sMatch[2].trim(),
+    });
+  }
 
   const records = [];
-  let match;
   let lineIndex = 0;
 
-  while ((match = dobRowRegex.exec(detailSection)) !== null) {
+  for (let i = 0; i < starts.length; i++) {
+    const startObj = starts[i];
+    const segEnd = i + 1 < starts.length ? starts[i + 1].index : detailSection.length;
+    const seg = detailSection.slice(startObj.index, segEnd).trim();
+    if (!seg) continue;
+
+    const dobMatch = /(\d{2}\/\d{2}\/\d{4})/.exec(seg);
+    const ageMatch = !dobMatch ? /(\d{1,3})\s*tuổi/i.exec(seg) : null;
+    const anchorMatch = dobMatch || ageMatch;
+    if (!anchorMatch) continue;
+
     lineIndex += 1;
-    const stt = match[1].trim();
-    const pid = match[2].trim();
-    const patientName = match[3].trim().replace(/\s+/g, ' ');
-    const dobParts = match[4].split('/');
-    const dob = dobParts.length === 3 ? `${dobParts[2]}-${dobParts[1]}-${dobParts[0]}` : null;
-    const roomBed = match[5].trim().replace(/\s+/g, ' ');
-    const dietFullText = match[6].trim().replace(/\s+/g, ' ');
-    const qty = Math.max(1, parseInt(match[7], 10) || 1);
-    const price = parseInt(match[8].replace(/\./g, ''), 10) || 0;
+    const pidPos = seg.indexOf(startObj.pid);
+    const rawName = pidPos !== -1 ? seg.slice(pidPos + startObj.pid.length, anchorMatch.index) : '';
+    const patientName = rawName.trim().replace(/\s+/g, ' ');
+
+    let dob = null;
+    if (dobMatch) {
+      const dobParts = dobMatch[1].split('/');
+      dob = dobParts.length === 3 ? `${dobParts[2]}-${dobParts[1]}-${dobParts[0]}` : null;
+    }
+
+    const rest = seg.slice(anchorMatch.index + anchorMatch[0].length).trim();
+
+    // Tách <số lượng> và <đơn giá> ở cuối khối bản ghi (hỗ trợ cả trường hợp dính số lượng sát chữ/số như "120-125g1 34.900" hoặc "40-42g2 27.700")
+    const qtyPriceMatch = /(?:^|[^\d])(\d{1,2})\s+(\d{1,3}(?:\.\d{3})+)\s*$/.exec(rest);
+    const qty = qtyPriceMatch ? Math.max(1, parseInt(qtyPriceMatch[1], 10) || 1) : 1;
+    const price = qtyPriceMatch ? parseInt(qtyPriceMatch[2].replace(/\./g, ''), 10) || 0 : 0;
+
+    // Tách phần mô tả suất ăn (bắt đầu từ mã chế độ ăn đến trước <số lượng> <đơn giá>)
+    const dietExtractRegex =
+      /\b((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)\d{1,2}[A-Z0-9-]*\s*-.*?)(?=(?:^|[^\d])\d{1,2}\s+\d{1,3}(?:\.\d{3})+\s*$)/i;
+    const dietExtractMatch = dietExtractRegex.exec(rest);
+    const dietFullText = (dietExtractMatch ? dietExtractMatch[1] : rest).trim().replace(/\s+/g, ' ');
+
+    // Phần trước mô tả suất ăn là Buồng/Giường
+    const roomBedRaw = dietExtractMatch ? rest.slice(0, dietExtractMatch.index) : rest;
+    const roomBed = roomBedRaw.trim().replace(/\s+/g, ' ');
 
     const dietMeta = parseHospitalDietCode(dietFullText);
     const sessionCode = hasExplicitSourceSession ? defaultSession : (dietMeta.sessionCode || defaultSession);
-    const orderKey = `${orderDate}|${sessionCode}|${department}|${pid}|${dietMeta.fullCode}|${ticketNumber}|${stt || lineIndex}`;
+    const orderKey = `${orderDate}|${sessionCode}|${department}|${startObj.pid}|${dietMeta.fullCode}|${ticketNumber}|${startObj.stt || lineIndex}`;
 
     records.push({
       order_key: orderKey,
-      patient_pid: pid,
+      patient_pid: startObj.pid,
       patient_name: patientName,
       date_of_birth: dob,
       room_bed: roomBed,
@@ -116,39 +162,20 @@ export function parseSingleClinicalPdfText(rawText, filePathHint = '') {
     });
   }
 
-  if (records.length === 0) {
-    while ((match = ageRowRegex.exec(detailSection)) !== null) {
-      lineIndex += 1;
-      const stt = match[1].trim();
-      const pid = match[2].trim();
-      const patientName = match[3].trim().replace(/\s+/g, ' ');
-      const roomBed = match[5].trim().replace(/\s+/g, ' ');
-      const dietFullText = match[6].trim().replace(/\s+/g, ' ');
-      const qty = Math.max(1, parseInt(match[7], 10) || 1);
-      const price = parseInt(match[8].replace(/\./g, ''), 10) || 0;
-
-      const dietMeta = parseHospitalDietCode(dietFullText);
-      const sessionCode = hasExplicitSourceSession ? defaultSession : (dietMeta.sessionCode || defaultSession);
-      const orderKey = `${orderDate}|${sessionCode}|${department}|${pid}|${dietMeta.fullCode}|${ticketNumber}|${stt || lineIndex}`;
-
-      records.push({
-        order_key: orderKey,
-        patient_pid: pid,
-        patient_name: patientName,
-        date_of_birth: null,
-        room_bed: roomBed,
-        department,
-        hospital_diet_code: dietMeta.fullCode,
-        diet_code: `${dietMeta.fullCode} (${dietMeta.groupName})`,
-        quantity: qty,
-        unit_price: price || dietMeta.unitPrice,
-        meal_session: sessionCode,
-        order_date: orderDate,
-        notes: dietFullText,
-        status: 'Pending',
-        ticket_number: ticketNumber,
-      });
-    }
+  const parsedTotalMeals = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
+  if (Array.isArray(metaCollector)) {
+    metaCollector.push({
+      fileName: filePathHint.split('/').pop() || filePathHint,
+      filePath: filePathHint,
+      ticketNumber,
+      department,
+      orderDate,
+      declaredTotalMeals,
+      parsedTotalMeals,
+      rowCount: records.length,
+      isShortfall: declaredTotalMeals !== null && parsedTotalMeals < declaredTotalMeals,
+      shortfallMeals: declaredTotalMeals !== null ? Math.max(0, declaredTotalMeals - parsedTotalMeals) : 0,
+    });
   }
 
   return records;
@@ -156,7 +183,7 @@ export function parseSingleClinicalPdfText(rawText, filePathHint = '') {
 
 /**
  * Đọc nhiều file PDF cùng lúc hoặc giải nén trực tiếp file .ZIP
- * Trả về cả fileDetails để hiển thị trực quan từng tệp PDF đã bóc tách
+ * Trả về cả fileDetails và auditMeta (cảnh báo khi phiếu có số suất bóc tách ít hơn "Tổng suất" trên PDF)
  */
 export async function parseClinicalPdfOrZipFiles(fileList) {
   const files = Array.from(fileList || []);
@@ -164,6 +191,7 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
 
   const allRecords = [];
   const fileDetails = [];
+  const auditMeta = [];
   let processedPdfCount = 0;
 
   for (const file of files) {
@@ -183,7 +211,8 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
       for (const entryName of pdfEntries) {
         const buffer = await zip.files[entryName].async('arraybuffer');
         const text = await extractTextFromArrayBuffer(buffer);
-        const records = parseSingleClinicalPdfText(text, entryName);
+        const entryAudit = [];
+        const records = parseSingleClinicalPdfText(text, entryName, entryAudit);
         const mealsCount = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
         allRecords.push(...records);
         fileDetails.push({
@@ -193,12 +222,16 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
           ticketNumber: records[0]?.ticket_number || '',
           rowCount: records.length,
           totalMeals: mealsCount,
+          declaredTotalMeals: entryAudit[0]?.declaredTotalMeals ?? null,
+          isShortfall: entryAudit[0]?.isShortfall ?? false,
         });
+        if (entryAudit[0]) auditMeta.push(entryAudit[0]);
         processedPdfCount++;
       }
     } else if (lowerName.endsWith('.pdf')) {
       const text = await extractTextFromPDF(file);
-      const records = parseSingleClinicalPdfText(text, file.name);
+      const entryAudit = [];
+      const records = parseSingleClinicalPdfText(text, file.name, entryAudit);
       const mealsCount = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
       allRecords.push(...records);
       fileDetails.push({
@@ -208,7 +241,10 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
         ticketNumber: records[0]?.ticket_number || '',
         rowCount: records.length,
         totalMeals: mealsCount,
+        declaredTotalMeals: entryAudit[0]?.declaredTotalMeals ?? null,
+        isShortfall: entryAudit[0]?.isShortfall ?? false,
       });
+      if (entryAudit[0]) auditMeta.push(entryAudit[0]);
       processedPdfCount++;
     }
   }
@@ -217,10 +253,14 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
     throw new Error('Không đọc được dòng y lệnh bệnh nhân nào từ các tệp PDF/ZIP đã chọn.');
   }
 
+  const shortfallItems = auditMeta.filter((x) => x.isShortfall);
+
   return {
     processedPdfCount,
     totalMeals: allRecords.reduce((sum, r) => sum + r.quantity, 0),
     records: allRecords,
     fileDetails,
+    auditMeta,
+    shortfallItems,
   };
 }

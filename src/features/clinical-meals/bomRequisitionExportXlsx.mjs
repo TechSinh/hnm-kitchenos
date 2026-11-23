@@ -287,15 +287,15 @@ export function exportBomRequisitionXLSX({
     const excelRowNum = firstDataRowExcel + idx;
     const dietCode = row.diet_code;
     const dishName = row.dish_name;
-    const groupKey = `${dietCode.toUpperCase()}__${dishName.toUpperCase()}`;
-    const isFirstRowOfDish = groupKey !== prevGroupKey;
-    prevGroupKey = groupKey;
-
-    const dietKey = dietCode.toUpperCase();
-    if (dietKey && !seenDietCodes.has(dietKey)) {
+    const dietKey = String(dietCode || '').trim().toUpperCase();
+    const isFirstRowOfDiet = Boolean(dietKey) && !seenDietCodes.has(dietKey);
+    if (isFirstRowOfDiet) {
       seenDietCodes.add(dietKey);
       firstDietExcelRows.push(`F${excelRowNum}`);
     }
+    const groupKey = `${dietKey}__${dishName.toUpperCase()}`;
+    const isFirstRowOfDish = groupKey !== prevGroupKey;
+    prevGroupKey = groupKey;
 
     const qtyPerPortion = Number(row.qty_per_portion) || 0;
     const portions = Number(row.portions) || 0;
@@ -314,7 +314,7 @@ export function exportBomRequisitionXLSX({
     rowMetaList.push({ isFirstRowOfDish });
 
     aoaDetail.push([
-      dietCode,
+      isFirstRowOfDiet ? dietCode : '',
       dishName,
       row.material_code,
       String(row.material_name || '').trim(),

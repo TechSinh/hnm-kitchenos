@@ -57,56 +57,118 @@ export const DIET_PATHOLOGY_GROUPS = {
 
 // 4. BẢNG TRA CỨU CHI TIẾT MÃ SUẤT ĂN THEO KHUNG GIỜ, ĐƠN GIÁ VÀ THÔNG SỐ E-P-L-G
 export const HOSPITAL_DIET_ITEMS = {
-  'BT01-06': { baseCode: 'BT01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 360-380kcal, P: 14-16g, L: 11-13g, G: 48-52g' },
-  'BT01-11': { baseCode: 'BT01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Trưa - E: 880-900kcal, P: 45-50g, L: 23-25g, G: 120-125g' },
-  'BT01-17': { baseCode: 'BT01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 880-900kcal, P: 45-50g, L: 23-25g, G: 120-125g' },
-  'BT05-06': { baseCode: 'BT05', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Sáng - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g' },
-  'BT05-11': { baseCode: 'BT05', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Trưa - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g' },
-  'BT05-15': { baseCode: 'BT05', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 10200, nutrition: 'Phụ chiều - E: 200-210 kcal, P: 4-5g, L: 8-10g, G: 24-28g' },
-  'BT05-17': { baseCode: 'BT05', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Chiều - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g' },
-
-  'DD01-06': { baseCode: 'DD01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Sáng - E: 350-370 kcal, P: 15-17g, L: 8-10g, G: 50-55g, chất xơ: 2-3g' },
-  'DD01-11': { baseCode: 'DD01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 620-640 kcal, P: 33-35g, L: 18-20g, G: 78-82g, chất xơ: 5-6g' },
-  'DD01-17': { baseCode: 'DD01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 580-600 kcal, P: 32-34g, L: 14-16g, G: 78-82g, chất xơ: 5-6g' },
-  'DD05-06': { baseCode: 'DD05', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Sáng - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g, chất xơ: 2-3g' },
-  'DD05-11': { baseCode: 'DD05', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 31800, nutrition: 'Trưa - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g, chất xơ: 2-3g' },
-  'DD05-17': { baseCode: 'DD05', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 250-300 kcal, P: 16-20g, L: 6-10g, G: 30-40g, chất xơ: 2-3g' },
-  'DD06A-06': { baseCode: 'DD06A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
-  'DD06A-09': { baseCode: 'DD06A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ sáng - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
-  'DD06A-12': { baseCode: 'DD06A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Trưa - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
-  'DD06A-15': { baseCode: 'DD06A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ chiều - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
-  'DD06A-18': { baseCode: 'DD06A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
-  'DD06A-21': { baseCode: 'DD06A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ tối - E: 270-300 kcal, P: 15-18g, L: 9-12g, G: 27-36g, chất xơ: 3-4g' },
-
-  'HP01A-06': { baseCode: 'HP01A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Sáng - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
-  'HP01A-09': { baseCode: 'HP01A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ sáng - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
-  'HP01A-12': { baseCode: 'HP01A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Trưa - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
-  'HP01A-15': { baseCode: 'HP01A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ chiều - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
-  'HP01A-18': { baseCode: 'HP01A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Chiều - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
-  'HP01A-21': { baseCode: 'HP01A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ tối - E: 320-340 kcal, P: 17-19g, L: 10-12g, G: 40-42g' },
-
-  'GM01-06': { baseCode: 'GM01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30000, nutrition: 'Sáng - E: 230-310kcal, P: 12g, L: 5g, G: 35-50g' },
-  'GM01-11': { baseCode: 'GM01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 600-750kcal, P: 35g, L: 16g, G: 99-102g' },
-  'GM01-17': { baseCode: 'GM01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 600-720kcal, P: 37g, L: 15g, G: 96-100g' },
-  'GO01-06': { baseCode: 'GO01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 22500, nutrition: 'Sáng - E: 260-280kcal, P: 8-10g, G: 40-50g, L: 4-6g' },
-  'GO01-11': { baseCode: 'GO01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 600-650kcal, P: 23-27g, G: 85-90g, L: 18-22g' },
-  'GO01-17': { baseCode: 'GO01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 620-660kcal, P: 23-27g, G: 80-90g, L: 20-24g' },
-  'TM01-06': { baseCode: 'TM01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30000, nutrition: 'Sáng - E: 280-290kcal, P: 13-15g, G: 38-40g, L: 7-9g' },
-  'TM01-11': { baseCode: 'TM01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 645-655kcal, P: 20-32g, G: 86-88g, L: 19-21g' },
-  'TM01-17': { baseCode: 'TM01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 630-640kcal, P: 29-31g, G: 86-88g, L: 18-20g' },
-  'NK01-06': { baseCode: 'NK01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Sáng - E: 18-20kcal, P: 0.4-0.6g, G: 4-5g, L: 0g' },
-  'NK01-11': { baseCode: 'NK01', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Trưa - E: 18-20kcal, P: 0.4-0.6g, G: 4-5g, L: 0g' },
-  'NK01-17': { baseCode: 'NK01', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Chiều - E: 18-20kcal, P: 0.4-0.6g, G: 4-5g, L: 0g' },
-
-  'TN02-06': { baseCode: 'TN02', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 31800, nutrition: 'Sáng - E: 300-330kcal; P: 12-14g; L: 16-18g; G: 42-47g' },
-  'TN04-06': { baseCode: 'TN04', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 28000, nutrition: 'Sáng - E: 320-330kcal; P: 11-13g; L: 9-11g; G: 175-180g' },
-  'TN04-15': { baseCode: 'TN04', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 8200, nutrition: 'Phụ chiều - E: 150-160kcal; P: 3-5g; L: 0.2g; G: 16-18g' },
-  'TN04-17': { baseCode: 'TN04', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 650-670kcal; P: 17-19g; L: 21-23g; G: 87-96g' },
-  'TN05A-06': { baseCode: 'TN05A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Sáng - E: 330-360 kcal, P: 9-12g, L: 12-15g, G: 45-50g' },
-  'TN05A-09': { baseCode: 'TN05A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Phụ sáng - E: 330-360 kcal, P: 9-12g, L: 12-15g, G: 45-50g' },
-  'TN05A-12': { baseCode: 'TN05A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Trưa - E: 330-360 kcal, P: 9-12g, L: 12-15g, G: 45-50g' },
-  'TN05A-18': { baseCode: 'TN05A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Chiều - E: 330-360 kcal, P: 9-12g, L: 12-15g, G: 45-50g' },
-  'TN05A-21': { baseCode: 'TN05A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Phụ tối - E: 330-360 kcal, P: 9-12g, L: 12-15g, G: 45-50g' },
+  'BT01-06': { baseCode: 'BT01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 2000-2100 kcal, P: 90-95g, L: 50-55g, G: 300-310g (1 bữa mềm/xôi, 2 bữa cơm - VAT 8%)' },
+  'BT01-11': { baseCode: 'BT01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 2000-2100 kcal, P: 90-95g, L: 50-55g, G: 300-310g (1 bữa mềm/xôi, 2 bữa cơm - VAT 8%)' },
+  'BT01-17': { baseCode: 'BT01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 2000-2100 kcal, P: 90-95g, L: 50-55g, G: 300-310g (1 bữa mềm/xôi, 2 bữa cơm - VAT 8%)' },
+  'BT03-06': { baseCode: 'BT03', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 25600, nutrition: 'Sáng - E: 1500-1600 kcal, P: 75-80g, L: 40-45g, G: 210-220g (1 bữa mềm/xôi, 2 bữa cơm - VAT 8%)' },
+  'BT03-11': { baseCode: 'BT03', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 33100, nutrition: 'Trưa - E: 1500-1600 kcal, P: 75-80g, L: 40-45g, G: 210-220g (1 bữa mềm/xôi, 2 bữa cơm - VAT 8%)' },
+  'BT03-17': { baseCode: 'BT03', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 33100, nutrition: 'Chiều - E: 1500-1600 kcal, P: 75-80g, L: 40-45g, G: 210-220g (1 bữa mềm/xôi, 2 bữa cơm - VAT 8%)' },
+  'BT05-06': { baseCode: 'BT05', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Sáng - E: 950-1000 kcal, P: 45-50g, L: 20-25g, G: 130-135g (Cháo 500ml/bữa - VAT 8%)' },
+  'BT05-11': { baseCode: 'BT05', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Trưa - E: 950-1000 kcal, P: 45-50g, L: 20-25g, G: 130-135g (Cháo 500ml/bữa - VAT 8%)' },
+  'BT05-15': { baseCode: 'BT05', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 10200, nutrition: 'Phụ chiều - E: 950-1000 kcal, P: 45-50g, L: 20-25g, G: 130-135g (Bữa phụ - VAT 8%)' },
+  'BT05-17': { baseCode: 'BT05', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Chiều - E: 950-1000 kcal, P: 45-50g, L: 20-25g, G: 130-135g (Cháo 500ml/bữa - VAT 8%)' },
+  'BT06-06': { baseCode: 'BT06', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Sáng - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Cháo 250ml/bữa - VAT 8%)' },
+  'BT06-11': { baseCode: 'BT06', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Trưa - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Cháo 250ml/bữa - VAT 8%)' },
+  'BT06-15': { baseCode: 'BT06', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Phụ chiều - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Bữa phụ - VAT 8%)' },
+  'BT06-17': { baseCode: 'BT06', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Chiều - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Cháo 250ml/bữa - VAT 8%)' },
+  'BT07-06': { baseCode: 'BT07', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 32700, nutrition: 'Sáng - E: 1000-1100 kcal, P: 50-55g, L: 25-30g, G: 150-160g (3 bữa mềm, 1 bữa phụ - VAT 8%)' },
+  'BT07-11': { baseCode: 'BT07', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 33200, nutrition: 'Trưa - E: 1000-1100 kcal, P: 50-55g, L: 25-30g, G: 150-160g (3 bữa mềm, 1 bữa phụ - VAT 8%)' },
+  'BT07-15': { baseCode: 'BT07', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 10200, nutrition: 'Phụ chiều - E: 1000-1100 kcal, P: 50-55g, L: 25-30g, G: 150-160g (Bữa phụ - VAT 8%)' },
+  'BT07-17': { baseCode: 'BT07', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Chiều - E: 1000-1100 kcal, P: 50-55g, L: 25-30g, G: 150-160g (3 bữa mềm, 1 bữa phụ - VAT 8%)' },
+  'BT08-06': { baseCode: 'BT08', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Sáng - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Cháo xay 250ml/bữa - VAT 8%)' },
+  'BT08-11': { baseCode: 'BT08', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Trưa - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Cháo xay 250ml/bữa - VAT 8%)' },
+  'BT08-17': { baseCode: 'BT08', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 15300, nutrition: 'Chiều - E: 450-500 kcal, P: 23-25g, L: 10-13g, G: 65-68g (Cháo xay 250ml/bữa - VAT 8%)' },
+  'DD01-06': { baseCode: 'DD01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Sáng - E: 1500-1600 kcal, P: 80-85g, L: 40-45g, G: 210-215g, xơ: 15-20g (VAT 8%)' },
+  'DD01-11': { baseCode: 'DD01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 1500-1600 kcal, P: 80-85g, L: 40-45g, G: 210-215g, xơ: 15-20g (VAT 8%)' },
+  'DD01-17': { baseCode: 'DD01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1500-1600 kcal, P: 80-85g, L: 40-45g, G: 210-215g, xơ: 15-20g (VAT 8%)' },
+  'DD03-06': { baseCode: 'DD03', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 35900, nutrition: 'Sáng - E: 1700-1800 kcal, P: 105-110g, L: 50-55g, G: 225-230g, xơ: 15-20g (+ tráng miệng - VAT 8%)' },
+  'DD03-11': { baseCode: 'DD03', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 44900, nutrition: 'Trưa - E: 1700-1800 kcal, P: 105-110g, L: 50-55g, G: 225-230g, xơ: 15-20g (+ tráng miệng - VAT 8%)' },
+  'DD03-17': { baseCode: 'DD03', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 44900, nutrition: 'Chiều - E: 1700-1800 kcal, P: 105-110g, L: 50-55g, G: 225-230g, xơ: 15-20g (+ tráng miệng - VAT 8%)' },
+  'DD04-06': { baseCode: 'DD04', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 32800, nutrition: 'Sáng - E: 1600-1700 kcal, P: 60-65g, L: 40-45g, G: 250-255g, xơ: 15-20g (Hạn chế muối - VAT 8%)' },
+  'DD04-11': { baseCode: 'DD04', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 1600-1700 kcal, P: 60-65g, L: 40-45g, G: 250-255g, xơ: 15-20g (Hạn chế muối - VAT 8%)' },
+  'DD04-17': { baseCode: 'DD04', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1600-1700 kcal, P: 60-65g, L: 40-45g, G: 250-255g, xơ: 15-20g (Hạn chế muối - VAT 8%)' },
+  'DD05-06': { baseCode: 'DD05', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20500, nutrition: 'Sáng - E: 800-900 kcal, P: 45-50g, L: 20-25g, G: 115-120g, xơ: 7-10g (Cháo 500ml + cốc rau - VAT 8%)' },
+  'DD05-11': { baseCode: 'DD05', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 31800, nutrition: 'Trưa - E: 800-900 kcal, P: 45-50g, L: 20-25g, G: 115-120g, xơ: 7-10g (Cháo 500ml + cốc rau - VAT 8%)' },
+  'DD05-17': { baseCode: 'DD05', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 800-900 kcal, P: 45-50g, L: 20-25g, G: 115-120g, xơ: 7-10g (Cháo 500ml + cốc rau - VAT 8%)' },
+  'DD06A-06': { baseCode: 'DD06A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g, xơ: 10-15g (Súp gạo lứt 300ml - VAT 8%)' },
+  'DD06A-09': { baseCode: 'DD06A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ sáng - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g, xơ: 10-15g (Súp gạo lứt 300ml - VAT 8%)' },
+  'DD06A-12': { baseCode: 'DD06A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Trưa - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g, xơ: 10-15g (Súp gạo lứt 300ml - VAT 8%)' },
+  'DD06A-15': { baseCode: 'DD06A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ chiều - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g, xơ: 10-15g (Súp gạo lứt 300ml - VAT 8%)' },
+  'DD06A-18': { baseCode: 'DD06A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Chiều - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g, xơ: 10-15g (Súp gạo lứt 300ml - VAT 8%)' },
+  'DD06A-21': { baseCode: 'DD06A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Phụ tối - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g, xơ: 10-15g (Súp gạo lứt 300ml - VAT 8%)' },
+  'DD07A-06': { baseCode: 'DD07A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 13300, nutrition: 'Sáng - E: 600-650 kcal, P: 30-35g, L: 20-25g, G: 70-75g, xơ: 3-5g (Súp gạo lứt 100ml - VAT 8%)' },
+  'DD07A-09': { baseCode: 'DD07A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 13300, nutrition: 'Phụ sáng - E: 600-650 kcal, P: 30-35g, L: 20-25g, G: 70-75g, xơ: 3-5g (Súp gạo lứt 100ml - VAT 8%)' },
+  'DD07A-12': { baseCode: 'DD07A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 13300, nutrition: 'Trưa - E: 600-650 kcal, P: 30-35g, L: 20-25g, G: 70-75g, xơ: 3-5g (Súp gạo lứt 100ml - VAT 8%)' },
+  'DD07A-15': { baseCode: 'DD07A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 13300, nutrition: 'Phụ chiều - E: 600-650 kcal, P: 30-35g, L: 20-25g, G: 70-75g, xơ: 3-5g (Súp gạo lứt 100ml - VAT 8%)' },
+  'DD07A-18': { baseCode: 'DD07A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 13300, nutrition: 'Chiều - E: 600-650 kcal, P: 30-35g, L: 20-25g, G: 70-75g, xơ: 3-5g (Súp gạo lứt 100ml - VAT 8%)' },
+  'DD07A-21': { baseCode: 'DD07A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 13300, nutrition: 'Phụ tối - E: 600-650 kcal, P: 30-35g, L: 20-25g, G: 70-75g, xơ: 3-5g (Súp gạo lứt 100ml - VAT 8%)' },
+  'GM01-06': { baseCode: 'GM01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30000, nutrition: 'Sáng - E: 1500-1600 kcal, P: 65-70g, L: 30-40g, G: 235-245g (Bệnh gan mật - VAT 8%)' },
+  'GM01-11': { baseCode: 'GM01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 1500-1600 kcal, P: 65-70g, L: 30-40g, G: 235-245g (Bệnh gan mật - VAT 8%)' },
+  'GM01-17': { baseCode: 'GM01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 1500-1600 kcal, P: 65-70g, L: 30-40g, G: 235-245g (Bệnh gan mật - VAT 8%)' },
+  'GM02-06': { baseCode: 'GM02', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 1700-1800 kcal, P: 70-80g, L: 30-40g, G: 280-290g (Bệnh gan mật - VAT 8%)' },
+  'GM02-11': { baseCode: 'GM02', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 1700-1800 kcal, P: 70-80g, L: 30-40g, G: 280-290g (Bệnh gan mật - VAT 8%)' },
+  'GM02-17': { baseCode: 'GM02', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1700-1800 kcal, P: 70-80g, L: 30-40g, G: 280-290g (Bệnh gan mật - VAT 8%)' },
+  'GO01-06': { baseCode: 'GO01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 22500, nutrition: 'Sáng - E: 1500-1600 kcal, P: 55-60g, L: 45-50g, G: 240-250g (Bệnh gút - VAT 8%)' },
+  'GO01-11': { baseCode: 'GO01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 1500-1600 kcal, P: 55-60g, L: 45-50g, G: 240-250g (Bệnh gút - VAT 8%)' },
+  'GO01-17': { baseCode: 'GO01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 1500-1600 kcal, P: 55-60g, L: 45-50g, G: 240-250g (Bệnh gút - VAT 8%)' },
+  'HP01A-06': { baseCode: 'HP01A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Sáng - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g (Súp lỏng 300ml - VAT 8%)' },
+  'HP01A-09': { baseCode: 'HP01A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ sáng - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g (Súp lỏng 300ml - VAT 8%)' },
+  'HP01A-12': { baseCode: 'HP01A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Trưa - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g (Súp lỏng 300ml - VAT 8%)' },
+  'HP01A-15': { baseCode: 'HP01A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ chiều - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g (Súp lỏng 300ml - VAT 8%)' },
+  'HP01A-18': { baseCode: 'HP01A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Chiều - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g (Súp lỏng 300ml - VAT 8%)' },
+  'HP01A-21': { baseCode: 'HP01A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 27700, nutrition: 'Phụ tối - E: 1800-1900 kcal, P: 95-100g, L: 60-65g, G: 220-225g (Súp lỏng 300ml - VAT 8%)' },
+  'HP02A-06': { baseCode: 'HP02A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Sáng - E: 600-650 kcal, P: 30-35g, L: 30-35g, G: 70-75g (Súp lỏng 100ml - VAT 8%)' },
+  'HP02A-09': { baseCode: 'HP02A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Phụ sáng - E: 600-650 kcal, P: 30-35g, L: 30-35g, G: 70-75g (Súp lỏng 100ml - VAT 8%)' },
+  'HP02A-12': { baseCode: 'HP02A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Trưa - E: 600-650 kcal, P: 30-35g, L: 30-35g, G: 70-75g (Súp lỏng 100ml - VAT 8%)' },
+  'HP02A-15': { baseCode: 'HP02A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Phụ chiều - E: 600-650 kcal, P: 30-35g, L: 30-35g, G: 70-75g (Súp lỏng 100ml - VAT 8%)' },
+  'HP02A-18': { baseCode: 'HP02A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Chiều - E: 600-650 kcal, P: 30-35g, L: 30-35g, G: 70-75g (Súp lỏng 100ml - VAT 8%)' },
+  'HP02A-21': { baseCode: 'HP02A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Phụ tối - E: 600-650 kcal, P: 30-35g, L: 30-35g, G: 70-75g (Súp lỏng 100ml - VAT 8%)' },
+  'NK01-06': { baseCode: 'NK01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Sáng - E: 100 kcal (3 bữa nước cháo 200ml/bữa - VAT 8%)' },
+  'NK01-11': { baseCode: 'NK01', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Trưa - E: 100 kcal (3 bữa nước cháo 200ml/bữa - VAT 8%)' },
+  'NK01-17': { baseCode: 'NK01', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Chiều - E: 100 kcal (3 bữa nước cháo 200ml/bữa - VAT 8%)' },
+  'TM01-06': { baseCode: 'TM01', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 30000, nutrition: 'Sáng - E: 1500-1600 kcal, P: 70-75g, L: 45-50g, G: 200-210g (Hạn chế muối - VAT 8%)' },
+  'TM01-11': { baseCode: 'TM01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 1500-1600 kcal, P: 70-75g, L: 45-50g, G: 200-210g (Hạn chế muối - VAT 8%)' },
+  'TM01-17': { baseCode: 'TM01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 1500-1600 kcal, P: 70-75g, L: 45-50g, G: 200-210g (Hạn chế muối - VAT 8%)' },
+  'TM02-06': { baseCode: 'TM02', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 35900, nutrition: 'Sáng - E: 1700-1800 kcal, P: 90-95g, L: 50-55g, G: 240-250g (+ tráng miệng, hạn chế muối - VAT 8%)' },
+  'TM02-11': { baseCode: 'TM02', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 44900, nutrition: 'Trưa - E: 1700-1800 kcal, P: 90-95g, L: 50-55g, G: 240-250g (+ tráng miệng, hạn chế muối - VAT 8%)' },
+  'TM02-17': { baseCode: 'TM02', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 44900, nutrition: 'Chiều - E: 1700-1800 kcal, P: 90-95g, L: 50-55g, G: 240-250g (+ tráng miệng, hạn chế muối - VAT 8%)' },
+  'TM05-06': { baseCode: 'TM05', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Sáng - E: 1500-1600 kcal, P: 70-75g, L: 45-50g, G: 200-210g, Vit K 150mcg (VAT 8%)' },
+  'TM05-11': { baseCode: 'TM05', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa - E: 1500-1600 kcal, P: 70-75g, L: 45-50g, G: 200-210g, Vit K 150mcg (VAT 8%)' },
+  'TM05-17': { baseCode: 'TM05', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 1500-1600 kcal, P: 70-75g, L: 45-50g, G: 200-210g, Vit K 150mcg (VAT 8%)' },
+  'TN01-06': { baseCode: 'TN01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 30000, nutrition: 'Sáng - E: 1600-1700 kcal, P: 70-75g, L: 45-50g, G: 230-235g (Hạn chế muối - VAT 8%)' },
+  'TN01-11': { baseCode: 'TN01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 30700, nutrition: 'Trưa - E: 1600-1700 kcal, P: 70-75g, L: 45-50g, G: 230-235g (Hạn chế muối - VAT 8%)' },
+  'TN01-12': { baseCode: 'TN01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Trưa (mức 2) - E: 1600-1700 kcal, P: 70-75g, L: 45-50g, G: 230-235g (Hạn chế muối - VAT 8%)' },
+  'TN01-17': { baseCode: 'TN01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 32600, nutrition: 'Chiều - E: 1600-1700 kcal, P: 70-75g, L: 45-50g, G: 230-235g (Hạn chế muối - VAT 8%)' },
+  'TN02-06': { baseCode: 'TN02', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 31800, nutrition: 'Sáng - E: 1900-2000 kcal, P: 80-85g, L: 48-52g, G: 275-280g (Hạn chế muối - VAT 8%)' },
+  'TN02-11': { baseCode: 'TN02', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 1900-2000 kcal, P: 80-85g, L: 48-52g, G: 275-280g (Hạn chế muối - VAT 8%)' },
+  'TN02-17': { baseCode: 'TN02', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1900-2000 kcal, P: 80-85g, L: 48-52g, G: 275-280g (Hạn chế muối - VAT 8%)' },
+  'TN04-06': { baseCode: 'TN04', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 28000, nutrition: 'Sáng - E: 1500-1600 kcal, P: 40-45g, L: 45-50g, G: 225-230g (Hạn chế muối - VAT 8%)' },
+  'TN04-15': { baseCode: 'TN04', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 8200, nutrition: 'Phụ chiều - E: 1500-1600 kcal, P: 40-45g, L: 45-50g, G: 225-230g (Bữa phụ - VAT 8%)' },
+  'TN04-17': { baseCode: 'TN04', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1500-1600 kcal, P: 40-45g, L: 45-50g, G: 225-230g (Hạn chế muối - VAT 8%)' },
+  'TN05A-06': { baseCode: 'TN05A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Sáng - E: 1800 kcal, P: 46g, L: 78g, G: 230g (Súp giảm đạm/natri 300ml - VAT 8%)' },
+  'TN05A-09': { baseCode: 'TN05A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Phụ sáng - E: 1800 kcal, P: 46g, L: 78g, G: 230g (Súp giảm đạm/natri 300ml - VAT 8%)' },
+  'TN05A-12': { baseCode: 'TN05A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Trưa - E: 1800 kcal, P: 46g, L: 78g, G: 230g (Súp giảm đạm/natri 300ml - VAT 8%)' },
+  'TN05A-15': { baseCode: 'TN05A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Phụ chiều - E: 1800 kcal, P: 46g, L: 78g, G: 230g (Súp giảm đạm/natri 300ml - VAT 8%)' },
+  'TN05A-18': { baseCode: 'TN05A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Chiều - E: 1800 kcal, P: 46g, L: 78g, G: 230g (Súp giảm đạm/natri 300ml - VAT 8%)' },
+  'TN05A-21': { baseCode: 'TN05A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 24600, nutrition: 'Phụ tối - E: 1800 kcal, P: 46g, L: 78g, G: 230g (Súp giảm đạm/natri 300ml - VAT 8%)' },
+  'TN06A-06': { baseCode: 'TN06A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Sáng - E: 600 kcal, P: 15g, L: 26g, G: 76g (Súp giảm đạm/natri 100ml - VAT 8%)' },
+  'TN06A-09': { baseCode: 'TN06A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Phụ sáng - E: 600 kcal, P: 15g, L: 26g, G: 76g (Súp giảm đạm/natri 100ml - VAT 8%)' },
+  'TN06A-12': { baseCode: 'TN06A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Trưa - E: 600 kcal, P: 15g, L: 26g, G: 76g (Súp giảm đạm/natri 100ml - VAT 8%)' },
+  'TN06A-15': { baseCode: 'TN06A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Phụ chiều - E: 600 kcal, P: 15g, L: 26g, G: 76g (Súp giảm đạm/natri 100ml - VAT 8%)' },
+  'TN06A-18': { baseCode: 'TN06A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Chiều - E: 600 kcal, P: 15g, L: 26g, G: 76g (Súp giảm đạm/natri 100ml - VAT 8%)' },
+  'TN06A-21': { baseCode: 'TN06A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Phụ tối - E: 600 kcal, P: 15g, L: 26g, G: 76g (Súp giảm đạm/natri 100ml - VAT 8%)' },
+  'UT01-06': { baseCode: 'UT01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 25600, nutrition: 'Sáng - E: 1600-1700 kcal, P: 80-85g, L: 40-45g, G: 230-240g (Giảm i-ốt - VAT 8%)' },
+  'UT01-11': { baseCode: 'UT01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 1600-1700 kcal, P: 80-85g, L: 40-45g, G: 230-240g (Giảm i-ốt - VAT 8%)' },
+  'UT01-17': { baseCode: 'UT01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1600-1700 kcal, P: 80-85g, L: 40-45g, G: 230-240g (Giảm i-ốt - VAT 8%)' },
+};
+export const OFFICIAL_CONTRACT_META = {
+  appendixNo: '01/02/2026/PLHĐDV/BVBM-HNM',
+  signedDate: '2026-07-09',
+  baseContract1: '01/2025/HĐ-BVBM-HNM (29/09/2025)',
+  baseContract2: '02/HĐDV/2025/BVBM-HNM (22/12/2025)',
+  vatRatePercent: 8,
+  totalBaseCodes: 27,
+  totalMealItems: 82,
 };
 
 export function normalizeMealSession(rawSession) {
@@ -150,8 +212,25 @@ export function parseHospitalDietCode(rawCode) {
       sessionCode: 'SESSION_03',
       mealForm: 'RICE',
       station: 'Tổ bếp cơm - suất ăn bệnh lý',
-      unitPrice: 30700,
-      nutrition: '',
+      unitPrice: 34900,
+      nutrition: HOSPITAL_DIET_ITEMS['BT01-11']?.nutrition || '',
+    };
+  }
+
+  // Khớp trực tiếp mã đầy đủ theo bữa (VD: BT03-11, DD04-06, TN04-15, UT01-17)
+  if (HOSPITAL_DIET_ITEMS[clean]) {
+    const item = HOSPITAL_DIET_ITEMS[clean];
+    const groupPrefix = Object.keys(DIET_PATHOLOGY_GROUPS).find((k) => item.baseCode.startsWith(k)) || 'BT';
+    return {
+      fullCode: clean,
+      baseCode: item.baseCode,
+      groupCode: groupPrefix,
+      groupName: DIET_PATHOLOGY_GROUPS[groupPrefix]?.name || '',
+      sessionCode: item.sessionCode,
+      mealForm: item.mealForm,
+      station: item.station,
+      unitPrice: item.unitPrice,
+      nutrition: item.nutrition,
     };
   }
 
@@ -171,7 +250,7 @@ export function parseHospitalDietCode(rawCode) {
     if (item) {
       const groupPrefix = Object.keys(DIET_PATHOLOGY_GROUPS).find((k) => baseCode.startsWith(k)) || 'BT';
       return {
-        fullCode: item.baseCode + '-' + (HOSPITAL_DIET_ITEMS[candidateKey] ? hourCode : (hourCode === '11' ? '12' : '17')),
+        fullCode: HOSPITAL_DIET_ITEMS[candidateKey] ? candidateKey : candidateAltKey,
         baseCode: item.baseCode,
         groupCode: groupPrefix,
         groupName: DIET_PATHOLOGY_GROUPS[groupPrefix]?.name || '',
@@ -208,6 +287,24 @@ export function parseHospitalDietCode(rawCode) {
     }
   }
 
+  // Nếu truyền mã gốc (VD: BT03, DD04, TN04, UT01), tìm bản ghi đầu tiên khớp baseCode trong Phụ lục 01
+  const matchingEntries = Object.entries(HOSPITAL_DIET_ITEMS).filter(([, v]) => v.baseCode === clean);
+  if (matchingEntries.length > 0) {
+    const [matchedKey, item] = matchingEntries[0];
+    const groupPrefix = Object.keys(DIET_PATHOLOGY_GROUPS).find((k) => item.baseCode.startsWith(k)) || 'BT';
+    return {
+      fullCode: matchedKey,
+      baseCode: item.baseCode,
+      groupCode: groupPrefix,
+      groupName: DIET_PATHOLOGY_GROUPS[groupPrefix]?.name || '',
+      sessionCode: item.sessionCode,
+      mealForm: item.mealForm,
+      station: item.station,
+      unitPrice: item.unitPrice,
+      nutrition: item.nutrition,
+    };
+  }
+
   const groupPrefix = Object.keys(DIET_PATHOLOGY_GROUPS).find((k) => baseCode.startsWith(k)) || 'BT';
   const groupInfo = DIET_PATHOLOGY_GROUPS[groupPrefix];
   const isLiquidOrSonde = ['HP', 'NK', 'DN'].includes(groupPrefix) || baseCode.includes('05') || baseCode.includes('06');
@@ -220,7 +317,7 @@ export function parseHospitalDietCode(rawCode) {
     sessionCode,
     mealForm: isLiquidOrSonde ? 'CHAO' : 'RICE',
     station: isLiquidOrSonde ? 'Tổ bếp cháo - suất ăn bệnh lý' : groupInfo.defaultStation,
-    unitPrice: groupPrefix === 'NK' ? 5000 : 30700,
+    unitPrice: groupPrefix === 'NK' ? 5000 : 34900,
     nutrition: '',
   };
 }
@@ -255,7 +352,7 @@ export function parseZaloClinicalMessage(rawText) {
     }
   }
 
-  const dietMatch = /\b((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)[0-9]{1,2}[A-Z]?(?:-[0-9]{2})?)\b/i.exec(text);
+  const dietMatch = /\b((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)0?[1-9][A-Z]?(?:-[0-9]{2})?)\b/i.exec(text);
   let baseDiet = dietMatch ? dietMatch[1].toUpperCase() : 'BT01';
   if (baseDiet === 'HP01') baseDiet = 'HP01A';
   if (baseDiet === 'DD06') baseDiet = 'DD06A';
@@ -339,7 +436,7 @@ export function parseMultiZaloClinicalMessages(rawText) {
 
   // 4. Quét chính xác số lượng và mã chế độ (VD: -2BT01 hoặc -1BT01)
   const parsedActions = [];
-  const regex = /([+-]?\s*\d+)\s*((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)[0-9]{1,2}[A-Z]?(?:-[0-9]{2})?)/gi;
+  const regex = /([+-]?\s*\d+)\s*((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)0?[1-9][A-Z]?(?:-[0-9]{2})?)/gi;
   let match;
 
   while ((match = regex.exec(text)) !== null) {
