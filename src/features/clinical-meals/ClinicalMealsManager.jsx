@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
   Syringe, CheckCircle, Plus, Search, Printer, ClipboardCheck,
   X, Save, Truck, FileText, Upload, Receipt, Trash2,
-  RefreshCw, FileSpreadsheet, Lock, ExternalLink
+  RefreshCw, FileSpreadsheet, Lock, ExternalLink, ArrowLeftRight
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -23,6 +23,15 @@ import {
   buildDefaultTelegramSummary,
   parseNutritionMessageRows,
 } from './nutritionMessageParser.mjs';
+import {
+  buildReconciliationAudit,
+  buildSuggestedBatchCode,
+} from './kitchenosGovernance.mjs';
+import {
+  formatViDateShort,
+  buildBartenderSingleCardHtml,
+  buildBartenderLabelsDocumentHtml,
+} from './bartenderLabelTemplate.mjs';
 import {
   HOSPITAL_DEPARTMENTS,
   CLINICAL_MEAL_SESSIONS,
@@ -204,6 +213,11 @@ export default function ClinicalMealsManager() {
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [deliveryOrder, setDeliveryOrder] = useState(null);
   const [editingId, setEditingId] = useState(null);
+  const [swapDietMeal, setSwapDietMeal] = useState(null);
+  const [swapDietCode, setSwapDietCode] = useState('');
+  const [swapRoomBed, setSwapRoomBed] = useState('');
+  const [swapNote, setSwapNote] = useState('');
+  const [swapSaving, setSwapSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
   const [modalMode, setModalMode] = useState('SINGLE');
@@ -575,6 +589,16 @@ export default function ClinicalMealsManager() {
     [qcAdjustments, filterDate]
   );
 
+  const reconciliationAudit = useMemo(
+    () =>
+      buildReconciliationAudit({
+        orders: meals,
+        adjustments: qcAdjustments,
+        orderDate: filterDate,
+      }),
+    [meals, qcAdjustments, filterDate]
+  );
+
   const selectableFilteredMeals = useMemo(
     () => filteredMeals.filter((m) => m.status !== 'DELIVERED'),
     [filteredMeals]
@@ -696,6 +720,56 @@ export default function ClinicalMealsManager() {
       await fetchMeals();
     } catch (error) {
       toast.error(`Không xóa được: ${error.message}`);
+    }
+  };
+
+  const handleOpenSwapDiet = (meal) => {
+    setSwapDietMeal(meal);
+    setSwapDietCode(meal.hospital_diet_code || '');
+    setSwapRoomBed(meal.room_bed || '');
+    setSwapNote(meal.notes || '');
+  };
+
+  const handleConfirmSwapDiet = async () => {
+    if (!swapDietMeal?.id) return;
+    const rawCode = String(swapDietCode || '').trim().toUpperCase();
+    if (!rawCode) {
+      toast.error('Vui lòng nhập hoặc chọn mã suất ăn mới');
+      return;
+    }
+    setSwapSaving(true);
+    try {
+      const matchedItem = HOSPITAL_DIET_ITEMS[rawCode];
+      const dietMeta = parseHospitalDietCode(rawCode);
+      const nextHospitalCode = matchedItem ? rawCode : (dietMeta.fullCode || rawCode);
+      const nextDietLabel = matchedItem
+        ? `${nextHospitalCode} (${dietMeta.groupName || 'Chế độ ăn'})`
+        : `${rawCode} (Chuyển mã ăn)`;
+      const nextPrice = matchedItem
+        ? matchedItem.unitPrice
+        : (Number(swapDietMeal.unit_price) || dietMeta.unitPrice || 0);
+
+      const updatePayload = {
+        hospital_diet_code: nextHospitalCode,
+        diet_code: nextDietLabel,
+        unit_price: nextPrice,
+        room_bed: String(swapRoomBed || swapDietMeal.room_bed || '').trim(),
+        notes: String(swapNote || '').trim() || dietMeta.nutrition || swapDietMeal.notes || null,
+      };
+
+      const { error } = await supabase
+        .from('hnm_therapeutic_orders')
+        .update(updatePayload)
+        .eq('id', swapDietMeal.id);
+      if (error) throw error;
+
+      toast.success(`Đã chuyển mã ăn cho ${swapDietMeal.patient_name || 'BN'} sang ${nextHospitalCode}`);
+      setSwapDietMeal(null);
+      await fetchMeals();
+    } catch (err) {
+      toast.error(`Không chuyển được mã ăn: ${err?.message || 'Lỗi không xác định'}`);
+    } finally {
+      setSwapSaving(false);
     }
   };
 
@@ -1632,39 +1706,39 @@ export default function ClinicalMealsManager() {
     if (!labelWin) return;
 
     const labelsHtml = targets
-      .map((meal) => {
+      .map((meal, idx) => {
         const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
-        const mealShort = sessionObj?.label?.includes('sáng')
+        const mealShort = sessionObj?.label?.toLowerCase().includes('sáng')
           ? 'Sáng'
-          : sessionObj?.label?.includes('trưa')
+          : sessionObj?.label?.toLowerCase().includes('trưa')
             ? 'Trưa'
-            : sessionObj?.label?.includes('chiều') || sessionObj?.label?.includes('tối')
+            : sessionObj?.label?.toLowerCase().includes('chiều') || sessionObj?.label?.toLowerCase().includes('tối')
               ? 'Chiều'
               : sessionObj?.label || meal.meal_session || '';
         const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
         const nutritionInfo = meal.notes || dietMeta.nutrition || '';
-        const dobDisplay = meal.date_of_birth ? formatDate(meal.date_of_birth) : '---';
-        return `
-          <div class="label-card">
-            <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
-            <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
-            <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
-            <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
-            <div style="font-size:10px">${nutritionInfo}</div>
-            <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-            <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
-          </div>`;
+        const dobDisplay = meal.date_of_birth ? formatViDateShort(meal.date_of_birth) : '---';
+        const orderDateDisplay = meal.order_date ? formatViDateShort(meal.order_date) : '';
+        return buildBartenderSingleCardHtml({
+          dietCode: meal.hospital_diet_code || dietMeta.fullCode,
+          mealShort,
+          orderDateStr: orderDateDisplay,
+          patientName: meal.patient_name,
+          dobStr: dobDisplay,
+          department: meal.dept,
+          roomBed: meal.room_bed || meal.bed || '',
+          nutrition: nutritionInfo,
+          isLast: idx === targets.length - 1,
+        });
       })
       .join('');
 
-    labelWin.document.write(`
-      <html><head><title>In loạt tem suất ăn (${targets.length})</title>
-      <style>
-        @page { size: 75mm 50mm; margin: 2mm; }
-        body { font-family: 'Times New Roman', Times, serif; margin: 0; font-size: 11px; }
-        .label-card { page-break-after: always; padding: 6px 8px; }
-        .label-card:last-child { page-break-after: auto; }
-      </style></head><body>${labelsHtml}</body></html>`);
+    labelWin.document.write(
+      buildBartenderLabelsDocumentHtml({
+        title: `In loạt tem suất ăn (${targets.length})`,
+        cardsHtml: labelsHtml,
+      })
+    );
     labelWin.document.close();
     labelWin.focus();
     setTimeout(() => labelWin.print(), 300);
@@ -1741,18 +1815,23 @@ export default function ClinicalMealsManager() {
 
     const labelWin = window.open('', '_blank', 'width=420,height=320');
     if (labelWin) {
-      labelWin.document.write(`
-        <html><head><title>Tem Suất Ăn - ${meal.patient_name}</title>
-        <style>@page { size: 75mm 50mm; margin: 2mm; } body { font-family: 'Times New Roman', Times, serif; margin: 0; padding: 6px 8px; font-size: 11px; }</style></head>
-        <body>
-          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
-          <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
-          <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
-          <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
-          <div style="font-size:10px">${nutritionInfo}</div>
-          <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-          <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
-        </body></html>`);
+      const singleCardHtml = buildBartenderSingleCardHtml({
+        dietCode: meal.hospital_diet_code || dietMeta.fullCode,
+        mealShort,
+        orderDateStr: meal.order_date ? formatViDateShort(meal.order_date) : '',
+        patientName: meal.patient_name,
+        dobStr: meal.date_of_birth ? formatViDateShort(meal.date_of_birth) : '---',
+        department: meal.dept,
+        roomBed: meal.room_bed || meal.bed || '',
+        nutrition: nutritionInfo,
+        isLast: true,
+      });
+      labelWin.document.write(
+        buildBartenderLabelsDocumentHtml({
+          title: `Tem Suất Ăn - ${meal.patient_name}`,
+          cardsHtml: singleCardHtml,
+        })
+      );
       labelWin.document.close();
       labelWin.focus();
       setTimeout(() => labelWin.print(), 250);
@@ -2017,7 +2096,7 @@ export default function ClinicalMealsManager() {
           <div className="text-[11px] font-semibold text-slate-500 px-2">
             Ngữ cảnh: <strong className="text-slate-800">{formatDate(filterDate)}</strong> ·{' '}
             <strong className="text-sky-700">{filterSession === 'ALL' ? '6 bữa' : filterSession}</strong> ·{' '}
-            <strong className="text-slate-800">{filterDept === 'ALL' ? '22 khoa' : filterDept.replace(' (CSNB)', '')}</strong>
+            <strong className="text-slate-800">{filterDept === 'ALL' ? '21 khoa' : filterDept.replace(' (CSNB)', '')}</strong>
           </div>
         </div>
 
@@ -2160,6 +2239,28 @@ export default function ClinicalMealsManager() {
           </div>
         )}
 
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
+            <span className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-black text-white">
+              Đối soát khép kín ({formatDate(filterDate)})
+            </span>
+            <span>Gốc trước biến động: <strong className="text-slate-900">{reconciliationAudit.baselineBeforeNet}</strong></span>
+            <span>·</span>
+            <span>Tăng (+): <strong className="text-emerald-700">+{reconciliationAudit.plusMeals}</strong></span>
+            <span>·</span>
+            <span>Giảm (-): <strong className="text-rose-700">-{reconciliationAudit.minusMeals}</strong></span>
+            <span>·</span>
+            <span>Thực tế hiện hành: <strong className="text-blue-700">{reconciliationAudit.currentOrderMeals} suất</strong></span>
+            <span>·</span>
+            <span>Đã giao: <strong className="text-emerald-700">{reconciliationAudit.deliveredMeals}</strong></span>
+            <span>·</span>
+            <span>Chờ giao: <strong className="text-amber-700">{reconciliationAudit.pendingDeliveryMeals}</strong></span>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">
+            Truy xuất lô: <code className="text-indigo-700">{buildSuggestedBatchCode('BT162', filterDate, filterSession)}</code>
+          </span>
+        </div>
+
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-4">
           <div className="flex flex-col gap-1.5 md:w-96">
             <select
@@ -2172,7 +2273,7 @@ export default function ClinicalMealsManager() {
               }`}
             >
               <option value="ALL">
-                Tất cả 22 Khoa lâm sàng ({remainingTableMeals}
+                Tất cả 21 Khoa lâm sàng ({remainingTableMeals}
                 {deptAuditInfo.hasAnyReduction ? ` · Đã hủy -${deptAuditInfo.totalDecreaseSum}` : ''})
               </option>
               {DEPARTMENT_ORDER.map((d) => {
@@ -2469,6 +2570,14 @@ export default function ClinicalMealsManager() {
                                         title="In tem dán khay (75x50mm)"
                                       >
                                         <Printer className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenSwapDiet(meal)}
+                                        className="p-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                        title="Chuyển mã ăn"
+                                      >
+                                        <ArrowLeftRight className="w-4 h-4" />
                                       </button>
                                     </>
                                   )}
@@ -2997,6 +3106,53 @@ export default function ClinicalMealsManager() {
                 {!editingId && modalMode === 'NUTRITION_MSG' && (
                   <div className="space-y-4">
                     <div className="space-y-2">
+                      <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-2.5 space-y-1.5 text-xs">
+                        <label className="block font-bold text-sky-950">
+                          Tìm nhanh tên BN / mã ăn trong danh sách y lệnh ngày {formatDate(filterDate)}:
+                        </label>
+                        <input
+                          type="text"
+                          list="hnm-nutrition-diet-codes-list"
+                          placeholder="Gõ tên BN hoặc mã ăn (VD: Bùi Văn Việt, GO01-11, BT01-11) để xem &amp; điền..."
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            const foundOrder = (dateMeals || []).find(
+                              (m) =>
+                                !m.isAggregated &&
+                                (String(m.patient_name || '').toLowerCase().includes(val.toLowerCase()) ||
+                                  String(m.hospital_diet_code || '').toLowerCase().includes(val.toLowerCase()))
+                            );
+                            if (foundOrder) {
+                              const sLabel =
+                                CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === foundOrder.meal_session)?.label ||
+                                foundOrder.meal_session ||
+                                '';
+                              setNutritionRawText((prev) => {
+                                const snippet = `-1${foundOrder.hospital_diet_code || ''} ${sLabel} của BN ${foundOrder.patient_name}`;
+                                return prev ? `${prev}
+${snippet}` : snippet;
+                              });
+                            }
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs font-semibold text-slate-900 focus:border-sky-500 focus:outline-none"
+                        />
+                        <datalist id="hnm-nutrition-diet-codes-list">
+                          {(dateMeals || [])
+                            .filter((m) => !m.isAggregated)
+                            .slice(0, 80)
+                            .map((m) => (
+                              <option key={m.id} value={`${m.patient_name} (${m.hospital_diet_code})`}>
+                                {m.patient_name} · {m.hospital_diet_code} · {m.room_bed || ''}
+                              </option>
+                            ))}
+                          {Object.entries(HOSPITAL_DIET_ITEMS).map(([code, info]) => (
+                            <option key={`diet-${code}`} value={code}>
+                              {code} — {info.station}
+                            </option>
+                          ))}
+                        </datalist>
+                      </div>
                       <label className="block text-xs font-bold text-slate-700">
                         Dán tin nhắn báo hủy / bổ sung từ phòng Dinh Dưỡng:
                       </label>
@@ -3170,6 +3326,67 @@ export default function ClinicalMealsManager() {
                                       </button>
                                     </div>
                                   </div>
+                                  <div className="flex flex-wrap items-center gap-2 pl-7 pt-1">
+                                    <span className="text-[11px] font-semibold text-slate-600">Đổi mã ăn:</span>
+                                    <input
+                                      type="text"
+                                      list="hnm-nutrition-diet-codes-list"
+                                      value={m.dietCode || ''}
+                                      placeholder="Gõ tên/mã CĐ..."
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        setParsedNutritionRows((prev) => {
+                                          const nextList = prev.map((item, idx) => {
+                                            if (idx !== i) return item;
+                                            const curM = item._meta || {};
+                                            const matched = matchOrderForPatientSession({
+                                              patientName: curM.patientName || '',
+                                              dietCode: val,
+                                              sessionCode: curM.sessionCode || 'SESSION_05',
+                                              deptName: curM.dept || filterDept,
+                                              orderDate: curM.orderDate || filterDate || todayIso(),
+                                            });
+                                            const isMatched = Boolean(matched?.id);
+                                            const sLabel = curM.sessionLabel || '';
+                                            const sQty = Number(curM.signedQty ?? item.quantity ?? -1);
+                                            return {
+                                              ...item,
+                                              meal_type: `${sLabel}${val ? ` [${val}]` : ''}`,
+                                              reason: `[TIN NHẮN DD · ${sLabel}] BN: ${curM.patientName || ''} · Mã: ${val} · SL: ${sQty > 0 ? `+${sQty}` : sQty}`,
+                                              _meta: {
+                                                ...curM,
+                                                dietCode: val,
+                                                matchedOrderId: isMatched ? matched.id : null,
+                                                matchedOrderCurrentQty: isMatched ? Number(matched.quantity) || 0 : 0,
+                                                matchedOrderNotes: isMatched ? matched.notes || '' : '',
+                                                statusNote: isMatched
+                                                  ? `Khớp lệnh · ${val} · ${sLabel}`
+                                                  : `Đã đổi mã: ${val || '---'}`,
+                                              },
+                                            };
+                                          });
+                                          setTelegramPreviewText(
+                                            buildMultiSessionTelegramText({
+                                              rows: nextList,
+                                              rawText: nutritionRawText,
+                                              orderDate: filterDate || todayIso(),
+                                              sessionCodes: Array.from(new Set(nextList.map((x) => x._meta?.sessionCode).filter(Boolean))),
+                                              resolvedDept: nextList[0]?._meta?.dept || filterDept,
+                                            })
+                                          );
+                                          return nextList;
+                                        });
+                                      }}
+                                      className="w-44 px-2 py-1 rounded-lg border border-amber-300 bg-amber-50/50 text-xs font-mono font-bold text-amber-950 focus:border-amber-500 focus:outline-none"
+                                    />
+                                    <datalist id="hnm-nutrition-diet-codes-list">
+                                      {Object.entries(HOSPITAL_DIET_ITEMS).map(([code, info]) => (
+                                        <option key={code} value={code}>
+                                          {code} — {info.station}
+                                        </option>
+                                      ))}
+                                    </datalist>
+                                  </div>
                                   {isEditingThis && (
                                     <div className="grid grid-cols-3 gap-2 pl-7">
                                       <input
@@ -3324,6 +3541,100 @@ export default function ClinicalMealsManager() {
             onClose={() => setDeliveryOrder(null)}
             onUpdated={fetchMeals}
           />
+        )}
+
+        {swapDietMeal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex items-center gap-2">
+                  <ArrowLeftRight className="w-5 h-5 text-amber-600" />
+                  <h3 className="text-base font-bold text-slate-800">Chuyển mã ăn bệnh lý</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSwapDietMeal(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
+                <div className="font-bold text-slate-900 text-sm">
+                  {swapDietMeal.patient_name} · <span className="font-mono text-amber-800">{swapDietMeal.hospital_diet_code}</span>
+                </div>
+                <div className="text-slate-600">{swapDietMeal.department} · {swapDietMeal.room_bed}</div>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Mã suất ăn mới (nhập mã như 4D 40 / BT01-11 hoặc chọn danh mục) *
+                  </label>
+                  <input
+                    type="text"
+                    list="hnm-swap-diet-codes-list"
+                    value={swapDietCode}
+                    onChange={(e) => setSwapDietCode(e.target.value)}
+                    placeholder="VD: BT01-11 hoặc 4D 40..."
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold text-slate-900 focus:border-amber-500 focus:outline-none"
+                  />
+                  <datalist id="hnm-swap-diet-codes-list">
+                    {Object.entries(HOSPITAL_DIET_ITEMS).map(([code, info]) => (
+                      <option key={code} value={code}>
+                        {code} — {info.station}
+                      </option>
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Buồng / Giường (cập nhật nếu chuyển buồng/giường)
+                  </label>
+                  <input
+                    type="text"
+                    value={swapRoomBed}
+                    onChange={(e) => setSwapRoomBed(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Ghi chú chuyển mã ăn
+                  </label>
+                  <input
+                    type="text"
+                    value={swapNote}
+                    onChange={(e) => setSwapNote(e.target.value)}
+                    placeholder="VD: Chuyển sang 4D 40 theo phiếu/báo ăn..."
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => setSwapDietMeal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmSwapDiet}
+                  disabled={swapSaving}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  {swapSaving ? 'Đang lưu...' : 'Xác nhận chuyển mã'}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </ErrorBoundary>
