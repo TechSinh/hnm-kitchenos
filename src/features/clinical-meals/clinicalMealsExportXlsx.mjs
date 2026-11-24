@@ -14,7 +14,7 @@ export const exportClinicalMealsXLSX = ({
   const now = new Date();
   const exportedAtStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ngày ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
   const dateLabel = filterDate ? formatDate(filterDate) : 'Tất cả ngày';
-  const deptLabel = filterDept === 'ALL' ? 'Tất cả 22 Khoa lâm sàng' : filterDept;
+  const deptLabel = filterDept === 'ALL' ? 'Tất cả 21 Khoa lâm sàng' : filterDept;
   const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === filterSession);
   const sessionLabel = filterSession === 'ALL' ? 'Tất cả 6 khung giờ' : (sessionObj?.label || filterSession);
   const statusLabel =

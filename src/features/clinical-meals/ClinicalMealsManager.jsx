@@ -24,6 +24,11 @@ import {
   parseNutritionMessageRows,
 } from './nutritionMessageParser.mjs';
 import {
+  buildReconciliationAudit,
+  buildSuggestedBatchCode,
+  buildStrictLabelPrintHtml,
+} from './kitchenosGovernance.mjs';
+import {
   HOSPITAL_DEPARTMENTS,
   CLINICAL_MEAL_SESSIONS,
   HOSPITAL_DIET_ITEMS,
@@ -578,6 +583,16 @@ export default function ClinicalMealsManager() {
         .filter((a) => !filterDate || a.adjustment_date === filterDate)
         .reduce((sum, a) => sum + (Number(a.quantity) || 0), 0),
     [qcAdjustments, filterDate]
+  );
+
+  const reconciliationAudit = useMemo(
+    () =>
+      buildReconciliationAudit({
+        orders: meals,
+        adjustments: qcAdjustments,
+        orderDate: filterDate,
+      }),
+    [meals, qcAdjustments, filterDate]
   );
 
   const selectableFilteredMeals = useMemo(
@@ -1712,14 +1727,12 @@ export default function ClinicalMealsManager() {
       })
       .join('');
 
-    labelWin.document.write(`
-      <html><head><title>In loạt tem suất ăn (${targets.length})</title>
-      <style>
-        @page { size: 75mm 50mm; margin: 2mm; }
-        body { font-family: 'Times New Roman', Times, serif; margin: 0; font-size: 11px; }
-        .label-card { page-break-after: always; padding: 6px 8px; }
-        .label-card:last-child { page-break-after: auto; }
-      </style></head><body>${labelsHtml}</body></html>`);
+    labelWin.document.write(
+      buildStrictLabelPrintHtml({
+        title: `In loạt tem suất ăn (${targets.length})`,
+        cardsHtml: labelsHtml,
+      })
+    );
     labelWin.document.close();
     labelWin.focus();
     setTimeout(() => labelWin.print(), 300);
@@ -2072,7 +2085,7 @@ export default function ClinicalMealsManager() {
           <div className="text-[11px] font-semibold text-slate-500 px-2">
             Ngữ cảnh: <strong className="text-slate-800">{formatDate(filterDate)}</strong> ·{' '}
             <strong className="text-sky-700">{filterSession === 'ALL' ? '6 bữa' : filterSession}</strong> ·{' '}
-            <strong className="text-slate-800">{filterDept === 'ALL' ? '22 khoa' : filterDept.replace(' (CSNB)', '')}</strong>
+            <strong className="text-slate-800">{filterDept === 'ALL' ? '21 khoa' : filterDept.replace(' (CSNB)', '')}</strong>
           </div>
         </div>
 
@@ -2215,6 +2228,28 @@ export default function ClinicalMealsManager() {
           </div>
         )}
 
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
+            <span className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-black text-white">
+              Đối soát khép kín ({formatDate(filterDate)})
+            </span>
+            <span>Gốc trước biến động: <strong className="text-slate-900">{reconciliationAudit.baselineBeforeNet}</strong></span>
+            <span>·</span>
+            <span>Tăng (+): <strong className="text-emerald-700">+{reconciliationAudit.plusMeals}</strong></span>
+            <span>·</span>
+            <span>Giảm (-): <strong className="text-rose-700">-{reconciliationAudit.minusMeals}</strong></span>
+            <span>·</span>
+            <span>Thực tế hiện hành: <strong className="text-blue-700">{reconciliationAudit.currentOrderMeals} suất</strong></span>
+            <span>·</span>
+            <span>Đã giao: <strong className="text-emerald-700">{reconciliationAudit.deliveredMeals}</strong></span>
+            <span>·</span>
+            <span>Chờ giao: <strong className="text-amber-700">{reconciliationAudit.pendingDeliveryMeals}</strong></span>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">
+            Truy xuất lô: <code className="text-indigo-700">{buildSuggestedBatchCode('BT162', filterDate, filterSession)}</code>
+          </span>
+        </div>
+
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-4">
           <div className="flex flex-col gap-1.5 md:w-96">
             <select
@@ -2227,7 +2262,7 @@ export default function ClinicalMealsManager() {
               }`}
             >
               <option value="ALL">
-                Tất cả 22 Khoa lâm sàng ({remainingTableMeals}
+                Tất cả 21 Khoa lâm sàng ({remainingTableMeals}
                 {deptAuditInfo.hasAnyReduction ? ` · Đã hủy -${deptAuditInfo.totalDecreaseSum}` : ''})
               </option>
               {DEPARTMENT_ORDER.map((d) => {
