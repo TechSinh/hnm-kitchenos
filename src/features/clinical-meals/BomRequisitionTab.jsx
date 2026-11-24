@@ -3,7 +3,7 @@ import { RefreshCw, FileSpreadsheet, Layers, Utensils } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { exportBomRequisitionXLSX } from './bomRequisitionExportXlsx.mjs';
-import { buildDailyMenuSyncAudit } from './dayScheduleSync.mjs';
+import { exportWeeklyMenuForecastXLSX } from './weeklyMenuCostExport.mjs';
 
 const SESSION_SLOTS = [
   { key: 'SESSION_01', shortName: '06h Sáng', fullLabel: 'Bữa sáng chính (06h)', suffixes: ['06'] },
@@ -289,15 +289,38 @@ export default function BomRequisitionTab({
     });
   };
 
-  const dailySyncAudit = useMemo(
-    () =>
-      buildDailyMenuSyncAudit({
-        orderDate: filterDate,
-        breakdownRows,
-        summaryRows,
-      }),
-    [filterDate, breakdownRows, summaryRows]
-  );
+  const handleExportWeeklyForecast = () => {
+    if (!breakdownRows.length && !summaryRows.length) {
+      toast.warning('Chưa có dữ liệu dự trù để xuất bảng thực đơn 1 tuần.');
+      return;
+    }
+    const sourceList = breakdownRows.length > 0
+      ? breakdownRows.map((row) => ({
+          mealCode: String(row.diet_code || row.hospital_diet_code || '').trim(),
+          dishName: String(row.dish_name || row.meal_name || row.diet_name || '').trim(),
+          ingredientCode: String(row.material_code || '').trim(),
+          ingredientName: String(row.material_name || '').trim(),
+          unitDose: Number(row.qty_per_portion ?? row.unit_dose ?? 0) || 0,
+          portionCount: Number(row.portions ?? row.quantity ?? 1) || 1,
+          unit: String(row.output_unit || row.unit || 'kg').trim(),
+          unitPrice: Number(row.unit_price ?? row.standard_price ?? 0) || 0,
+          dayGroup: String(row.day_group || row.weekday || row.day_of_week || '').trim(),
+        }))
+      : summaryRows.map((item) => ({
+          mealCode: Array.isArray(item.diet_codes) && item.diet_codes[0] ? String(item.diet_codes[0]) : 'BT10-06',
+          dishName: String(item.dish_name || item.material_name || '').trim(),
+          ingredientCode: String(item.material_code || '').trim(),
+          ingredientName: String(item.material_name || '').trim(),
+          unitDose: 0,
+          portionCount: 1,
+          qty: resolveMaterialQty(item),
+          unit: String(item.output_unit || item.unit || 'kg').trim(),
+          unitPrice: Number(item.unit_price ?? item.standard_price ?? 0) || 0,
+        }));
+
+    const outName = exportWeeklyMenuForecastXLSX({ rows: sourceList });
+    toast.success(`Đã xuất bảng dự trù thực đơn 1 tuần: ${outName}`);
+  };
 
   const isBusy = loadingBomReq || loadingSessions;
 
@@ -331,43 +354,16 @@ export default function BomRequisitionTab({
             >
               <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất XLSX 6 Bữa + Đặt hàng
             </button>
-          </div>
-        </div>
-
-        {/* Thanh đồng bộ chuẩn thực đơn & BOM theo ngày áp dụng */}
-        <div className="px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-black ${
-                dailySyncAudit.isSynced
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-amber-600 text-white'
-              }`}
+            <button
+              type="button"
+              onClick={handleExportWeeklyForecast}
+              disabled={breakdownRows.length === 0 && summaryRows.length === 0}
+              className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              title="Xuất đầy đủ các món dự trù trong 1 tuần theo cấu trúc bảng dự kiến + phân rã món"
             >
-              Đồng bộ ngày {formatDate ? formatDate(filterDate) : filterDate}
-              {dailySyncAudit.weekdayLabel ? ` (${dailySyncAudit.weekdayLabel})` : ''}
-            </span>
-            <span className="font-semibold text-slate-700">
-              <strong>{dailySyncAudit.totalMeals}</strong> mã bữa · <strong>{dailySyncAudit.totalBreakdownRows}</strong> dòng thành phần
-            </span>
-            {dailySyncAudit.thinMeals.length > 0 && (
-              <span className="rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 font-bold text-rose-800">
-                Món ít thành phần ({dailySyncAudit.thinMeals.length}):{' '}
-                {dailySyncAudit.thinMeals
-                  .slice(0, 4)
-                  .map((t) => `${t.mealCode} (${t.ingredientCount} TP)`)
-                  .join(', ')}
-              </span>
-            )}
-            {dailySyncAudit.placeholderCodes.length > 0 && (
-              <span className="rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 font-bold text-amber-900">
-                Mã tạm NL_: {dailySyncAudit.placeholderCodes.length} mã
-              </span>
-            )}
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Dự Trù 1 Tuần
+            </button>
           </div>
-          <span className="text-[11px] font-semibold text-slate-500">
-            Kiểm tra tên món &amp; đủ thành phần theo ngày trước khi chốt đặt hàng
-          </span>
         </div>
 
         {/* Bộ chuyển góc nhìn: Tổng hợp đặt hàng cả ngày hoặc từng bữa trong 6 bữa */}
