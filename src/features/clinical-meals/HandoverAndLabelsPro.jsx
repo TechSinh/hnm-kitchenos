@@ -577,53 +577,33 @@ export default function HandoverAndLabelsPro({
       return;
     }
 
-    const dateStr = formatDateParts(orderDate).full;
+    const dateStr = orderDate ? formatViDateShort(orderDate) : formatDateParts(orderDate).full;
     const labelsHtml = individualOrders
       .map((meal, idx) => {
         const mealShort = resolveSlotShort(meal.meal_session);
         const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
         const nutritionInfo = meal.notes || dietMeta.nutrition || '';
-        const dobDisplay = meal.date_of_birth
-          ? new Date(meal.date_of_birth).toLocaleDateString('vi-VN')
-          : '---';
-        const pageBreak = idx < individualOrders.length - 1 ? 'page-break-after: always;' : '';
-
-        return `
-          <div style="${pageBreak} padding: 6px 8px; box-sizing: border-box;">
-            <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #000;padding-bottom:2px;margin-bottom:3px;">
-              <span style="font-size:15px;font-weight:bold;">${meal.hospital_diet_code || dietMeta.fullCode}</span>
-              <span style="font-size:13px;font-weight:bold;">${mealShort}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
-              <span>Họ Tên: <strong style="font-size:13px;text-transform:uppercase;">${meal.patient_name}</strong></span>
-              <span style="font-size:10px;">Ngày: ${dateStr}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;font-weight:bold;font-size:11px;margin-bottom:2px;">
-              <span>${meal.department || meal.dept || ''}</span>
-              <span>Ngày sinh: ${dobDisplay}</span>
-            </div>
-            <div style="font-size:11px;font-weight:bold;margin-bottom:3px;">${meal.room_bed || meal.bed || ''}</div>
-            <div style="font-size:10px;margin-bottom:3px;">${nutritionInfo}</div>
-            <div style="font-size:10px;font-weight:bold;">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-            <div style="font-size:9px;margin-top:2px;">Sản xuất bởi: Công ty CPTM Hoàng Nhật Minh</div>
-            <div style="font-size:11px;font-weight:bold;text-align:center;margin-top:2px;">HOTLINE: 0395.395.186</div>
-          </div>
-        `;
+        const dobDisplay = meal.date_of_birth ? formatViDateShort(meal.date_of_birth) : '---';
+        return buildBartenderSingleCardHtml({
+          dietCode: meal.hospital_diet_code || dietMeta.fullCode,
+          mealShort,
+          orderDateStr: dateStr,
+          patientName: meal.patient_name,
+          dobStr: dobDisplay,
+          department: meal.department || meal.dept || '',
+          roomBed: meal.room_bed || meal.bed || '',
+          nutrition: nutritionInfo,
+          isLast: idx === individualOrders.length - 1,
+        });
       })
       .join('');
 
-    win.document.write(`
-      <html>
-        <head>
-          <title>In Hàng Loạt Tem Suất Ăn (${individualOrders.length} tem)</title>
-          <style>
-            @page { size: 75mm 50mm; margin: 2mm; }
-            body { font-family: 'Times New Roman', Times, serif; margin: 0; color: #000; font-size: 11px; line-height: 1.25; }
-          </style>
-        </head>
-        <body>${labelsHtml}</body>
-      </html>
-    `);
+    win.document.write(
+      buildBartenderLabelsDocumentHtml({
+        title: `In Hàng Loạt Tem Suất Ăn (${individualOrders.length} tem)`,
+        cardsHtml: labelsHtml,
+      })
+    );
     win.document.close();
     win.focus();
     setTimeout(() => win.print(), 300);

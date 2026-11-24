@@ -26,8 +26,12 @@ import {
 import {
   buildReconciliationAudit,
   buildSuggestedBatchCode,
-  buildStrictLabelPrintHtml,
 } from './kitchenosGovernance.mjs';
+import {
+  formatViDateShort,
+  buildBartenderSingleCardHtml,
+  buildBartenderLabelsDocumentHtml,
+} from './bartenderLabelTemplate.mjs';
 import {
   HOSPITAL_DEPARTMENTS,
   CLINICAL_MEAL_SESSIONS,
@@ -1702,33 +1706,35 @@ export default function ClinicalMealsManager() {
     if (!labelWin) return;
 
     const labelsHtml = targets
-      .map((meal) => {
+      .map((meal, idx) => {
         const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === meal.meal_session);
-        const mealShort = sessionObj?.label?.includes('sáng')
+        const mealShort = sessionObj?.label?.toLowerCase().includes('sáng')
           ? 'Sáng'
-          : sessionObj?.label?.includes('trưa')
+          : sessionObj?.label?.toLowerCase().includes('trưa')
             ? 'Trưa'
-            : sessionObj?.label?.includes('chiều') || sessionObj?.label?.includes('tối')
+            : sessionObj?.label?.toLowerCase().includes('chiều') || sessionObj?.label?.toLowerCase().includes('tối')
               ? 'Chiều'
               : sessionObj?.label || meal.meal_session || '';
         const dietMeta = parseHospitalDietCode(meal.hospital_diet_code || meal.diet_code || 'BT01');
         const nutritionInfo = meal.notes || dietMeta.nutrition || '';
-        const dobDisplay = meal.date_of_birth ? formatDate(meal.date_of_birth) : '---';
-        return `
-          <div class="label-card">
-            <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
-            <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
-            <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
-            <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
-            <div style="font-size:10px">${nutritionInfo}</div>
-            <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-            <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
-          </div>`;
+        const dobDisplay = meal.date_of_birth ? formatViDateShort(meal.date_of_birth) : '---';
+        const orderDateDisplay = meal.order_date ? formatViDateShort(meal.order_date) : '';
+        return buildBartenderSingleCardHtml({
+          dietCode: meal.hospital_diet_code || dietMeta.fullCode,
+          mealShort,
+          orderDateStr: orderDateDisplay,
+          patientName: meal.patient_name,
+          dobStr: dobDisplay,
+          department: meal.dept,
+          roomBed: meal.room_bed || meal.bed || '',
+          nutrition: nutritionInfo,
+          isLast: idx === targets.length - 1,
+        });
       })
       .join('');
 
     labelWin.document.write(
-      buildStrictLabelPrintHtml({
+      buildBartenderLabelsDocumentHtml({
         title: `In loạt tem suất ăn (${targets.length})`,
         cardsHtml: labelsHtml,
       })
@@ -1809,18 +1815,23 @@ export default function ClinicalMealsManager() {
 
     const labelWin = window.open('', '_blank', 'width=420,height=320');
     if (labelWin) {
-      labelWin.document.write(`
-        <html><head><title>Tem Suất Ăn - ${meal.patient_name}</title>
-        <style>@page { size: 75mm 50mm; margin: 2mm; } body { font-family: 'Times New Roman', Times, serif; margin: 0; padding: 6px 8px; font-size: 11px; }</style></head>
-        <body>
-          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #000;padding-bottom:2px"><strong>${meal.hospital_diet_code || dietMeta.fullCode}</strong><strong>${mealShort}</strong></div>
-          <div style="margin-top:3px">Họ Tên: <strong>${meal.patient_name}</strong> · Ngày: ${formatDate(meal.order_date)}</div>
-          <div><strong>${meal.dept}</strong> · NS: ${dobDisplay}</div>
-          <div><strong>${meal.room_bed || meal.bed || ''}</strong></div>
-          <div style="font-size:10px">${nutritionInfo}</div>
-          <div style="font-size:10px;font-weight:bold;margin-top:2px">HSD: KHÔNG QUÁ 2H TỪ LÚC NHẬN SUẤT ĂN</div>
-          <div style="font-size:10px;font-weight:bold;text-align:center;margin-top:2px">HOTLINE: 0395.395.186</div>
-        </body></html>`);
+      const singleCardHtml = buildBartenderSingleCardHtml({
+        dietCode: meal.hospital_diet_code || dietMeta.fullCode,
+        mealShort,
+        orderDateStr: meal.order_date ? formatViDateShort(meal.order_date) : '',
+        patientName: meal.patient_name,
+        dobStr: meal.date_of_birth ? formatViDateShort(meal.date_of_birth) : '---',
+        department: meal.dept,
+        roomBed: meal.room_bed || meal.bed || '',
+        nutrition: nutritionInfo,
+        isLast: true,
+      });
+      labelWin.document.write(
+        buildBartenderLabelsDocumentHtml({
+          title: `Tem Suất Ăn - ${meal.patient_name}`,
+          cardsHtml: singleCardHtml,
+        })
+      );
       labelWin.document.close();
       labelWin.focus();
       setTimeout(() => labelWin.print(), 250);
