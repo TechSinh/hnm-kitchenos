@@ -121,7 +121,7 @@ const STYLES = {
     fill: { fgColor: { rgb: 'FFFFFF' } },
     border: BORDER_THIN,
     alignment: { horizontal: 'right', vertical: 'center' },
-    numFmt: '#,##0.###',
+    numFmt: '#,##0.000',
   },
   cellPortionFirst: {
     font: { name: 'Times New Roman', sz: 11, bold: true, color: { rgb: '1E3A8A' } },
@@ -198,6 +198,19 @@ const inferSessionKey = (row) => {
   return 'SESSION_03';
 };
 
+const computeLineQtyKg = (row) => {
+  const qtyPerP = Number(row.qty_per_portion) || 0;
+  const portions = Number(row.portions) || 0;
+  const outUnit = String(row.output_unit || row.unit || 'kg').trim().toLowerCase();
+  const pUnit = String(row.portion_unit || 'g').trim().toLowerCase();
+  const needDiv1000 =
+    (pUnit === 'g' && outUnit === 'kg') ||
+    (pUnit === 'ml' && ['lít', 'lit', 'l'].includes(outUnit));
+  return needDiv1000
+    ? round3((qtyPerP * portions) / 1000)
+    : round3(qtyPerP * portions);
+};
+
 export function exportBomRequisitionXLSX({
   bomRequisition,
   sessionRequisitions = {},
@@ -217,27 +230,18 @@ export function exportBomRequisitionXLSX({
   const dateLabel = formatDateDdMmYyyy(filterDate);
   const totalPortions = Number(bomRequisition?.total_portions) || 0;
 
-  // Xây dựng ma trận tổng hợp đặt hàng theo 6 bữa
+  // Xây dựng ma trận theo 6 bữa: ưu tiên dữ liệu có giá trị khác 0 từ mealMatrix/sessionRequisitions, đồng thời tính trực tiếp từ dish_breakdown
   const matrixMap = new Map();
-  if (Array.isArray(mealMatrix) && mealMatrix.length > 0) {
-    mealMatrix.forEach((m) => {
-      const k = `${String(m.material_code || '').trim().toUpperCase()}__${String(m.unit || 'kg').trim().toLowerCase()}`;
-      matrixMap.set(k, {
-        material_code: String(m.material_code || '').trim(),
-        material_name: String(m.material_name || '').trim(),
-        unit: String(m.unit || 'kg').trim(),
-        byMeal: { ...m.byMeal },
-        totalQty: round3(m.totalQty || 0),
-      });
-    });
-  } else {
-    summary.forEach((item) => {
-      const k = `${String(item.material_code || '').trim().toUpperCase()}__${String(item.output_unit || item.unit || 'kg').trim().toLowerCase()}`;
-      const tot = round3(Number(item.total_required_qty ?? item.total_qty ?? 0) || 0);
-      matrixMap.set(k, {
-        material_code: String(item.material_code || '').trim(),
-        material_name: String(item.material_name || '').trim(),
-        unit: String(item.output_unit || item.unit || 'kg').trim(),
+  const ensureMat = (matCode, matName, unit) => {
+    const cleanCode = String(matCode || '').trim().toUpperCase();
+    const cleanName = String(matName || '').trim();
+    const cleanUnit = String(unit || 'kg').trim();
+    const key = `${cleanCode || cleanName.toUpperCase()}__${cleanUnit.toLowerCase()}`;
+    if (!matrixMap.has(key)) {
+      matrixMap.set(key, {
+        material_code: cleanCode,
+        material_name: cleanName || cleanCode || '---',
+        unit: cleanUnit,
         byMeal: {
           SESSION_01: 0,
           SESSION_02: 0,
@@ -246,37 +250,73 @@ export function exportBomRequisitionXLSX({
           SESSION_05: 0,
           SESSION_06: 0,
         },
-        totalQty: tot,
+        totalQty: 0,
       });
-    });
+    }
+    return matrixMap.get(key);
+  };
 
-    slots.forEach((slot) => {
-      const sReq = sessionRequisitions?.[slot.key];
-      const sList = Array.isArray(sReq?.material_summary) ? sReq.material_summary : [];
-      sList.forEach((item) => {
-        const k = `${String(item.material_code || '').trim().toUpperCase()}__${String(item.output_unit || item.unit || 'kg').trim().toLowerCase()}`;
-        if (!matrixMap.has(k)) {
-          matrixMap.set(k, {
-            material_code: String(item.material_code || '').trim(),
-            material_name: String(item.material_name || '').trim(),
-            unit: String(item.output_unit || item.unit || 'kg').trim(),
-            byMeal: {
-              SESSION_01: 0,
-              SESSION_02: 0,
-              SESSION_03: 0,
-              SESSION_04: 0,
-              SESSION_05: 0,
-              SESSION_06: 0,
-            },
-            totalQty: 0,
-          });
-        }
-        const entry = matrixMap.get(k);
-        const q = round3(Number(item.total_required_qty ?? item.total_qty ?? 0) || 0);
-        entry.byMeal[slot.key] = round3((entry.byMeal[slot.key] || 0) + q);
+  summary.forEach((item) => {
+    const entry = ensureMat(
+      item.material_code,
+      item.material_name,
+      item.output_unit || item.unit || 'kg'
+    );
+    const q = round3(Number(item.total_required_qty ?? item.total_qty ?? 0) || 0);
+    if (q > entry.totalQty) entry.totalQty = q;
+  });
+
+  if (Array.isArray(mealMatrix) && mealMatrix.length > 0) {
+    mealMatrix.forEach((m) => {
+      const entry = ensureMat(m.material_code, m.material_name, m.unit || 'kg');
+      slots.forEach((s) => {
+        const val = round3(m.byMeal?.[s.key] || 0);
+        if (val > 0) entry.byMeal[s.key] = val;
       });
+      const tot = round3(m.totalQty || 0);
+      if (tot > entry.totalQty) entry.totalQty = tot;
     });
   }
+
+  // Luôn đối chiếu/bổ sung từ dish_breakdown nếu cột bữa vẫn đang là 0
+  if (breakdown.length > 0) {
+    // Khử trùng theo (diet_code, material_code, portions) trước khi cộng vào từng bữa
+    const seenLine = new Set();
+    breakdown.forEach((row) => {
+      const dietCode = String(row.diet_code || '').trim().toUpperCase();
+      const matCode = String(row.material_code || '').trim().toUpperCase();
+      const matName = String(row.material_name || '').trim();
+      const unit = String(row.output_unit || row.unit || 'kg').trim();
+      const portions = Number(row.portions) || 0;
+      const lineKey = `${dietCode}__${matCode}__${matName.toUpperCase()}__${portions}`;
+      if (seenLine.has(lineKey)) return;
+      seenLine.add(lineKey);
+
+      const slotKey = inferSessionKey(row);
+      const lineQty = computeLineQtyKg(row);
+      const entry = ensureMat(matCode, matName, unit);
+      if ((entry.byMeal[slotKey] || 0) === 0 && lineQty > 0) {
+        entry.byMeal[slotKey] = round3((entry.byMeal[slotKey] || 0) + lineQty);
+      }
+    });
+  }
+
+  // Bổ sung từ sessionRequisitions nếu có
+  slots.forEach((slot) => {
+    const sReq = sessionRequisitions?.[slot.key];
+    const sList = Array.isArray(sReq?.material_summary) ? sReq.material_summary : [];
+    sList.forEach((item) => {
+      const entry = ensureMat(
+        item.material_code,
+        item.material_name,
+        item.output_unit || item.unit || 'kg'
+      );
+      const q = round3(Number(item.total_required_qty ?? item.total_qty ?? 0) || 0);
+      if ((entry.byMeal[slot.key] || 0) === 0 && q > 0) {
+        entry.byMeal[slot.key] = q;
+      }
+    });
+  });
 
   const consolidatedRows = Array.from(matrixMap.values()).sort((a, b) =>
     a.material_name.localeCompare(b.material_name, 'vi')
@@ -303,7 +343,8 @@ export function exportBomRequisitionXLSX({
       mealColumnTotals[s.key] = round3(mealColumnTotals[s.key] + val);
       return val;
     });
-    const rowSum = item.totalQty > 0 ? round3(item.totalQty) : round3(mealVals.reduce((a, b) => a + b, 0));
+    const sumMeals = round3(mealVals.reduce((a, b) => a + b, 0));
+    const rowSum = item.totalQty > 0 ? round3(item.totalQty) : sumMeals;
     grandOrderTotal = round3(grandOrderTotal + rowSum);
 
     aoaOrder.push([
@@ -379,10 +420,8 @@ export function exportBomRequisitionXLSX({
   let runningPortionsAllMeals = 0;
 
   slots.forEach((slot) => {
-    // Lấy dòng breakdown thuộc bữa này
     const slotBreakdown = breakdown.filter((r) => inferSessionKey(r) === slot.key);
 
-    // Banner phân tách từng bữa trong 6 bữa
     const bannerIdx = aoaByMeal.length;
     aoaByMeal.push([
       `=== ${slot.fullLabel.toUpperCase()} ===`,
@@ -421,14 +460,7 @@ export function exportBomRequisitionXLSX({
 
         const qtyPerP = Number(row.qty_per_portion) || 0;
         const outUnit = String(row.output_unit || row.unit || 'kg').trim();
-        const pUnit = String(row.portion_unit || 'g').trim().toLowerCase();
-        const needDiv1000 =
-          (pUnit === 'g' && outUnit.toLowerCase() === 'kg') ||
-          (pUnit === 'ml' && ['lít', 'lit', 'l'].includes(outUnit.toLowerCase()));
-
-        const lineQty = needDiv1000
-          ? round3((qtyPerP * curPortions) / 1000)
-          : round3(qtyPerP * curPortions);
+        const lineQty = computeLineQtyKg({ ...row, portions: curPortions });
         runningMassAllMeals = round3(runningMassAllMeals + lineQty);
 
         const rIdx = aoaByMeal.length;
@@ -450,7 +482,6 @@ export function exportBomRequisitionXLSX({
         });
       });
     } else {
-      // Nếu chỉ có tổng hợp theo bữa từ sessionRequisitions / matrix
       const sReq = sessionRequisitions?.[slot.key];
       const sSummary = Array.isArray(sReq?.material_summary) ? sReq.material_summary : [];
       if (sSummary.length > 0) {

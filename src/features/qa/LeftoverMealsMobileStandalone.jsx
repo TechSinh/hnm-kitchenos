@@ -45,6 +45,7 @@ const STREAM_OPTIONS = [
 
 const AREA_OPTIONS_BY_STREAM = {
   TYPE_1_CANTEEN: [
+    { code: 'ALL_FLOORS', label: 'Gộp chung các tầng (Tầng 2 + Tầng 4)' },
     { code: 'FLOOR_2', label: 'Tầng 2 (Căng tin / Quầy bán hàng)' },
     { code: 'FLOOR_4', label: 'Tầng 4 (Căng tin / Quầy bán hàng)' },
   ],
@@ -61,7 +62,7 @@ const AREA_OPTIONS_BY_STREAM = {
 const MEAL_SESSION_OPTIONS = [
   { sessionCode: 'MORNING_MAIN', label: 'Sáng' },
   { sessionCode: 'LUNCH_MAIN', label: 'Trưa' },
-  { sessionCode: 'DINNER_MAIN', label: 'Tối / Chiều' },
+  { sessionCode: 'DINNER_MAIN', label: 'Tối' },
   { sessionCode: 'SNACK_SUB', label: 'Phụ' },
 ];
 
@@ -112,19 +113,24 @@ const THERAPEUTIC_ORIGIN_OPTIONS = [
 
 const RECIPIENT_OPTIONS = [
   {
+    code: 'ACCOUNTING_AND_TQLD',
+    label: 'Kế toán + TQLĐ (Tổng Quản lý)',
+    detail: 'Gửi đồng thời Phòng Kế toán và TQLĐ',
+  },
+  {
+    code: 'ACCOUNTING_ONLY',
+    label: 'Phòng Kế toán',
+    detail: 'Gửi đối soát tới Phòng Kế toán',
+  },
+  {
+    code: 'TQLD_ONLY',
+    label: 'TQLĐ (Tổng Quản lý)',
+    detail: 'Trình báo cáo tới TQLĐ',
+  },
+  {
     code: 'ACCOUNTING_AND_ALL',
-    label: 'Phòng Kế toán + BQLDA + Bếp B1 + QA',
-    detail: 'Đồng bộ Kế toán, trình TQLĐ duyệt & gửi KDDLS',
-  },
-  {
-    code: 'ALL_STAKEHOLDERS',
-    label: 'Bếp trưởng B1 + QA + Tổng Quản lý',
-    detail: 'Gửi tới Bếp trưởng/Bếp B1, Bộ phận QA và Tổng Quản lý',
-  },
-  {
-    code: 'KITCHEN_AND_QA',
-    label: 'Bếp trưởng B1 & Bộ phận QA',
-    detail: 'Gửi tới Bếp trưởng/Bếp B1 và Bộ phận QA',
+    label: 'Kế toán + TQLĐ + Bếp B1 + QA',
+    detail: 'Gửi đầy đủ Kế toán, TQLĐ, Bếp B1 và QA',
   },
 ];
 
@@ -640,7 +646,16 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       return;
     }
 
-    const cleanDishNote = notes.trim();
+    const isCustomerMixed = leftoverCategory === 'CUSTOMER_MIXED';
+    const isAllFloors = floorCode === 'ALL_FLOORS';
+    const dbSafeFloorCode = isAllFloors ? 'FLOOR_2' : floorCode;
+    const areaDisplayLabel = isAllFloors ? 'Gộp các tầng (T2 + T4)' : getFloorShortLabel(floorCode);
+
+    const cleanDishNote =
+      notes.trim() ||
+      (isCustomerMixed
+        ? `Thức ăn thừa của khách (hỗn độn) - ${areaDisplayLabel}`
+        : '');
     if (!cleanDishNote) {
       toast.warning('Vui lòng nhập tên món / ghi chú chi tiết để bếp & kế toán đối soát.');
       return;
@@ -682,6 +697,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
       const extraParts = [
         getSessionShortLabel(mealSession),
+        isAllFloors ? 'Gộp T2+T4' : '',
         `Cân ${fixedGross} - Bì ${cleanTare}kg`,
         cleanWard ? `Khoa ${cleanWard}` : '',
         subReasonLabel || '',
@@ -699,7 +715,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
       const payload = {
         report_date: reportDate,
-        floor_code: floorCode,
+        floor_code: dbSafeFloorCode,
         meal_session: safeDbSession,
         leftover_category: safeDbCategory,
         weight_kg: fixedNet,
@@ -712,13 +728,18 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
       if (error) throw error;
 
-      await notifyTelegramSummary(payload, submitTimeStr, evidenceFiles.length, {
-        cleanDishNote,
-        grossWeight: fixedGross,
-        tareWeight: cleanTare,
-        wardText: cleanWard,
-        subReasonLabel,
-      });
+      await notifyTelegramSummary(
+        { ...payload, floor_code: areaDisplayLabel },
+        submitTimeStr,
+        evidenceFiles.length,
+        {
+          cleanDishNote,
+          grossWeight: fixedGross,
+          tareWeight: cleanTare,
+          wardText: cleanWard,
+          subReasonLabel,
+        }
+      );
 
       const summary = `${finalReporter} · ${fixedNet} kg (${getStreamShortLabel(streamType)}) lúc ${submitTimeStr}`;
       setLastSubmitSummary(summary);
@@ -858,7 +879,12 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 onChange={(e) => setMealSession(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
               >
-                {MEAL_SESSION_OPTIONS.map((m) => (
+                {(leftoverCategory === 'CUSTOMER_MIXED'
+                  ? MEAL_SESSION_OPTIONS.filter((m) =>
+                      ['MORNING_MAIN', 'LUNCH_MAIN', 'DINNER_MAIN'].includes(m.sessionCode)
+                    )
+                  : MEAL_SESSION_OPTIONS
+                ).map((m) => (
                   <option key={m.sessionCode} value={m.sessionCode}>{m.label}</option>
                 ))}
               </select>
@@ -911,7 +937,19 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             </span>
             <select
               value={leftoverCategory}
-              onChange={(e) => setLeftoverCategory(e.target.value)}
+              onChange={(e) => {
+                const nextCat = e.target.value;
+                setLeftoverCategory(nextCat);
+                if (nextCat === 'CUSTOMER_MIXED') {
+                  if (streamType === 'TYPE_1_CANTEEN') {
+                    setFloorCode('ALL_FLOORS');
+                    persistPrefs(reportedBy, streamType, 'ALL_FLOORS');
+                  }
+                  if (mealSession === 'SNACK_SUB') {
+                    setMealSession('LUNCH_MAIN');
+                  }
+                }
+              }}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
             >
               {currentCategoryOptions.map((c) => (
@@ -952,10 +990,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <label className="space-y-1">
-              <span className="font-bold text-slate-700">Tên món / Ghi chú chi tiết *</span>
+              <span className="font-bold text-slate-700">
+                {leftoverCategory === 'CUSTOMER_MIXED'
+                  ? 'Ghi chú gộp tầng / bữa (tùy chọn)'
+                  : 'Tên món / Ghi chú chi tiết *'}
+              </span>
               <input
                 type="text"
-                required
+                required={leftoverCategory !== 'CUSTOMER_MIXED'}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={
