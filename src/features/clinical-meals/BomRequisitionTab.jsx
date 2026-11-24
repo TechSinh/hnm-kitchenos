@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { RefreshCw, FileSpreadsheet, Layers, Utensils } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 import { exportBomRequisitionXLSX } from './bomRequisitionExportXlsx.mjs';
+import { exportIngredientBreakdownXLSX } from './ingredientDemandSheetExport.mjs';
 
 const SESSION_SLOTS = [
   { key: 'SESSION_01', shortName: '06h Sáng', fullLabel: 'Bữa sáng chính (06h)', suffixes: ['06'] },
@@ -287,6 +289,65 @@ export default function BomRequisitionTab({
     });
   };
 
+  const handleExportMealBreakdown7Cols = () => {
+    const activeSlotObj = SESSION_SLOTS.find((s) => s.key === selectedMealView);
+    const shiftLabel = activeSlotObj
+      ? activeSlotObj.shortName.toLowerCase()
+      : filterSession && filterSession !== 'ALL'
+        ? (SESSION_SLOTS.find((s) => s.key === filterSession)?.shortName || 'tất cả các ca').toLowerCase()
+        : 'tất cả các ca';
+
+    const sourceRows = breakdownRows.filter((row) => {
+      if (!activeSlotObj) return true;
+      return inferSessionSlotKey(row) === activeSlotObj.key;
+    });
+
+    if (!sourceRows.length) {
+      toast.warning('Chưa có dữ liệu phân rã món & nguyên liệu (dish_breakdown) để xuất mẫu 7 cột.');
+      return;
+    }
+
+    const seenMealFirstRow = new Set();
+    const formattedRows = sourceRows.map((row) => {
+      const mealCode = String(row.diet_code || row.hospital_diet_code || '').trim();
+      const isFirstOfMeal = !seenMealFirstRow.has(mealCode);
+      if (mealCode) seenMealFirstRow.add(mealCode);
+
+      const dishRaw = String(row.dish_name || row.meal_name || row.diet_name || mealCode).trim();
+      const unitDose = Number(row.qty_per_portion ?? row.unit_dose ?? 0) || 0;
+      const portionCount = Number(row.portions ?? row.quantity ?? 0) || 0;
+      const unit = String(row.output_unit || row.unit || 'kg').trim();
+      const portionUnit = String(row.portion_unit || 'g').trim().toLowerCase();
+      const divide1000 =
+        (portionUnit === 'g' && unit.toLowerCase() === 'kg') ||
+        (portionUnit === 'ml' && ['lít', 'lit', 'l'].includes(unit.toLowerCase()));
+      const totalQty =
+        row.total_qty !== undefined && row.total_qty !== null
+          ? Number(row.total_qty)
+          : divide1000
+            ? round3((unitDose * portionCount) / 1000)
+            : round3(unitDose * portionCount);
+
+      return {
+        mealCode,
+        dishName: isFirstOfMeal ? dishRaw : '',
+        ingredientCode: String(row.material_code || '').trim(),
+        ingredientName: String(row.material_name || '').trim(),
+        unitDose,
+        portionCount,
+        totalQty,
+        unit,
+      };
+    });
+
+    const outName = exportIngredientBreakdownXLSX({
+      rows: formattedRows,
+      orderDate: filterDate,
+      shiftLabel,
+    });
+    toast.success(`Đã xuất bảng phân rã món & nguyên liệu (7 cột): ${outName}`);
+  };
+
   const isBusy = loadingBomReq || loadingSessions;
 
   return (
@@ -318,6 +379,15 @@ export default function BomRequisitionTab({
               className="rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất XLSX 6 Bữa + Đặt hàng
+            </button>
+            <button
+              type="button"
+              onClick={handleExportMealBreakdown7Cols}
+              disabled={breakdownRows.length === 0}
+              className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              title="Xuất bảng phân rã từng món & thành phần (7 cột: BỮA ĂN, TÊN MÓN, Mã nguyên liệu, THÀNH PHẦN CHÍNH, Định Lượng, Số suất ăn, số lượng)"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Bảng Tính Món (7 Cột)
             </button>
           </div>
         </div>
