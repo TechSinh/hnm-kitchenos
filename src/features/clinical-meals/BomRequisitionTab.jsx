@@ -303,7 +303,7 @@ export default function BomRequisitionTab({
     });
 
     if (!sourceRows.length) {
-      toast.warning('Chưa có dữ liệu phân rã món & nguyên liệu (dish_breakdown) để xuất mẫu 7 cột.');
+      toast.warning('Chưa có dữ liệu phân rã món & nguyên liệu (dish_breakdown) để xuất bảng tính.');
       return;
     }
 
@@ -345,7 +345,7 @@ export default function BomRequisitionTab({
       orderDate: filterDate,
       shiftLabel,
     });
-    toast.success(`Đã xuất bảng phân rã món & nguyên liệu (7 cột): ${outName}`);
+    toast.success(`Đã xuất bảng tính nguyên liệu chuẩn HNM: ${outName}`);
   };
 
   const isBusy = loadingBomReq || loadingSessions;
@@ -385,9 +385,9 @@ export default function BomRequisitionTab({
               onClick={handleExportMealBreakdown7Cols}
               disabled={breakdownRows.length === 0}
               className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-              title="Xuất bảng phân rã từng món & thành phần (7 cột: BỮA ĂN, TÊN MÓN, Mã nguyên liệu, THÀNH PHẦN CHÍNH, Định Lượng, Số suất ăn, số lượng)"
+              title="Xuất bảng phân rã từng món & thành phần chuẩn HNM"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Bảng Tính Món (7 Cột)
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Bảng Tính HNM
             </button>
           </div>
         </div>
