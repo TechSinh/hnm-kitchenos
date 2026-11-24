@@ -1,3 +1,8 @@
+/**
+ * @file bartenderLabelTemplate.mjs
+ * @description Mẫu tem suất ăn chuẩn BarTender (75mm x 50mm) - bố cục gọn sát, không bị giãn khoảng trống lớn giữa thân và chân tem
+ */
+
 export function formatViDateShort(dateVal) {
   if (!dateVal) return '---';
   const s = String(dateVal).trim();
