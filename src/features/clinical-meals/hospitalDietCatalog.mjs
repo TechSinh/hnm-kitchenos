@@ -160,6 +160,48 @@ export const HOSPITAL_DIET_ITEMS = {
   'UT01-06': { baseCode: 'UT01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 25600, nutrition: 'Sáng - E: 1600-1700 kcal, P: 80-85g, L: 40-45g, G: 230-240g (Giảm i-ốt - VAT 8%)' },
   'UT01-11': { baseCode: 'UT01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Trưa - E: 1600-1700 kcal, P: 80-85g, L: 40-45g, G: 230-240g (Giảm i-ốt - VAT 8%)' },
   'UT01-17': { baseCode: 'UT01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 34900, nutrition: 'Chiều - E: 1600-1700 kcal, P: 80-85g, L: 40-45g, G: 230-240g (Giảm i-ốt - VAT 8%)' },
+  'BT10-06': { baseCode: 'BT10', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 6200, nutrition: 'Sáng (Trung vị SABL_FULL_MA BT10: 6.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'BT10-11': { baseCode: 'BT10', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 12300, nutrition: 'Trưa (Trung vị SABL_FULL_MA BT10: 12.300đ - cần đối chiếu đơn giá hợp đồng)' },
+  'BT10-17': { baseCode: 'BT10', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 11200, nutrition: 'Chiều (Trung vị SABL_FULL_MA BT10: 11.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DD2A-06': { baseCode: 'DD2A', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 19800, nutrition: 'Sáng 300ml (Trung vị SABL_FULL_MA DN2A/DD2A: 19.800đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DD2A-09': { baseCode: 'DD2A', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 14800, nutrition: 'Phụ sáng 300ml (Trung vị SABL_FULL_MA DN2A/DD2A: 14.800đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DD2A-12': { baseCode: 'DD2A', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11400, nutrition: 'Trưa 300ml (SABL_FULL_MA DN2A/DD2A: 11.439đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DD2A-15': { baseCode: 'DD2A', sessionCode: 'SESSION_04', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 14800, nutrition: 'Phụ chiều 300ml (SABL_FULL_MA DN2A/DD2A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DD2A-18': { baseCode: 'DD2A', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 14800, nutrition: 'Chiều 300ml (SABL_FULL_MA DN2A/DD2A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DD2A-21': { baseCode: 'DD2A', sessionCode: 'SESSION_06', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 14800, nutrition: 'Phụ tối 300ml (SABL_FULL_MA DN2A/DD2A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DD2B-06': { baseCode: 'DD2B', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20200, nutrition: 'Sáng 300ml (Trung vị SABL_FULL_MA DN2B/DD2B: 20.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DD2B-09': { baseCode: 'DD2B', sessionCode: 'SESSION_02', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12000, nutrition: 'Phụ sáng (SABL_FULL_MA DN2B/DD2B - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DD2B-11': { baseCode: 'DD2B', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12000, nutrition: 'Trưa (SABL_FULL_MA DN2B/DD2B - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DD2B-15': { baseCode: 'DD2B', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 20200, nutrition: 'Phụ chiều 300ml (Trung vị SABL_FULL_MA DN2B/DD2B: 20.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DD2B-17': { baseCode: 'DD2B', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12000, nutrition: 'Chiều (SABL_FULL_MA DN2B/DD2B - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DD2B-21': { baseCode: 'DD2B', sessionCode: 'SESSION_06', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12000, nutrition: 'Phụ tối (SABL_FULL_MA DN2B/DD2B - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DN1-06': { baseCode: 'DN1', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Sáng (SABL_FULL_MA DN1 BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1-09': { baseCode: 'DN1', sessionCode: 'SESSION_02', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Phụ sáng (SABL_FULL_MA DN1 BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1-11': { baseCode: 'DN1', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Trưa (SABL_FULL_MA DN1 BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1-15': { baseCode: 'DN1', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Phụ chiều (SABL_FULL_MA DN1 BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1-17': { baseCode: 'DN1', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Chiều (SABL_FULL_MA DN1 BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1-21': { baseCode: 'DN1', sessionCode: 'SESSION_06', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Phụ tối (SABL_FULL_MA DN1 BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1A-06': { baseCode: 'DN1A', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Sáng 100ml (SABL_FULL_MA DN1A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DN1A-09': { baseCode: 'DN1A', sessionCode: 'SESSION_02', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Phụ sáng (SABL_FULL_MA DN1A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DN1A-11': { baseCode: 'DN1A', sessionCode: 'SESSION_03', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 12160, nutrition: 'Trưa (SABL_FULL_MA DN1A BGV122: 12.160đ - cần đối chiếu đơn giá hợp đồng)' },
+  'DN1A-15': { baseCode: 'DN1A', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Phụ chiều (SABL_FULL_MA DN1A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DN1A-17': { baseCode: 'DN1A', sessionCode: 'SESSION_05', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Chiều (SABL_FULL_MA DN1A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'DN1A-21': { baseCode: 'DN1A', sessionCode: 'SESSION_06', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Phụ tối (SABL_FULL_MA DN1A - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'EBT01-06': { baseCode: 'EBT01', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 7700, nutrition: 'Sáng - Trẻ em (Trung vị SABL_FULL_MA EBT-01: 7.700đ - cần đối chiếu đơn giá hợp đồng)' },
+  'EBT01-11': { baseCode: 'EBT01', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 24100, nutrition: 'Trưa - Trẻ em (Trung vị SABL_FULL_MA EBT-01: 24.100đ - cần đối chiếu đơn giá hợp đồng)' },
+  'EBT01-17': { baseCode: 'EBT01', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 21200, nutrition: 'Chiều - Trẻ em (Trung vị SABL_FULL_MA EBT-01: 21.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'HP03-06': { baseCode: 'HP03', sessionCode: 'SESSION_01', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Sáng 100ml cà rốt xay (SABL_FULL_MA HP03 - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'HP03-09': { baseCode: 'HP03', sessionCode: 'SESSION_02', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Phụ sáng 100ml cà rốt xay (SABL_FULL_MA HP03 - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'HP03-11': { baseCode: 'HP03', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Trưa 100ml cà rốt xay (SABL_FULL_MA HP03 - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'HP03-17': { baseCode: 'HP03', sessionCode: 'SESSION_05', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 5000, nutrition: 'Chiều 100ml cà rốt xay (SABL_FULL_MA HP03 - thiếu bảng giá tổng hợp ở sheet nguồn)' },
+  'TM04-06': { baseCode: 'TM04', sessionCode: 'SESSION_01', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 9000, nutrition: 'Sáng (Trung vị SABL_FULL_MA TM04: 9.000đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TM04-11': { baseCode: 'TM04', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 20600, nutrition: 'Trưa (Trung vị SABL_FULL_MA TM04: 20.600đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TM04-17': { baseCode: 'TM04', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 14800, nutrition: 'Chiều (Trung vị SABL_FULL_MA TM04: 14.800đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TN03-06': { baseCode: 'TN03', sessionCode: 'SESSION_01', mealForm: 'BUN_PHO', station: 'Tổ bếp bún - phở - suất ăn bệnh lý', unitPrice: 8400, nutrition: 'Sáng (Trung vị SABL_FULL_MA TN03: 8.400đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TN03-11': { baseCode: 'TN03', sessionCode: 'SESSION_03', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 14800, nutrition: 'Trưa (Trung vị SABL_FULL_MA TN03: 14.800đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TN03-15': { baseCode: 'TN03', sessionCode: 'SESSION_04', mealForm: 'CHAO', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 1200, nutrition: 'Phụ chiều (Trung vị SABL_FULL_MA TN03: 1.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TN03-17': { baseCode: 'TN03', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 15200, nutrition: 'Chiều (Trung vị SABL_FULL_MA TN03: 15.200đ - cần đối chiếu đơn giá hợp đồng)' },
+  'TN04-11': { baseCode: 'TN04', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11800, nutrition: 'Trưa 500ml (Trung vị SABL_FULL_MA TN04: 11.800đ - cần đối chiếu đơn giá hợp đồng)' },
 };
 export const OFFICIAL_CONTRACT_META = {
   appendixNo: '01/02/2026/PLHĐDV/BVBM-HNM',
@@ -436,7 +478,7 @@ export function parseMultiZaloClinicalMessages(rawText) {
 
   // 4. Quét chính xác số lượng và mã chế độ (VD: -2BT01 hoặc -1BT01)
   const parsedActions = [];
-  const regex = /([+-]?\s*\d+)\s*((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)0?[1-9][A-Z]?(?:-[0-9]{2})?)/gi;
+  const regex = /([+-]?\s*\d+)\s*((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)\d{1,2}[A-Z0-9]?(?:-[0-9]{2})?)/gi;
   let match;
 
   while ((match = regex.exec(text)) !== null) {
