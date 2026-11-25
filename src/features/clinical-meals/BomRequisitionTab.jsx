@@ -1,8 +1,13 @@
+<<<<<<< HEAD
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+=======
+import React, { useMemo, useState } from 'react';
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
 import { RefreshCw, FileSpreadsheet, Layers, Utensils } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { exportBomRequisitionXLSX } from './bomRequisitionExportXlsx.mjs';
+<<<<<<< HEAD
 import { exportIngredientBreakdownXLSX } from './ingredientDemandSheetExport.mjs';
 import AutoIngredientExportPanel from './AutoIngredientExportPanel.jsx';
 import { classifyIngredientControlStatus } from './autoIngredientExportScheduler.mjs';
@@ -16,6 +21,17 @@ const SESSION_SLOTS = [
   { key: 'SESSION_04', windowCode: '15h', shortName: '15h Phụ chiều', fullLabel: 'Bữa phụ chiều (15h)', suffixes: ['15'] },
   { key: 'SESSION_05', windowCode: '17-18h', shortName: '17-18h Chiều/Tối', fullLabel: 'Bữa chiều/tối chính (17h–18h)', suffixes: ['17', '18'] },
   { key: 'SESSION_06', windowCode: '21h', shortName: '21h Phụ tối', fullLabel: 'Bữa phụ tối (21h)', suffixes: ['21'] },
+=======
+import { exportWeeklyMenuForecastXLSX } from './weeklyMenuCostExport.mjs';
+
+const SESSION_SLOTS = [
+  { key: 'SESSION_01', shortName: '06h Sáng', fullLabel: 'Bữa sáng chính (06h)', suffixes: ['06'] },
+  { key: 'SESSION_02', shortName: '09h Phụ sáng', fullLabel: 'Bữa phụ sáng (09h)', suffixes: ['09'] },
+  { key: 'SESSION_03', shortName: '11-12h Trưa', fullLabel: 'Bữa trưa chính (11h–12h)', suffixes: ['11', '12'] },
+  { key: 'SESSION_04', shortName: '15h Phụ chiều', fullLabel: 'Bữa phụ chiều (15h)', suffixes: ['15'] },
+  { key: 'SESSION_05', shortName: '17-18h Chiều/Tối', fullLabel: 'Bữa chiều/tối chính (17h–18h)', suffixes: ['17', '18'] },
+  { key: 'SESSION_06', shortName: '21h Phụ tối', fullLabel: 'Bữa phụ tối (21h)', suffixes: ['21'] },
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
 ];
 
 const formatMissingDietLabel = (entry) => {
@@ -106,6 +122,7 @@ const inferSessionSlotKey = (row) => {
 
 const round3 = (num) => Math.round((Number(num) || 0) * 1000) / 1000;
 
+<<<<<<< HEAD
 const loadSavedMealView = () => {
   if (typeof window === 'undefined' || !window.localStorage) return 'ALL_6_MEALS';
   try {
@@ -117,6 +134,8 @@ const loadSavedMealView = () => {
   }
 };
 
+=======
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
 export default function BomRequisitionTab({
   bomRequisition,
   loadingBomReq,
@@ -125,6 +144,7 @@ export default function BomRequisitionTab({
   filterSession,
   formatDate,
 }) {
+<<<<<<< HEAD
   const [selectedMealView, setSelectedMealView] = useState(loadSavedMealView);
   const [sessionReqs, setSessionReqs] = useState({});
   const [loadingSessions, setLoadingSessions] = useState(false);
@@ -145,6 +165,12 @@ export default function BomRequisitionTab({
     persistTabWorkspace(selectedMealView);
   }, [selectedMealView, persistTabWorkspace]);
 
+=======
+  const [selectedMealView, setSelectedMealView] = useState('ALL_6_MEALS');
+  const [sessionReqs, setSessionReqs] = useState({});
+  const [loadingSessions, setLoadingSessions] = useState(false);
+
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
   const summaryRows = Array.isArray(bomRequisition?.material_summary)
     ? bomRequisition.material_summary
     : [];
@@ -165,6 +191,10 @@ export default function BomRequisitionTab({
     )
   );
 
+<<<<<<< HEAD
+=======
+  // Tải dự trù chi tiết cho cả 6 bữa khi cần xem/xuất đủ 6 bữa
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
   const loadAllSixSessions = async () => {
     if (!filterDate) return {};
     setLoadingSessions(true);
@@ -195,6 +225,7 @@ export default function BomRequisitionTab({
     await loadAllSixSessions();
   };
 
+<<<<<<< HEAD
   const fetchScheduledDemandData = useCallback(async ({ targetDate, windowCodes }) => {
     const activeSlots = SESSION_SLOTS.filter(
       (slot) => !Array.isArray(windowCodes) || windowCodes.length === 0 || windowCodes.includes(slot.windowCode)
@@ -328,6 +359,9 @@ export default function BomRequisitionTab({
     };
   }, []);
 
+=======
+  // Tổng hợp nguyên liệu theo từng bữa từ RPC từng bữa (nếu có) hoặc suy ra từ dish_breakdown
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
   const mealMatrixByMaterial = useMemo(() => {
     const map = new Map();
 
@@ -337,12 +371,18 @@ export default function BomRequisitionTab({
       const cleanUnit = String(unit || 'kg').trim();
       const key = `${cleanCode || cleanName.toUpperCase()}__${cleanUnit.toLowerCase()}`;
       if (!map.has(key)) {
+<<<<<<< HEAD
         const control = classifyIngredientControlStatus({ ingredient_code: cleanCode });
+=======
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
         map.set(key, {
           material_code: cleanCode,
           material_name: cleanName || cleanCode || '---',
           unit: cleanUnit,
+<<<<<<< HEAD
           isTempCode: control.isTempOrGroupCode || control.isMissingCode,
+=======
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
           totalQty: 0,
           byMeal: {
             SESSION_01: 0,
@@ -370,6 +410,10 @@ export default function BomRequisitionTab({
       }
     });
 
+<<<<<<< HEAD
+=======
+    // Ưu tiên dữ liệu từ từng bữa nếu đã tải
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
     const hasRpcPerMeal = Object.keys(sessionReqs).length > 0;
     if (hasRpcPerMeal) {
       SESSION_SLOTS.forEach((slot) => {
@@ -385,6 +429,11 @@ export default function BomRequisitionTab({
         });
       });
     } else if (breakdownRows.length > 0) {
+<<<<<<< HEAD
+=======
+      // Suy ra theo từng bữa từ dish_breakdown
+      const seenDietPerMeal = new Map();
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
       breakdownRows.forEach((row) => {
         const slotKey = inferSessionSlotKey(row);
         const dietCode = String(row.diet_code || '').trim().toUpperCase();
@@ -404,7 +453,17 @@ export default function BomRequisitionTab({
 
         const entry = ensureEntry(matCode, matName, unit);
         entry.byMeal[slotKey] = round3((entry.byMeal[slotKey] || 0) + rowQty);
+<<<<<<< HEAD
         if (dietCode) entry.dietCodes.add(dietCode);
+=======
+        if (dietCode) {
+          entry.dietCodes.add(dietCode);
+          const mKey = `${slotKey}__${dietCode}`;
+          if (!seenDietPerMeal.has(mKey)) {
+            seenDietPerMeal.set(mKey, true);
+          }
+        }
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
       });
     }
 
@@ -444,6 +503,7 @@ export default function BomRequisitionTab({
     });
   };
 
+<<<<<<< HEAD
   const handleExportMealBreakdown7Cols = () => {
     const activeSlotObj = SESSION_SLOTS.find((s) => s.key === selectedMealView);
     const shiftLabel = activeSlotObj
@@ -505,6 +565,42 @@ export default function BomRequisitionTab({
 
   const isBusy = loadingBomReq || loadingSessions;
   const tempCodeCount = mealMatrixByMaterial.filter((m) => m.isTempCode).length;
+=======
+  const handleExportWeeklyForecast = () => {
+    if (!breakdownRows.length && !summaryRows.length) {
+      toast.warning('Chưa có dữ liệu dự trù để xuất bảng thực đơn 1 tuần.');
+      return;
+    }
+    const sourceList = breakdownRows.length > 0
+      ? breakdownRows.map((row) => ({
+          mealCode: String(row.diet_code || row.hospital_diet_code || '').trim(),
+          dishName: String(row.dish_name || row.meal_name || row.diet_name || '').trim(),
+          ingredientCode: String(row.material_code || '').trim(),
+          ingredientName: String(row.material_name || '').trim(),
+          unitDose: Number(row.qty_per_portion ?? row.unit_dose ?? 0) || 0,
+          portionCount: Number(row.portions ?? row.quantity ?? 1) || 1,
+          unit: String(row.output_unit || row.unit || 'kg').trim(),
+          unitPrice: Number(row.unit_price ?? row.standard_price ?? 0) || 0,
+          dayGroup: String(row.day_group || row.weekday || row.day_of_week || '').trim(),
+        }))
+      : summaryRows.map((item) => ({
+          mealCode: Array.isArray(item.diet_codes) && item.diet_codes[0] ? String(item.diet_codes[0]) : 'BT10-06',
+          dishName: String(item.dish_name || item.material_name || '').trim(),
+          ingredientCode: String(item.material_code || '').trim(),
+          ingredientName: String(item.material_name || '').trim(),
+          unitDose: 0,
+          portionCount: 1,
+          qty: resolveMaterialQty(item),
+          unit: String(item.output_unit || item.unit || 'kg').trim(),
+          unitPrice: Number(item.unit_price ?? item.standard_price ?? 0) || 0,
+        }));
+
+    const outName = exportWeeklyMenuForecastXLSX({ rows: sourceList });
+    toast.success(`Đã xuất bảng dự trù thực đơn 1 tuần: ${outName}`);
+  };
+
+  const isBusy = loadingBomReq || loadingSessions;
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
 
   return (
     <div className="space-y-4 mb-6">
@@ -545,16 +641,29 @@ export default function BomRequisitionTab({
             </button>
             <button
               type="button"
+<<<<<<< HEAD
               onClick={handleExportMealBreakdown7Cols}
               disabled={breakdownRows.length === 0}
               className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
               title="Xuất bảng phân rã từng món & thành phần chuẩn HNM"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Bảng Tính HNM
+=======
+              onClick={handleExportWeeklyForecast}
+              disabled={breakdownRows.length === 0 && summaryRows.length === 0}
+              className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              title="Xuất đầy đủ các món dự trù trong 1 tuần theo cấu trúc bảng dự kiến + phân rã món"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Dự Trù 1 Tuần
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
             </button>
           </div>
         </div>
 
+<<<<<<< HEAD
+=======
+        {/* Bộ chuyển góc nhìn: Tổng hợp đặt hàng cả ngày hoặc từng bữa trong 6 bữa */}
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
         <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto text-xs font-bold">
           <button
             type="button"
@@ -586,6 +695,7 @@ export default function BomRequisitionTab({
           ))}
         </div>
 
+<<<<<<< HEAD
         {(missingDiets.length > 0 || tempCodeCount > 0) && (
           <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 font-semibold space-y-1">
             {missingDiets.length > 0 && (
@@ -601,6 +711,12 @@ export default function BomRequisitionTab({
                 đang dùng mã tạm/nhóm (NL001–NL056, NL_...) cần chuẩn hóa trước khi chốt đặt hàng.
               </div>
             )}
+=======
+        {missingDiets.length > 0 && (
+          <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 font-semibold">
+            Mã chế độ ăn chưa có định mức BOM:{' '}
+            <span className="font-mono font-bold">{missingDiets.join(', ')}</span>
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
           </div>
         )}
 
@@ -639,6 +755,7 @@ export default function BomRequisitionTab({
                   mealMatrixByMaterial.map((item, idx) => (
                     <tr key={`${item.material_code}_${item.material_name}_${idx}`} className="hover:bg-slate-50">
                       <td className="px-3 py-2.5 text-center font-semibold text-slate-500">{idx + 1}</td>
+<<<<<<< HEAD
                       <td className="px-3 py-2.5 font-bold text-slate-800">
                         <span>{item.material_name}</span>
                         {item.material_code && (
@@ -653,6 +770,9 @@ export default function BomRequisitionTab({
                           </span>
                         )}
                       </td>
+=======
+                      <td className="px-3 py-2.5 font-bold text-slate-800">{item.material_name}</td>
+>>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
                       <td className="px-2 py-2.5 text-center font-semibold text-slate-600">{item.unit}</td>
                       {SESSION_SLOTS.map((slot) => {
                         const v = item.byMeal[slot.key] || 0;
