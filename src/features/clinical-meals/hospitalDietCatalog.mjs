@@ -4,7 +4,6 @@
  * Trích xuất chuẩn từ hệ thống HIS (TKB0013704 - BRANCH_ID 81 - room_id 15687)
  */
 
-<<<<<<< HEAD
 // 1. DANH MỤC 20 KHOA LÂM SÀNG CHUẨN & TÊN VIẾT TẮT (Dùng map file PDF, Excel HIS và tin nhắn Zalo)
 export const HOSPITAL_DEPARTMENTS = [
   { stt: 1, hisCode: 'CSNBKP09', name: 'Khoa Bệnh nhiệt đới (CSNB)', aliases: ['nhiệt đới', 'nhiệt đới1', 'nhiệt đới2', 'nhiệt đới3', 'nhiệt đợi1', 'bệnh nhiệt đới'] },
@@ -16,7 +15,6 @@ export const HOSPITAL_DEPARTMENTS = [
   { stt: 7, hisCode: 'CSNBKP11', name: 'Khoa Hô hấp (CSNB)', aliases: ['hô hấp'] },
   { stt: 8, hisCode: 'CSNBKP32', name: 'Khoa Hồi sức tích cực (CSNB)', aliases: ['hstc', 'hồi sức', 'hscc', 'hồi sức tích cực', 'icu'] },
   { stt: 9, hisCode: 'CSNBKP08', name: 'Khoa Huyết học và Truyền máu (CSNB)', aliases: ['huyết học', 'truyền máu'] },
-=======
 // 1. DANH MỤC 21 KHOA LÂM SÀNG CHUẨN & TÊN VIẾT TẮT (Dùng map file PDF, Excel HIS và tin nhắn Zalo)
 export const HOSPITAL_DEPARTMENTS = [
   { stt: 1, hisCode: 'CSNBKP09', name: 'Khoa Bệnh nhiệt đới (CSNB)', aliases: ['nhiệt đới', 'nhiệt đới1', 'nhiệt đới2', 'nhiệt đới3', 'nhiệt đợi1', 'bệnh nhiệt đới'] },
@@ -28,12 +26,10 @@ export const HOSPITAL_DEPARTMENTS = [
   { stt: 7, hisCode: 'CSNBKP08', name: 'Khoa Huyết học và Truyền máu (CSNB)', aliases: ['huyết học', 'truyền máu'] },
   { stt: 8, hisCode: 'CSNBKP11', name: 'Khoa Hô hấp (CSNB)', aliases: ['hô hấp'] },
   { stt: 9, hisCode: 'CSNBKP32', name: 'Khoa Hồi sức tích cực (CSNB)', aliases: ['hstc', 'hồi sức', 'hscc', 'hồi sức tích cực', 'icu'] },
->>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
   { stt: 10, hisCode: 'CSNBKP16A', name: 'Khoa Mắt (CSNB)', aliases: ['mắt'] },
   { stt: 11, hisCode: 'CSNBKP04', name: 'Khoa Ngoại tổng hợp (CSNB)', aliases: ['ngoại', 'ngoại tổng hợp'] },
   { stt: 12, hisCode: 'CSNBKP03', name: 'Khoa Nhi + Sơ sinh (CSNB)', aliases: ['nhi', 'nhi1', 'nhi2', 'sơ sinh'] },
   { stt: 13, hisCode: 'CSNBKP14', name: 'Khoa Nội tiết và ĐTĐ (CSNB)', aliases: ['nội tiết', 'đtđ'] },
-<<<<<<< HEAD
   { stt: 14, hisCode: 'CSNBKP16B', name: 'Khoa Răng hàm mặt (CSNB)', aliases: ['rhm', 'răng hàm mặt'] },
   { stt: 15, hisCode: 'CSNBKP17', name: 'Khoa Tai mũi họng (CSNB)', aliases: ['tmh', 'tmh1', 'tmh2', 'thm', 'tai mũi họng'] },
   { stt: 16, hisCode: 'CSNBKP18', name: 'Khoa Thần kinh (CSNB)', aliases: ['thần kinh', 'thần kinh1', 'thần kinh 4e', 'tk'] },
@@ -41,7 +37,6 @@ export const HOSPITAL_DEPARTMENTS = [
   { stt: 18, hisCode: 'CSNBKP12', name: 'Khoa Tiêu hoá – Gan mật (CSNB)', aliases: ['tiêu hóa', 'tiêu hoá', 'gan mật', 'tiêu hoá – gan mật', 'tiêu hóa - gan mật'] },
   { stt: 19, hisCode: 'CSNBKP02', name: 'Khoa Tim mạch (CSNB)', aliases: ['tim mạch', 'tm'] },
   { stt: 20, hisCode: 'CSNBKP07', name: 'Khoa Y học hạt nhân & Ung bướu (CSNB)', aliases: ['ung bướu', 'yhhn', 'y học hạt nhân'] },
-=======
   { stt: 14, hisCode: 'CSNBKP05', name: 'Khoa Phụ sản (CSNB)', aliases: ['phụ sản', 'sản'] },
   { stt: 15, hisCode: 'CSNBKP16B', name: 'Khoa Răng hàm mặt (CSNB)', aliases: ['rhm', 'răng hàm mặt'] },
   { stt: 16, hisCode: 'CSNBKP17', name: 'Khoa Tai mũi họng (CSNB)', aliases: ['tmh', 'tmh1', 'tmh2', 'thm', 'tai mũi họng'] },
@@ -50,7 +45,6 @@ export const HOSPITAL_DEPARTMENTS = [
   { stt: 19, hisCode: 'CSNBKP02', name: 'Khoa Tim mạch (CSNB)', aliases: ['tim mạch', 'tm'] },
   { stt: 20, hisCode: 'CSNBKP12', name: 'Khoa Tiêu hoá – Gan mật (CSNB)', aliases: ['tiêu hóa', 'tiêu hoá', 'gan mật', 'tiêu hoá – gan mật', 'tiêu hóa - gan mật'] },
   { stt: 21, hisCode: 'CSNBKP07', name: 'Khoa Y học hạt nhân & Ung bướu (CSNB)', aliases: ['ung bướu', 'yhhn', 'y học hạt nhân'] },
->>>>>>> 75fc12ffa2fdde03410fa88d189f1d8610b578e6
 ];
 
 // 2. CẤU HÌNH 6 KHUNG GIỜ ĂN CHUẨN HIS (06h, 09h, 11h/12h, 15h, 17h/18h, 21h)
