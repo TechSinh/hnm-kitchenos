@@ -1,6 +1,7 @@
 // src/components/AdminRoute.jsx
 import { Navigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext'; 
+import { useAuth } from '../contexts/AuthContext';
+import { isAdminRole } from '../lib/roles';
 
 export default function AdminRoute({ children }) {
   const { role, loading } = useAuth();
@@ -16,12 +17,7 @@ export default function AdminRoute({ children }) {
     );
   }
 
-  // ✅ FIX: Chuẩn hóa chữ HOA
-  const upperRole = role?.toUpperCase();
-  const isAdmin = upperRole === 'ADMIN' || upperRole === 'QUẢN TRỊ VIÊN';
-
-  if (!isAdmin) {
-    // Đổi redirect về trang chủ thay vì /staff (để tránh vòng lặp nếu /staff cũng bị chặn)
+  if (!isAdminRole(role)) {
     return <Navigate to="/" replace />;
   }
 

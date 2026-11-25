@@ -1,9 +1,11 @@
 export interface IStaff {
-  id: string;
+  employee_id: string;
   full_name: string;
-  employee_code?: string;
-  role: string;
-  department_id?: string;
-  status: 'active' | 'inactive' | 'on_leave';
-  created_at?: string;
+  department_id: string;
+  position_title: string;
+  contract_type: string;
+  health_cert_expiry_date: string;
+  food_safety_cert_expiry_date: string;
+  status: string | null;
+  is_standalone_approved: boolean | null;
 }

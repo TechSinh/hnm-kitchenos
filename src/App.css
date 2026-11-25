@@ -182,15 +182,3 @@
     border-right-color: var(--border);
   }
 }
-/* Tự động phóng to giao diện trên màn hình máy tính bàn (màn hình lớn) */
-@media (min-width: 1280px) {
-  html {
-    font-size: 20px; /* Tăng từ 16px lên 20px */
-  }
-}
-
-@media (min-width: 1536px) {
-  html {
-    font-size: 18px; /* Màn hình rất lớn sẽ tự to lên 18px */
-  }
-}

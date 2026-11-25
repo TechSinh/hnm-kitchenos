@@ -1,15 +1,16 @@
-﻿import { supabase } from '../../../lib/supabase'; // Đã chỉnh lại đường dẫn lùi 3 cấp chuẩn xác
+﻿import { supabase } from '../../../lib/supabase';
 import { IStaff } from '../types';
 
 export const staffApi = {
-  // Lấy danh sách nhân viên từ bảng chính hnm_employees
   fetchStaff: async (): Promise<IStaff[]> => {
     const { data, error } = await supabase
       .from('hnm_employees')
-      .select('*')
+      .select(
+        'employee_id, full_name, department_id, position_title, contract_type, health_cert_expiry_date, food_safety_cert_expiry_date, status, is_standalone_approved'
+      )
       .order('full_name', { ascending: true });
 
     if (error) throw new Error(error.message);
-    return data || [];
+    return (data || []) as IStaff[];
   },
 };

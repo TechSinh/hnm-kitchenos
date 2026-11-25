@@ -1,21 +1,53 @@
-// src/components/Sidebar.tsx
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { 
-  LayoutDashboard, ShoppingCart, Utensils, ChefHat, ClipboardList, Scale, 
-  Package, Truck, Users, Banknote, FileText, ShieldAlert, 
-  Settings, ChevronDown, ChevronRight, Calculator, Calendar, Clock,
-  TrendingUp, FileSpreadsheet, LogOut, AlertCircle, 
-  PackagePlus, User, Coffee, BookOpen, History,
-  Building2, Apple, Landmark, GitPullRequest, Award, Beaker,
-  PieChart, GraduationCap, ArrowRightLeft, Leaf, Stethoscope,
-  Search
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  Utensils,
+  ChefHat,
+  ClipboardList,
+  Scale,
+  Package,
+  Truck,
+  Users,
+  Banknote,
+  FileText,
+  ShieldAlert,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  Calculator,
+  Calendar,
+  Clock,
+  TrendingUp,
+  FileSpreadsheet,
+  LogOut,
+  AlertCircle,
+  PackagePlus,
+  User,
+  Coffee,
+  BookOpen,
+  History,
+  Building2,
+  Apple,
+  Landmark,
+  GitPullRequest,
+  Award,
+  Beaker,
+  PieChart,
+  GraduationCap,
+  ArrowRightLeft,
+  Leaf,
+  Stethoscope,
+  Search,
+  Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { canAccessMenuItem } from '../lib/access';
+import { normalizeRole, ROLES } from '../lib/roles';
 
 type LeafItem = {
   name: string;
@@ -135,6 +167,7 @@ const MENU_GROUPS: MenuGroupDef[] = [
       { name: 'Đối soát Công (Chốt sổ)', path: '/hr/attendance', icon: ClipboardList, adminOnly: true },
       { name: 'Tính lương cơ bản & OT', path: '/payroll', icon: Calculator, adminOnly: true },
       { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, adminOnly: true },
+      { name: 'Quỹ thưởng KPI (TL.04)', path: '/hr/kpi-bonus', icon: Wallet, adminOnly: true },
     ],
   },
   {
@@ -173,6 +206,18 @@ const MENU_GROUPS: MenuGroupDef[] = [
     ],
   },
 ];
+
+const ROLE_LABELS: Record<string, string> = {
+  [ROLES.ADMIN]: 'Quản trị viên',
+  [ROLES.MANAGER]: 'Quản lý',
+  [ROLES.FINANCE]: 'Kế toán / Tài chính',
+  [ROLES.WAREHOUSE]: 'Thủ kho',
+  [ROLES.CHEF]: 'Bếp / Sản xuất',
+  [ROLES.CASHIER]: 'Thu ngân',
+  [ROLES.QA]: 'QA / ATTP',
+  [ROLES.COURIER]: 'Giao nhận bệnh lý',
+  [ROLES.VIEWER]: 'Người xem',
+};
 
 type SidebarProps = { isOpen?: boolean; setIsOpen?: (open: boolean) => void };
 
@@ -229,8 +274,6 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
   const { role, user, signOut } = useAuth();
 
   const [userProfile, setUserProfile] = useState({ name: 'Đang tải...', roleLabel: '' });
-  const displayProfile = userProfile;
-
   const [search, setSearch] = useState('');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({});
@@ -262,16 +305,14 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
 
   useEffect(() => {
     const fetchUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        let roleLabel = 'Nhân viên';
-        if (role === 'ADMIN') roleLabel = 'Quản trị viên';
-        else if (role === 'CASHIER') roleLabel = 'Thu ngân';
-        else if (role === 'FINANCE') roleLabel = 'Kế toán';
-        else if (role === 'KETOAN') roleLabel = 'Kế toán trưởng';
-        else if (role === 'VIEWER') roleLabel = 'Người xem';
-
-        const displayName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'admin';
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser();
+      if (authUser) {
+        const canonicalRole = normalizeRole(role);
+        const roleLabel = ROLE_LABELS[canonicalRole] || 'Nhân viên';
+        const displayName =
+          authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'admin';
         setUserProfile({ name: displayName, roleLabel });
       }
     };
@@ -342,7 +383,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
             </div>
             <div>
               <h1 className="text-white font-bold text-sm leading-tight">HNM KITCHENOS</h1>
-              <p className="text-[10px] font-medium text-slate-400">Vận hành bếp & dịch vụ</p>
+              <p className="text-[10px] font-medium text-slate-400">Vận hành bếp &amp; dịch vụ</p>
             </div>
           </div>
         </div>
@@ -360,7 +401,10 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
           </div>
         </div>
 
-        <nav aria-label="Điều hướng chính" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
+        <nav
+          aria-label="Điều hướng chính"
+          className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3"
+        >
           {filteredGroups.length === 0 && (
             <div className="px-3 py-6 text-center text-xs text-slate-500">
               Không tìm thấy menu phù hợp
@@ -378,12 +422,18 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
                   className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
                 >
                   <span>{group.group}</span>
-                  {groupOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                  {groupOpen ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
                 </button>
 
                 <div
                   className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
-                    groupOpen ? 'grid-rows-[1fr] visible opacity-100' : 'grid-rows-[0fr] invisible opacity-0'
+                    groupOpen
+                      ? 'grid-rows-[1fr] visible opacity-100'
+                      : 'grid-rows-[0fr] invisible opacity-0'
                   }`}
                 >
                   <div className="min-h-0 overflow-hidden">
@@ -448,8 +498,12 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
               <User className="h-5 w-5" />
             </div>
             <div className="flex-1 overflow-hidden">
-              <div className="truncate text-sm font-bold capitalize text-white">{displayProfile.name}</div>
-              <div className="truncate text-[10px] font-semibold uppercase text-blue-400">{displayProfile.roleLabel}</div>
+              <div className="truncate text-sm font-bold capitalize text-white">
+                {userProfile.name}
+              </div>
+              <div className="truncate text-[10px] font-semibold uppercase text-blue-400">
+                {userProfile.roleLabel}
+              </div>
             </div>
           </div>
 

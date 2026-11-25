@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { ERPContext } from './erpContextValue';
 import { subscribeWithRetry } from '../lib/realtimeRetry';
@@ -22,7 +22,7 @@ const DEFAULT_INGREDIENT_PRICES = {
   cam_tuoi: { name: 'Cam tươi', price: 35000, unit: 'kg' },
   duong: { name: 'Đường cát', price: 22000, unit: 'kg' },
   da_vien: { name: 'Đá viên', price: 5000, unit: 'kg' },
-  canh: { name: 'Rau nấu canh', price: 15000, unit: 'kg' }
+  canh: { name: 'Rau nấu canh', price: 15000, unit: 'kg' },
 };
 
 export const ERPProvider = ({ children }) => {
@@ -30,90 +30,127 @@ export const ERPProvider = ({ children }) => {
   const [dishes, setDishes] = useState([]);
   const [batches, setBatches] = useState([]);
 
-  const fetchAllData = async () => {
+  const fetchAllData = useCallback(async () => {
     try {
-      const results = await Promise.allSettled([
-        supabase.from('ingredients').select('*').limit(500),
-        supabase.from('dishes').select('*').eq('status', 'ACTIVE').limit(500),
-        supabase.from('production_batches').select('*').eq('batch_date', new Date().toISOString().split('T')[0]).limit(100)
+      const today = new Date().toISOString().split('T')[0];
+      const [resIng, resDishes, resBatches] = await Promise.allSettled([
+        supabase
+          .from('hnm_ingredients')
+          .select('ingredient_id, item_name, standard_price, unit')
+          .limit(1000),
+        supabase
+          .from('hnm_dishes')
+          .select('*')
+          .eq('status', 'ACTIVE')
+          .limit(500),
+        supabase
+          .from('production_batches')
+          .select('*')
+          .eq('batch_date', today)
+          .limit(200),
       ]);
-
-      const [resIng, resDishes, resBatches] = results;
 
       if (resIng.status === 'fulfilled' && resIng.value.data) {
         const mappedPrices = {};
-        resIng.value.data.forEach(item => {
-          const key = item.ingredient_code || item.ingredient_id;
-          mappedPrices[key] = { name: item.item_name, price: item.standard_price, unit: item.unit };
+        resIng.value.data.forEach((item) => {
+          const key = item.ingredient_id;
+          if (!key) return;
+          mappedPrices[key] = {
+            name: item.item_name || key,
+            price: Number(item.standard_price) || 0,
+            unit: item.unit || 'kg',
+          };
         });
-        setIngredientPrices(prev => ({ ...prev, ...mappedPrices }));
+        setIngredientPrices((prev) => ({ ...prev, ...mappedPrices }));
       }
 
       if (resDishes.status === 'fulfilled' && resDishes.value.data) {
         setDishes(resDishes.value.data);
-      } else {
-        console.warn("Không tải được bảng dishes, có thể bảng trống hoặc thiếu cột.");
       }
 
       if (resBatches.status === 'fulfilled' && resBatches.value.data) {
         setBatches(resBatches.value.data);
       }
-
     } catch (err) {
-      console.error("Lỗi tải dữ liệu ERP toàn cục:", err);
+      console.error('Lỗi tải dữ liệu ERP toàn cục:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchAllData();
 
-    // THIẾT LẬP SUPABASE REALTIME (với auto-retry)
     const unsubscribe = subscribeWithRetry(
-      () => supabase.channel('erp-live-sync')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, () => fetchAllData())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'dishes' }, () => fetchAllData())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'production_batches' }, () => fetchAllData()),
+      () =>
+        supabase
+          .channel('erp-live-sync-v2')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'hnm_ingredients' },
+            () => fetchAllData()
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'hnm_dishes' },
+            () => fetchAllData()
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'production_batches' },
+            () => fetchAllData()
+          ),
       { label: 'ERP realtime', onReconnect: fetchAllData }
     );
 
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [fetchAllData]);
 
   const updateIngredientPrice = async (id, newPrice) => {
-    setIngredientPrices(prev => ({
+    const numericPrice = Number(newPrice) || 0;
+    setIngredientPrices((prev) => ({
       ...prev,
-      [id]: { ...prev[id], price: Number(newPrice) }
+      [id]: { ...prev[id], price: numericPrice },
     }));
-    await supabase.from('ingredients').update({ standard_price: Number(newPrice) }).eq('ingredient_code', id);
+    const { error } = await supabase
+      .from('hnm_ingredients')
+      .update({ standard_price: numericPrice })
+      .eq('ingredient_id', id);
+    if (error) {
+      console.error('Lỗi cập nhật giá hnm_ingredients:', error);
+    }
   };
 
-  const posMenu = React.useMemo(() => {
-    if (dishes.length === 0) return []; 
+  const posMenu = useMemo(() => {
+    if (dishes.length === 0) return [];
 
-    return dishes.map(dish => {
-      const deliveredBatches = batches.filter(b => b.dish_name === dish.name && b.status === 'DELIVERED');
+    return dishes.map((dish) => {
+      const dishName = dish.dish_name || dish.name || '';
+      const deliveredBatches = batches.filter(
+        (b) => b.dish_name === dishName && b.status === 'DELIVERED'
+      );
       const totalStock = deliveredBatches.reduce((sum, b) => sum + (b.delivered_qty || 0), 0);
 
       return {
-        id: dish.id,
-        name: dish.name,
-        price: dish.selling_price,
+        id: dish.id || dish.dish_id,
+        name: dishName,
+        price: Number(dish.standard_price ?? dish.selling_price ?? 0),
         cat: dish.category,
         stock: totalStock,
-        keywords: dish.name.toLowerCase() 
+        keywords: dishName.toLowerCase(),
       };
     });
   }, [dishes, batches]);
 
   return (
-    <ERPContext.Provider value={{ 
-      ingredientPrices, 
-      updateIngredientPrice, 
-      posMenu, 
-      refreshAll: fetchAllData 
-    }}>
+    <ERPContext.Provider
+      value={{
+        ingredientPrices,
+        updateIngredientPrice,
+        posMenu,
+        refreshAll: fetchAllData,
+      }}
+    >
       {children}
     </ERPContext.Provider>
   );

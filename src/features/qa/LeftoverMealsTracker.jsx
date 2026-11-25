@@ -1,1174 +1,542 @@
-import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Scale, Camera, Image as ImageIcon, CheckCircle2, Building2, Clock, UserCheck, FileImage,
-  Send, ZoomIn, X, LogOut, ClipboardList, Layers, Sparkles, Trash2
+  Scale,
+  Search,
+  RefreshCw,
+  CheckCircle2,
+  Trash2,
+  Download,
+  Smartphone,
+  FileImage,
+  X,
+  Clock,
+  Calendar,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-
-const STAFF_PROFILES = [
-  {
-    name: 'Nguyễn Nụ',
-    roleTitle: 'CSKH – Cân thực phẩm',
-    defaultStream: 'TYPE_1_CANTEEN',
-    defaultFloor: 'FLOOR_2',
-    defaultRecipient: 'ACCOUNTING_AND_ALL',
-  },
-  {
-    name: 'Nguyễn Hằng',
-    roleTitle: 'QC – Bệnh lý',
-    defaultStream: 'TYPE_3_THERAPEUTIC',
-    defaultFloor: 'WARD_3_TOP',
-    defaultRecipient: 'ACCOUNTING_AND_ALL',
-  },
-];
-
-const STREAM_OPTIONS = [
-  {
-    code: 'TYPE_1_CANTEEN',
-    shortLabel: 'Loại 1: Căng tin T2/T4',
-    label: 'Loại 1 – Thực phẩm không bán hết & khách ăn thừa (Tầng 2, Tầng 4)',
-  },
-  {
-    code: 'TYPE_2_VEGETARIAN',
-    shortLabel: 'Loại 2: Đồ chay T4',
-    label: 'Loại 2 – Thức ăn thừa Tổ bán đồ chay (Cơm, Phở, Cháo – Tầng 4)',
-  },
-  {
-    code: 'TYPE_3_THERAPEUTIC',
-    shortLabel: 'Loại 3: Bệnh lý',
-    label: 'Loại 3 – Thức ăn thừa Bệnh lý (03 khoa nhiều suất / BN / Hủy–Nấu dư)',
-  },
-];
-
-const AREA_OPTIONS_BY_STREAM = {
-  TYPE_1_CANTEEN: [
-    { code: 'FLOOR_2', label: 'Tầng 2 (Căng tin / Quầy bán hàng)' },
-    { code: 'FLOOR_4', label: 'Tầng 4 (Căng tin / Quầy bán hàng)' },
-  ],
-  TYPE_2_VEGETARIAN: [
-    { code: 'FLOOR_4_VEG', label: 'Tầng 4 – Tổ bán đồ chay (Cơm / Phở / Cháo)' },
-    { code: 'FLOOR_2_VEG', label: 'Tầng 2 – Quầy chay (nếu phát sinh)' },
-  ],
-  TYPE_3_THERAPEUTIC: [
-    { code: 'WARD_3_TOP', label: '03 khoa nội trú nhiều suất nhất (Theo KDDLS)' },
-    { code: 'WARD_OTHER', label: 'Khoa nội trú / Bếp B1 khác' },
-  ],
-};
-
-const MEAL_SESSION_OPTIONS = [
-  { sessionCode: 'MORNING_MAIN', label: 'Sáng' },
-  { sessionCode: 'LUNCH_MAIN', label: 'Trưa' },
-  { sessionCode: 'DINNER_MAIN', label: 'Tối / Chiều' },
-  { sessionCode: 'SNACK_SUB', label: 'Phụ' },
-];
-
-const CATEGORIES_BY_STREAM = {
-  TYPE_1_CANTEEN: [
-    { code: 'UNSOLD_BY_DISH', label: 'Thực phẩm không bán hết (chia rõ món)' },
-    { code: 'CUSTOMER_MIXED', label: 'Thức ăn thừa của khách (hỗn độn)' },
-    { code: 'RICE', label: 'Cơm trắng dư (quầy)' },
-    { code: 'SAVORY_DISH', label: 'Món mặn dư (quầy)' },
-    { code: 'SOUP_BROTH', label: 'Canh / Nước dùng dư (quầy)' },
-  ],
-  TYPE_2_VEGETARIAN: [
-    { code: 'VEG_RICE_UNSOLD', label: 'Cơm chay chưa bán hết (Tầng 4)' },
-    { code: 'VEG_PHO_UNSOLD', label: 'Phở chay chưa bán hết (Tầng 4)' },
-    { code: 'VEG_PORRIDGE_UNSOLD', label: 'Cháo chay chưa bán hết (Tầng 4)' },
-    { code: 'VEG_DISH_UNSOLD', label: 'Món chay khác chưa bán hết (Tầng 4)' },
-    { code: 'VEG_CUSTOMER_LEFTOVER', label: 'Thức ăn chay khách ăn thừa (hỗn độn)' },
-  ],
-  TYPE_3_THERAPEUTIC: [
-    { code: 'THERAPEUTIC_UNKNOWN_SPLIT', label: 'Thừa bệnh lý (chưa rõ thừa BN hay hủy/nấu dư)' },
-    { code: 'PATIENT_TRAY_LEFTOVER', label: 'Thức ăn thừa của bệnh nhân (khay thu hồi)' },
-    { code: 'CANCELLED_OR_OVERCOOKED', label: 'Thừa do bệnh nhân hủy / bếp nấu dư' },
-  ],
-};
-
-// Map mã chi tiết về 5 mã chuẩn của DB phòng trường hợp DB chưa chạy ALTER CONSTRAINT
-const DB_SAFE_CATEGORY_MAP = {
-  UNSOLD_BY_DISH: 'UNSOLD_PORTION',
-  CUSTOMER_MIXED: 'CUSTOMER_RETURN',
-  RICE: 'RICE',
-  SAVORY_DISH: 'SAVORY_DISH',
-  SOUP_BROTH: 'SOUP_BROTH',
-  VEG_RICE_UNSOLD: 'UNSOLD_PORTION',
-  VEG_PHO_UNSOLD: 'UNSOLD_PORTION',
-  VEG_PORRIDGE_UNSOLD: 'UNSOLD_PORTION',
-  VEG_DISH_UNSOLD: 'UNSOLD_PORTION',
-  VEG_CUSTOMER_LEFTOVER: 'CUSTOMER_RETURN',
-  THERAPEUTIC_UNKNOWN_SPLIT: 'CUSTOMER_RETURN',
-  PATIENT_TRAY_LEFTOVER: 'CUSTOMER_RETURN',
-  CANCELLED_OR_OVERCOOKED: 'UNSOLD_PORTION',
-};
-
-const THERAPEUTIC_ORIGIN_OPTIONS = [
-  { code: 'UNSPECIFIED', label: 'Chưa rõ / Đang phân loại lại' },
-  { code: 'PATIENT_LEFTOVER', label: 'Thừa của bệnh nhân (thu hồi khay)' },
-  { code: 'KITCHEN_OVERCOOK_OR_CANCEL', label: 'Thừa do bếp nấu dư hoặc bệnh nhân hủy' },
-];
-
-const RECIPIENT_OPTIONS = [
-  {
-    code: 'ACCOUNTING_AND_ALL',
-    label: 'Phòng Kế toán + BQLDA + Bếp B1 + QA',
-    detail: 'Đồng bộ Kế toán, trình TQLĐ duyệt & gửi KDDLS',
-  },
-  {
-    code: 'ALL_STAKEHOLDERS',
-    label: 'Bếp trưởng B1 + QA + Tổng Quản lý',
-    detail: 'Gửi tới Bếp trưởng/Bếp B1, Bộ phận QA và Tổng Quản lý',
-  },
-  {
-    code: 'KITCHEN_AND_QA',
-    label: 'Bếp trưởng B1 & Bộ phận QA',
-    detail: 'Gửi tới Bếp trưởng/Bếp B1 và Bộ phận QA',
-  },
-];
-
-const DEFAULT_DRIVE_WEBHOOK_URL =
-  'https://script.google.com/macros/s/AKfycbyXK0AUlfLmDz_AZTnq4F9mjJVJ2KNP2N-4bxHkMvMg9eyomXZh5jnZx_gR_-69DfeQ/exec';
-const GOOGLE_DRIVE_WEBHOOK_URL =
-  import.meta.env.VITE_GOOGLE_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK_URL;
-
-const FLOOR_STORAGE_KEY = 'hnm_leftover_mobile_floor_v2';
-const STREAM_STORAGE_KEY = 'hnm_leftover_mobile_stream_v2';
-const REPORTER_STORAGE_KEY = 'hnm_leftover_mobile_reporter_v2';
+import { isAdminRole, normalizeRole, ROLES } from '../../lib/roles';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
-
-const detectNearestMealSession = () => {
-  const h = new Date().getHours();
-  if (h < 9) return 'MORNING_MAIN';
-  if (h < 14) return 'LUNCH_MAIN';
-  if (h < 16) return 'SNACK_SUB';
-  return 'DINNER_MAIN';
+const daysAgoIso = (days) => {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString().slice(0, 10);
 };
-
 const roundToTenth = (num) => Math.round((Number(num) || 0) * 10) / 10;
 
-const buildDateFolderPath = (isoDateStr) => {
-  const parts = String(isoDateStr || todayIso()).split('-');
-  const yyyy = parts[0] || String(new Date().getFullYear());
-  const mm = parts[1] || String(new Date().getMonth() + 1).padStart(2, '0');
-  const dd = parts[2] || String(new Date().getDate()).padStart(2, '0');
-  return `${yyyy}/${mm}/${dd}`;
+const SESSION_LABELS = {
+  MORNING_MAIN: 'Sáng',
+  LUNCH_MAIN: 'Trưa',
+  DINNER_MAIN: 'Tối / Chiều',
+  SNACK_SUB: 'Phụ',
 };
 
-const buildStorageSafeFileName = ({ areaCode, weightKg, reporter, timeStr, ext }) => {
-  const areaTag = String(areaCode || 'AREA').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const safeReporter = String(reporter || 'NhanVien')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .replace(/[^a-zA-Z0-9_-]/g, '_');
-  const safeTime = String(timeStr || '').replace(/[:]/g, 'h');
-  return `${areaTag}_${weightKg}kg_${safeReporter}_${safeTime}.${ext}`;
+const FLOOR_LABELS = {
+  FLOOR_2: 'Tầng 2 (Căng tin)',
+  FLOOR_4: 'Tầng 4 (Căng tin)',
+  ALL_FLOORS: 'Gộp Tầng 2 + Tầng 4',
+  FLOOR_4_VEG: 'Tầng 4 – Tổ Chay',
+  FLOOR_2_VEG: 'Tầng 2 – Quầy Chay',
+  WARD_3_TOP: '03 khoa nhiều suất nhất',
+  WARD_OTHER: 'Khoa nội trú / Bếp B1',
 };
 
-const buildDriveReadableFileName = ({ areaCode, streamCode, weightKg, dishNote, reporter, timeStr, ext }) => {
-  const streamTag =
-    streamCode === 'TYPE_2_VEGETARIAN'
-      ? 'Loai2_ChayT4'
-      : streamCode === 'TYPE_3_THERAPEUTIC'
-        ? 'Loai3_BenhLy'
-        : 'Loai1_CangTin';
-  const areaTag = String(areaCode || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  const cleanDish = String(dishNote || 'ThucAnThua')
-    .trim()
-    .replace(/[\/:*?"<>|]+/g, '')
-    .replace(/\s+/g, ' ')
-    .slice(0, 40);
-  const cleanReporter = String(reporter || 'NhanVien')
-    .trim()
-    .replace(/[\/:*?"<>|]+/g, '')
-    .replace(/\s+/g, ' ');
-  const hhmm = String(timeStr || '')
-    .split(':')
-    .slice(0, 2)
-    .join('h');
-  return `${streamTag}${areaTag ? `_${areaTag}` : ''} - ${weightKg}kg - ${cleanDish} - ${cleanReporter} (${hhmm}).${ext}`;
+const CATEGORY_LABELS = {
+  RICE: 'Cơm trắng dư',
+  SAVORY_DISH: 'Món mặn dư',
+  SOUP_BROTH: 'Canh / Nước dùng dư',
+  UNSOLD_PORTION: 'Không bán hết / Nấu dư',
+  CUSTOMER_RETURN: 'Khách / BN ăn thừa',
 };
 
-const prepareImageForUpload = async (file) => {
-  if (!file || !file.type?.startsWith('image/')) {
-    return { uploadFile: file, ext: 'jpg', mimeType: file?.type || 'image/jpeg' };
+const inferStreamFromRow = (item) => {
+  const noteStr = String(item?.notes || '');
+  if (noteStr.includes('Loại 2') || String(item?.floor_code || '').includes('VEG')) {
+    return 'TYPE_2_VEGETARIAN';
   }
+  if (noteStr.includes('Loại 3') || String(item?.floor_code || '').startsWith('WARD')) {
+    return 'TYPE_3_THERAPEUTIC';
+  }
+  return 'TYPE_1_CANTEEN';
+};
+
+const STREAM_LABELS = {
+  TYPE_1_CANTEEN: 'Loại 1: Căng tin T2/T4',
+  TYPE_2_VEGETARIAN: 'Loại 2: Đồ chay T4',
+  TYPE_3_THERAPEUTIC: 'Loại 3: Bệnh lý',
+};
+
+const extractStoragePath = (urlStr) => {
+  if (!urlStr) return '';
   try {
-    const imgUrl = URL.createObjectURL(file);
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = reject;
-      el.src = imgUrl;
-    });
-
-    const maxSide = 1440;
-    let { width, height } = img;
-    if (width > maxSide || height > maxSide) {
-      if (width >= height) {
-        height = Math.round((height * maxSide) / width);
-        width = maxSide;
-      } else {
-        width = Math.round((width * maxSide) / height);
-        height = maxSide;
-      }
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0, width, height);
-    URL.revokeObjectURL(imgUrl);
-
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
-    );
-    if (blob && blob.size > 0 && blob.size < file.size) {
-      const compressedFile = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), {
-        type: 'image/jpeg',
-      });
-      return { uploadFile: compressedFile, ext: 'jpg', mimeType: 'image/jpeg' };
-    }
+    const m = String(urlStr).match(/\/qa_evidences\/([^?]+)/);
+    return m?.[1] ? decodeURIComponent(m[1]) : '';
   } catch {
-    // Fallback dùng file gốc
+    return '';
   }
-
-  const rawExt = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  return { uploadFile: file, ext: rawExt, mimeType: file.type || 'image/jpeg' };
 };
 
-const fileToBase64 = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = (err) => reject(err);
-    reader.readAsDataURL(file);
-  });
+export default function LeftoverMealsTracker() {
+  const { role } = useAuth();
+  const userRole = normalizeRole(role);
+  const canReview =
+    isAdminRole(role) || userRole === ROLES.MANAGER || userRole === ROLES.QA || userRole === ROLES.FINANCE;
 
-const uploadToGoogleDriveWebhook = async ({
-  file,
-  fileName,
-  reportDate,
-  submitTime,
-  streamType,
-  streamLabel,
-  floorCode,
-  floorLabel,
-  mealSessionLabel,
-  leftoverCategory,
-  categoryLabel,
-  subReasonLabel,
-  wardName,
-  tareKg,
-  grossKg,
-  dishNote,
-  weightKg,
-  reportedBy,
-  recipientLabel,
-  durationSec,
-}) => {
-  if (!GOOGLE_DRIVE_WEBHOOK_URL || !file) return { synced: false, fileUrl: '' };
-  const base64Data = await fileToBase64(file);
-  await fetch(GOOGLE_DRIVE_WEBHOOK_URL, {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      base64Data,
-      mimeType: file.type || 'image/jpeg',
-      fileName,
-      reportDate,
-      submitTime,
-      streamType,
-      streamLabel,
-      floorCode,
-      floorLabel,
-      mealSessionLabel,
-      leftoverCategory,
-      categoryLabel,
-      subReasonLabel,
-      wardName,
-      tareKg,
-      grossKg,
-      dishNote,
-      weightKg,
-      reportedBy,
-      recipientLabel,
-      durationSec,
-    }),
-  });
-  return { synced: true, fileUrl: '' };
-};
+  const [fromDate, setFromDate] = useState(() => daysAgoIso(6));
+  const [toDate, setToDate] = useState(() => todayIso());
+  const [streamFilter, setStreamFilter] = useState('ALL');
+  const [sessionFilter, setSessionFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
 
-export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2' }) {
-  const auth = useAuth?.() || {};
-  const user = auth?.user || null;
-  const signOut = auth?.signOut;
-
-  const cameraInputRef = useRef(null);
-  const galleryInputRef = useRef(null);
-  const formOpenedAtRef = useRef(Date.now());
-  const [lastSubmitSummary, setLastSubmitSummary] = useState('');
-
-  const [reportDate, setReportDate] = useState(() => todayIso());
-
-  const [reportedBy, setReportedBy] = useState(() => {
-    try {
-      const saved = localStorage.getItem(REPORTER_STORAGE_KEY);
-      if (saved === 'Nguyễn Hằng' || saved === 'Nguyễn Nụ') return saved;
-      return 'Nguyễn Nụ';
-    } catch {
-      return 'Nguyễn Nụ';
-    }
-  });
-
-  const [streamType, setStreamType] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STREAM_STORAGE_KEY);
-      if (saved === 'TYPE_1_CANTEEN' || saved === 'TYPE_2_VEGETARIAN' || saved === 'TYPE_3_THERAPEUTIC') {
-        return saved;
-      }
-      return reportedBy === 'Nguyễn Hằng' ? 'TYPE_3_THERAPEUTIC' : 'TYPE_1_CANTEEN';
-    } catch {
-      return 'TYPE_1_CANTEEN';
-    }
-  });
-
-  const [floorCode, setFloorCode] = useState(() => {
-    try {
-      const saved = localStorage.getItem(FLOOR_STORAGE_KEY);
-      if (saved) return saved;
-      return streamType === 'TYPE_3_THERAPEUTIC'
-        ? 'WARD_3_TOP'
-        : streamType === 'TYPE_2_VEGETARIAN'
-          ? 'FLOOR_4_VEG'
-          : (defaultFloor === 'FLOOR_4' ? 'FLOOR_4' : 'FLOOR_2');
-    } catch {
-      return 'FLOOR_2';
-    }
-  });
-
-  const [mealSession, setMealSession] = useState(() => detectNearestMealSession());
-  const [leftoverCategory, setLeftoverCategory] = useState(() =>
-    CATEGORIES_BY_STREAM[streamType]?.[0]?.code || 'UNSOLD_BY_DISH'
-  );
-  const [therapeuticOrigin, setTherapeuticOrigin] = useState('UNSPECIFIED');
-  const [wardName, setWardName] = useState('');
-  const [tareKg, setTareKg] = useState('0');
-  const [weightKg, setWeightKg] = useState('');
-  const [notes, setNotes] = useState('');
-  const [evidenceFile, setEvidenceFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [recipientCode, setRecipientCode] = useState('ACCOUNTING_AND_ALL');
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
   const [zoomImageUrl, setZoomImageUrl] = useState('');
 
-  const [myTodayRecords, setMyTodayRecords] = useState([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [activeStreamFilter, setActiveStreamFilter] = useState('ALL');
-  const [deletingId, setDeletingId] = useState('');
-
-  const extractStoragePathFromUrl = (urlStr) => {
-    if (!urlStr) return '';
-    try {
-      const m = String(urlStr).match(/\/qa_evidences\/([^?]+)/);
-      if (m && m[1]) {
-        return decodeURIComponent(m[1]);
-      }
-    } catch {
-      // ignore parse errors
-    }
-    return '';
-  };
-
-  const handleDeleteRecord = async (item) => {
-    if (!item?.id || deletingId) return;
-    const confirmed = window.confirm(
-      `Xóa phiếu cân ${Number(item.weight_kg || 0).toFixed(1)} kg của ${item.reported_by || 'nhân sự'} và xóa ảnh trên máy chủ?`
-    );
-    if (!confirmed) return;
-
-    setDeletingId(item.id);
-    try {
-      const storagePath = extractStoragePathFromUrl(item.evidence_url);
-      if (storagePath) {
-        await supabase.storage.from('qa_evidences').remove([storagePath]);
-      }
-      const { error } = await supabase
-        .from('hnm_leftover_meals')
-        .delete()
-        .eq('id', item.id);
-      if (error) throw error;
-
-      toast.success('Đã xóa phiếu & ảnh trên máy chủ.');
-      await fetchTodaySubmissions();
-    } catch (err) {
-      toast.error('Lỗi khi xóa phiếu: ' + (err?.message || 'Không xác định'));
-    } finally {
-      setDeletingId('');
-    }
-  };
-
-  const persistPrefs = (nextReporter, nextStream, nextArea) => {
-    try {
-      if (nextReporter) localStorage.setItem(REPORTER_STORAGE_KEY, nextReporter);
-      if (nextStream) localStorage.setItem(STREAM_STORAGE_KEY, nextStream);
-      if (nextArea) localStorage.setItem(FLOOR_STORAGE_KEY, nextArea);
-    } catch {
-      // ignore storage errors
-    }
-  };
-
-  const handleReporterSelectChange = (nextName) => {
-    setReportedBy(nextName);
-    const prof = STAFF_PROFILES.find((p) => p.name === nextName);
-    if (prof) {
-      const nextStream = prof.defaultStream;
-      const nextArea = prof.defaultFloor;
-      const nextCat = CATEGORIES_BY_STREAM[nextStream]?.[0]?.code || 'UNSOLD_BY_DISH';
-      setStreamType(nextStream);
-      setFloorCode(nextArea);
-      setLeftoverCategory(nextCat);
-      persistPrefs(nextName, nextStream, nextArea);
-    }
-  };
-
-  const handleStreamChange = (nextStream) => {
-    setStreamType(nextStream);
-    const areas = AREA_OPTIONS_BY_STREAM[nextStream] || [];
-    const nextArea = areas[0]?.code || 'FLOOR_2';
-    const nextCat = CATEGORIES_BY_STREAM[nextStream]?.[0]?.code || 'UNSOLD_BY_DISH';
-    setFloorCode(nextArea);
-    setLeftoverCategory(nextCat);
-    persistPrefs(reportedBy, nextStream, nextArea);
-  };
-
-  const handleFloorChange = (nextArea) => {
-    setFloorCode(nextArea);
-    persistPrefs(reportedBy, streamType, nextArea);
-  };
-
-  useEffect(() => {
-    if (!evidenceFile) {
-      setPreviewUrl('');
-      return;
-    }
-    const url = URL.createObjectURL(evidenceFile);
-    setPreviewUrl(url);
-    formOpenedAtRef.current = Date.now();
-    return () => URL.revokeObjectURL(url);
-  }, [evidenceFile]);
-
-  const fetchTodaySubmissions = useCallback(async () => {
+  const fetchRecords = useCallback(async () => {
+    setLoading(true);
     try {
       const { data, error } = await supabase
         .from('hnm_leftover_meals')
-        .select('id, floor_code, meal_session, leftover_category, weight_kg, reported_by, notes, evidence_url, status, created_at')
-        .eq('report_date', reportDate)
+        .select('*')
+        .gte('report_date', fromDate)
+        .lte('report_date', toDate)
+        .order('report_date', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(25);
+        .limit(500);
       if (error) throw error;
-      setMyTodayRecords(data || []);
+      setRecords(data || []);
     } catch (err) {
-      console.error('Lỗi tải lịch sử hôm nay:', err);
+      toast.error('Lỗi tải dữ liệu thức ăn thừa: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setLoading(false);
     }
-  }, [reportDate]);
+  }, [fromDate, toDate]);
 
   useEffect(() => {
-    fetchTodaySubmissions();
-  }, [fetchTodaySubmissions]);
+    fetchRecords();
+  }, [fetchRecords]);
 
-  const inferStreamFromRow = (item) => {
-    const noteStr = String(item?.notes || '');
-    if (noteStr.includes('[LUỒNG: Loại 2') || String(item?.floor_code || '').includes('VEG')) {
-      return 'TYPE_2_VEGETARIAN';
-    }
-    if (noteStr.includes('[LUỒNG: Loại 3') || String(item?.floor_code || '').startsWith('WARD')) {
-      return 'TYPE_3_THERAPEUTIC';
-    }
-    return 'TYPE_1_CANTEEN';
-  };
-
-  const getStreamShortLabel = (code) =>
-    STREAM_OPTIONS.find((s) => s.code === code)?.shortLabel || 'Loại 1: Căng tin T2/T4';
-
-  const getCategoryLabel = (code) => {
-    for (const list of Object.values(CATEGORIES_BY_STREAM)) {
-      const found = list.find((c) => c.code === code);
-      if (found) return found.label;
-    }
-    const legacy = {
-      RICE: 'Cơm trắng dư',
-      SAVORY_DISH: 'Món mặn dư',
-      SOUP_BROTH: 'Canh / Nước dùng dư',
-      UNSOLD_PORTION: 'Thực phẩm chưa bán hết (chia rõ món)',
-      CUSTOMER_RETURN: 'Thức ăn thừa của khách (hỗn độn)',
-    };
-    return legacy[code] || code;
-  };
-
-  const getFloorShortLabel = (code) => {
-    for (const list of Object.values(AREA_OPTIONS_BY_STREAM)) {
-      const found = list.find((a) => a.code === code);
-      if (found) return found.label;
-    }
-    if (code === 'FLOOR_4') return 'Tầng 4 (Căng tin)';
-    if (code === 'FLOOR_2') return 'Tầng 2 (Căng tin)';
-    return code || 'Khu vực';
-  };
-
-  const getSessionShortLabel = (code) =>
-    MEAL_SESSION_OPTIONS.find((s) => s.sessionCode === code)?.label || 'Tối / Chiều';
-
-  const getRecipientInfo = (code) =>
-    RECIPIENT_OPTIONS.find((r) => r.code === code) || RECIPIENT_OPTIONS[0];
-
-  const handleFilePicked = (e) => {
-    const picked = e.target.files?.[0] || null;
-    if (picked) {
-      setEvidenceFile(picked);
-    }
-    e.target.value = '';
-  };
-
-  const parsedNetWeight = useMemo(() => {
-    const gross = Number(String(weightKg || '').replace(',', '.'));
-    const tare = Number(String(tareKg || '0').replace(',', '.'));
-    if (Number.isNaN(gross) || gross <= 0) return 0;
-    const cleanTare = Number.isNaN(tare) || tare < 0 ? 0 : tare;
-    return roundToTenth(Math.max(0, gross - cleanTare));
-  }, [weightKg, tareKg]);
-
-  const uploadEvidenceImage = async ({
-    finalReporter,
-    submitTimeStr,
-    netWeight,
-    grossWeight,
-    tareWeight,
-    cleanDishNote,
-    subReasonLabel,
-    recipientLabel,
-    durationSec,
-  }) => {
-    if (!evidenceFile) return { url: '', drivePath: '', driveSynced: false };
-    const { uploadFile, ext, mimeType } = await prepareImageForUpload(evidenceFile);
-    const dateFolder = buildDateFolderPath(reportDate);
-
-    const storageFileName = buildStorageSafeFileName({
-      areaCode: floorCode,
-      weightKg: netWeight,
-      reporter: finalReporter,
-      timeStr: submitTimeStr,
-      ext,
+  const filteredRecords = useMemo(() => {
+    const kw = searchTerm.trim().toLowerCase();
+    return records.filter((item) => {
+      if (streamFilter !== 'ALL' && inferStreamFromRow(item) !== streamFilter) return false;
+      if (sessionFilter !== 'ALL' && item.meal_session !== sessionFilter) return false;
+      if (statusFilter !== 'ALL' && (item.status || 'SUBMITTED') !== statusFilter) return false;
+      if (!kw) return true;
+      return (
+        String(item.reported_by || '').toLowerCase().includes(kw) ||
+        String(item.notes || '').toLowerCase().includes(kw) ||
+        String(item.floor_code || '').toLowerCase().includes(kw)
+      );
     });
+  }, [records, streamFilter, sessionFilter, statusFilter, searchTerm]);
 
-    const driveFileName = buildDriveReadableFileName({
-      areaCode: floorCode,
-      streamCode: streamType,
-      weightKg: netWeight,
-      dishNote: cleanDishNote,
-      reporter: finalReporter,
-      timeStr: submitTimeStr,
-      ext,
-    });
-
-    const storagePath = `leftover-meals/${dateFolder}/${storageFileName}`;
-    const driveRelativePath = `${dateFolder}/${driveFileName}`;
-
-    const { error: upErr } = await supabase.storage
-      .from('qa_evidences')
-      .upload(storagePath, uploadFile, { contentType: mimeType, upsert: true });
-
-    if (upErr) {
-      throw new Error('Không tải được ảnh lên máy chủ: ' + upErr.message);
-    }
-
-    const { data: signedData } = await supabase.storage
-      .from('qa_evidences')
-      .createSignedUrl(storagePath, 60 * 60 * 24 * 30);
-
-    const finalUrl =
-      signedData?.signedUrl ||
-      supabase.storage.from('qa_evidences').getPublicUrl(storagePath)?.data?.publicUrl ||
-      '';
-
-    let driveSynced = false;
-    if (GOOGLE_DRIVE_WEBHOOK_URL) {
-      const driveRes = await uploadToGoogleDriveWebhook({
-        file: uploadFile,
-        fileName: driveFileName,
-        reportDate,
-        submitTime: submitTimeStr,
-        streamType,
-        streamLabel: getStreamShortLabel(streamType),
-        floorCode,
-        floorLabel: getFloorShortLabel(floorCode),
-        mealSessionLabel: getSessionShortLabel(mealSession),
-        leftoverCategory,
-        categoryLabel: getCategoryLabel(leftoverCategory),
-        subReasonLabel,
-        wardName: wardName.trim(),
-        tareKg: tareWeight,
-        grossKg: grossWeight,
-        dishNote: cleanDishNote,
-        weightKg: netWeight,
-        reportedBy: finalReporter,
-        recipientLabel,
-        durationSec,
-      });
-      driveSynced = driveRes.synced;
-    }
-
-    return { url: finalUrl, drivePath: driveRelativePath, driveSynced };
-  };
-
-  const notifyTelegramSummary = async (payload, submitTimeStr, durationSec, drivePath, metaInfo) => {
-    const recInfo = getRecipientInfo(recipientCode);
-    const msg =
-      `*[BÁO CÁO CƠM & THỨC ĂN THỪA]*\n` +
-      `📌 *Luồng:* ${getStreamShortLabel(streamType)}\n` +
-      `🏢 *Khu vực:* ${getFloorShortLabel(payload.floor_code)}${metaInfo.wardText ? ` (${metaInfo.wardText})` : ''} · *Bữa:* ${getSessionShortLabel(mealSession)}\n` +
-      `⚖️ *Thực dư:* *${payload.weight_kg} kg* (Cân: ${metaInfo.grossWeight} kg · Bì: ${metaInfo.tareWeight} kg) · *${getCategoryLabel(leftoverCategory)}*\n` +
-      (streamType === 'TYPE_3_THERAPEUTIC' ? `🩺 *Phân định BL:* ${metaInfo.subReasonLabel}\n` : '') +
-      `👤 *Người gửi:* ${payload.reported_by} · *Lúc:* ${submitTimeStr} (${durationSec}s)\n` +
-      `📨 *Nơi nhận:* ${recInfo.label}\n` +
-      (drivePath ? `📁 *Lưu Drive:* \`${drivePath}\`\n` : '') +
-      `📝 *Món / Ghi chú:* ${metaInfo.cleanDishNote}\n`;
-
-    await sendTelegramMessage(msg);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const rawGross = Number(String(weightKg).replace(',', '.'));
-    const rawTare = Number(String(tareKg || '0').replace(',', '.'));
-    const cleanTare = Number.isNaN(rawTare) || rawTare < 0 ? 0 : roundToTenth(rawTare);
-
-    if (Number.isNaN(rawGross) || rawGross <= 0) {
-      toast.warning('Vui lòng nhập số cân thực tế (kg) lớn hơn 0.');
-      return;
-    }
-    const fixedGross = roundToTenth(rawGross);
-    const fixedNet = roundToTenth(Math.max(0, fixedGross - cleanTare));
-    if (fixedNet <= 0) {
-      toast.warning('Khối lượng sau trừ bì phải lớn hơn 0 kg. Kiểm tra lại số cân và bì khay.');
-      return;
-    }
-
-    const cleanDishNote = notes.trim();
-    if (!cleanDishNote) {
-      toast.warning('Vui lòng nhập tên món / ghi chú chi tiết để bếp & kế toán đối soát.');
-      return;
-    }
-    if (!evidenceFile) {
-      toast.warning('Vui lòng chụp ảnh mới hoặc chọn ảnh mặt cân minh chứng.');
-      return;
-    }
-    const finalReporter = (reportedBy || '').trim();
-    if (!finalReporter) {
-      toast.warning('Vui lòng chọn Nguyễn Nụ hoặc Nguyễn Hằng.');
-      return;
-    }
-
-    const cleanWard = wardName.trim();
-    const originObj = THERAPEUTIC_ORIGIN_OPTIONS.find((o) => o.code === therapeuticOrigin) || THERAPEUTIC_ORIGIN_OPTIONS[0];
-    const subReasonLabel = streamType === 'TYPE_3_THERAPEUTIC' ? originObj.label : '';
-    const detailedCategoryLabel = getCategoryLabel(leftoverCategory);
-
-    const nowObj = new Date();
-    const submitTimeStr = nowObj.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const submitDateStr = nowObj.toLocaleDateString('vi-VN');
-    const durationSec = Math.max(1, Math.round((Date.now() - formOpenedAtRef.current) / 1000));
-    const recInfo = getRecipientInfo(recipientCode);
-
-    setSubmitting(true);
-    try {
-      const { url: uploadedUrl, drivePath, driveSynced } = await uploadEvidenceImage({
-        finalReporter,
-        submitTimeStr,
-        netWeight: fixedNet,
-        grossWeight: fixedGross,
-        tareWeight: cleanTare,
-        cleanDishNote,
-        subReasonLabel,
-        recipientLabel: recInfo.label,
-        durationSec,
-      });
-
-      const driveStatusText = drivePath
-        ? (driveSynced ? ` | Drive: ${drivePath}` : ` | Storage: ${drivePath}`)
-        : '';
-
-      const extraParts = [
-        `Loại chi tiết: ${detailedCategoryLabel}`,
-        `Bữa: ${getSessionShortLabel(mealSession)}`,
-        `Cân: ${fixedGross}kg - Bì: ${cleanTare}kg`,
-        cleanWard ? `Khoa: ${cleanWard}` : '',
-        subReasonLabel ? `BL: ${subReasonLabel}` : '',
-      ].filter(Boolean);
-
-      const historyTag = `[LUỒNG: ${getStreamShortLabel(streamType)} | ${extraParts.join(' | ')} | Người gửi: ${finalReporter} | Lúc: ${submitDateStr} ${submitTimeStr} | ${durationSec}s | Nơi nhận: ${recInfo.label}${driveStatusText}]`;
-      const mergedNotes = `${cleanDishNote} ${historyTag}`;
-
-      const safeDbCategory = DB_SAFE_CATEGORY_MAP[leftoverCategory] || 'UNSOLD_PORTION';
-      const safeDbSession = 'DINNER_MAIN';
-
-      const payload = {
-        report_date: reportDate,
-        floor_code: floorCode,
-        meal_session: safeDbSession,
-        leftover_category: safeDbCategory,
-        weight_kg: fixedNet,
-        reported_by: finalReporter,
-        notes: mergedNotes,
-        evidence_url: uploadedUrl,
-        status: 'SUBMITTED',
-      };
-
-      const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
-      if (error) throw error;
-
-      await notifyTelegramSummary(payload, submitTimeStr, durationSec, drivePath, {
-        cleanDishNote,
-        grossWeight: fixedGross,
-        tareWeight: cleanTare,
-        wardText: cleanWard,
-        subReasonLabel,
-      });
-
-      const summary = `${finalReporter} · ${fixedNet} kg (${getStreamShortLabel(streamType)}) lúc ${submitTimeStr}`;
-      setLastSubmitSummary(summary);
-      toast.success('Đã gửi báo cáo & đồng bộ dữ liệu thành công!');
-      setWeightKg('');
-      setTareKg('0');
-      setNotes('');
-      setWardName('');
-      setEvidenceFile(null);
-      formOpenedAtRef.current = Date.now();
-      await fetchTodaySubmissions();
-    } catch (err) {
-      toast.error('Lỗi gửi báo cáo: ' + (err?.message || 'Không xác định'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const currentAreaOptions = AREA_OPTIONS_BY_STREAM[streamType] || AREA_OPTIONS_BY_STREAM.TYPE_1_CANTEEN;
-  const currentCategoryOptions = CATEGORIES_BY_STREAM[streamType] || CATEGORIES_BY_STREAM.TYPE_1_CANTEEN;
-
-  const filteredTodayRecords = useMemo(() => {
-    if (activeStreamFilter === 'ALL') return myTodayRecords;
-    return myTodayRecords.filter((r) => inferStreamFromRow(r) === activeStreamFilter);
-  }, [myTodayRecords, activeStreamFilter]);
-
-  const todayTotalsByStream = useMemo(() => {
-    const sums = {
-      ALL: 0,
-      TYPE_1_CANTEEN: 0,
-      TYPE_2_VEGETARIAN: 0,
-      TYPE_3_THERAPEUTIC: 0,
+  const kpis = useMemo(() => {
+    const res = {
+      totalKg: 0,
+      canteenKg: 0,
+      veganKg: 0,
+      therapeuticKg: 0,
+      pendingCount: 0,
     };
-    myTodayRecords.forEach((r) => {
+    filteredRecords.forEach((r) => {
       const w = Number(r.weight_kg) || 0;
       const st = inferStreamFromRow(r);
-      sums.ALL = roundToTenth(sums.ALL + w);
-      sums[st] = roundToTenth((sums[st] || 0) + w);
+      res.totalKg = roundToTenth(res.totalKg + w);
+      if (st === 'TYPE_1_CANTEEN') res.canteenKg = roundToTenth(res.canteenKg + w);
+      if (st === 'TYPE_2_VEGETARIAN') res.veganKg = roundToTenth(res.veganKg + w);
+      if (st === 'TYPE_3_THERAPEUTIC') res.therapeuticKg = roundToTenth(res.therapeuticKg + w);
+      if (r.status !== 'REVIEWED') res.pendingCount += 1;
     });
-    return sums;
-  }, [myTodayRecords]);
+    return res;
+  }, [filteredRecords]);
+
+  const handleMarkReviewed = async (item) => {
+    if (!canReview || busyId) return;
+    setBusyId(item.id);
+    try {
+      const { error } = await supabase
+        .from('hnm_leftover_meals')
+        .update({ status: 'REVIEWED' })
+        .eq('id', item.id);
+      if (error) throw error;
+      toast.success('Đã xác nhận đối soát phiếu cân!');
+      await fetchRecords();
+    } catch (err) {
+      toast.error('Lỗi xác nhận: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleDelete = async (item) => {
+    if (!canReview || busyId) return;
+    if (
+      !window.confirm(
+        `Xóa phiếu cân ${Number(item.weight_kg || 0).toFixed(1)} kg của ${item.reported_by} và xóa ảnh minh chứng trên máy chủ?`
+      )
+    ) {
+      return;
+    }
+
+    setBusyId(item.id);
+    try {
+      const paths = [];
+      const mainPath = extractStoragePath(item.evidence_url);
+      if (mainPath) paths.push(mainPath);
+      const extraMatch = String(item.notes || '').match(/\[ẢNH_PHỤ:\s*([^\]]+)\]/);
+      if (extraMatch?.[1]) {
+        extraMatch[1].split(' | ').forEach((u) => {
+          const p = extractStoragePath(u.trim());
+          if (p) paths.push(p);
+        });
+      }
+      if (paths.length > 0) {
+        await supabase.storage.from('qa_evidences').remove(paths);
+      }
+
+      const { error } = await supabase.from('hnm_leftover_meals').delete().eq('id', item.id);
+      if (error) throw error;
+      toast.success('Đã xóa phiếu & ảnh minh chứng.');
+      await fetchRecords();
+    } catch (err) {
+      toast.error('Lỗi xóa phiếu: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (filteredRecords.length === 0) {
+      return toast.warning('Không có dữ liệu để xuất Excel.');
+    }
+    try {
+      const XLSX = await import('xlsx');
+      const rows = filteredRecords.map((item, idx) => ({
+        STT: idx + 1,
+        'Ngày báo cáo': item.report_date,
+        'Giờ gửi': item.created_at ? new Date(item.created_at).toLocaleTimeString('vi-VN') : '',
+        'Nhóm luồng': STREAM_LABELS[inferStreamFromRow(item)],
+        'Khu vực / Tầng': FLOOR_LABELS[item.floor_code] || item.floor_code,
+        'Khung bữa': SESSION_LABELS[item.meal_session] || item.meal_session,
+        'Phân loại': CATEGORY_LABELS[item.leftover_category] || item.leftover_category,
+        'Khối lượng thực dư (kg)': Number(item.weight_kg || 0),
+        'Người báo cáo': item.reported_by || '',
+        'Trạng thái': item.status === 'REVIEWED' ? 'Đã xác nhận' : 'Chờ xác nhận',
+        'Chi tiết / Ghi chú': String(item.notes || '').replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, ''),
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'ThucAnThua');
+      XLSX.writeFile(wb, `Doi_Soat_Thuc_An_Thua_${fromDate}_den_${toDate}.xlsx`);
+      toast.success('Đã xuất file Excel đối soát!');
+    } catch (err) {
+      toast.error('Lỗi xuất Excel: ' + (err?.message || 'Không xác định'));
+    }
+  };
 
   return (
-    <div className="min-h-dvh bg-slate-100 font-sans pb-12">
-      <header className="sticky top-0 z-30 bg-slate-900 text-white px-4 py-3 shadow-md flex items-center justify-between">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-9 w-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
-            <Scale className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm font-black truncate">Báo Cáo Cơm &amp; Thức Ăn Thừa</h1>
-            <p className="text-[11px] text-slate-300 truncate">
-              {reportDate.split('-').reverse().join('/')} · {reportedBy} · {getStreamShortLabel(streamType)}
-            </p>
-          </div>
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans space-y-6">
+      {/* HEADER */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div>
+          <h1 className="text-2xl font-black text-slate-800 flex items-center gap-2">
+            <Scale className="w-7 h-7 text-amber-600" /> Quản trị &amp; Đối soát Cơm – Thức ăn thừa
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Tổng hợp 3 luồng (Căng tin T2/T4 · Tổ Chay T4 · Bệnh lý), kiểm tra ảnh mặt cân &amp; xuất sổ Kế toán
+          </p>
         </div>
-        {user && typeof signOut === 'function' && (
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/leftover-mobile"
+            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-sm font-black inline-flex items-center gap-2 shadow-sm transition"
+          >
+            <Smartphone className="w-4 h-4" /> Mở màn Mobile cân nhanh
+          </Link>
           <button
             type="button"
-            onClick={() => signOut()}
-            className="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1 shrink-0"
-            title="Đăng xuất"
+            onClick={handleExportExcel}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold inline-flex items-center gap-2 shadow-sm transition"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Thoát</span>
+            <Download className="w-4 h-4" /> Xuất Excel
           </button>
-        )}
-      </header>
-
-      <main className="max-w-lg mx-auto p-3.5 space-y-3.5">
-        {lastSubmitSummary && (
-          <div className="rounded-2xl bg-emerald-600 text-white px-4 py-2.5 text-xs font-bold shadow-xs">
-            Vừa gửi xong: {lastSubmitSummary}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700 flex items-center gap-1">
-                <UserCheck className="h-3.5 w-3.5 text-emerald-600" /> Nhân sự phụ trách *
-              </span>
-              <select
-                value={reportedBy}
-                onChange={(e) => handleReporterSelectChange(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
-              >
-                {STAFF_PROFILES.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name} ({p.roleTitle})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Layers className="h-3.5 w-3.5 text-indigo-600" /> Nhóm luồng báo cáo *
-              </span>
-              <select
-                value={streamType}
-                onChange={(e) => handleStreamChange(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-900"
-              >
-                {STREAM_OPTIONS.map((st) => (
-                  <option key={st.code} value={st.code}>{st.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Building2 className="h-3.5 w-3.5 text-sky-600" /> Khu vực / Tầng *
-              </span>
-              <select
-                value={floorCode}
-                onChange={(e) => handleFloorChange(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
-              >
-                {currentAreaOptions.map((a) => (
-                  <option key={a.code} value={a.code}>{a.label}</option>
-                ))}
-              </select>
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-amber-600" /> Khung bữa *
-              </span>
-              <select
-                value={mealSession}
-                onChange={(e) => setMealSession(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
-              >
-                {MEAL_SESSION_OPTIONS.map((m) => (
-                  <option key={m.sessionCode} value={m.sessionCode}>{m.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-xs">
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Scale className="h-3.5 w-3.5 text-rose-600" /> Số cân (kg) *
-              </span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.1"
-                min="0.1"
-                required
-                value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
-                placeholder="VD: 12.5"
-                className="min-h-[44px] w-full rounded-xl border-2 border-amber-400 bg-amber-50/40 px-2.5 py-2 text-sm font-black text-slate-900 outline-none focus:border-amber-600"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700">Bì khay (kg)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.1"
-                min="0"
-                value={tareKg}
-                onChange={(e) => setTareKg(e.target.value)}
-                placeholder="0.0"
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold text-slate-800 bg-white"
-              />
-            </label>
-
-            <div className="space-y-1">
-              <span className="font-bold text-emerald-800 block">Thực dư (kg)</span>
-              <div className="min-h-[44px] w-full rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-sm font-black text-emerald-900 flex items-center">
-                {parsedNetWeight.toFixed(1)} kg
-              </div>
-            </div>
-          </div>
-
-          <label className="block space-y-1 text-xs">
-            <span className="font-bold text-slate-700 flex items-center gap-1">
-              <ClipboardList className="h-3.5 w-3.5 text-purple-600" /> Phân loại dư thừa *
-            </span>
-            <select
-              value={leftoverCategory}
-              onChange={(e) => setLeftoverCategory(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
-            >
-              {currentCategoryOptions.map((c) => (
-                <option key={c.code} value={c.code}>{c.label}</option>
-              ))}
-            </select>
-          </label>
-
-          {streamType === 'TYPE_3_THERAPEUTIC' && (
-            <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-2.5 space-y-2 text-xs">
-              <label className="block space-y-1">
-                <span className="font-bold text-sky-950">Khoa nội trú / Vị trí thu hồi (ghi riêng từng khoa)</span>
-                <input
-                  type="text"
-                  value={wardName}
-                  onChange={(e) => setWardName(e.target.value)}
-                  placeholder="VD: Khoa Nội tiết, Khoa Tim mạch, Khoa Thần kinh..."
-                  className="min-h-[40px] w-full rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="font-bold text-sky-950 flex items-center gap-1">
-                  <Sparkles className="h-3.5 w-3.5 text-sky-700" /> Phân định nguyên nhân dư thừa bệnh lý
-                </span>
-                <select
-                  value={therapeuticOrigin}
-                  onChange={(e) => setTherapeuticOrigin(e.target.value)}
-                  className="min-h-[40px] w-full rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900"
-                >
-                  {THERAPEUTIC_ORIGIN_OPTIONS.map((o) => (
-                    <option key={o.code} value={o.code}>{o.label}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700">Tên món / Ghi chú chi tiết *</span>
-              <input
-                type="text"
-                required
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={
-                  streamType === 'TYPE_2_VEGETARIAN'
-                    ? 'VD: Cơm chay, Phở chay, Cháo chay...'
-                    : 'VD: Gà rang, Cá kho, Bắp cải luộc...'
-                }
-                className="min-h-[44px] w-full rounded-xl border-2 border-sky-300 bg-sky-50/30 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 outline-none focus:border-sky-600"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-bold text-slate-700 flex items-center gap-1">
-                <Send className="h-3.5 w-3.5 text-sky-600" /> Nơi nhận báo cáo
-              </span>
-              <select
-                value={recipientCode}
-                onChange={(e) => setRecipientCode(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
-              >
-                {RECIPIENT_OPTIONS.map((r) => (
-                  <option key={r.code} value={r.code}>{r.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="pt-0.5 space-y-2">
-            <span className="block text-xs font-bold text-slate-700">
-              Ảnh mặt cân minh chứng * {evidenceFile ? `(${evidenceFile.name})` : ''}
-            </span>
-
-            <input
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              onChange={handleFilePicked}
-            />
-            <input
-              ref={galleryInputRef}
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={handleFilePicked}
-            />
-
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => cameraInputRef.current?.click()}
-                className="flex-1 min-h-[48px] cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-sky-400 bg-sky-50 hover:bg-sky-100 px-3 py-2 text-xs sm:text-sm font-extrabold text-sky-950 transition"
-              >
-                <Camera className="h-4 w-4 text-sky-700 shrink-0" />
-                <span>Chụp ảnh mới</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => galleryInputRef.current?.click()}
-                className="flex-1 min-h-[48px] cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 text-xs sm:text-sm font-extrabold text-indigo-950 transition"
-              >
-                <ImageIcon className="h-4 w-4 text-indigo-700 shrink-0" />
-                <span>Chọn ảnh đã chụp</span>
-              </button>
-
-              {previewUrl && (
-                <button
-                  type="button"
-                  onClick={() => setZoomImageUrl(previewUrl)}
-                  className="relative shrink-0 rounded-xl overflow-hidden border border-slate-300"
-                  title="Phóng to ảnh"
-                >
-                  <img src={previewUrl} alt="Ảnh mặt cân" className="h-[48px] w-[48px] object-cover" />
-                  <span className="absolute inset-0 bg-black/25 flex items-center justify-center text-white">
-                    <ZoomIn className="h-4 w-4" />
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-
           <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-[52px] w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-50 px-6 py-3 text-sm sm:text-base font-black text-white shadow-md transition"
+            type="button"
+            onClick={fetchRecords}
+            disabled={loading}
+            className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-sm font-bold inline-flex items-center gap-2"
           >
-            <CheckCircle2 className="h-5 w-5" />
-            {submitting ? 'Đang gửi báo cáo...' : 'Gửi báo cáo thức ăn thừa'}
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
-        </form>
+        </div>
+      </div>
 
-        <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
-          <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-            <h2 className="text-xs font-black text-slate-800">
-              Đã gửi hôm nay ({filteredTodayRecords.length} lượt · {todayTotalsByStream[activeStreamFilter] ?? todayTotalsByStream.ALL} kg)
-            </h2>
-            <span className="text-[10px] text-slate-500">Drive + Kế toán + Telegram</span>
-          </div>
+      {/* 4 KPI CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase text-slate-500">Tổng thức ăn thừa</p>
+          <p className="text-3xl font-black text-slate-900 mt-1">{kpis.totalKg} kg</p>
+          <p className="text-xs text-amber-700 font-semibold mt-1">
+            {filteredRecords.length} lượt · {kpis.pendingCount} phiếu chờ duyệt
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase text-blue-700">Loại 1: Căng tin T2/T4</p>
+          <p className="text-3xl font-black text-blue-700 mt-1">{kpis.canteenKg} kg</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase text-emerald-700">Loại 2: Đồ chay T4</p>
+          <p className="text-3xl font-black text-emerald-700 mt-1">{kpis.veganKg} kg</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase text-rose-700">Loại 3: Bệnh lý</p>
+          <p className="text-3xl font-black text-rose-700 mt-1">{kpis.therapeuticKg} kg</p>
+        </div>
+      </div>
 
-          <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-[11px] font-bold">
-            {[
-              ['ALL', `Tất cả (${todayTotalsByStream.ALL}kg)`],
-              ['TYPE_1_CANTEEN', `L1 Căng tin (${todayTotalsByStream.TYPE_1_CANTEEN}kg)`],
-              ['TYPE_2_VEGETARIAN', `L2 Chay (${todayTotalsByStream.TYPE_2_VEGETARIAN}kg)`],
-              ['TYPE_3_THERAPEUTIC', `L3 Bệnh lý (${todayTotalsByStream.TYPE_3_THERAPEUTIC}kg)`],
-            ].map(([fKey, fLbl]) => (
-              <button
-                key={fKey}
-                type="button"
-                onClick={() => setActiveStreamFilter(fKey)}
-                className={`rounded-lg px-2 py-1 whitespace-nowrap shrink-0 transition ${
-                  activeStreamFilter === fKey
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {fLbl}
-              </button>
-            ))}
-          </div>
+      {/* FILTER TOOLBAR */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold">
+          <Calendar className="w-4 h-4 text-slate-500" />
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="bg-transparent outline-none"
+          />
+          <span className="text-slate-400">→</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="bg-transparent outline-none"
+          />
+        </div>
 
-          <div className="divide-y divide-slate-100">
-            {filteredTodayRecords.map((item) => {
-              const stCode = inferStreamFromRow(item);
-              return (
-                <div key={item.id} className="p-3 flex items-start gap-3">
-                  {item.evidence_url ? (
-                    <button
-                      type="button"
-                      onClick={() => setZoomImageUrl(item.evidence_url)}
-                      className="shrink-0 rounded-xl overflow-hidden border border-slate-200"
-                    >
-                      <img src={item.evidence_url} alt="Ảnh cân" className="h-12 w-12 object-cover" />
-                    </button>
-                  ) : (
-                    <div className="h-12 w-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
-                      <FileImage className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-black text-amber-950">
-                        {Number(item.weight_kg || 0).toFixed(1)} kg
-                      </span>
-                      <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-900">
-                        {getStreamShortLabel(stCode)}
-                      </span>
-                      <span className="text-xs font-black text-slate-900">
-                        {getFloorShortLabel(item.floor_code)} · {getCategoryLabel(item.leftover_category)}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-600">
-                      <strong>{item.reported_by}</strong> ·{' '}
-                      {item.created_at
-                        ? new Date(item.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-                        : ''}
-                      {item.status === 'REVIEWED' && (
-                        <span className="ml-1.5 text-emerald-700 font-bold">· Đã xác nhận</span>
-                      )}
-                    </div>
-                    {item.notes && <div className="text-[11px] text-slate-700 break-words">{item.notes}</div>}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={deletingId === item.id}
-                    onClick={() => handleDeleteRecord(item)}
-                    className="shrink-0 p-2 rounded-xl text-rose-600 hover:bg-rose-50 disabled:opacity-40 transition"
-                    title="Xóa phiếu & ảnh trên máy chủ"
-                    aria-label="Xóa phiếu"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              );
-            })}
+        <select
+          value={streamFilter}
+          onChange={(e) => setStreamFilter(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white"
+        >
+          <option value="ALL">Tất cả 3 luồng</option>
+          <option value="TYPE_1_CANTEEN">Loại 1: Căng tin T2/T4</option>
+          <option value="TYPE_2_VEGETARIAN">Loại 2: Đồ chay T4</option>
+          <option value="TYPE_3_THERAPEUTIC">Loại 3: Bệnh lý</option>
+        </select>
 
-            {filteredTodayRecords.length === 0 && (
-              <div className="p-6 text-center text-xs text-slate-500">
-                Hôm nay chưa có lượt báo cáo nào khớp bộ lọc.
-              </div>
-            )}
-          </div>
-        </section>
-      </main>
+        <select
+          value={sessionFilter}
+          onChange={(e) => setSessionFilter(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white"
+        >
+          <option value="ALL">Tất cả 4 bữa</option>
+          <option value="MORNING_MAIN">Sáng</option>
+          <option value="LUNCH_MAIN">Trưa</option>
+          <option value="DINNER_MAIN">Tối / Chiều</option>
+          <option value="SNACK_SUB">Phụ</option>
+        </select>
 
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white"
+        >
+          <option value="ALL">Tất cả trạng thái</option>
+          <option value="SUBMITTED">Chờ xác nhận</option>
+          <option value="REVIEWED">Đã xác nhận</option>
+        </select>
+
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm người cân, tên món, khoa..."
+            className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs outline-none focus:ring-2 focus:ring-amber-500"
+          />
+        </div>
+      </div>
+
+      {/* DATA TABLE */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-800 text-white text-xs uppercase">
+              <tr>
+                <th className="p-3.5">Ảnh cân</th>
+                <th className="p-3.5">Ngày / Giờ</th>
+                <th className="p-3.5">Luồng &amp; Khu vực</th>
+                <th className="p-3.5 text-center">Khung bữa</th>
+                <th className="p-3.5 text-right">Thực dư</th>
+                <th className="p-3.5">Người gửi &amp; Chi tiết món</th>
+                <th className="p-3.5 text-center">Trạng thái</th>
+                <th className="p-3.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-slate-500">
+                    Đang tải dữ liệu...
+                  </td>
+                </tr>
+              ) : filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-slate-400 italic">
+                    Không có phiếu cân thức ăn thừa nào trong khoảng thời gian này.
+                  </td>
+                </tr>
+              ) : (
+                filteredRecords.map((item) => {
+                  const st = inferStreamFromRow(item);
+                  const rawN = String(item.notes || '');
+                  const extraMatch = rawN.match(/\[ẢNH_PHỤ:\s*([^\]]+)\]/);
+                  const cleanNote = rawN.replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, '').trim();
+                  const extraPhotos = extraMatch
+                    ? extraMatch[1]
+                        .split(' | ')
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                    : [];
+
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50 align-top">
+                      <td className="p-3">
+                        <div className="flex items-center gap-1.5">
+                          {item.evidence_url ? (
+                            <button
+                              type="button"
+                              onClick={() => setZoomImageUrl(item.evidence_url)}
+                              className="rounded-lg overflow-hidden border border-slate-200 hover:ring-2 hover:ring-amber-400 transition"
+                            >
+                              <img
+                                src={item.evidence_url}
+                                alt="Ảnh cân"
+                                className="h-12 w-12 object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="h-12 w-12 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400">
+                              <FileImage className="w-5 h-5" />
+                            </div>
+                          )}
+                          {extraPhotos.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setZoomImageUrl(extraPhotos[0])}
+                              className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800"
+                            >
+                              +{extraPhotos.length}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="p-3 whitespace-nowrap">
+                        <div className="font-bold text-slate-800">{item.report_date}</div>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                          <Clock className="w-3 h-3" />
+                          {item.created_at
+                            ? new Date(item.created_at).toLocaleTimeString('vi-VN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : '--:--'}
+                        </div>
+                      </td>
+
+                      <td className="p-3">
+                        <span className="inline-block rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-900 mb-1">
+                          {STREAM_LABELS[st]}
+                        </span>
+                        <div className="font-semibold text-slate-800">
+                          {FLOOR_LABELS[item.floor_code] || item.floor_code}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {CATEGORY_LABELS[item.leftover_category] || item.leftover_category}
+                        </div>
+                      </td>
+
+                      <td className="p-3 text-center whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-bold">
+                          {SESSION_LABELS[item.meal_session] || item.meal_session}
+                        </span>
+                      </td>
+
+                      <td className="p-3 text-right whitespace-nowrap">
+                        <span className="font-mono text-base font-black text-amber-800">
+                          {Number(item.weight_kg || 0).toFixed(1)} kg
+                        </span>
+                      </td>
+
+                      <td className="p-3 max-w-sm">
+                        <div className="font-bold text-slate-800">{item.reported_by || '---'}</div>
+                        <div className="text-slate-600 mt-0.5 whitespace-normal break-words leading-relaxed">
+                          {cleanNote || '---'}
+                        </div>
+                      </td>
+
+                      <td className="p-3 text-center whitespace-nowrap">
+                        {item.status === 'REVIEWED' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-1 font-bold">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Đã duyệt
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-800 px-2.5 py-1 font-bold">
+                            Chờ duyệt
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="p-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canReview && item.status !== 'REVIEWED' && (
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleMarkReviewed(item)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                            >
+                              Duyệt
+                            </button>
+                          )}
+                          {canReview && (
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleDelete(item)}
+                              className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                              title="Xóa phiếu"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* LIGHTBOX PHÓNG TO ẢNH */}
       {zoomImageUrl && (
         <div
           onClick={() => setZoomImageUrl('')}
           className="fixed inset-0 z-[90] bg-black/85 flex items-center justify-center p-4"
         >
-          <div onClick={(e) => e.stopPropagation()} className="relative max-w-lg w-full">
+          <div onClick={(e) => e.stopPropagation()} className="relative max-w-3xl w-full">
             <button
               type="button"
               onClick={() => setZoomImageUrl('')}
@@ -1177,7 +545,11 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             >
               <X className="h-5 w-5" />
             </button>
-            <img src={zoomImageUrl} alt="Phóng to" className="w-full max-h-[80dvh] object-contain rounded-xl" />
+            <img
+              src={zoomImageUrl}
+              alt="Phóng to minh chứng cân"
+              className="w-full max-h-[82vh] object-contain rounded-xl"
+            />
           </div>
         </div>
       )}

@@ -189,6 +189,7 @@ export default function MobileWardDeliveryView() {
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSlotCode());
   const [orders, setOrders] = useState([]);
   const [recentAdjustments, setRecentAdjustments] = useState([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [completedSlips, setCompletedSlips] = useState({});
   const [deptReceiverSuggestions, setDeptReceiverSuggestions] = useState({});
   const [loading, setLoading] = useState(false);
@@ -278,7 +279,6 @@ export default function MobileWardDeliveryView() {
     isDrawingRef.current = false;
   };
 
-  // Kiểm tra phiên ca giao nhận chống đăng nhập trùng mã trên thiết bị khác
   useEffect(() => {
     if (!currentCourier?.code || !currentCourier?.sessionToken) return;
     let cancelled = false;
@@ -368,6 +368,7 @@ export default function MobileWardDeliveryView() {
       if (ordRes.error) throw ordRes.error;
       setOrders(ordRes.data || []);
       setRecentAdjustments(adjRes.data || []);
+      setNowMs(Date.now());
 
       const slipMap = {};
       const deptRecMap = {};
@@ -419,7 +420,6 @@ export default function MobileWardDeliveryView() {
 
   const deptAlertsMap = useMemo(() => {
     const map = {};
-    const nowMs = Date.now();
     const targetSessObj =
       selectedSession && selectedSession !== 'ALL'
         ? CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === selectedSession)
@@ -479,7 +479,7 @@ export default function MobileWardDeliveryView() {
       });
     });
     return map;
-  }, [recentAdjustments, selectedSession]);
+  }, [recentAdjustments, selectedSession, nowMs]);
 
   const wardCards = useMemo(() => {
     const deptMap = {};
@@ -1338,7 +1338,6 @@ export default function MobileWardDeliveryView() {
 
   return (
     <div className="min-h-dvh bg-slate-100 pb-16 font-sans">
-      {/* Header 2 tầng siêu gọn tối ưu điện thoại */}
       <header className="sticky top-0 z-30 bg-slate-900 text-white px-3 py-2 shadow-md space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -1399,7 +1398,6 @@ export default function MobileWardDeliveryView() {
           </div>
         </div>
 
-        {/* Hàng 2: Chọn ngày + 6 khung giờ cuộn ngang 1 dòng */}
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
           <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] border border-slate-700 shrink-0">
             <Calendar className="w-3 h-3 text-sky-400 shrink-0" />
@@ -1680,7 +1678,6 @@ export default function MobileWardDeliveryView() {
           </form>
         ) : (
           <div className="space-y-2.5">
-            {/* Thanh lọc trạng thái + Gom Tầng / Theo Khoa 1 hàng gọn */}
             <div className="flex items-center justify-between gap-1.5 rounded-xl bg-white p-2 border border-slate-200 shadow-2xs overflow-x-auto">
               <div className="flex items-center gap-1 shrink-0">
                 {[

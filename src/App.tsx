@@ -36,7 +36,7 @@ const ClinicalKitchenMobileStandalone = lazy(() => import('./features/kitchen/Cl
 const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
 const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
 
-// ===== III. QUẢN LÝ KHO & THU MUA (ĐÃ GỘP CHUNG VÀO INVENTORY) =====
+// ===== III. QUẢN LÝ KHO & THU MUA =====
 const InventoryDashboard = lazy(() => import('./features/inventory/InventoryDashboard'));
 const ExportManager = lazy(() => import('./features/inventory/ExportManager'));
 const IngredientReceiptManager = lazy(() => import('./features/inventory/IngredientReceiptManager'));
@@ -68,14 +68,15 @@ const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager')
 const DepartmentsPage = lazy(() => import('./features/departments/pages/DepartmentsPage'));
 const SupplierPayables = lazy(() => import('./features/finance/SupplierPayables'));
 
-// 🟢 MODULE NHÂN SỰ
+// ===== MODULE NHÂN SỰ & KPI =====
 const StaffPage = lazy(() => import('./features/staff-management/pages/StaffPage'));
 const TrainingAndSkills = lazy(() => import('./features/staff-management/components/TrainingAndSkills'));
 const ShiftPlanner = lazy(() => import('./features/staff-management/components/ShiftPlanner'));
 const OTManager = lazy(() => import('./features/staff-management/components/OTManager'));
 const AttendanceReconciliation = lazy(() => import('./features/staff-management/components/AttendanceReconciliation'));
 const SkillMatrix = lazy(() => import('./features/staff-management/components/SkillMatrix'));
-const KPIEvaluation = lazy(() => import('./features/staff-management/components/KPIManager'));
+const KPIEvaluation = lazy(() => import('./features/staff-management/components/KPIEvaluation'));
+const KPIBonusDashboard = lazy(() => import('./features/kpi-bonus/KPIBonusDashboard'));
 
 // ===== V. QA & HỆ THỐNG =====
 const ThreeStepInspector = lazy(() => import('./features/qa/ThreeStepInspector'));
@@ -89,7 +90,7 @@ const AuditLogManager = lazy(() => import('./features/system/AuditLogManager'));
 const PosDeviceRegistry = lazy(() => import('./features/pos/PosDeviceRegistry'));
 const TraceabilityDashboard = lazy(() => import('./features/traceability/TraceabilityDashboard'));
 
-// CÁC COMPONENT KHÁC
+// ===== CÁC COMPONENT KHÁC =====
 const ProductManager = lazy(() => import('./features/products/ProductManager'));
 const DrinkRecipeManager = lazy(() => import('./features/drinks/DrinkRecipeManager'));
 const MenuOptimizationModule = lazy(() => import('./features/menu-plan/MenuOptimizationModule'));
@@ -133,38 +134,28 @@ export default function App() {
             <BrowserRouter>
               <Suspense fallback={<div className="p-6 text-center text-slate-500">Đang tải phân hệ...</div>}>
                 <Routes>
+                  {/* CHỈ GIỮ 2 ROUTE CÔNG KHAI */}
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/survey" element={<PublicSurvey />} />
 
-                  {/* 📱 ROUTE ĐỘC LẬP TRÊN ĐIỆN THOẠI CHO QUẢN LÝ QUẦY (KHÔNG CẦN ĐĂNG NHẬP TÀI KHOẢN) */}
-                  <Route path="/leftover-mobile" element={<LeftoverMealsMobileStandalone />} />
-
-                  {/* 🚚 ROUTE ĐỘC LẬP TRÊN ĐIỆN THOẠI CHO 10 NV GIAO NHẬN HNM_GN01..HNM_GN10 (KHÔNG CẦN ĐĂNG NHẬP) */}
-                  <Route path="/ward-delivery-mobile" element={<StandaloneWardDeliveryPage />} />
-
-                  {/* 🍳 CÁC ROUTE BẾP & BỆNH LÝ ĐỘC LẬP (KHÔNG CẦN ĐĂNG NHẬP, KHÔNG PHỤ THUỘC QUYỀN ADMIN) */}
-                  <Route path="/clinical-kitchen-mobile" element={<ClinicalKitchenMobileStandalone />} />
-                  <Route path="/kitchen-production" element={<KitchenProduction />} />
-                  <Route path="/dishes-bom" element={<DishBomManager />} />
-                  <Route path="/waste" element={<WasteManager />} />
-                  <Route path="/dishes" element={<DishBomManager />} />
-                  <Route path="/b1-routing" element={<ProductionCommandCenter />} />
-                  <Route path="/food-preparation" element={<FoodPreparationLog />} />
-                  <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
-                  <Route path="/ward-delivery" element={<MobileWardDeliveryView />} />
-                  <Route path="/patients" element={<PatientManager />} />
-                  <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
-                  <Route path="/diets" element={<DietsPage />} />
-                  <Route path="/menu-manager" element={<MenuManager />} />
-                  <Route path="/drinks" element={<DrinkRecipeManager />} />
-                  <Route path="/menu-plan" element={<MenuOptimizationModule />} />
-
+                  {/* TẤT CẢ ROUTE VẬN HÀNH & DỮ LIỆU BỆNH NHÂN ĐỀU BẮT BUỘC ĐĂNG NHẬP */}
                   <Route element={<ProtectedRoute />}>
+                    {/* 3 MÀN HÌNH MOBILE FULL-SCREEN (KHÔNG DÙNG SIDEBAR DESKTOP, NHƯNG BẮT BUỘC AUTH) */}
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'QA', 'CHEF', 'CASHIER']} />}>
+                      <Route path="/leftover-mobile" element={<LeftoverMealsMobileStandalone />} />
+                    </Route>
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'QA', 'CHEF', 'COURIER']} />}>
+                      <Route path="/ward-delivery-mobile" element={<StandaloneWardDeliveryPage />} />
+                    </Route>
+                    <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'QA', 'CHEF']} />}>
+                      <Route path="/clinical-kitchen-mobile" element={<ClinicalKitchenMobileStandalone />} />
+                    </Route>
+
                     <Route element={<MainLayout />}>
                       <Route index element={<ExecutiveDashboard />} />
 
-                      {/* 🟢 DASHBOARD CHỦ TỊCH */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE']} />}>
+                      {/* DASHBOARD CHỦ TỊCH */}
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
                         <Route path="/dashboard-chairman" element={<ChairmanDashboard />} />
                         <Route path="/daily-meal-report" element={<DailyMealReport />} />
                       </Route>
@@ -183,10 +174,26 @@ export default function App() {
                       <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
                       <Route path="/products" element={<ProductManager />} />
 
-                      {/* 2. NHÓM SẢN XUẤT & BẾP ĐÃ ĐƯA RA ROUTE ĐỘC LẬP BÊN NGOÀI (KHÔNG CẦN ĐĂNG NHẬP) */}
+                      {/* 2. NHÓM SẢN XUẤT, BẾP & SUẤT ĂN BỆNH LÝ (ĐÃ ĐƯA VÀO PROTECTED ROUTE) */}
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'CHEF', 'QA', 'COURIER', 'FINANCE']} />}>
+                        <Route path="/kitchen-production" element={<KitchenProduction />} />
+                        <Route path="/dishes-bom" element={<DishBomManager />} />
+                        <Route path="/dishes" element={<DishBomManager />} />
+                        <Route path="/waste" element={<WasteManager />} />
+                        <Route path="/b1-routing" element={<ProductionCommandCenter />} />
+                        <Route path="/food-preparation" element={<FoodPreparationLog />} />
+                        <Route path="/clinical-meals" element={<ClinicalMealsManager />} />
+                        <Route path="/ward-delivery" element={<MobileWardDeliveryView />} />
+                        <Route path="/patients" element={<PatientManager />} />
+                        <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
+                        <Route path="/diets" element={<DietsPage />} />
+                        <Route path="/menu-manager" element={<MenuManager />} />
+                        <Route path="/drinks" element={<DrinkRecipeManager />} />
+                        <Route path="/menu-plan" element={<MenuOptimizationModule />} />
+                      </Route>
 
                       {/* 3. NHÓM QUẢN LÝ KHO */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO', 'KETOAN']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'WAREHOUSE', 'FINANCE']} />}>
                         <Route path="/inventory" element={<InventoryDashboard />} />
                         <Route path="/export" element={<ExportManager />} />
                         <Route path="/import" element={<IngredientReceiptManager />} />
@@ -203,7 +210,7 @@ export default function App() {
                       </Route>
 
                       {/* 4. NHÓM THU MUA & NCC */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO', 'KETOAN']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'WAREHOUSE', 'FINANCE']} />}>
                         <Route path="/po-auto" element={<AutoPOManager />} />
                         <Route path="/po" element={<PurchaseOrderManager />} />
                         <Route path="/suppliers" element={<SupplierManager />} />
@@ -211,12 +218,12 @@ export default function App() {
                       </Route>
 
                       {/* 4b. HỢP ĐỒNG */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO', 'KETOAN', 'FINANCE']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'WAREHOUSE', 'FINANCE']} />}>
                         <Route path="/contracts" element={<ContractManager />} />
                       </Route>
 
                       {/* 5a. NHÓM TÀI CHÍNH */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'KETOAN', 'MANAGER', 'FINANCE']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
                         <Route path="/finance" element={<FinanceControlSuite />} />
                         <Route path="/debt" element={<DebtReconciliation />} />
                         <Route path="/supplier-payables" element={<SupplierPayables />} />
@@ -226,7 +233,7 @@ export default function App() {
                       </Route>
 
                       {/* 5b. NHÓM LƯƠNG & NHÂN SỰ */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'KETOAN', 'MANAGER']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
                         <Route path="/payroll" element={<PayrollManager />} />
                         <Route path="/payroll-kpi" element={<KPIPayrollManager />} />
                         <Route path="/staff" element={<StaffPage />} />
@@ -239,17 +246,17 @@ export default function App() {
                       </Route>
 
                       {/* MODULE 01 */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KETOAN', 'FINANCE', 'BEP', 'QA']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE', 'CHEF', 'QA']} />}>
                         <Route path="/food-cost-forecast" element={<FoodCostDashboard />} />
                       </Route>
 
                       {/* MODULE 02 */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'KHO', 'BEP', 'CHEF', 'QA']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'WAREHOUSE', 'CHEF', 'QA']} />}>
                         <Route path="/traceability" element={<TraceabilityDashboard />} />
                       </Route>
 
                       {/* 6. NHÓM QA & HỆ THỐNG */}
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'QA', 'BEP']} />}>
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'QA', 'CHEF']} />}>
                         <Route path="/qa-three-step" element={<ThreeStepInspector />} />
                         <Route path="/qa-haccp-samples" element={<HaccpSampleManager />} />
                         <Route path="/qa-ccp" element={<CCPMonitor />} />
@@ -275,12 +282,14 @@ export default function App() {
                       <Route path="/staff/sync" element={<AdminRoute><SyncExternalData /></AdminRoute>} />
                       <Route path="/audit-logs" element={<AdminRoute><AuditLogManager /></AdminRoute>} />
 
-                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']} />}>
+                      {/* HR CHUYÊN SÂU & QUỸ THƯỞNG TL.04 */}
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
                         <Route path="/hr/shift-planner" element={<ShiftPlanner />} />
                         <Route path="/hr/overtime" element={<OTManager />} />
                         <Route path="/hr/attendance" element={<AttendanceReconciliation />} />
                         <Route path="/hr/skill-matrix" element={<SkillMatrix />} />
                         <Route path="/hr/kpi-evaluation" element={<KPIEvaluation />} />
+                        <Route path="/hr/kpi-bonus" element={<KPIBonusDashboard />} />
                       </Route>
                     </Route>
                   </Route>

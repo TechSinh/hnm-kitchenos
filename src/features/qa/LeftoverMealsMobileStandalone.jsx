@@ -1,8 +1,21 @@
 import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Scale, Camera, Image as ImageIcon, CheckCircle2, Building2, Clock, UserCheck, FileImage,
-  Send, ZoomIn, X, LogOut, ClipboardList, Layers, Sparkles
+  Scale,
+  Camera,
+  Image as ImageIcon,
+  CheckCircle2,
+  Building2,
+  Clock,
+  UserCheck,
+  FileImage,
+  Send,
+  ZoomIn,
+  X,
+  LogOut,
+  ClipboardList,
+  Layers,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -88,7 +101,6 @@ const CATEGORIES_BY_STREAM = {
   ],
 };
 
-// Map mã chi tiết về 5 mã chuẩn của DB phòng trường hợp DB chưa chạy ALTER CONSTRAINT
 const DB_SAFE_CATEGORY_MAP = {
   UNSOLD_BY_DISH: 'UNSOLD_PORTION',
   CUSTOMER_MIXED: 'CUSTOMER_RETURN',
@@ -112,32 +124,11 @@ const THERAPEUTIC_ORIGIN_OPTIONS = [
 ];
 
 const RECIPIENT_OPTIONS = [
-  {
-    code: 'ACCOUNTING_AND_TQLD',
-    label: 'Kế toán + TQLĐ (Tổng Quản lý)',
-    detail: 'Gửi đồng thời Phòng Kế toán và TQLĐ',
-  },
-  {
-    code: 'ACCOUNTING_ONLY',
-    label: 'Phòng Kế toán',
-    detail: 'Gửi đối soát tới Phòng Kế toán',
-  },
-  {
-    code: 'TQLD_ONLY',
-    label: 'TQLĐ (Tổng Quản lý)',
-    detail: 'Trình báo cáo tới TQLĐ',
-  },
-  {
-    code: 'ACCOUNTING_AND_ALL',
-    label: 'Kế toán + TQLĐ + Bếp B1 + QA',
-    detail: 'Gửi đầy đủ Kế toán, TQLĐ, Bếp B1 và QA',
-  },
+  { code: 'ACCOUNTING_AND_TQLD', label: 'Kế toán + TQLĐ (Tổng Quản lý)' },
+  { code: 'ACCOUNTING_ONLY', label: 'Phòng Kế toán' },
+  { code: 'TQLD_ONLY', label: 'TQLĐ (Tổng Quản lý)' },
+  { code: 'ACCOUNTING_AND_ALL', label: 'Kế toán + TQLĐ + Bếp B1 + QA' },
 ];
-
-const DEFAULT_DRIVE_WEBHOOK_URL =
-  'https://script.google.com/macros/s/AKfycbyXK0AUlfLmDz_AZTnq4F9mjJVJ2KNP2N-4bxHkMvMg9eyomXZh5jnZx_gR_-69DfeQ/exec';
-const GOOGLE_DRIVE_WEBHOOK_URL =
-  import.meta.env.VITE_GOOGLE_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK_URL;
 
 const FLOOR_STORAGE_KEY = 'hnm_leftover_mobile_floor_v2';
 const STREAM_STORAGE_KEY = 'hnm_leftover_mobile_stream_v2';
@@ -175,7 +166,15 @@ const buildStorageSafeFileName = ({ areaCode, weightKg, reporter, timeStr, ext }
   return `${areaTag}_${weightKg}kg_${safeReporter}_${safeTime}.${ext}`;
 };
 
-const buildDriveReadableFileName = ({ areaCode, streamCode, weightKg, dishNote, reporter, timeStr, ext }) => {
+const buildDriveReadableFileName = ({
+  areaCode,
+  streamCode,
+  weightKg,
+  dishNote,
+  reporter,
+  timeStr,
+  ext,
+}) => {
   const streamTag =
     streamCode === 'TYPE_2_VEGETARIAN'
       ? 'Loai2_ChayT4'
@@ -185,12 +184,12 @@ const buildDriveReadableFileName = ({ areaCode, streamCode, weightKg, dishNote, 
   const areaTag = String(areaCode || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const cleanDish = String(dishNote || 'ThucAnThua')
     .trim()
-    .replace(/[\/:*?"<>|]+/g, '')
+    .replace(/[/:*?"<>|]+/g, '')
     .replace(/\s+/g, ' ')
     .slice(0, 40);
   const cleanReporter = String(reporter || 'NhanVien')
     .trim()
-    .replace(/[\/:*?"<>|]+/g, '')
+    .replace(/[/:*?"<>|]+/g, '')
     .replace(/\s+/g, ' ');
   const hhmm = String(timeStr || '')
     .split(':')
@@ -231,9 +230,7 @@ const prepareImageForUpload = async (file) => {
     ctx.drawImage(img, 0, 0, width, height);
     URL.revokeObjectURL(imgUrl);
 
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
-    );
+    const blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82));
     if (blob && blob.size > 0 && blob.size < file.size) {
       const compressedFile = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), {
         type: 'image/jpeg',
@@ -244,7 +241,8 @@ const prepareImageForUpload = async (file) => {
     // Fallback dùng file gốc
   }
 
-  const rawExt = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const rawExt =
+    (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
   return { uploadFile: file, ext: rawExt, mimeType: file.type || 'image/jpeg' };
 };
 
@@ -256,59 +254,26 @@ const fileToBase64 = (file) =>
     reader.readAsDataURL(file);
   });
 
-const uploadToGoogleDriveWebhook = async ({
-  file,
-  fileName,
-  reportDate,
-  submitTime,
-  streamType,
-  streamLabel,
-  floorCode,
-  floorLabel,
-  mealSessionLabel,
-  leftoverCategory,
-  categoryLabel,
-  subReasonLabel,
-  wardName,
-  tareKg,
-  grossKg,
-  dishNote,
-  weightKg,
-  reportedBy,
-  recipientLabel,
-  durationSec,
-}) => {
-  if (!GOOGLE_DRIVE_WEBHOOK_URL || !file) return { synced: false, fileUrl: '' };
-  const base64Data = await fileToBase64(file);
-  await fetch(GOOGLE_DRIVE_WEBHOOK_URL, {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      base64Data,
-      mimeType: file.type || 'image/jpeg',
-      fileName,
-      reportDate,
-      submitTime,
-      streamType,
-      streamLabel,
-      floorCode,
-      floorLabel,
-      mealSessionLabel,
-      leftoverCategory,
-      categoryLabel,
-      subReasonLabel,
-      wardName,
-      tareKg,
-      grossKg,
-      dishNote,
-      weightKg,
-      reportedBy,
-      recipientLabel,
-      durationSec,
-    }),
-  });
-  return { synced: true, fileUrl: '' };
+const uploadToGoogleDriveEdge = async ({ file, ...metadata }) => {
+  if (!file) return { synced: false };
+  try {
+    const base64Data = await fileToBase64(file);
+    const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
+      body: {
+        ...metadata,
+        base64Data,
+        mimeType: file.type || 'image/jpeg',
+      },
+    });
+    if (error || !data?.ok) {
+      console.warn('[DriveSync] Không đồng bộ được Drive:', error?.message || data?.error);
+      return { synced: false };
+    }
+    return { synced: true };
+  } catch (err) {
+    console.warn('[DriveSync] Exception:', err);
+    return { synced: false };
+  }
 };
 
 export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2' }) {
@@ -318,10 +283,13 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
-  const formOpenedAtRef = useRef(Date.now());
+  const formOpenedAtRef = useRef(0);
   const [lastSubmitSummary, setLastSubmitSummary] = useState('');
+  const [reportDate] = useState(() => todayIso());
 
-  const [reportDate, setReportDate] = useState(() => todayIso());
+  useEffect(() => {
+    formOpenedAtRef.current = Date.now();
+  }, []);
 
   const [reportedBy, setReportedBy] = useState(() => {
     try {
@@ -336,7 +304,11 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const [streamType, setStreamType] = useState(() => {
     try {
       const saved = localStorage.getItem(STREAM_STORAGE_KEY);
-      if (saved === 'TYPE_1_CANTEEN' || saved === 'TYPE_2_VEGETARIAN' || saved === 'TYPE_3_THERAPEUTIC') {
+      if (
+        saved === 'TYPE_1_CANTEEN' ||
+        saved === 'TYPE_2_VEGETARIAN' ||
+        saved === 'TYPE_3_THERAPEUTIC'
+      ) {
         return saved;
       }
       return reportedBy === 'Nguyễn Hằng' ? 'TYPE_3_THERAPEUTIC' : 'TYPE_1_CANTEEN';
@@ -353,15 +325,17 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         ? 'WARD_3_TOP'
         : streamType === 'TYPE_2_VEGETARIAN'
           ? 'FLOOR_4_VEG'
-          : (defaultFloor === 'FLOOR_4' ? 'FLOOR_4' : 'FLOOR_2');
+          : defaultFloor === 'FLOOR_4'
+            ? 'FLOOR_4'
+            : 'FLOOR_2';
     } catch {
       return 'FLOOR_2';
     }
   });
 
   const [mealSession, setMealSession] = useState(() => detectNearestMealSession());
-  const [leftoverCategory, setLeftoverCategory] = useState(() =>
-    CATEGORIES_BY_STREAM[streamType]?.[0]?.code || 'UNSOLD_BY_DISH'
+  const [leftoverCategory, setLeftoverCategory] = useState(
+    () => CATEGORIES_BY_STREAM[streamType]?.[0]?.code || 'UNSOLD_BY_DISH'
   );
   const [therapeuticOrigin, setTherapeuticOrigin] = useState('UNSPECIFIED');
   const [wardName, setWardName] = useState('');
@@ -383,7 +357,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       if (nextStream) localStorage.setItem(STREAM_STORAGE_KEY, nextStream);
       if (nextArea) localStorage.setItem(FLOOR_STORAGE_KEY, nextArea);
     } catch {
-      // ignore storage errors
+      // ignore
     }
   };
 
@@ -433,7 +407,9 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     try {
       const { data, error } = await supabase
         .from('hnm_leftover_meals')
-        .select('id, floor_code, meal_session, leftover_category, weight_kg, reported_by, notes, evidence_url, status, created_at')
+        .select(
+          'id, floor_code, meal_session, leftover_category, weight_kg, reported_by, notes, evidence_url, status, created_at'
+        )
         .eq('report_date', reportDate)
         .order('created_at', { ascending: false })
         .limit(25);
@@ -488,7 +464,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   };
 
   const getSessionShortLabel = (code) =>
-    MEAL_SESSION_OPTIONS.find((s) => s.sessionCode === code)?.label || 'Tối / Chiều';
+    MEAL_SESSION_OPTIONS.find((s) => s.sessionCode === code)?.label || code || 'Tối';
 
   const getRecipientInfo = (code) =>
     RECIPIENT_OPTIONS.find((r) => r.code === code) || RECIPIENT_OPTIONS[0];
@@ -555,7 +531,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         areaCode: floorCode,
         streamCode: streamType,
         weightKg: netWeight,
-        dishNote: evidenceFiles.length > 1 ? `${cleanDishNote} (${i + 1}/${evidenceFiles.length})` : cleanDishNote,
+        dishNote:
+          evidenceFiles.length > 1
+            ? `${cleanDishNote} (${i + 1}/${evidenceFiles.length})`
+            : cleanDishNote,
         reporter: finalReporter,
         timeStr: `${submitTimeStr}${suffixTag}`,
         ext,
@@ -581,46 +560,39 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         '';
       if (finalUrl) uploadedUrls.push(finalUrl);
 
-      if (GOOGLE_DRIVE_WEBHOOK_URL) {
-        const driveRes = await uploadToGoogleDriveWebhook({
-          file: uploadFile,
-          fileName: driveFileName,
-          reportDate,
-          submitTime: submitTimeStr,
-          streamType,
-          streamLabel: getStreamShortLabel(streamType),
-          floorCode,
-          floorLabel: getFloorShortLabel(floorCode),
-          mealSessionLabel: getSessionShortLabel(mealSession),
-          leftoverCategory,
-          categoryLabel: getCategoryLabel(leftoverCategory),
-          subReasonLabel,
-          wardName: wardName.trim(),
-          tareKg: tareWeight,
-          grossKg: grossWeight,
-          dishNote: cleanDishNote,
-          reporter: finalReporter,
-          recipient: recipientLabel,
-          weightKg: netWeight,
-          durationSec,
-          storagePath,
-        });
-        if (driveRes?.ok) anyDriveSynced = true;
-      }
+      const driveRes = await uploadToGoogleDriveEdge({
+        file: uploadFile,
+        fileName: driveFileName,
+        reportDate,
+        submitTime: submitTimeStr,
+        streamType,
+        streamLabel: getStreamShortLabel(streamType),
+        floorCode,
+        floorLabel: getFloorShortLabel(floorCode),
+        mealSessionLabel: getSessionShortLabel(mealSession),
+        leftoverCategory,
+        categoryLabel: getCategoryLabel(leftoverCategory),
+        subReasonLabel,
+        wardName: wardName.trim(),
+        tareKg: tareWeight,
+        grossKg: grossWeight,
+        dishNote: cleanDishNote,
+        reportedBy: finalReporter,
+        recipientLabel,
+        weightKg: netWeight,
+        durationSec,
+      });
+      if (driveRes.synced) anyDriveSynced = true;
     }
 
-    return {
-      url: uploadedUrls[0] || '',
-      urls: uploadedUrls,
-      driveSynced: anyDriveSynced,
-    };
+    return { url: uploadedUrls[0] || '', urls: uploadedUrls, driveSynced: anyDriveSynced };
   };
 
   const notifyTelegramSummary = async (payload, submitTimeStr, photoCount, metaInfo) => {
     const recInfo = getRecipientInfo(recipientCode);
     const msg =
       `*[BÁO CÁO CƠM & THỨC ĂN THỪA]*\n` +
-      `📌 *Luồng:* ${getStreamShortLabel(streamType)} · *Bữa:* ${getSessionShortLabel(mealSession)}\n` +
+      `📌 *Luồng:* ${getStreamShortLabel(streamType)} · *Bữa:* ${getSessionShortLabel(payload.meal_session)}\n` +
       `🏢 *Khu vực:* ${getFloorShortLabel(payload.floor_code)}${metaInfo.wardText ? ` (${metaInfo.wardText})` : ''}\n` +
       `⚖️ *Thực dư:* *${payload.weight_kg} kg* (Cân ${metaInfo.grossWeight} - Bì ${metaInfo.tareWeight} kg) · *${photoCount} ảnh*\n` +
       `👤 *Người gửi:* ${payload.reported_by} · *Lúc:* ${submitTimeStr} · *Nơi nhận:* ${recInfo.label}\n` +
@@ -642,22 +614,18 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     const fixedGross = roundToTenth(rawGross);
     const fixedNet = roundToTenth(Math.max(0, fixedGross - cleanTare));
     if (fixedNet <= 0) {
-      toast.warning('Khối lượng sau trừ bì phải lớn hơn 0 kg. Kiểm tra lại số cân và bì khay.');
+      toast.warning('Khối lượng sau trừ bì phải lớn hơn 0 kg.');
       return;
     }
 
     const isCustomerMixed = leftoverCategory === 'CUSTOMER_MIXED';
-    const isAllFloors = floorCode === 'ALL_FLOORS';
-    const dbSafeFloorCode = isAllFloors ? 'FLOOR_2' : floorCode;
-    const areaDisplayLabel = isAllFloors ? 'Gộp các tầng (T2 + T4)' : getFloorShortLabel(floorCode);
+    const areaDisplayLabel = getFloorShortLabel(floorCode);
 
     const cleanDishNote =
       notes.trim() ||
-      (isCustomerMixed
-        ? `Thức ăn thừa của khách (hỗn độn) - ${areaDisplayLabel}`
-        : '');
+      (isCustomerMixed ? `Thức ăn thừa của khách (hỗn độn) - ${areaDisplayLabel}` : '');
     if (!cleanDishNote) {
-      toast.warning('Vui lòng nhập tên món / ghi chú chi tiết để bếp & kế toán đối soát.');
+      toast.warning('Vui lòng nhập tên món / ghi chú chi tiết.');
       return;
     }
     if (!evidenceFiles.length) {
@@ -666,24 +634,29 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     }
     const finalReporter = (reportedBy || '').trim();
     if (!finalReporter) {
-      toast.warning('Vui lòng chọn Nguyễn Nụ hoặc Nguyễn Hằng.');
+      toast.warning('Vui lòng chọn nhân sự phụ trách.');
       return;
     }
 
     const cleanWard = wardName.trim();
-    const originObj = THERAPEUTIC_ORIGIN_OPTIONS.find((o) => o.code === therapeuticOrigin) || THERAPEUTIC_ORIGIN_OPTIONS[0];
+    const originObj =
+      THERAPEUTIC_ORIGIN_OPTIONS.find((o) => o.code === therapeuticOrigin) ||
+      THERAPEUTIC_ORIGIN_OPTIONS[0];
     const subReasonLabel = streamType === 'TYPE_3_THERAPEUTIC' ? originObj.label : '';
-    const detailedCategoryLabel = getCategoryLabel(leftoverCategory);
 
     const nowObj = new Date();
-    const submitTimeStr = nowObj.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const submitDateStr = nowObj.toLocaleDateString('vi-VN');
-    const durationSec = Math.max(1, Math.round((Date.now() - formOpenedAtRef.current) / 1000));
+    const submitTimeStr = nowObj.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    const openedMs = formOpenedAtRef.current || Date.now();
+    const durationSec = Math.max(1, Math.round((Date.now() - openedMs) / 1000));
     const recInfo = getRecipientInfo(recipientCode);
 
     setSubmitting(true);
     try {
-      const { url: uploadedUrl, urls: uploadedUrls } = await uploadEvidenceImage({
+      const { url: uploadedUrl, urls: uploadedUrls, driveSynced } = await uploadEvidenceImage({
         finalReporter,
         submitTimeStr,
         netWeight: fixedNet,
@@ -696,8 +669,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       });
 
       const extraParts = [
+        `[LUỒNG: ${getStreamShortLabel(streamType)}]`,
         getSessionShortLabel(mealSession),
-        isAllFloors ? 'Gộp T2+T4' : '',
         `Cân ${fixedGross} - Bì ${cleanTare}kg`,
         cleanWard ? `Khoa ${cleanWard}` : '',
         subReasonLabel || '',
@@ -705,19 +678,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       ].filter(Boolean);
 
       const extraUrlsTag =
-        uploadedUrls && uploadedUrls.length > 1
-          ? ` [ẢNH_PHỤ: ${uploadedUrls.slice(1).join(' | ')}]`
-          : '';
+        uploadedUrls.length > 1 ? ` [ẢNH_PHỤ: ${uploadedUrls.slice(1).join(' | ')}]` : '';
       const mergedNotes = `${cleanDishNote} (${extraParts.join(' · ')}, ${submitTimeStr})${extraUrlsTag}`;
-
-      const safeDbCategory = DB_SAFE_CATEGORY_MAP[leftoverCategory] || 'UNSOLD_PORTION';
-      const safeDbSession = 'DINNER_MAIN';
 
       const payload = {
         report_date: reportDate,
-        floor_code: dbSafeFloorCode,
-        meal_session: safeDbSession,
-        leftover_category: safeDbCategory,
+        floor_code: floorCode,
+        meal_session: mealSession,
+        leftover_category: DB_SAFE_CATEGORY_MAP[leftoverCategory] || 'UNSOLD_PORTION',
         weight_kg: fixedNet,
         reported_by: finalReporter,
         notes: mergedNotes,
@@ -728,22 +696,20 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
       if (error) throw error;
 
-      await notifyTelegramSummary(
-        { ...payload, floor_code: areaDisplayLabel },
-        submitTimeStr,
-        evidenceFiles.length,
-        {
-          cleanDishNote,
-          grossWeight: fixedGross,
-          tareWeight: cleanTare,
-          wardText: cleanWard,
-          subReasonLabel,
-        }
-      );
+      await notifyTelegramSummary(payload, submitTimeStr, evidenceFiles.length, {
+        cleanDishNote,
+        grossWeight: fixedGross,
+        tareWeight: cleanTare,
+        wardText: cleanWard,
+      });
 
-      const summary = `${finalReporter} · ${fixedNet} kg (${getStreamShortLabel(streamType)}) lúc ${submitTimeStr}`;
+      const summary = `${finalReporter} · ${fixedNet} kg (${getStreamShortLabel(streamType)} · ${getSessionShortLabel(mealSession)}) lúc ${submitTimeStr}`;
       setLastSubmitSummary(summary);
-      toast.success('Đã gửi báo cáo & đồng bộ dữ liệu thành công!');
+      if (driveSynced) {
+        toast.success('Đã gửi báo cáo & lưu Google Drive thành công!');
+      } else {
+        toast.warning('Đã lưu báo cáo lên máy chủ (Google Drive chưa đồng bộ được).');
+      }
       setWeightKg('');
       setTareKg('0');
       setNotes('');
@@ -758,8 +724,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     }
   };
 
-  const currentAreaOptions = AREA_OPTIONS_BY_STREAM[streamType] || AREA_OPTIONS_BY_STREAM.TYPE_1_CANTEEN;
-  const currentCategoryOptions = CATEGORIES_BY_STREAM[streamType] || CATEGORIES_BY_STREAM.TYPE_1_CANTEEN;
+  const currentAreaOptions =
+    AREA_OPTIONS_BY_STREAM[streamType] || AREA_OPTIONS_BY_STREAM.TYPE_1_CANTEEN;
+  const currentCategoryOptions =
+    CATEGORIES_BY_STREAM[streamType] || CATEGORIES_BY_STREAM.TYPE_1_CANTEEN;
 
   const filteredTodayRecords = useMemo(() => {
     if (activeStreamFilter === 'ALL') return myTodayRecords;
@@ -767,12 +735,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   }, [myTodayRecords, activeStreamFilter]);
 
   const todayTotalsByStream = useMemo(() => {
-    const sums = {
-      ALL: 0,
-      TYPE_1_CANTEEN: 0,
-      TYPE_2_VEGETARIAN: 0,
-      TYPE_3_THERAPEUTIC: 0,
-    };
+    const sums = { ALL: 0, TYPE_1_CANTEEN: 0, TYPE_2_VEGETARIAN: 0, TYPE_3_THERAPEUTIC: 0 };
     myTodayRecords.forEach((r) => {
       const w = Number(r.weight_kg) || 0;
       const st = inferStreamFromRow(r);
@@ -792,7 +755,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           <div className="min-w-0">
             <h1 className="text-sm font-black truncate">Báo Cáo Cơm &amp; Thức Ăn Thừa</h1>
             <p className="text-[11px] text-slate-300 truncate">
-              {reportDate.split('-').reverse().join('/')} · {reportedBy} · {getStreamShortLabel(streamType)} · v2.3
+              {reportDate.split('-').reverse().join('/')} · {reportedBy} ·{' '}
+              {getStreamShortLabel(streamType)}
             </p>
           </div>
         </div>
@@ -848,7 +812,9 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 className="min-h-[44px] w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-900"
               >
                 {STREAM_OPTIONS.map((st) => (
-                  <option key={st.code} value={st.code}>{st.label}</option>
+                  <option key={st.code} value={st.code}>
+                    {st.label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -865,7 +831,9 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
               >
                 {currentAreaOptions.map((a) => (
-                  <option key={a.code} value={a.code}>{a.label}</option>
+                  <option key={a.code} value={a.code}>
+                    {a.label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -879,13 +847,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 onChange={(e) => setMealSession(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
               >
-                {(leftoverCategory === 'CUSTOMER_MIXED'
-                  ? MEAL_SESSION_OPTIONS.filter((m) =>
-                      ['MORNING_MAIN', 'LUNCH_MAIN', 'DINNER_MAIN'].includes(m.sessionCode)
-                    )
-                  : MEAL_SESSION_OPTIONS
-                ).map((m) => (
-                  <option key={m.sessionCode} value={m.sessionCode}>{m.label}</option>
+                {MEAL_SESSION_OPTIONS.map((m) => (
+                  <option key={m.sessionCode} value={m.sessionCode}>
+                    {m.label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -940,20 +905,17 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               onChange={(e) => {
                 const nextCat = e.target.value;
                 setLeftoverCategory(nextCat);
-                if (nextCat === 'CUSTOMER_MIXED') {
-                  if (streamType === 'TYPE_1_CANTEEN') {
-                    setFloorCode('ALL_FLOORS');
-                    persistPrefs(reportedBy, streamType, 'ALL_FLOORS');
-                  }
-                  if (mealSession === 'SNACK_SUB') {
-                    setMealSession('LUNCH_MAIN');
-                  }
+                if (nextCat === 'CUSTOMER_MIXED' && streamType === 'TYPE_1_CANTEEN') {
+                  setFloorCode('ALL_FLOORS');
+                  persistPrefs(reportedBy, streamType, 'ALL_FLOORS');
                 }
               }}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
             >
               {currentCategoryOptions.map((c) => (
-                <option key={c.code} value={c.code}>{c.label}</option>
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
               ))}
             </select>
           </label>
@@ -961,19 +923,19 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           {streamType === 'TYPE_3_THERAPEUTIC' && (
             <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-2.5 space-y-2 text-xs">
               <label className="block space-y-1">
-                <span className="font-bold text-sky-950">Khoa nội trú / Vị trí thu hồi (ghi riêng từng khoa)</span>
+                <span className="font-bold text-sky-950">Khoa nội trú / Vị trí thu hồi</span>
                 <input
                   type="text"
                   value={wardName}
                   onChange={(e) => setWardName(e.target.value)}
-                  placeholder="VD: Khoa Nội tiết, Khoa Tim mạch, Khoa Thần kinh..."
+                  placeholder="VD: Khoa Nội tiết, Khoa Tim mạch..."
                   className="min-h-[40px] w-full rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900"
                 />
               </label>
 
               <label className="block space-y-1">
                 <span className="font-bold text-sky-950 flex items-center gap-1">
-                  <Sparkles className="h-3.5 w-3.5 text-sky-700" /> Phân định nguyên nhân dư thừa bệnh lý
+                  <Sparkles className="h-3.5 w-3.5 text-sky-700" /> Phân định nguyên nhân bệnh lý
                 </span>
                 <select
                   value={therapeuticOrigin}
@@ -981,7 +943,9 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                   className="min-h-[40px] w-full rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900"
                 >
                   {THERAPEUTIC_ORIGIN_OPTIONS.map((o) => (
-                    <option key={o.code} value={o.code}>{o.label}</option>
+                    <option key={o.code} value={o.code}>
+                      {o.label}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -992,7 +956,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             <label className="space-y-1">
               <span className="font-bold text-slate-700">
                 {leftoverCategory === 'CUSTOMER_MIXED'
-                  ? 'Ghi chú gộp tầng / bữa (tùy chọn)'
+                  ? 'Ghi chú (tùy chọn)'
                   : 'Tên món / Ghi chú chi tiết *'}
               </span>
               <input
@@ -1019,7 +983,9 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
               >
                 {RECIPIENT_OPTIONS.map((r) => (
-                  <option key={r.code} value={r.code}>{r.label}</option>
+                  <option key={r.code} value={r.code}>
+                    {r.label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1064,7 +1030,9 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 className="flex-1 min-h-[48px] cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 text-xs sm:text-sm font-extrabold text-indigo-950 transition"
               >
                 <ImageIcon className="h-4 w-4 text-indigo-700 shrink-0" />
-                <span>Chọn ảnh đã chụp{evidenceFiles.length > 0 ? ` (${evidenceFiles.length})` : ''}</span>
+                <span>
+                  Chọn ảnh đã chụp{evidenceFiles.length > 0 ? ` (${evidenceFiles.length})` : ''}
+                </span>
               </button>
             </div>
 
@@ -1078,7 +1046,11 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                       className="relative block rounded-xl overflow-hidden border border-slate-300"
                       title={`Phóng to ảnh ${idx + 1}`}
                     >
-                      <img src={u} alt={`Ảnh mặt cân ${idx + 1}`} className="h-[52px] w-[52px] object-cover" />
+                      <img
+                        src={u}
+                        alt={`Ảnh mặt cân ${idx + 1}`}
+                        className="h-[52px] w-[52px] object-cover"
+                      />
                       <span className="absolute inset-0 bg-black/20 flex items-center justify-center text-white">
                         <ZoomIn className="h-3.5 w-3.5" />
                       </span>
@@ -1110,9 +1082,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
           <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
             <h2 className="text-xs font-black text-slate-800">
-              Đã gửi hôm nay ({filteredTodayRecords.length} lượt · {todayTotalsByStream[activeStreamFilter] ?? todayTotalsByStream.ALL} kg)
+              Đã gửi hôm nay ({filteredTodayRecords.length} lượt ·{' '}
+              {todayTotalsByStream[activeStreamFilter] ?? todayTotalsByStream.ALL} kg)
             </h2>
-            <span className="text-[10px] text-slate-500">Drive + Kế toán + Telegram</span>
+            <span className="text-[10px] text-slate-500">Kế toán + QA + Telegram</span>
           </div>
 
           <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-[11px] font-bold">
@@ -1140,6 +1113,15 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           <div className="divide-y divide-slate-100">
             {filteredTodayRecords.map((item) => {
               const stCode = inferStreamFromRow(item);
+              const rawN = String(item.notes || '');
+              const matchExtra = rawN.match(/\[ẢNH_PHỤ:\s*([^\]]+)\]/);
+              const cleanDisplayNote = rawN.replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, '').trim();
+              const extraList = matchExtra
+                ? matchExtra[1]
+                    .split(' | ')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                : [];
               return (
                 <div key={item.id} className="p-3 flex items-start gap-3">
                   {item.evidence_url ? (
@@ -1160,51 +1142,53 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                       <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-black text-amber-950">
                         {Number(item.weight_kg || 0).toFixed(1)} kg
                       </span>
+                      <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-900">
+                        {getSessionShortLabel(item.meal_session)}
+                      </span>
                       <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-900">
                         {getStreamShortLabel(stCode)}
                       </span>
-                      <span className="text-xs font-black text-slate-900">
-                        {getFloorShortLabel(item.floor_code)} · {getCategoryLabel(item.leftover_category)}
-                      </span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900">
+                      {getFloorShortLabel(item.floor_code)} ·{' '}
+                      {getCategoryLabel(item.leftover_category)}
                     </div>
                     <div className="text-[11px] text-slate-600">
                       <strong>{item.reported_by}</strong> ·{' '}
                       {item.created_at
-                        ? new Date(item.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+                        ? new Date(item.created_at).toLocaleTimeString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
                         : ''}
                       {item.status === 'REVIEWED' && (
                         <span className="ml-1.5 text-emerald-700 font-bold">· Đã xác nhận</span>
                       )}
                     </div>
-                    {(() => {
-                      const rawN = String(item.notes || '');
-                      const matchExtra = rawN.match(/\[ẢNH_PHỤ:\s*([^\]]+)\]/);
-                      const cleanDisplayNote = rawN.replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, '').trim();
-                      const extraList = matchExtra ? matchExtra[1].split(' | ').map((s) => s.trim()).filter(Boolean) : [];
-                      return (
-                        <>
-                          {cleanDisplayNote && (
-                            <div className="text-[11px] text-slate-700 break-words">{cleanDisplayNote}</div>
-                          )}
-                          {extraList.length > 0 && (
-                            <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                              {extraList.map((u, uIdx) => (
-                                <button
-                                  key={u}
-                                  type="button"
-                                  onClick={() => setZoomImageUrl(u)}
-                                  className="rounded-lg overflow-hidden border border-slate-200 inline-flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-50"
-                                  title={`Xem ảnh ${uIdx + 2}`}
-                                >
-                                  <img src={u} alt={`Ảnh ${uIdx + 2}`} className="h-6 w-6 object-cover rounded" />
-                                  <span>Ảnh {uIdx + 2}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
+                    {cleanDisplayNote && (
+                      <div className="text-[11px] text-slate-700 break-words">
+                        {cleanDisplayNote}
+                      </div>
+                    )}
+                    {extraList.length > 0 && (
+                      <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                        {extraList.map((u, uIdx) => (
+                          <button
+                            key={u}
+                            type="button"
+                            onClick={() => setZoomImageUrl(u)}
+                            className="rounded-lg overflow-hidden border border-slate-200 inline-flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-50"
+                          >
+                            <img
+                              src={u}
+                              alt={`Ảnh ${uIdx + 2}`}
+                              className="h-6 w-6 object-cover rounded"
+                            />
+                            <span>Ảnh {uIdx + 2}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1233,7 +1217,11 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             >
               <X className="h-5 w-5" />
             </button>
-            <img src={zoomImageUrl} alt="Phóng to" className="w-full max-h-[80dvh] object-contain rounded-xl" />
+            <img
+              src={zoomImageUrl}
+              alt="Phóng to"
+              className="w-full max-h-[80dvh] object-contain rounded-xl"
+            />
           </div>
         </div>
       )}

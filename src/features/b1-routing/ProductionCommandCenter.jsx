@@ -919,7 +919,6 @@ function ProductionCommandCenterPanel({ userId }) {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      {/* Thanh điều hướng nhanh sang các phân hệ bệnh lý & trang chủ */}
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm">
         <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1">
           Điều hướng nhanh:
@@ -1213,10 +1212,12 @@ function ProductionCommandCenterPanel({ userId }) {
                     const isCancel = q < 0;
                     const isAdd = q > 0;
                     const isAcked = ackedAlertIds.includes(rowKey);
-                    const timeFormatted = new Date(adj.created_at || Date.now()).toLocaleTimeString('vi-VN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    });
+                    const timeFormatted = adj.created_at
+                      ? new Date(adj.created_at).toLocaleTimeString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '--:--';
 
                     return (
                       <div
@@ -1319,7 +1320,7 @@ function ProductionCommandCenterPanel({ userId }) {
                         {adjustmentsLog.map((adj) => (
                           <tr key={adj.id} className="hover:bg-slate-50 transition-colors">
                             <td className="px-4 py-3 font-mono text-slate-600 font-bold">
-                              {new Date(adj.created_at || Date.now()).toLocaleString('vi-VN')}
+                              {adj.created_at ? new Date(adj.created_at).toLocaleString('vi-VN') : '---'}
                             </td>
                             <td className="px-4 py-3 font-bold text-slate-800">{adj.department_name}</td>
                             <td className="px-4 py-3 font-semibold text-sky-700">{adj.meal_type}</td>

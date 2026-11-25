@@ -1,11 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Printer, ClipboardCheck, Clock, Thermometer, Building2,
-  CheckCircle2, Layers, FileCheck2, Tags, BarChart3, Route
+  Printer,
+  ClipboardCheck,
+  Clock,
+  Thermometer,
+  Building2,
+  CheckCircle2,
+  Layers,
+  FileCheck2,
+  Tags,
+  BarChart3,
+  Route,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from './hospitalDietCatalog.mjs';
+import {
+  formatViDateShort,
+  buildBartenderSingleCardHtml,
+  buildBartenderLabelsDocumentHtml,
+} from './bartenderLabelTemplate.mjs';
 
 const SLOT_FULL_LABELS = {
   SESSION_01: 'Sáng chính (06h)',
@@ -35,7 +49,12 @@ const formatDateParts = (isoDate) => {
   if (!isoDate) return { day: '...', month: '...', year: '2026', full: '' };
   const parts = String(isoDate).split('-');
   if (parts.length === 3) {
-    return { day: parts[2], month: parts[1], year: parts[0], full: `${parts[2]}/${parts[1]}/${parts[0]}` };
+    return {
+      day: parts[2],
+      month: parts[1],
+      year: parts[0],
+      full: `${parts[2]}/${parts[1]}/${parts[0]}`,
+    };
   }
   return { day: '...', month: '...', year: '2026', full: String(isoDate) };
 };
@@ -114,7 +133,7 @@ const renderSingleSlipPageHtml = (slip, dateParts, effectiveFloor, options = {})
     )
     .join('');
 
-  const cleanDept = slip.deptName.replace(/\s*\(CSNB\)/i, '');
+  const cleanDept = String(slip.deptName || '').replace(/\s*\(CSNB\)/i, '');
 
   return `
     <div class="slip-page" style="${pageBreakStyle}">
@@ -357,25 +376,6 @@ const wrapSlipDocumentHtml = (titleText, bodyContentHtml) => `
   </html>
 `;
 
-const buildPrintableSlipsHtml = (slipsToPrint) => {
-  const dateParts = formatDateParts(orderDate);
-  const pagesHtml = slipsToPrint
-    .map((slip, pageIdx) => {
-      const pageBreakStyle = pageIdx < slipsToPrint.length - 1 ? 'page-break-after: always;' : '';
-      const effectiveFloor = floorOverride !== null ? floorOverride : slip.floorSuggestion;
-      return renderSingleSlipPageHtml(slip, dateParts, effectiveFloor, {
-        actualTimeText: actualHandoverTime || '........',
-        tempText: deliveryTemp || '',
-        deliveredName: deliveredBy,
-        receivedName: receivedBy,
-        pageBreakStyle,
-      });
-    })
-    .join('');
-
-  return wrapSlipDocumentHtml(`Giấy Giao Nhận Suất Ăn - ${dateParts.full}`, pagesHtml);
-};
-
 export default function HandoverAndLabelsPro({
   orders = [],
   adjustments = [],
@@ -389,8 +389,12 @@ export default function HandoverAndLabelsPro({
       if (['Cancelled', 'CANCELLED'].includes(o.status)) return false;
       if (Number(o.quantity || 0) <= 0) return false;
       if (orderDate && o.order_date && o.order_date !== orderDate) return false;
-      if (selectedDept && selectedDept !== 'ALL' && (o.department || o.dept) !== selectedDept) return false;
-      if (selectedSession && selectedSession !== 'ALL' && o.meal_session !== selectedSession) return false;
+      if (selectedDept && selectedDept !== 'ALL' && (o.department || o.dept) !== selectedDept) {
+        return false;
+      }
+      if (selectedSession && selectedSession !== 'ALL' && o.meal_session !== selectedSession) {
+        return false;
+      }
       return true;
     });
     return sortOrdersByRoute(filtered);
@@ -463,7 +467,14 @@ export default function HandoverAndLabelsPro({
 
     const dayAdjustments = (Array.isArray(adjustments) ? adjustments : []).filter((a) => {
       if (orderDate && a.adjustment_date && a.adjustment_date !== orderDate) return false;
-      if (selectedDept && selectedDept !== 'ALL' && a.department_name && a.department_name !== selectedDept) return false;
+      if (
+        selectedDept &&
+        selectedDept !== 'ALL' &&
+        a.department_name &&
+        a.department_name !== selectedDept
+      ) {
+        return false;
+      }
       return true;
     });
 
@@ -512,6 +523,8 @@ export default function HandoverAndLabelsPro({
 
   const activeSlip = slipsByDept[0] || {
     deptName: selectedDept !== 'ALL' ? selectedDept : 'Chưa có dữ liệu khoa',
+    rawDeptName: selectedDept !== 'ALL' ? selectedDept : 'Khoa lâm sàng',
+    sessionCode: selectedSession || 'ALL',
     floorSuggestion: '4E+4F',
     rows: [],
     totalReported: 0,
@@ -519,7 +532,7 @@ export default function HandoverAndLabelsPro({
     orderIds: [],
   };
 
-  // 2. Bảng đối soát tổng hợp theo Khoa & Khung giờ cho quản lý / dinh dưỡng / kế toán
+  // 2. Bảng đối soát tổng hợp theo Khoa & Khung giờ
   const reconciliationRows = useMemo(() => {
     const groupMap = {};
 
@@ -544,7 +557,14 @@ export default function HandoverAndLabelsPro({
 
     (adjustments || []).forEach((a) => {
       if (orderDate && a.adjustment_date && a.adjustment_date !== orderDate) return;
-      if (selectedDept && selectedDept !== 'ALL' && a.department_name && a.department_name !== selectedDept) return;
+      if (
+        selectedDept &&
+        selectedDept !== 'ALL' &&
+        a.department_name &&
+        a.department_name !== selectedDept
+      ) {
+        return;
+      }
       const dept = a.department_name || 'Khoa lâm sàng';
       const matchedKey = Object.keys(groupMap).find((k) => k.startsWith(`${dept}__`));
       if (!matchedKey) return;
@@ -558,7 +578,43 @@ export default function HandoverAndLabelsPro({
     return Object.values(groupMap);
   }, [validOrders, adjustments, orderDate, selectedDept]);
 
-  // In hàng loạt tem dán khay 75x50mm theo lộ trình (Tầng -> Buồng -> Giường) cho bộ lọc hiện tại
+  // 3. In Giấy Giao nhận A4 (1 khoa hoặc tất cả khoa)
+  const handlePrintSlips = (printAll = false) => {
+    const targetSlips = printAll ? slipsByDept : [activeSlip];
+    if (!targetSlips.length || !targetSlips[0]?.rows?.length) {
+      toast.warning('Chưa có dữ liệu suất ăn để in Giấy Giao nhận.');
+      return;
+    }
+
+    const dateParts = formatDateParts(orderDate);
+    const pagesHtml = targetSlips
+      .map((slip, pageIdx) => {
+        const pageBreakStyle =
+          pageIdx < targetSlips.length - 1 ? 'page-break-after: always;' : '';
+        const effectiveFloor =
+          floorOverride !== null ? floorOverride : slip.floorSuggestion || '4E+4F';
+        return renderSingleSlipPageHtml(slip, dateParts, effectiveFloor, {
+          actualTimeText: actualHandoverTime || '........',
+          tempText: deliveryTemp || '',
+          deliveredName: deliveredBy,
+          receivedName: receivedBy,
+          pageBreakStyle,
+        });
+      })
+      .join('');
+
+    const win = window.open('', '_blank');
+    if (!win) {
+      toast.error('Trình duyệt đang chặn cửa sổ Pop-up. Hãy cho phép mở cửa sổ in.');
+      return;
+    }
+    win.document.write(wrapSlipDocumentHtml(`Giấy Giao Nhận Suất Ăn - ${dateParts.full}`, pagesHtml));
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
+  };
+
+  // 4. In hàng loạt tem dán khay 75x50mm theo lộ trình (Tầng -> Buồng -> Giường)
   const handleBatchPrintLabels = () => {
     const individualOrders = validOrders.filter((o) => {
       const name = String(o.patient_name || '').trim();
@@ -567,7 +623,9 @@ export default function HandoverAndLabelsPro({
     });
 
     if (!individualOrders.length) {
-      toast.warning('Không có dòng bệnh nhân chi tiết trong bộ lọc hiện tại để in tem hàng loạt.');
+      toast.warning(
+        'Không có dòng bệnh nhân chi tiết trong bộ lọc hiện tại để in tem hàng loạt.'
+      );
       return;
     }
 
@@ -609,6 +667,7 @@ export default function HandoverAndLabelsPro({
     setTimeout(() => win.print(), 300);
   };
 
+  // 5. Chốt & lưu biên bản bàn giao (dùng rawDeptName chuẩn để khớp DeliveryHandoverInfoModal)
   const handleConfirmAndSaveHandover = async () => {
     if (!activeSlip.rows.length) return;
     setSavingSlip(true);
@@ -616,13 +675,15 @@ export default function HandoverAndLabelsPro({
       const nowTime =
         actualHandoverTime ||
         new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      const canonicalDept = activeSlip.rawDeptName || activeSlip.deptName;
+      const canonicalSession = activeSlip.sessionCode || selectedSession || 'ALL';
 
       const { error: slipErr } = await supabase.from('hnm_handover_slips').upsert(
         [
           {
             handover_date: orderDate || new Date().toISOString().split('T')[0],
-            department_name: activeSlip.deptName,
-            meal_session: selectedSession || 'ALL',
+            department_name: canonicalDept,
+            meal_session: canonicalSession,
             floor_label: floorLabel || '4E+4F',
             total_reported: activeSlip.totalReported,
             total_delivered: activeSlip.totalDelivered,
@@ -645,7 +706,7 @@ export default function HandoverAndLabelsPro({
       }
 
       toast.success(
-        `Đã chốt biên bản giao nhận ${activeSlip.deptName} (${activeSlip.totalDelivered} suất lúc ${nowTime})!`
+        `Đã chốt biên bản giao nhận ${canonicalDept} (${activeSlip.totalDelivered} suất lúc ${nowTime})!`
       );
       if (typeof onHandoverSaved === 'function') onHandoverSaved();
     } catch (err) {
@@ -668,8 +729,10 @@ export default function HandoverAndLabelsPro({
               Giấy Giao nhận Suất ăn — {activeSlip.deptName}
             </h3>
             <p className="text-xs text-slate-500">
-              Ngày {formatDateParts(orderDate).full} · Số khoa: <strong>{slipsByDept.length}</strong> ·
-              Báo: <strong>{activeSlip.totalReported}</strong> suất · Giao: <strong className="text-emerald-700">{activeSlip.totalDelivered}</strong> suất
+              Ngày {formatDateParts(orderDate).full} · Số khoa/khung:{' '}
+              <strong>{slipsByDept.length}</strong> · Báo:{' '}
+              <strong>{activeSlip.totalReported}</strong> suất · Giao:{' '}
+              <strong className="text-emerald-700">{activeSlip.totalDelivered}</strong> suất
             </p>
           </div>
 
@@ -696,7 +759,7 @@ export default function HandoverAndLabelsPro({
                 onClick={() => handlePrintSlips(true)}
                 className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
               >
-                <Layers className="w-4 h-4" /> In tất cả {slipsByDept.length} khoa
+                <Layers className="w-4 h-4" /> In tất cả {slipsByDept.length} phiếu
               </button>
             )}
 
@@ -706,7 +769,8 @@ export default function HandoverAndLabelsPro({
               disabled={savingSlip || !activeSlip.rows.length}
               className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
             >
-              <FileCheck2 className="w-4 h-4" /> {savingSlip ? 'Đang chốt...' : 'Chốt & Lưu bàn giao'}
+              <FileCheck2 className="w-4 h-4" />{' '}
+              {savingSlip ? 'Đang chốt...' : 'Chốt & Lưu bàn giao'}
             </button>
           </div>
         </div>
@@ -788,13 +852,22 @@ export default function HandoverAndLabelsPro({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {activeSlip.rows.map((row) => (
-                <tr key={`${row.baseCode}-${row.mealCode}-${row.mealLabel}`} className="hover:bg-slate-50">
+                <tr
+                  key={`${row.baseCode}-${row.mealCode}-${row.mealLabel}`}
+                  className="hover:bg-slate-50"
+                >
                   <td className="p-2.5 text-center font-bold text-slate-400">{row.stt}</td>
                   <td className="p-2.5 font-mono font-black text-slate-900">{row.baseCode}</td>
                   <td className="p-2.5 font-mono font-semibold text-sky-800">{row.mealCode}</td>
-                  <td className="p-2.5 text-center font-bold text-slate-700">{row.slotFullLabel}</td>
-                  <td className="p-2.5 text-center font-bold text-slate-600">{row.reportedQty}</td>
-                  <td className="p-2.5 text-center font-black text-emerald-700">{row.deliveredQty}</td>
+                  <td className="p-2.5 text-center font-bold text-slate-700">
+                    {row.slotFullLabel}
+                  </td>
+                  <td className="p-2.5 text-center font-bold text-slate-600">
+                    {row.reportedQty}
+                  </td>
+                  <td className="p-2.5 text-center font-black text-emerald-700">
+                    {row.deliveredQty}
+                  </td>
                   <td className="p-2.5 text-xs text-slate-600">{row.noteText}</td>
                 </tr>
               ))}
@@ -813,7 +886,9 @@ export default function HandoverAndLabelsPro({
                     Tổng suất:
                   </td>
                   <td className="p-2.5 text-center">{activeSlip.totalReported}</td>
-                  <td className="p-2.5 text-center text-emerald-700">{activeSlip.totalDelivered}</td>
+                  <td className="p-2.5 text-center text-emerald-700">
+                    {activeSlip.totalDelivered}
+                  </td>
                   <td />
                 </tr>
               </tfoot>
@@ -831,7 +906,7 @@ export default function HandoverAndLabelsPro({
         </div>
       </section>
 
-      {/* Khối 2: Bảng đối soát tổng hợp theo Khoa / Khung giờ phục vụ quản lý & dinh dưỡng */}
+      {/* Khối 2: Bảng đối soát tổng hợp theo Khoa / Khung giờ */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
           <div>
@@ -839,7 +914,8 @@ export default function HandoverAndLabelsPro({
               <BarChart3 className="w-4 h-4 text-indigo-600" /> Bảng đối soát tổng hợp theo Khoa &amp; Khung giờ
             </h3>
             <p className="text-xs text-slate-500">
-              Đối chiếu Báo ban đầu · Biến động ròng · Thực nấu / Thực giao ngày {formatDateParts(orderDate).full}
+              Đối chiếu Báo ban đầu · Biến động ròng · Thực nấu / Thực giao ngày{' '}
+              {formatDateParts(orderDate).full}
             </p>
           </div>
         </div>
@@ -860,13 +936,27 @@ export default function HandoverAndLabelsPro({
                 <tr key={`${item.deptName}-${item.sessionCode}`} className="hover:bg-slate-50">
                   <td className="p-2.5 font-bold text-slate-800">{item.deptName}</td>
                   <td className="p-2.5 font-semibold text-sky-800">{item.slotLabel}</td>
-                  <td className="p-2.5 text-center font-bold text-slate-600">{item.reportedQty}</td>
+                  <td className="p-2.5 text-center font-bold text-slate-600">
+                    {item.reportedQty}
+                  </td>
                   <td className="p-2.5 text-center font-mono font-bold">
-                    <span className={item.netAdjustmentQty < 0 ? 'text-rose-600' : item.netAdjustmentQty > 0 ? 'text-emerald-700' : 'text-slate-400'}>
-                      {item.netAdjustmentQty > 0 ? `+${item.netAdjustmentQty}` : item.netAdjustmentQty}
+                    <span
+                      className={
+                        item.netAdjustmentQty < 0
+                          ? 'text-rose-600'
+                          : item.netAdjustmentQty > 0
+                            ? 'text-emerald-700'
+                            : 'text-slate-400'
+                      }
+                    >
+                      {item.netAdjustmentQty > 0
+                        ? `+${item.netAdjustmentQty}`
+                        : item.netAdjustmentQty}
                     </span>
                   </td>
-                  <td className="p-2.5 text-center font-black text-blue-700">{item.actualKitchenQty}</td>
+                  <td className="p-2.5 text-center font-black text-blue-700">
+                    {item.actualKitchenQty}
+                  </td>
                 </tr>
               ))}
               {reconciliationRows.length === 0 && (
@@ -884,7 +974,6 @@ export default function HandoverAndLabelsPro({
   );
 }
 
-
 export function printHandoverSlipWindow({
   orders = [],
   adjustments = [],
@@ -898,8 +987,12 @@ export function printHandoverSlipWindow({
     if (['Cancelled', 'CANCELLED'].includes(o.status)) return false;
     if (Number(o.quantity || 0) <= 0) return false;
     if (orderDate && o.order_date && o.order_date !== orderDate) return false;
-    if (selectedDept && selectedDept !== 'ALL' && (o.department || o.dept) !== selectedDept) return false;
-    if (selectedSession && selectedSession !== 'ALL' && o.meal_session !== selectedSession) return false;
+    if (selectedDept && selectedDept !== 'ALL' && (o.department || o.dept) !== selectedDept) {
+      return false;
+    }
+    if (selectedSession && selectedSession !== 'ALL' && o.meal_session !== selectedSession) {
+      return false;
+    }
     return true;
   });
 
@@ -948,7 +1041,14 @@ export function printHandoverSlipWindow({
 
   (Array.isArray(adjustments) ? adjustments : []).forEach((adj) => {
     if (orderDate && adj.adjustment_date && adj.adjustment_date !== orderDate) return;
-    if (selectedDept && selectedDept !== 'ALL' && adj.department_name && adj.department_name !== selectedDept) return;
+    if (
+      selectedDept &&
+      selectedDept !== 'ALL' &&
+      adj.department_name &&
+      adj.department_name !== selectedDept
+    ) {
+      return;
+    }
     const dept = adj.department_name || 'Khoa lâm sàng';
     if (!deptMap[dept]) return;
     const q = Number(adj.quantity) || 0;
@@ -985,7 +1085,8 @@ export function printHandoverSlipWindow({
 
   const pagesHtml = targetSlips
     .map((slip, pageIdx) => {
-      const pageBreakStyle = pageIdx < targetSlips.length - 1 ? 'page-break-after: always;' : '';
+      const pageBreakStyle =
+        pageIdx < targetSlips.length - 1 ? 'page-break-after: always;' : '';
       const effectiveFloor = floorLabel || slip.floorSuggestion || '4E+4F';
       return renderSingleSlipPageHtml(slip, dateParts, effectiveFloor, {
         pageBreakStyle,

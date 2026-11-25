@@ -1,56 +1,102 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
-import react from 'eslint-plugin-react'
-import unusedImports from 'eslint-plugin-unused-imports'
-import tseslint from 'typescript-eslint'
-import { defineConfig, globalIgnores } from 'eslint/config'
+// eslint.config.js
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import tseslint from 'typescript-eslint';
 
-export default defineConfig([
-  globalIgnores(['dist', 'node_modules', 'hnm-kitchenos/**', 'supabase/functions/**']),
+const reactHooksRules =
+  reactHooks.configs?.flat?.recommended?.rules ||
+  reactHooks.configs?.recommended?.rules || {
+    'react-hooks/rules-of-hooks': 'error',
+    'react-hooks/exhaustive-deps': 'warn',
+  };
+
+export default [
   {
-    files: ['src/**/*.{js,jsx}'],
-    extends: [
-      js.configs.recommended,
-      reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
-    ],
+    ignores: ['dist/**', 'node_modules/**', 'supabase/**', 'backups/**'],
+  },
+
+  // 1. BẮT BUỘC KIỂM TRA CHẶT BIẾN/HÀM CHƯA KHAI BÁO CHO TOÀN BỘ .js / .jsx / .mjs
+  {
+    files: ['**/*.{js,jsx,mjs}'],
+    ...js.configs.recommended,
     languageOptions: {
-      globals: globals.browser,
-      parserOptions: { ecmaFeatures: { jsx: true } },
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: {
+        ...globals.browser,
+        ...globals.es2021,
+      },
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+      },
     },
-    plugins: { react, 'unused-imports': unusedImports },
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
     rules: {
-      'react/jsx-uses-vars': 'error',
-      'react/jsx-uses-react': 'error',
-      'unused-imports/no-unused-imports': 'error',
-      'react-hooks/set-state-in-effect': 'off',
-      // TODO(M7): re-enable. M6 closing: legacy no-unused-vars (~15), exhaustive-deps (~9).
-      'no-unused-vars': 'off',
-      'react-hooks/exhaustive-deps': 'off',
+      ...js.configs.recommended.rules,
+      ...reactHooksRules,
+      'no-undef': 'error',
+      'no-useless-escape': 'warn',
+      'react-hooks/set-state-in-effect': 'warn',
+      'no-unused-vars': [
+        'warn',
+        {
+          varsIgnorePattern: '^[A-Z_]|^_',
+          argsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+        },
+      ],
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
+
+  // 2. CẤU HÌNH CHO .ts / .tsx (DÙNG TYPESCRIPT-ESLINT)
+  ...tseslint.configs.recommended.map((cfg) => ({
+    ...cfg,
+    files: ['**/*.{ts,tsx}'],
+  })),
   {
     files: ['**/*.{ts,tsx}'],
-    extends: [
-      js.configs.recommended,
-      tseslint.configs.recommended,
-      reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
-    ],
     languageOptions: {
-      globals: globals.browser,
+      ecmaVersion: 2022,
+      globals: {
+        ...globals.browser,
+        ...globals.es2021,
+      },
     },
-    plugins: { 'unused-imports': unusedImports },
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
     rules: {
-      'unused-imports/no-unused-imports': 'error',
-      'react-hooks/set-state-in-effect': 'off',
-      // TODO(M7): re-enable sau schema discovery. M6 closing.
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-unused-vars': 'off',
+      ...reactHooksRules,
+      'no-undef': 'off',
       'no-unused-vars': 'off',
-      'react-hooks/exhaustive-deps': 'off',
+      'react-hooks/set-state-in-effect': 'warn',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          varsIgnorePattern: '^[A-Z_]|^_',
+          argsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+        },
+      ],
+      '@typescript-eslint/no-explicit-any': 'off',
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
-])
+
+  // 3. CHO PHÉP BIẾN NODEJS Ở FILE CẤU HÌNH & FILE TEST
+  {
+    files: ['*.config.{js,mjs,cjs}', 'scripts/**/*.{js,mjs}', '**/*.test.{js,mjs,ts,tsx}'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+];
