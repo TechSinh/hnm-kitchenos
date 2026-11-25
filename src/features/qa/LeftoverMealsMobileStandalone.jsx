@@ -184,12 +184,12 @@ const buildDriveReadableFileName = ({
   const areaTag = String(areaCode || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const cleanDish = String(dishNote || 'ThucAnThua')
     .trim()
-    .replace(/[/:*?"<>|]+/g, '')
+    .replace(/[\/:*?"<>|]+/g, '')
     .replace(/\s+/g, ' ')
     .slice(0, 40);
   const cleanReporter = String(reporter || 'NhanVien')
     .trim()
-    .replace(/[/:*?"<>|]+/g, '')
+    .replace(/[\/:*?"<>|]+/g, '')
     .replace(/\s+/g, ' ');
   const hhmm = String(timeStr || '')
     .split(':')
@@ -246,18 +246,16 @@ const prepareImageForUpload = async (file) => {
   return { uploadFile: file, ext: rawExt, mimeType: file.type || 'image/jpeg' };
 };
 
-const fileToBase64 = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = (err) => reject(err);
-    reader.readAsDataURL(file);
-  });
-
 const uploadToGoogleDriveEdge = async ({ file, ...metadata }) => {
   if (!file) return { synced: false };
   try {
-    const base64Data = await fileToBase64(file);
+    const base64Data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = (err) => reject(err);
+      reader.readAsDataURL(file);
+    });
+
     const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
       body: {
         ...metadata,
@@ -650,8 +648,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       minute: '2-digit',
       second: '2-digit',
     });
-    const openedMs = formOpenedAtRef.current || Date.now();
-    const durationSec = Math.max(1, Math.round((Date.now() - openedMs) / 1000));
+    const durationSec = Math.max(1, Math.round((Date.now() - formOpenedAtRef.current) / 1000));
     const recInfo = getRecipientInfo(recipientCode);
 
     setSubmitting(true);
