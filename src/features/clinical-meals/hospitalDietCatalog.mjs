@@ -4,17 +4,6 @@
  * Trích xuất chuẩn từ hệ thống HIS (TKB0013704 - BRANCH_ID 81 - room_id 15687)
  */
 
-// 1. DANH MỤC 20 KHOA LÂM SÀNG CHUẨN & TÊN VIẾT TẮT (Dùng map file PDF, Excel HIS và tin nhắn Zalo)
-export const HOSPITAL_DEPARTMENTS = [
-  { stt: 1, hisCode: 'CSNBKP09', name: 'Khoa Bệnh nhiệt đới (CSNB)', aliases: ['nhiệt đới', 'nhiệt đới1', 'nhiệt đới2', 'nhiệt đới3', 'nhiệt đợi1', 'bệnh nhiệt đới'] },
-  { stt: 2, hisCode: 'CSNBKP01', name: 'Khoa Cấp cứu (CSNB)', aliases: ['cấp cứu'] },
-  { stt: 3, hisCode: 'CSNBKP32A', name: 'Khoa Chống độc (CSNB)', aliases: ['chống độc'] },
-  { stt: 4, hisCode: 'CSNBKP15', name: 'Khoa Cơ xương khớp (CSNB)', aliases: ['khớp', 'cơ xương khớp', 'cxk'] },
-  { stt: 5, hisCode: 'CSNBKP10', name: 'Khoa Dị ứng – MDLS (CSNB)', aliases: ['dị ứng', 'di ứng', 'mdls', 'dị ứng – mdls', 'dị ứng - mdls'] },
-  { stt: 6, hisCode: 'CSNBKP06', name: 'Khoa Gây mê Hồi sức (CSNB)', aliases: ['gmhs', 'gây mê', 'gây mê hồi sức'] },
-  { stt: 7, hisCode: 'CSNBKP11', name: 'Khoa Hô hấp (CSNB)', aliases: ['hô hấp'] },
-  { stt: 8, hisCode: 'CSNBKP32', name: 'Khoa Hồi sức tích cực (CSNB)', aliases: ['hstc', 'hồi sức', 'hscc', 'hồi sức tích cực', 'icu'] },
-  { stt: 9, hisCode: 'CSNBKP08', name: 'Khoa Huyết học và Truyền máu (CSNB)', aliases: ['huyết học', 'truyền máu'] },
 // 1. DANH MỤC 21 KHOA LÂM SÀNG CHUẨN & TÊN VIẾT TẮT (Dùng map file PDF, Excel HIS và tin nhắn Zalo)
 export const HOSPITAL_DEPARTMENTS = [
   { stt: 1, hisCode: 'CSNBKP09', name: 'Khoa Bệnh nhiệt đới (CSNB)', aliases: ['nhiệt đới', 'nhiệt đới1', 'nhiệt đới2', 'nhiệt đới3', 'nhiệt đợi1', 'bệnh nhiệt đới'] },
@@ -30,13 +19,6 @@ export const HOSPITAL_DEPARTMENTS = [
   { stt: 11, hisCode: 'CSNBKP04', name: 'Khoa Ngoại tổng hợp (CSNB)', aliases: ['ngoại', 'ngoại tổng hợp'] },
   { stt: 12, hisCode: 'CSNBKP03', name: 'Khoa Nhi + Sơ sinh (CSNB)', aliases: ['nhi', 'nhi1', 'nhi2', 'sơ sinh'] },
   { stt: 13, hisCode: 'CSNBKP14', name: 'Khoa Nội tiết và ĐTĐ (CSNB)', aliases: ['nội tiết', 'đtđ'] },
-  { stt: 14, hisCode: 'CSNBKP16B', name: 'Khoa Răng hàm mặt (CSNB)', aliases: ['rhm', 'răng hàm mặt'] },
-  { stt: 15, hisCode: 'CSNBKP17', name: 'Khoa Tai mũi họng (CSNB)', aliases: ['tmh', 'tmh1', 'tmh2', 'thm', 'tai mũi họng'] },
-  { stt: 16, hisCode: 'CSNBKP18', name: 'Khoa Thần kinh (CSNB)', aliases: ['thần kinh', 'thần kinh1', 'thần kinh 4e', 'tk'] },
-  { stt: 17, hisCode: 'CSNBKP13', name: 'Khoa Thận và lọc máu (CSNB)', aliases: ['thận', 'lọc máu', 'thận và lọc máu', 'thận - tiết niệu'] },
-  { stt: 18, hisCode: 'CSNBKP12', name: 'Khoa Tiêu hoá – Gan mật (CSNB)', aliases: ['tiêu hóa', 'tiêu hoá', 'gan mật', 'tiêu hoá – gan mật', 'tiêu hóa - gan mật'] },
-  { stt: 19, hisCode: 'CSNBKP02', name: 'Khoa Tim mạch (CSNB)', aliases: ['tim mạch', 'tm'] },
-  { stt: 20, hisCode: 'CSNBKP07', name: 'Khoa Y học hạt nhân & Ung bướu (CSNB)', aliases: ['ung bướu', 'yhhn', 'y học hạt nhân'] },
   { stt: 14, hisCode: 'CSNBKP05', name: 'Khoa Phụ sản (CSNB)', aliases: ['phụ sản', 'sản'] },
   { stt: 15, hisCode: 'CSNBKP16B', name: 'Khoa Răng hàm mặt (CSNB)', aliases: ['rhm', 'răng hàm mặt'] },
   { stt: 16, hisCode: 'CSNBKP17', name: 'Khoa Tai mũi họng (CSNB)', aliases: ['tmh', 'tmh1', 'tmh2', 'thm', 'tai mũi họng'] },
@@ -220,6 +202,7 @@ export const HOSPITAL_DIET_ITEMS = {
   'TN03-17': { baseCode: 'TN03', sessionCode: 'SESSION_05', mealForm: 'RICE', station: 'Tổ bếp cơm - suất ăn bệnh lý', unitPrice: 15200, nutrition: 'Chiều (Trung vị SABL_FULL_MA TN03: 15.200đ - cần đối chiếu đơn giá hợp đồng)' },
   'TN04-11': { baseCode: 'TN04', sessionCode: 'SESSION_03', mealForm: 'SONDE', station: 'Tổ bếp cháo - suất ăn bệnh lý', unitPrice: 11800, nutrition: 'Trưa 500ml (Trung vị SABL_FULL_MA TN04: 11.800đ - cần đối chiếu đơn giá hợp đồng)' },
 };
+
 export const OFFICIAL_CONTRACT_META = {
   appendixNo: '01/02/2026/PLHĐDV/BVBM-HNM',
   signedDate: '2026-07-09',
@@ -276,7 +259,6 @@ export function parseHospitalDietCode(rawCode) {
     };
   }
 
-  // Khớp trực tiếp mã đầy đủ theo bữa (VD: BT03-11, DD04-06, TN04-15, UT01-17)
   if (HOSPITAL_DIET_ITEMS[clean]) {
     const item = HOSPITAL_DIET_ITEMS[clean];
     const groupPrefix = Object.keys(DIET_PATHOLOGY_GROUPS).find((k) => item.baseCode.startsWith(k)) || 'BT';
@@ -346,7 +328,6 @@ export function parseHospitalDietCode(rawCode) {
     }
   }
 
-  // Nếu truyền mã gốc (VD: BT03, DD04, TN04, UT01), tìm bản ghi đầu tiên khớp baseCode trong Phụ lục 01
   const matchingEntries = Object.entries(HOSPITAL_DIET_ITEMS).filter(([, v]) => v.baseCode === clean);
   if (matchingEntries.length > 0) {
     const [matchedKey, item] = matchingEntries[0];
@@ -460,7 +441,6 @@ export function parseMultiZaloClinicalMessages(rawText) {
 
   const lowerText = text.toLowerCase();
 
-  // 1. Nhận diện chuẩn tên Khoa từ toàn bộ chuỗi
   let detectedDept = HOSPITAL_DEPARTMENTS[0].name;
   let maxAliasLen = 0;
   for (const dept of HOSPITAL_DEPARTMENTS) {
@@ -473,8 +453,7 @@ export function parseMultiZaloClinicalMessages(rawText) {
     }
   }
 
-  // 2. Nhận diện khung giờ ăn
-  let detectedSession = CLINICAL_MEAL_SESSIONS[4]; // Mặc định chiều
+  let detectedSession = CLINICAL_MEAL_SESSIONS[4];
   for (const s of CLINICAL_MEAL_SESSIONS) {
     if (s.aliases.some((alias) => new RegExp(`(?:^|[^a-zà-ỹ0-9])${alias}(?:$|[^a-zà-ỹ0-9])`, 'i').test(lowerText))) {
       detectedSession = s;
@@ -482,7 +461,6 @@ export function parseMultiZaloClinicalMessages(rawText) {
     }
   }
 
-  // 3. Nhận diện tên bệnh nhân
   let patientNames = [];
   const patientMatch = /(?:của\s+bn|của\s+các\s+bn|của\s+bệnh\s+nhân|của\s+người\s+bệnh|bn|bệnh\s+nhân|người\s+bệnh)\s*:?\s*(.+)$/i.exec(text);
   if (patientMatch) {
@@ -493,7 +471,6 @@ export function parseMultiZaloClinicalMessages(rawText) {
   }
   if (patientNames.length === 0) patientNames = ['Bệnh nhân theo chỉ định'];
 
-  // 4. Quét chính xác số lượng và mã chế độ (VD: -2BT01 hoặc -1BT01)
   const parsedActions = [];
   const regex = /([+-]?\s*\d+)\s*((?:BT|DD|DN|EBT|GM|GO|HP|NK|TM|TN|UT)\d{1,2}[A-Z0-9]?(?:-[0-9]{2})?)/gi;
   let match;
