@@ -1,29 +1,35 @@
-import React, { useState, useEffect } from 'react';
-import { Settings, User, Lock, Save, Building2, Bell, RefreshCw, Loader2 } from 'lucide-react';
+﻿import React, { useState, useEffect } from 'react';
+import {
+  Settings,
+  User,
+  Lock,
+  Save,
+  Building2,
+  Bell,
+  RefreshCw,
+  Loader2,
+  Smartphone,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import StationPinManager from './StationPinManager';
 
 export default function SystemSettings() {
-  // 🟢 SỬA TẠI ĐÂY: Đổi userRole thành role
-  const { session, role } = useAuth(); 
-  const [activeTab, setActiveTab] = useState('profile'); // profile | security | config
-  
-  // State Loading & Message
+  const { session, role } = useAuth();
+  const [activeTab, setActiveTab] = useState('stations'); // Mặc định mở ngay tab Trạm di động & PIN
+
   const [loading, setLoading] = useState(false);
   const [loadingConfig, setLoadingConfig] = useState(true);
-
-  // State Đổi mật khẩu
   const [passwordForm, setPasswordForm] = useState({ newPassword: '', confirmPassword: '' });
 
-  // State Cấu hình chung
   const [config, setConfig] = useState({
     facility_name: '',
     address: '',
     phone: '',
     tax_code: '',
     enable_expiry_warning: true,
-    auto_close_shift: false
+    auto_close_shift: false,
   });
 
   const fetchSystemConfig = async () => {
@@ -35,7 +41,7 @@ export default function SystemSettings() {
         .maybeSingle();
 
       if (error) throw error;
-      
+
       if (data) {
         setConfig({
           facility_name: data.facility_name || '',
@@ -47,8 +53,8 @@ export default function SystemSettings() {
         });
       }
     } catch (err) {
-      console.error("Lỗi tải cấu hình:", err);
-      toast.error("Không thể tải cấu hình hệ thống!");
+      console.error('Lỗi tải cấu hình:', err);
+      toast.error('Không thể tải cấu hình hệ thống!');
     } finally {
       setLoadingConfig(false);
     }
@@ -58,7 +64,6 @@ export default function SystemSettings() {
     fetchSystemConfig();
   }, []);
 
-  // 2. Hàm Đổi mật khẩu
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
@@ -71,11 +76,11 @@ export default function SystemSettings() {
     setLoading(true);
     try {
       const { error } = await supabase.auth.updateUser({
-        password: passwordForm.newPassword
+        password: passwordForm.newPassword,
       });
-      
+
       if (error) throw error;
-      
+
       toast.success('Đổi mật khẩu thành công!');
       setPasswordForm({ newPassword: '', confirmPassword: '' });
     } catch (err) {
@@ -85,7 +90,6 @@ export default function SystemSettings() {
     }
   };
 
-  // 3. Hàm Lưu cấu hình chung
   const handleSaveConfig = async () => {
     setLoading(true);
     try {
@@ -98,7 +102,7 @@ export default function SystemSettings() {
           tax_code: config.tax_code,
           enable_expiry_warning: config.enable_expiry_warning,
           auto_close_shift: config.auto_close_shift,
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         })
         .eq('id', 1);
 
@@ -113,228 +117,322 @@ export default function SystemSettings() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      {/* HEADER */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Settings className="w-7 h-7 text-blue-600" /> Cài đặt Hệ thống
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">Quản lý tài khoản và cấu hình hệ thống HNM KitchenOS</p>
+          <p className="text-slate-500 mt-1 text-sm">
+            Quản lý tài khoản, mã PIN trạm di động và cấu hình hệ thống HNM KitchenOS
+          </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {/* CỘT TRÁI: MENU TABS */}
         <div className="md:col-span-1 space-y-2">
-          <button 
+          <button
+            type="button"
+            onClick={() => setActiveTab('stations')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${
+              activeTab === 'stations'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+            }`}
+          >
+            <Smartphone size={18} /> Trạm di động & PIN
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('profile')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${activeTab === 'profile' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'}`}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${
+              activeTab === 'profile'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+            }`}
           >
             <User size={18} /> Hồ sơ cá nhân
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('security')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${activeTab === 'security' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'}`}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${
+              activeTab === 'security'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+            }`}
           >
             <Lock size={18} /> Đổi mật khẩu
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('config')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${activeTab === 'config' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'}`}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${
+              activeTab === 'config'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+            }`}
           >
             <Building2 size={18} /> Cấu hình chung
           </button>
         </div>
 
-        {/* CỘT PHẢI: NỘI DUNG */}
         <div className="md:col-span-3">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 min-h-[400px]">
-            
-            {/* TAB 1: HỒ SƠ */}
-            {activeTab === 'profile' && (
-              <div className="animate-fadeIn">
-                <h2 className="text-lg font-bold text-slate-800 mb-6 border-b pb-2">Thông tin Tài khoản</h2>
-                <div className="flex items-center gap-6 mb-8">
-                  <div className="w-24 h-24 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-3xl font-black shadow-inner">
-                    {session?.user?.email?.charAt(0).toUpperCase() || 'A'}
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-800">{session?.user?.email?.split('@')[0] || 'Quản trị viên'}</h3>
-                    <p className="text-sm text-slate-500 mt-1">Email: {session?.user?.email || 'Chưa cập nhật'}</p>
-                    <span className="inline-block mt-2 px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold uppercase">
-                      {/* 🟢 SỬA TẠI ĐÂY: Đổi userRole thành role */}
-                      Quyền: {role || 'Viewer'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã định danh (UID)</label>
-                    <input type="text" readOnly value={session?.user?.id || ''} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-500 cursor-not-allowed" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Thời gian đăng nhập cuối</label>
-                    <input type="text" readOnly value={session?.user?.last_sign_in_at ? new Date(session.user.last_sign_in_at).toLocaleString('vi-VN') : ''} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-500 cursor-not-allowed" />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 2: ĐỔI MẬT KHẨU */}
-            {activeTab === 'security' && (
-              <div className="animate-fadeIn max-w-md">
-                <h2 className="text-lg font-bold text-slate-800 mb-6 border-b pb-2">Đổi mật khẩu</h2>
-                <form onSubmit={handleChangePassword} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mật khẩu mới</label>
-                    <input 
-                      type="password" 
-                      required
-                      value={passwordForm.newPassword}
-                      onChange={e => setPasswordForm({...passwordForm, newPassword: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" 
-                      placeholder="Nhập mật khẩu mới..." 
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Xác nhận mật khẩu</label>
-                    <input 
-                      type="password" 
-                      required
-                      value={passwordForm.confirmPassword}
-                      onChange={e => setPasswordForm({...passwordForm, confirmPassword: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" 
-                      placeholder="Nhập lại mật khẩu mới..." 
-                    />
-                  </div>
-                  <button 
-                    type="submit" 
-                    disabled={loading}
-                    className="mt-4 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center justify-center gap-2 transition disabled:opacity-50"
-                  >
-                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    {loading ? 'Đang cập nhật...' : 'Cập nhật Mật khẩu'}
-                  </button>
-                </form>
-              </div>
-            )}
-
-            {/* TAB 3: CẤU HÌNH CHUNG */}
-            {activeTab === 'config' && (
-              <div className="animate-fadeIn">
-                <h2 className="text-lg font-bold text-slate-800 mb-6 border-b pb-2 flex items-center gap-2">
-                  Cấu hình Hệ thống
-                  {loadingConfig && <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />}
-                </h2>
-                
-                <div className="space-y-6">
-                  {/* Thông tin cơ sở */}
-                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="p-2 bg-blue-100 text-blue-600 rounded-lg"><Building2 size={20} /></div>
-                      <div>
-                        <p className="font-bold text-slate-800">Thông tin Cơ sở / Chi nhánh</p>
-                        <p className="text-xs text-slate-500">Dùng để hiển thị trên hóa đơn và báo cáo</p>
-                      </div>
+          {activeTab === 'stations' ? (
+            <StationPinManager />
+          ) : (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 min-h-[400px]">
+              {activeTab === 'profile' && (
+                <div className="animate-fadeIn">
+                  <h2 className="text-lg font-bold text-slate-800 mb-6 border-b pb-2">
+                    Thông tin Tài khoản
+                  </h2>
+                  <div className="flex items-center gap-6 mb-8">
+                    <div className="w-24 h-24 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-3xl font-black shadow-inner">
+                      {session?.user?.email?.charAt(0).toUpperCase() || 'A'}
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="col-span-2">
-                        <label className="text-xs font-bold text-slate-600 mb-1 block">Tên cơ sở</label>
-                        <input 
-                          type="text" 
-                          value={config.facility_name} 
-                          onChange={e => setConfig({...config, facility_name: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" 
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <label className="text-xs font-bold text-slate-600 mb-1 block">Địa chỉ</label>
-                        <input 
-                          type="text" 
-                          value={config.address} 
-                          onChange={e => setConfig({...config, address: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" 
-                          placeholder="Số nhà, đường, phường/xã..."
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-bold text-slate-600 mb-1 block">Số điện thoại</label>
-                        <input 
-                          type="text" 
-                          value={config.phone} 
-                          onChange={e => setConfig({...config, phone: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" 
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-bold text-slate-600 mb-1 block">Mã số thuế</label>
-                        <input 
-                          type="text" 
-                          value={config.tax_code} 
-                          onChange={e => setConfig({...config, tax_code: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" 
-                        />
-                      </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-slate-800">
+                        {session?.user?.email?.split('@')[0] || 'Quản trị viên'}
+                      </h3>
+                      <p className="text-sm text-slate-500 mt-1">
+                        Email: {session?.user?.email || 'Chưa cập nhật'}
+                      </p>
+                      <span className="inline-block mt-2 px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold uppercase">
+                        Quyền: {role || 'Viewer'}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Cấu hình tính năng */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-amber-100 text-amber-600 rounded-lg"><Bell size={20} /></div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                        Mã định danh (UID)
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={session?.user?.id || ''}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-500 cursor-not-allowed"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                        Thời gian đăng nhập cuối
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={
+                          session?.user?.last_sign_in_at
+                            ? new Date(session.user.last_sign_in_at).toLocaleString('vi-VN')
+                            : ''
+                        }
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-500 cursor-not-allowed"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'security' && (
+                <div className="animate-fadeIn max-w-md">
+                  <h2 className="text-lg font-bold text-slate-800 mb-6 border-b pb-2">
+                    Đổi mật khẩu
+                  </h2>
+                  <form onSubmit={handleChangePassword} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                        Mật khẩu mới
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={passwordForm.newPassword}
+                        onChange={(e) =>
+                          setPasswordForm({ ...passwordForm, newPassword: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Nhập mật khẩu mới..."
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
+                        Xác nhận mật khẩu
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={passwordForm.confirmPassword}
+                        onChange={(e) =>
+                          setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Nhập lại mật khẩu mới..."
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="mt-4 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center justify-center gap-2 transition disabled:opacity-50"
+                    >
+                      {loading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4" />
+                      )}
+                      {loading ? 'Đang cập nhật...' : 'Cập nhật Mật khẩu'}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {activeTab === 'config' && (
+                <div className="animate-fadeIn">
+                  <h2 className="text-lg font-bold text-slate-800 mb-6 border-b pb-2 flex items-center gap-2">
+                    Cấu hình Hệ thống
+                    {loadingConfig && <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />}
+                  </h2>
+
+                  <div className="space-y-6">
+                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
+                      <div className="flex items-center gap-3 mb-2">
+                        <div className="p-2 bg-blue-100 text-blue-600 rounded-lg">
+                          <Building2 size={20} />
+                        </div>
                         <div>
-                          <p className="font-bold text-slate-800">Thông báo Cảnh báo Tồn kho</p>
-                          <p className="text-xs text-slate-500">Gửi thông báo khi hàng sắp hết hoặc cận Date</p>
+                          <p className="font-bold text-slate-800">Thông tin Cơ sở / Chi nhánh</p>
+                          <p className="text-xs text-slate-500">
+                            Dùng để hiển thị trên hóa đơn và báo cáo
+                          </p>
                         </div>
                       </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input 
-                          type="checkbox" 
-                          checked={config.enable_expiry_warning} 
-                          onChange={e => setConfig({...config, enable_expiry_warning: e.target.checked})}
-                          className="sr-only peer" 
-                        />
-                        <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                      </label>
-                    </div>
-
-                    <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-purple-100 text-purple-600 rounded-lg"><Settings size={20} /></div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="col-span-2">
+                          <label className="text-xs font-bold text-slate-600 mb-1 block">
+                            Tên cơ sở
+                          </label>
+                          <input
+                            type="text"
+                            value={config.facility_name}
+                            onChange={(e) =>
+                              setConfig({ ...config, facility_name: e.target.value })
+                            }
+                            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="text-xs font-bold text-slate-600 mb-1 block">
+                            Địa chỉ
+                          </label>
+                          <input
+                            type="text"
+                            value={config.address}
+                            onChange={(e) => setConfig({ ...config, address: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            placeholder="Số nhà, đường, phường/xã..."
+                          />
+                        </div>
                         <div>
-                          <p className="font-bold text-slate-800">Tự động chốt ca (Z-Report)</p>
-                          <p className="text-xs text-slate-500">Tự động kết toán doanh thu vào 23:59 hàng ngày</p>
+                          <label className="text-xs font-bold text-slate-600 mb-1 block">
+                            Số điện thoại
+                          </label>
+                          <input
+                            type="text"
+                            value={config.phone}
+                            onChange={(e) => setConfig({ ...config, phone: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-bold text-slate-600 mb-1 block">
+                            Mã số thuế
+                          </label>
+                          <input
+                            type="text"
+                            value={config.tax_code}
+                            onChange={(e) => setConfig({ ...config, tax_code: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          />
                         </div>
                       </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input 
-                          type="checkbox" 
-                          checked={config.auto_close_shift} 
-                          onChange={e => setConfig({...config, auto_close_shift: e.target.checked})}
-                          className="sr-only peer" 
-                        />
-                        <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                      </label>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 bg-amber-100 text-amber-600 rounded-lg">
+                            <Bell size={20} />
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-800">
+                              Thông báo Cảnh báo Tồn kho
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              Gửi thông báo khi hàng sắp hết hoặc cận Date
+                            </p>
+                          </div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={config.enable_expiry_warning}
+                            onChange={(e) =>
+                              setConfig({ ...config, enable_expiry_warning: e.target.checked })
+                            }
+                            className="sr-only peer"
+                          />
+                          <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 bg-purple-100 text-purple-600 rounded-lg">
+                            <Settings size={20} />
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-800">
+                              Tự động chốt ca (Z-Report)
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              Tự động kết toán doanh thu vào 23:59 hàng ngày
+                            </p>
+                          </div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={config.auto_close_shift}
+                            onChange={(e) =>
+                              setConfig({ ...config, auto_close_shift: e.target.checked })
+                            }
+                            className="sr-only peer"
+                          />
+                          <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="mt-8 flex justify-end">
-                  <button 
-                    onClick={handleSaveConfig} 
-                    disabled={loading || loadingConfig}
-                    className="px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg flex items-center gap-2 transition disabled:opacity-50"
-                  >
-                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    {loading ? 'Đang lưu...' : 'Lưu Cấu hình'}
-                  </button>
+                  <div className="mt-8 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSaveConfig}
+                      disabled={loading || loadingConfig}
+                      className="px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg flex items-center gap-2 transition disabled:opacity-50"
+                    >
+                      {loading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4" />
+                      )}
+                      {loading ? 'Đang lưu...' : 'Lưu Cấu hình'}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
-
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

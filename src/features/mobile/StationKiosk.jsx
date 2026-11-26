@@ -1,25 +1,33 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   Smartphone,
   Lock,
   LogOut,
-  CheckCircle2,
   ChefHat,
   Truck,
   ClipboardCheck,
-  RefreshCw,
-  AlertTriangle,
-  Clock,
   ShieldCheck,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
+// Nhúng trực tiếp 3 giao diện mobile nghiệp vụ thực tế của hệ thống
+const LeftoverMealsMobileStandalone = lazy(() => import('../qa/LeftoverMealsMobileStandalone'));
+const StandaloneWardDeliveryPage = lazy(() => import('../clinical-meals/StandaloneWardDeliveryPage'));
+const ClinicalKitchenMobileStandalone = lazy(() => import('../kitchen/ClinicalKitchenMobileStandalone'));
+
 const STATIONS = [
+  {
+    code: 'TRAM_NU_HANG',
+    label: 'Trạm chị Nụ & Hằng (Thức ăn thừa)',
+    desc: 'Báo cáo cơm & thức ăn thừa, chụp ảnh mặt cân minh chứng',
+    icon: ClipboardCheck,
+    color: 'bg-emerald-600',
+  },
   {
     code: 'BEP_BENH_LY',
     label: 'Bếp nấu bệnh lý',
-    desc: 'Nhận chế biến suất ăn bệnh lý & đo nhiệt độ CCP',
+    desc: 'Chế biến suất ăn bệnh lý & kiểm soát nhiệt độ CCP',
     icon: ChefHat,
     color: 'bg-amber-600',
   },
@@ -29,13 +37,6 @@ const STATIONS = [
     desc: 'Xác nhận xuất bếp & bàn giao suất ăn tại khoa phòng',
     icon: Truck,
     color: 'bg-blue-600',
-  },
-  {
-    code: 'TRAM_NU_HANG',
-    label: 'Trạm chị Nụ & Hằng',
-    desc: 'Kiểm đếm, đối soát số lượng & xác nhận bàn giao ca',
-    icon: ClipboardCheck,
-    color: 'bg-emerald-600',
   },
 ];
 
@@ -51,52 +52,37 @@ export default function StationKiosk() {
     }
   });
 
-  const [selectedStation, setSelectedStation] = useState('BEP_BENH_LY');
+  const [selectedStation, setSelectedStation] = useState('TRAM_NU_HANG');
   const [actorName, setActorName] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
-
-  const [todayLogs, setTodayLogs] = useState([]);
-  const [loadingTasks, setLoadingTasks] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-  const [refCode, setRefCode] = useState('');
-  const [tempValue, setTempValue] = useState('');
-  const [quantityValue, setQuantityValue] = useState('');
-  const [noteValue, setNoteValue] = useState('');
 
   const handleLockStation = useCallback((notify = true) => {
     sessionStorage.removeItem(STORAGE_KEY);
     setSession(null);
     setPinInput('');
-    setTodayLogs([]);
     if (notify) {
       toast.info('Đã khóa trạm làm việc');
     }
   }, []);
 
-  const fetchTodayTasks = useCallback(
+  // Kiểm tra định kỳ xem Admin có đổi PIN hoặc khóa trạm từ xa không
+  const verifyActiveSession = useCallback(
     async (activeSession) => {
       const current = activeSession || session;
       if (!current?.station_code || !current?.session_token) return;
-      setLoadingTasks(true);
       try {
         const { data, error } = await supabase.rpc('fn_station_get_tasks', {
           p_station_code: current.station_code,
           p_session_token: current.session_token,
         });
 
-        if (error) throw error;
-        if (!data?.success) {
-          throw new Error(data?.error || 'Phiên hết hạn');
+        if (error || !data?.success) {
+          throw new Error(data?.error || 'Phiên đã bị thu hồi hoặc hết hạn');
         }
-
-        setTodayLogs(Array.isArray(data.today_logs) ? data.today_logs : []);
       } catch (err) {
         toast.error(err.message || 'Phiên hết hạn, vui lòng nhập lại mã PIN');
         handleLockStation(false);
-      } finally {
-        setLoadingTasks(false);
       }
     },
     [session, handleLockStation]
@@ -104,20 +90,21 @@ export default function StationKiosk() {
 
   useEffect(() => {
     if (!session) return;
-    fetchTodayTasks(session);
+    verifyActiveSession(session);
 
+    // Lắng nghe thay đổi cấu hình trạm (đổi PIN / khóa trạm) theo thời gian thực
     const channel = supabase
-      .channel(`kiosk_${session.station_code}`)
+      .channel(`kiosk_guard_${session.station_code}`)
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: 'UPDATE',
           schema: 'public',
-          table: 'hnm_station_audit_logs',
+          table: 'hnm_mobile_stations',
           filter: `station_code=eq.${session.station_code}`,
         },
         () => {
-          fetchTodayTasks(session);
+          verifyActiveSession(session);
         }
       )
       .subscribe();
@@ -125,13 +112,13 @@ export default function StationKiosk() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [session, fetchTodayTasks]);
+  }, [session, verifyActiveSession]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     if (loggingIn) return;
     if (!actorName.trim()) {
-      toast.warning('Vui lòng nhập tên người thao tác trong ca');
+      toast.warning('Vui lòng nhập tên người trực ca');
       return;
     }
     if (pinInput.trim().length < 4) {
@@ -149,7 +136,7 @@ export default function StationKiosk() {
 
       if (error) throw error;
       if (!data?.success) {
-        toast.error(data?.error || 'Đăng nhập trạm thất bại');
+        toast.error(data?.error || 'Mã PIN không đúng hoặc trạm đang khóa');
         setPinInput('');
         return;
       }
@@ -174,43 +161,7 @@ export default function StationKiosk() {
     }
   };
 
-  const handleSubmitAction = async (actionType, customPayload = {}) => {
-    if (!session || submitting) return;
-    setSubmitting(true);
-    try {
-      const deviceInfo = `${navigator.platform || 'Mobile'} | ${window.innerWidth}x${window.innerHeight}`;
-      const { data, error } = await supabase.rpc('fn_station_submit_action', {
-        p_station_code: session.station_code,
-        p_session_token: session.session_token,
-        p_actor_name: session.actor_name,
-        p_action_type: actionType,
-        p_reference_code: refCode.trim() || null,
-        p_payload: {
-          ...customPayload,
-          notes: noteValue.trim() || null,
-        },
-        p_device_info: deviceInfo,
-      });
-
-      if (error) throw error;
-      if (!data?.success) {
-        toast.warning(data?.error || 'Không thể ghi nhận thao tác');
-        return;
-      }
-
-      toast.success('Đã ghi nhận & đồng bộ lên hệ thống!');
-      setRefCode('');
-      setTempValue('');
-      setQuantityValue('');
-      setNoteValue('');
-      await fetchTodayTasks(session);
-    } catch (err) {
-      toast.error(err.message || 'Lỗi gửi dữ liệu');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
+  // MÀN HÌNH 1: NHẬP MÃ PIN TRẠM
   if (!session) {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex flex-col justify-center p-4">
@@ -221,7 +172,7 @@ export default function StationKiosk() {
             </div>
             <h1 className="text-xl font-bold tracking-tight">HNM KitchenOS • Trạm Di Động</h1>
             <p className="text-xs text-slate-400">
-              Truy cập nhanh theo tổ làm việc • Mã hóa & đồng bộ thời gian thực
+              Chọn tổ làm việc & nhập mã PIN để mở màn hình nghiệp vụ
             </p>
           </div>
 
@@ -267,14 +218,14 @@ export default function StationKiosk() {
                 required
                 value={actorName}
                 onChange={(e) => setActorName(e.target.value)}
-                placeholder="VD: Chị Nụ, Chị Hằng, Tổ giao 1..."
+                placeholder="VD: Nguyễn Nụ, Chị Hằng, Tổ giao 1..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm outline-none focus:border-blue-500"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-300 uppercase mb-1">
-                3. Mã PIN trạm (6 chữ số)
+                3. Mã PIN trạm (4 - 6 chữ số)
               </label>
               <input
                 type="password"
@@ -303,234 +254,46 @@ export default function StationKiosk() {
     );
   }
 
+  // MÀN HÌNH 2: THANH TRẠNG THÁI TRẠM + MÀN HÌNH NGHIỆP VỤ THỰC TẾ TƯƠNG ỨNG
   return (
-    <div className="min-h-screen bg-slate-100 pb-10">
-      <div className="bg-slate-900 text-white px-4 py-3.5 sticky top-0 z-30 shadow-md flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <Smartphone className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div>
-            <div className="font-bold text-sm leading-tight">{session.station_name}</div>
-            <div className="text-[11px] text-slate-400">
-              Trực ca: <span className="text-emerald-300 font-semibold">{session.actor_name}</span>
-            </div>
+    <div className="min-h-screen bg-slate-100 flex flex-col">
+      <div className="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-50 shadow-md flex items-center justify-between border-b border-slate-800">
+        <div className="flex items-center gap-2">
+          <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="text-xs">
+            <span className="font-bold text-white">{session.station_name}</span>
+            <span className="text-slate-400 mx-1.5">•</span>
+            <span className="text-emerald-300 font-semibold">{session.actor_name}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fetchTodayTasks(session)}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
-            title="Làm mới dữ liệu"
-          >
-            <RefreshCw className={`w-4 h-4 ${loadingTasks ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleLockStation(true)}
-            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold flex items-center gap-1"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Khóa ca
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => handleLockStation(true)}
+          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold flex items-center gap-1"
+        >
+          <LogOut className="w-3.5 h-3.5" /> Khóa ca
+        </button>
       </div>
 
-      <div className="max-w-lg mx-auto p-4 space-y-4">
-        {session.allowed_module === 'KITCHEN_DIET' && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-            <h2 className="font-bold text-slate-800 text-base flex items-center gap-2">
-              <ChefHat className="w-5 h-5 text-amber-600" /> Ghi nhận Chế biến & Nhiệt độ CCP
-            </h2>
-            <input
-              type="text"
-              value={refCode}
-              onChange={(e) => setRefCode(e.target.value)}
-              placeholder="Tên món / Chế độ bệnh lý (VD: Cháo tim gan - 35 suất)"
-              className="w-full px-3 py-2.5 border rounded-xl text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                step="0.1"
-                value={tempValue}
-                onChange={(e) => setTempValue(e.target.value)}
-                placeholder="Nhiệt độ tâm (°C)"
-                className="w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-blue-700"
-              />
-              <input
-                type="number"
-                value={quantityValue}
-                onChange={(e) => setQuantityValue(e.target.value)}
-                placeholder="Số suất hoàn thành"
-                className="w-full px-3 py-2.5 border rounded-xl text-sm font-bold"
-              />
+      <div className="flex-1">
+        <Suspense
+          fallback={
+            <div className="p-8 text-center text-sm text-slate-500">
+              Đang tải giao diện nghiệp vụ của trạm...
             </div>
-            <input
-              type="text"
-              value={noteValue}
-              onChange={(e) => setNoteValue(e.target.value)}
-              placeholder="Ghi chú bếp (nếu có)..."
-              className="w-full px-3 py-2 border rounded-xl text-sm"
-            />
-            <button
-              type="button"
-              disabled={submitting || !refCode.trim()}
-              onClick={() =>
-                handleSubmitAction('COMPLETE_DIET_COOKING', {
-                  temperature_c: tempValue ? Number(tempValue) : null,
-                  portions: quantityValue ? Number(quantityValue) : null,
-                })
-              }
-              className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm disabled:opacity-50"
-            >
-              {submitting ? 'Đang đồng bộ...' : 'Xác nhận Nấu xong & Lưu CCP'}
-            </button>
-          </div>
-        )}
-
-        {session.allowed_module === 'DELIVERY_HANDOVER' && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-            <h2 className="font-bold text-slate-800 text-base flex items-center gap-2">
-              <Truck className="w-5 h-5 text-blue-600" /> Xác nhận Giao nhận Suất ăn Khoa phòng
-            </h2>
-            <input
-              type="text"
-              value={refCode}
-              onChange={(e) => setRefCode(e.target.value)}
-              placeholder="Tên khoa / Mã phiếu bàn giao (VD: Khoa Nội Tổng Hợp)"
-              className="w-full px-3 py-2.5 border rounded-xl text-sm"
-            />
-            <input
-              type="number"
-              value={quantityValue}
-              onChange={(e) => setQuantityValue(e.target.value)}
-              placeholder="Tổng số khay / suất đã giao"
-              className="w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-blue-700"
-            />
-            <input
-              type="text"
-              value={noteValue}
-              onChange={(e) => setNoteValue(e.target.value)}
-              placeholder="Người nhận tại khoa / Ghi chú..."
-              className="w-full px-3 py-2 border rounded-xl text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={submitting || !refCode.trim()}
-                onClick={() =>
-                  handleSubmitAction('DEPART_KITCHEN', {
-                    portions: quantityValue ? Number(quantityValue) : null,
-                  })
-                }
-                className="py-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs disabled:opacity-50"
-              >
-                Rời bếp đi giao
-              </button>
-              <button
-                type="button"
-                disabled={submitting || !refCode.trim()}
-                onClick={() =>
-                  handleSubmitAction('DELIVERED_TO_WARD', {
-                    portions: quantityValue ? Number(quantityValue) : null,
-                  })
-                }
-                className="py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50"
-              >
-                Đã bàn giao tại khoa
-              </button>
-            </div>
-          </div>
-        )}
-
-        {session.allowed_module === 'QA_COUNTER' && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-            <h2 className="font-bold text-slate-800 text-base flex items-center gap-2">
-              <ClipboardCheck className="w-5 h-5 text-emerald-600" /> Kiểm đếm & Đối soát Trạm Nụ - Hằng
-            </h2>
-            <input
-              type="text"
-              value={refCode}
-              onChange={(e) => setRefCode(e.target.value)}
-              placeholder="Hạng mục kiểm đếm (VD: Suất trưa bệnh lý / Khay thu hồi)"
-              className="w-full px-3 py-2.5 border rounded-xl text-sm"
-            />
-            <input
-              type="number"
-              step="0.1"
-              value={quantityValue}
-              onChange={(e) => setQuantityValue(e.target.value)}
-              placeholder="Số lượng / Khối lượng thực tế"
-              className="w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-emerald-700"
-            />
-            <input
-              type="text"
-              value={noteValue}
-              onChange={(e) => setNoteValue(e.target.value)}
-              placeholder="Ghi chú chênh lệch / xác nhận..."
-              className="w-full px-3 py-2 border rounded-xl text-sm"
-            />
-            <button
-              type="button"
-              disabled={submitting || !refCode.trim()}
-              onClick={() =>
-                handleSubmitAction('CONFIRM_QA_COUNT', {
-                  measured_value: quantityValue ? Number(quantityValue) : null,
-                })
-              }
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm disabled:opacity-50"
-            >
-              {submitting ? 'Đang lưu...' : 'Xác nhận Số liệu Kiểm đếm'}
-            </button>
-          </div>
-        )}
-
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-slate-500" /> Lịch sử đã ghi nhận hôm nay ({todayLogs.length})
-            </h3>
-          </div>
-
-          {todayLogs.length === 0 ? (
-            <p className="text-xs text-slate-400 text-center py-4">
-              Chưa có thao tác nào trong ca hôm nay.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {todayLogs.map((item) => (
-                <div key={item.id} className="py-2.5 flex items-start justify-between gap-2 text-xs">
-                  <div>
-                    <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>{item.reference_code || item.action_type}</span>
-                    </div>
-                    <div className="text-slate-500 mt-0.5">
-                      {item.actor_name} •{' '}
-                      {item.payload?.temperature_c ? `${item.payload.temperature_c}°C • ` : ''}
-                      {item.payload?.portions ? `${item.payload.portions} suất • ` : ''}
-                      {item.payload?.measured_value ? `SL: ${item.payload.measured_value} • ` : ''}
-                      {item.payload?.notes || item.action_type}
-                    </div>
-                  </div>
-                  <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                    {new Date(item.created_at).toLocaleTimeString('vi-VN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-              ))}
-            </div>
+          }
+        >
+          {session.allowed_module === 'QA_COUNTER' && (
+            <LeftoverMealsMobileStandalone kioskSession={session} />
           )}
-        </div>
-
-        <div className="flex items-center gap-2 text-[11px] text-slate-500 px-1">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-          <span>
-            Mọi thao tác đều được ghi nhật ký bất biến theo mã trạm và tự động khóa sau 12 giờ.
-          </span>
-        </div>
+          {session.allowed_module === 'KITCHEN_DIET' && (
+            <ClinicalKitchenMobileStandalone kioskSession={session} />
+          )}
+          {session.allowed_module === 'DELIVERY_HANDOVER' && (
+            <StandaloneWardDeliveryPage kioskSession={session} />
+          )}
+        </Suspense>
       </div>
     </div>
   );
