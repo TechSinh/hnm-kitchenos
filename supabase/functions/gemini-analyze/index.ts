@@ -1,185 +1,221 @@
-// deno-lint-ignore-file no-explicit-any
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { GoogleGenerativeAI } from "npm:@google/generative-ai@^0.21.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Danh sách model dự phòng (ưu tiên model ổn định trước)
-const MODEL_FALLBACKS = [
-  "gemini-2.5-flash",
-  "gemini-3.1-flash-lite",
-  "gemini-2.0-flash",
-];
+interface GeminiRequest {
+  action: "ANALYZE_LEFTOVER_VISION" | "CHECK_CCP_SAFETY" | "GENERATE_RCA_CAPA";
+  image_base64?: string;
+  claimed_weight_kg?: number;
+  dish_name?: string;
+  ccp_temperature?: number;
+  cooking_batch_code?: string;
+  incident_summary?: string;
+  notes?: string;
+}
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const uint8Array = new Uint8Array(buffer);
-  let binaryString = "";
-  const chunkSize = 8192;
-  for (let i = 0; i < uint8Array.length; i += chunkSize) {
-    binaryString += String.fromCharCode.apply(
-      null,
-      uint8Array.subarray(i, i + chunkSize) as any
-    );
+function parseBase64Image(rawBase64: string): { mimeType: string; data: string } {
+  const match = rawBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (match) {
+    return { mimeType: match[1], data: match[2].trim() };
   }
-  return btoa(binaryString);
+  return { mimeType: "image/jpeg", data: rawBase64.trim() };
 }
 
-function cleanBase64Input(rawBase64: string): string {
-  const trimmed = String(rawBase64 || "").trim();
-  const commaIdx = trimmed.indexOf(",");
-  return commaIdx >= 0 ? trimmed.slice(commaIdx + 1).trim() : trimmed;
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callGeminiWithFallback(
-  promptText: string,
-  mimeType: string,
-  base64Data: string,
-  apiKey: string
-) {
-  const errors: string[] = [];
+function isRetryableGeminiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("503") ||
+    msg.includes("429") ||
+    msg.includes("404") ||
+    msg.includes("high demand") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("RESOURCE_EXHAUSTED")
+  );
+}
 
-  for (const model of MODEL_FALLBACKS) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+async function generateJsonWithFallback(
+  genAI: GoogleGenerativeAI,
+  content: string | Array<string | { text: string } | { inlineData: { mimeType: string; data: string } }>
+): Promise<{ parsed: unknown; modelUsed: string }> {
+  const envModel = Deno.env.get("GEMINI_MODEL")?.trim();
+  const candidates = Array.from(
+    new Set(
+      [
+        envModel,
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
+        "gemini-3.0-flash",
+        "gemini-2.5-flash",
+      ].filter((m): m is string => Boolean(m))
+    )
+  );
+
+  let lastError: unknown;
+
+  for (const modelName of candidates) {
+    const model = genAI.getGenerativeModel({
+      model: modelName,
+      generationConfig: {
+        temperature: 0.1,
+        topP: 0.95,
+        maxOutputTokens: 2048,
+        responseMimeType: "application/json",
+      },
+    });
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    { text: promptText },
-                    { inline_data: { mime_type: mimeType, data: base64Data } },
-                  ],
-                },
-              ],
-            }),
-          }
-        );
-
-        if (response.ok) {
-          const data = await response.json();
-          const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text) return { success: true, result: text, modelUsed: model };
+        const result = await model.generateContent(content as never);
+        const rawText = result.response.text();
+        const parsed = JSON.parse(rawText);
+        return { parsed, modelUsed: modelName };
+      } catch (err) {
+        lastError = err;
+        if (!isRetryableGeminiError(err)) {
+          throw err;
         }
-
-        if (response.status === 503 || response.status === 429) {
-          const waitMs = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
-          await new Promise((r) => setTimeout(r, waitMs));
-          continue;
+        if (attempt < 2) {
+          await sleep(600 * attempt);
         }
-
-        throw new Error(`HTTP ${response.status}`);
-      } catch (err: any) {
-        errors.push(`[${model}] ${err.message}`);
       }
     }
   }
 
-  throw new Error(
-    `Hệ thống AI đang quá tải. Chi tiết: ${errors.slice(-2).join(" | ")}`
-  );
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(String(lastError || "Không thể kết nối tới Gemini API"));
 }
 
-serve(async (req: Request) => {
+serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   try {
-    const body = await req.json();
     const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) throw new Error("Chưa cấu hình GEMINI_API_KEY");
+    if (!apiKey) {
+      throw new Error("Chưa cấu hình GEMINI_API_KEY trong Supabase Secrets!");
+    }
 
-    // 1. Nhánh Vision OCR đối soát ảnh cân thức ăn thừa
-    if (body?.action === "ANALYZE_LEFTOVER_VISION") {
-      const base64Data = cleanBase64Input(body?.image_base64);
-      if (!base64Data) {
-        throw new Error("Thiếu dữ liệu ảnh image_base64 cho ANALYZE_LEFTOVER_VISION");
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const body: GeminiRequest = await req.json();
+
+    if (body.action === "ANALYZE_LEFTOVER_VISION") {
+      if (!body.image_base64) {
+        throw new Error("Thiếu hình ảnh mặt cân (image_base64)!");
       }
 
-      const claimedWeight = Number(body?.claimed_weight_kg);
-      const hasClaimedWeight = Number.isFinite(claimedWeight);
-      const mimeType = body?.file_type || "image/jpeg";
+      const parsedImage = parseBase64Image(body.image_base64);
+      const claimedWeight = Number(body.claimed_weight_kg ?? 0);
 
-      const promptText = [
-        "Bạn là chuyên gia kiểm soát định lượng và an toàn thực phẩm bếp ăn bệnh viện.",
-        "Hãy quan sát ảnh mặt cân / khay thức ăn thừa:",
-        "1. Đọc chữ số hiển thị rõ nhất trên mặt cân (nếu có) và ước lượng khối lượng thực tế (kg).",
-        hasClaimedWeight
-          ? `2. Đối chiếu với khối lượng khai báo của nhân viên: ${claimedWeight} kg, tính mức chênh lệch ước tính và đánh giá độ khớp.`
-          : "2. Nêu nhận xét về mức độ rõ nét của mặt cân và tính minh bạch của ảnh.",
-        "3. Ghi chú ngắn gọn loại thực phẩm/món ăn nhìn thấy trên cân (nếu nhận diện được).",
-        "Trả lời bằng tiếng Việt rõ ràng, mạch lạc, định dạng Markdown.",
-      ].join("\n");
+      const prompt = `SYSTEM INSTRUCTION: Bạn là Trợ lý AI QA & HACCP chuyên nghiệp tại Bệnh viện (HNM KitchenOS).
+Nhiệm vụ:
+1. Phân tích ảnh chụp mặt cân hiển thị số cân thức ăn thừa. Đọc chính xác chỉ số khối lượng (quy đổi ra kg nếu màn hình hiển thị g/gram) trên màn hình hiển thị của cân (Vision OCR).
+2. Đối chiếu chỉ số đọc được từ ảnh với số kg nhân viên nhập tay (${claimedWeight} kg).
+3. Tính weight_variance_kg = abs(ocr_detected_weight_kg - claimed_weight_kg) và variance_percent (nếu claimed_weight_kg > 0 thì (weight_variance_kg / claimed_weight_kg) * 100, ngược lại 0 nếu ocr_detected_weight_kg = 0, hoặc 100 nếu lệch).
+4. Đánh giá độ tin cậy và cảnh báo nghi vấn sai lệch (warning_flag = true nếu variance_percent > 10 hoặc không đọc rõ số cân).
+5. Xuất JSON đúng schema sau:
+{
+  "ocr_detected_weight_kg": number,
+  "claimed_weight_kg": number,
+  "weight_variance_kg": number,
+  "variance_percent": number,
+  "is_authentic": boolean,
+  "confidence_score": number,
+  "qa_notes": "string",
+  "warning_flag": boolean
+}`;
 
-      const aiResult = await callGeminiWithFallback(
-        promptText,
-        mimeType,
-        base64Data,
-        apiKey
-      );
+      const { parsed, modelUsed } = await generateJsonWithFallback(genAI, [
+        { text: prompt },
+        {
+          inlineData: {
+            mimeType: parsedImage.mimeType,
+            data: parsedImage.data,
+          },
+        },
+      ]);
 
       return new Response(
-        JSON.stringify({
-          success: true,
-          action: "ANALYZE_LEFTOVER_VISION",
-          claimed_weight_kg: hasClaimedWeight ? claimedWeight : null,
-          result: aiResult.result,
-          model: aiResult.modelUsed,
-        }),
+        JSON.stringify({ success: true, model_used: modelUsed, data: parsed }),
         {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
     }
 
-    // 2. Nhánh phân tích tài liệu / hình ảnh qua file_url
-    const { file_url, file_type } = body || {};
-    if (!file_url || typeof file_url !== "string") {
-      throw new Error("Thiếu tham số file_url hợp lệ");
+    if (body.action === "CHECK_CCP_SAFETY") {
+      const temp = Number(body.ccp_temperature ?? 0);
+      const isViolation = temp < 70.0;
+
+      const prompt = `SYSTEM INSTRUCTION (PARTS Framework):
+- Persona: Chuyên gia An toàn Thực phẩm & Trưởng phòng QA Bệnh viện.
+- Act: Đánh giá điểm kiểm soát tới hạn CCP (Nhiệt độ tâm thức ăn chín sau chế biến).
+- Theme: Tuân thủ Quyết định 1246/QĐ-BYT & Tiêu chuẩn HACCP Bệnh viện.
+- Input Data: Mẻ nấu: ${body.cooking_batch_code || "N/A"}, Món ăn: ${body.dish_name || "N/A"}, Nhiệt độ đo: ${temp}°C (Ngưỡng an toàn >= 70°C), Ghi chú: ${body.notes || "Không có"}.
+
+Hãy xuất JSON theo đúng schema:
+{
+  "ccp_status": "${isViolation ? "VIOLATION_RED" : "PASSED_GREEN"}",
+  "temperature_measured": ${temp},
+  "is_safe": ${!isViolation},
+  "root_cause_analysis": "string",
+  "corrective_actions": ["Hành động 1", "Hành động 2"],
+  "telegram_alert_message": "string"
+}`;
+
+      const { parsed, modelUsed } = await generateJsonWithFallback(genAI, prompt);
+
+      return new Response(
+        JSON.stringify({ success: true, model_used: modelUsed, data: parsed }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
     }
 
-    const fileRes = await fetch(file_url);
-    if (!fileRes.ok) {
-      throw new Error(`Không thể tải file: ${fileRes.statusText}`);
+    if (body.action === "GENERATE_RCA_CAPA") {
+      const prompt = `SYSTEM INSTRUCTION: Bạn là Chuyên gia Quản lý Chất lượng & An toàn Thực phẩm Bếp ăn Bệnh viện (HNM KitchenOS).
+Hãy phân tích sự cố vận hành / VSATTP dưới đây và lập báo cáo RCA & CAPA chuẩn quy trình nội bộ:
+- Mẻ nấu / Mã tham chiếu: ${body.cooking_batch_code || "N/A"}
+- Món ăn / Khu vực: ${body.dish_name || "N/A"}
+- Nội dung sự cố: ${body.incident_summary || body.notes || "Chưa mô tả chi tiết"}
+
+Xuất JSON theo đúng schema:
+{
+  "incident_code": "string",
+  "severity": "LOW | MEDIUM | HIGH | CRITICAL",
+  "root_cause_5_whys": ["Why 1", "Why 2", "Why 3"],
+  "corrective_actions": ["Hành động khắc phục ngay", "Hành động phòng ngừa lâu dài"],
+  "owner_role": "string",
+  "due_hours": number,
+  "report_summary": "string"
+}`;
+
+      const { parsed, modelUsed } = await generateJsonWithFallback(genAI, prompt);
+
+      return new Response(
+        JSON.stringify({ success: true, model_used: modelUsed, data: parsed }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
     }
-    const fileBuffer = await fileRes.arrayBuffer();
-    const base64Data = arrayBufferToBase64(fileBuffer);
 
-    const promptText =
-      "Bạn là chuyên gia ẩm thực và quản lý bếp. Hãy tóm tắt ngắn gọn nội dung chính của tài liệu này và đưa ra đánh giá (nếu có). Trả lời bằng tiếng Việt, định dạng Markdown.";
-    const mimeType = file_type || "image/jpeg";
-
-    const aiResult = await callGeminiWithFallback(
-      promptText,
-      mimeType,
-      base64Data,
-      apiKey
-    );
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        result: aiResult.result,
-        model: aiResult.modelUsed,
-      }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
-    );
+    throw new Error("Action không hợp lệ!");
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    return new Response(
-      JSON.stringify({ success: false, error: errorMessage }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 400,
-      }
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    return new Response(JSON.stringify({ success: false, error: message }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 });
