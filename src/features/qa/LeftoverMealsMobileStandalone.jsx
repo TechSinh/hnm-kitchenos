@@ -781,6 +781,16 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             </p>
           </div>
         </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <a
+            href="/qa-leftover-meals"
+            className="min-h-[38px] px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-xs font-black text-slate-950 inline-flex items-center gap-1"
+            title="Xem tổng hợp & đối soát"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span>Đối soát</span>
+          </a>
+        </div>
         {user && typeof signOut === 'function' && (
           <button
             type="button"
