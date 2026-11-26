@@ -11,7 +11,6 @@ import {
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 
-// Nhúng trực tiếp 3 giao diện mobile nghiệp vụ thực tế của hệ thống
 const LeftoverMealsMobileStandalone = lazy(() => import('../qa/LeftoverMealsMobileStandalone'));
 const StandaloneWardDeliveryPage = lazy(() => import('../clinical-meals/StandaloneWardDeliveryPage'));
 const ClinicalKitchenMobileStandalone = lazy(() => import('../kitchen/ClinicalKitchenMobileStandalone'));
@@ -19,7 +18,7 @@ const ClinicalKitchenMobileStandalone = lazy(() => import('../kitchen/ClinicalKi
 const STATIONS = [
   {
     code: 'TRAM_NU_HANG',
-    label: 'Trạm chị Nụ & Hằng (Thức ăn thừa)',
+    label: 'Trạm cân & đối soát thức ăn thừa',
     desc: 'Báo cáo cơm & thức ăn thừa, chụp ảnh mặt cân minh chứng',
     icon: ClipboardCheck,
     color: 'bg-emerald-600',
@@ -66,7 +65,6 @@ export default function StationKiosk() {
     }
   }, []);
 
-  // Kiểm tra định kỳ xem Admin có đổi PIN hoặc khóa trạm từ xa không
   const verifyActiveSession = useCallback(
     async (activeSession) => {
       const current = activeSession || session;
@@ -92,7 +90,6 @@ export default function StationKiosk() {
     if (!session) return;
     verifyActiveSession(session);
 
-    // Lắng nghe thay đổi cấu hình trạm (đổi PIN / khóa trạm) theo thời gian thực
     const channel = supabase
       .channel(`kiosk_guard_${session.station_code}`)
       .on(
@@ -161,7 +158,6 @@ export default function StationKiosk() {
     }
   };
 
-  // MÀN HÌNH 1: NHẬP MÃ PIN TRẠM
   if (!session) {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex flex-col justify-center p-4">
@@ -172,7 +168,7 @@ export default function StationKiosk() {
             </div>
             <h1 className="text-xl font-bold tracking-tight">HNM KitchenOS • Trạm Di Động</h1>
             <p className="text-xs text-slate-400">
-              Chọn tổ làm việc & nhập mã PIN để mở màn hình nghiệp vụ
+              Chọn tổ làm việc &amp; nhập mã PIN để mở màn hình nghiệp vụ
             </p>
           </div>
 
@@ -218,7 +214,7 @@ export default function StationKiosk() {
                 required
                 value={actorName}
                 onChange={(e) => setActorName(e.target.value)}
-                placeholder="VD: Nguyễn Nụ, Chị Hằng, Tổ giao 1..."
+                placeholder="Nhập họ tên hoặc mã trực ca (VD: Trần Văn A, Ca sáng...)"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm outline-none focus:border-blue-500"
               />
             </div>
@@ -254,7 +250,6 @@ export default function StationKiosk() {
     );
   }
 
-  // MÀN HÌNH 2: THANH TRẠNG THÁI TRẠM + MÀN HÌNH NGHIỆP VỤ THỰC TẾ TƯƠNG ỨNG
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
       <div className="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-50 shadow-md flex items-center justify-between border-b border-slate-800">
