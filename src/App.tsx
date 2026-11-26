@@ -1,5 +1,5 @@
 /* RBAC_HARDENED_v2 */
-﻿// src/App.tsx
+// src/App.tsx
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,6 +21,9 @@ const Floor2POSScreen = lazy(() => import('./features/pos/Floor2POSScreen'));
 const CanteenShift = lazy(() => import('./features/pos/CanteenShift'));
 const PosAndKitchenHub = lazy(() => import('./features/pos-sync/PosAndKitchenHub'));
 const MealDistributionHub = lazy(() => import('./features/pos/MealDistributionHub'));
+
+// ===== TRẠM DI ĐỘNG XÁC THỰC PIN (KHÔNG CẦN EMAIL/PASS, BẢO MẬT QUA RPC) =====
+const StationKiosk = lazy(() => import('./features/mobile/StationKiosk'));
 
 // ===== II. SẢN XUẤT & BẾP =====
 const KitchenProduction = lazy(() => import('./features/inventory/KitchenProduction'));
@@ -135,9 +138,10 @@ export default function App() {
             <BrowserRouter>
               <Suspense fallback={<div className="p-6 text-center text-slate-500">Đang tải phân hệ...</div>}>
                 <Routes>
-                  {/* CHỈ GIỮ 2 ROUTE CÔNG KHAI */}
+                  {/* CHỈ GIỮ CÁC ROUTE CÔNG KHAI & TRẠM KIOSK XÁC THỰC PIN */}
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/survey" element={<PublicSurvey />} />
+                  <Route path="/kiosk" element={<StationKiosk />} />
 
                   {/* TẤT CẢ ROUTE VẬN HÀNH & DỮ LIỆU BỆNH NHÂN ĐỀU BẮT BUỘC ĐĂNG NHẬP */}
                   <Route element={<ProtectedRoute />}>
