@@ -44,9 +44,24 @@ const SLOT_SLA_WINDOWS = {
   SESSION_06: { targetLabel: '20:45 - 21:00', startMinutes: 20 * 60 + 45, deadlineMinutes: 21 * 60 },
 };
 
+const getCurrentTimestampMs = () => Date.now();
+const isSessionTimestampActive = (updatedMs) =>
+  updatedMs > 0 && getCurrentTimestampMs() - updatedMs < SESSION_TTL_MS;
+
 const normalizeCourierCode = (raw) => String(raw || '').trim().toUpperCase();
 const normalizePhone = (raw) => String(raw || '').replace(/\D/g, '');
 const isAllowedCourierCode = (rawCode) => ALLOWED_COURIER_CODES.includes(normalizeCourierCode(rawCode));
+
+const computeSha256Hex = async (text) => {
+  const data = new TextEncoder().encode(String(text || ''));
+  if (window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return '';
+};
 
 const hashDeliveryPassword = async (code, rawPass) => {
   const text = `${normalizeCourierCode(code)}::HNM_DELIVERY_B1::${String(rawPass || '').trim()}`;
@@ -71,7 +86,7 @@ const getDeviceLabel = () => {
 const createSessionToken = () =>
   window.crypto?.randomUUID
     ? window.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    : `${getCurrentTimestampMs()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const readCourierSession = () => {
   try {
@@ -185,11 +200,12 @@ const sortPatientsByRoute = (list = []) => {
 };
 
 export default function MobileWardDeliveryView() {
+  const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSlotCode());
   const [orders, setOrders] = useState([]);
   const [recentAdjustments, setRecentAdjustments] = useState([]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getCurrentTimestampMs());
   const [completedSlips, setCompletedSlips] = useState({});
   const [deptReceiverSuggestions, setDeptReceiverSuggestions] = useState({});
   const [loading, setLoading] = useState(false);
@@ -206,6 +222,7 @@ export default function MobileWardDeliveryView() {
     return now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   });
   const [tempValue, setTempValue] = useState('65°C');
+  const [overdueReason, setOverdueReason] = useState('');
 
   const [currentCourier, setCurrentCourier] = useState(() => readCourierSession());
   const courierCode = currentCourier?.code || '';
@@ -231,6 +248,13 @@ export default function MobileWardDeliveryView() {
   const sigCanvasRef = useRef(null);
   const isDrawingRef = useRef(false);
   const [hasSignature, setHasSignature] = useState(false);
+
+  useEffect(() => {
+    const tickTimer = window.setInterval(() => {
+      setNowMs(getCurrentTimestampMs());
+    }, 30000);
+    return () => window.clearInterval(tickTimer);
+  }, []);
 
   const clearSignaturePad = useCallback(() => {
     const canvas = sigCanvasRef.current;
@@ -368,7 +392,7 @@ export default function MobileWardDeliveryView() {
       if (ordRes.error) throw ordRes.error;
       setOrders(ordRes.data || []);
       setRecentAdjustments(adjRes.data || []);
-      setNowMs(Date.now());
+      setNowMs(getCurrentTimestampMs());
 
       const slipMap = {};
       const deptRecMap = {};
@@ -720,10 +744,21 @@ export default function MobileWardDeliveryView() {
     };
   }, [activeSelection, wardCards, selectedSession, completedSlips]);
 
+  const isOverdue15Min = useMemo(() => {
+    if (!activeConfirmPayload || selectedDate !== todayStr) return false;
+    const win = SLOT_SLA_WINDOWS[activeConfirmPayload.slotCode];
+    if (!win) return false;
+    const now = new Date(nowMs);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    return nowMins > win.deadlineMinutes + 15;
+  }, [activeConfirmPayload, selectedDate, todayStr, nowMs]);
+
   const proceedOpenConfirmModal = (deptName, slotCode, focusCode = null) => {
+    setNowMs(getCurrentTimestampMs());
     setActiveSelection({ deptName, slotCode });
     setInspectedCode(focusCode);
     setHasSignature(false);
+    setOverdueReason('');
     const suggestions = deptReceiverSuggestions[deptName] || [];
     setReceivedBy(suggestions[0] || '');
     const now = new Date();
@@ -816,7 +851,7 @@ export default function MobileWardDeliveryView() {
         const isSessionAlive =
           Boolean(dbRow.active_session_token) &&
           dbRow.active_session_token !== currentCourier?.sessionToken &&
-          Date.now() - updatedMs < SESSION_TTL_MS;
+          isSessionTimestampActive(updatedMs);
 
         if (isSessionAlive && !forceTakeover) {
           const timeStr = new Date(updatedMs).toLocaleTimeString('vi-VN', {
@@ -1047,6 +1082,10 @@ export default function MobileWardDeliveryView() {
       toast.warning('Vui lòng nhập họ tên người nhận suất ăn tại khoa.');
       return;
     }
+    if (isOverdue15Min && !overdueReason.trim()) {
+      toast.warning('Giao trễ quá 15 phút so với khung giờ vàng. Vui lòng ghi rõ lý do trễ!');
+      return;
+    }
 
     const prevSlip = activeConfirmPayload.existingSlip;
     if (prevSlip && prevSlip.status === 'COMPLETED') {
@@ -1059,6 +1098,9 @@ export default function MobileWardDeliveryView() {
     setSubmitting(true);
     try {
       let sigDataUrl = '';
+      let uploadedSignatureUrl = '';
+      let sha256Hash = '';
+
       if (hasSignature && sigCanvasRef.current) {
         try {
           const tmpCanvas = document.createElement('canvas');
@@ -1072,6 +1114,54 @@ export default function MobileWardDeliveryView() {
         } catch {
           sigDataUrl = sigCanvasRef.current.toDataURL('image/png');
         }
+
+        if (sigDataUrl) {
+          sha256Hash = await computeSha256Hex(
+            `${sigDataUrl}|${activeConfirmPayload.deptName}|${selectedDate}|${activeCode}`
+          );
+          uploadedSignatureUrl = sigDataUrl;
+
+          try {
+            const blobRes = await fetch(sigDataUrl);
+            const blob = await blobRes.blob();
+            const dtClean = String(selectedDate || '').slice(0, 10);
+            const safeDept = String(activeConfirmPayload.deptName || 'dept').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const safeSlot = String(activeConfirmPayload.slotCode || 'slot').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const filePath = `handover-signatures/${dtClean}/${safeDept}__${safeSlot}__${getCurrentTimestampMs()}.png`;
+
+            const { error: upErr } = await supabase.storage
+              .from('qa_evidences')
+              .upload(filePath, blob, { contentType: 'image/png', upsert: true });
+
+            if (!upErr) {
+              const { data: signedData } = await supabase.storage
+                .from('qa_evidences')
+                .createSignedUrl(filePath, 60 * 60 * 24 * 30);
+              if (signedData?.signedUrl) {
+                uploadedSignatureUrl = signedData.signedUrl;
+              } else {
+                const { data: pubData } = supabase.storage.from('qa_evidences').getPublicUrl(filePath);
+                if (pubData?.publicUrl) uploadedSignatureUrl = pubData.publicUrl;
+              }
+            }
+          } catch {
+            // Fallback dùng dataURL
+          }
+
+          try {
+            const dtClean = String(selectedDate || '').slice(0, 10);
+            const basePrefix = `hnm_handover_sig_v1__${dtClean}__${activeConfirmPayload.deptName}__`;
+            window.localStorage.setItem(
+              `hnm_handover_sig_url_v1__${dtClean}__${activeConfirmPayload.deptName}`,
+              uploadedSignatureUrl
+            );
+            window.localStorage.setItem(`${basePrefix}${activeConfirmPayload.slotCode}`, uploadedSignatureUrl);
+            window.localStorage.setItem(`${basePrefix}ALL_SLOTS`, uploadedSignatureUrl);
+            window.localStorage.setItem(`${basePrefix}ALL`, uploadedSignatureUrl);
+          } catch {
+            // ignore storage quota
+          }
+        }
       }
 
       const baseReceiverClean = String(receivedBy || '')
@@ -1081,9 +1171,19 @@ export default function MobileWardDeliveryView() {
         ? `${baseReceiverClean} [Đã ký điện tử]`
         : baseReceiverClean;
 
-      const { data: confirmedByName, error: rpcErr } = await supabase.rpc(
-        'verify_and_confirm_ward_handover',
+      const currentSlipId = activeConfirmPayload.existingSlip?.id || null;
+      const deviceToken = currentCourier?.sessionToken || null;
+      let confirmedByName = '';
+
+      const { data: newRpcName, error: newRpcErr } = await supabase.rpc(
+        'fn_verify_and_confirm_ward_handover',
         {
+          p_slip_id: currentSlipId,
+          p_nurse_name: finalReceiver,
+          p_signature_url: uploadedSignatureUrl || null,
+          p_signature_hash: sha256Hash || null,
+          p_device_token: deviceToken,
+          p_overdue_reason: isOverdue15Min ? overdueReason.trim() : null,
           p_courier_code: activeCode,
           p_order_ids: activeConfirmPayload.orderIds || [],
           p_handover_date: selectedDate,
@@ -1094,71 +1194,48 @@ export default function MobileWardDeliveryView() {
           p_total_delivered: Number(activeConfirmPayload.totalMeals) || 0,
           p_actual_time: actualTime,
           p_delivery_temp: tempValue,
-          p_received_by: finalReceiver,
         }
       );
-      if (rpcErr) throw rpcErr;
 
-      if (sigDataUrl) {
-        const dtClean = String(selectedDate || '').slice(0, 10);
-        const basePrefix = `hnm_handover_sig_v1__${dtClean}__${activeConfirmPayload.deptName}__`;
-        let finalSigUrl = sigDataUrl;
+      if (newRpcErr) {
+        const isMissingFn =
+          newRpcErr.code === 'PGRST202' ||
+          newRpcErr.code === '42883' ||
+          /Could not find the function|does not exist/i.test(newRpcErr.message || '');
 
-        try {
-          const blobRes = await fetch(sigDataUrl);
-          const blob = await blobRes.blob();
-          const safeDept = String(activeConfirmPayload.deptName || 'dept').replace(/[^a-zA-Z0-9_-]/g, '_');
-          const safeSlot = String(activeConfirmPayload.slotCode || 'slot').replace(/[^a-zA-Z0-9_-]/g, '_');
-          const filePath = `handover-signatures/${dtClean}/${safeDept}__${safeSlot}__${Date.now()}.png`;
+        if (!isMissingFn) throw newRpcErr;
 
-          const { error: upErr } = await supabase.storage
-            .from('qa_evidences')
-            .upload(filePath, blob, { contentType: 'image/png', upsert: true });
-
-          if (!upErr) {
-            const { data: signedData } = await supabase.storage
-              .from('qa_evidences')
-              .createSignedUrl(filePath, 60 * 60 * 24 * 30);
-            if (signedData?.signedUrl) {
-              finalSigUrl = signedData.signedUrl;
-            } else {
-              const { data: pubData } = supabase.storage.from('qa_evidences').getPublicUrl(filePath);
-              if (pubData?.publicUrl) finalSigUrl = pubData.publicUrl;
-            }
+        const { data: oldRpcName, error: oldRpcErr } = await supabase.rpc(
+          'verify_and_confirm_ward_handover',
+          {
+            p_courier_code: activeCode,
+            p_order_ids: activeConfirmPayload.orderIds || [],
+            p_handover_date: selectedDate,
+            p_department_name: activeConfirmPayload.deptName,
+            p_meal_session: activeConfirmPayload.slotCode,
+            p_floor_label: floorLabel.trim() || 'Theo buồng/giường',
+            p_total_reported: Number(activeConfirmPayload.totalMeals) || 0,
+            p_total_delivered: Number(activeConfirmPayload.totalMeals) || 0,
+            p_actual_time: actualTime,
+            p_delivery_temp: tempValue,
+            p_received_by: finalReceiver,
           }
-        } catch {
-          // fallback dùng dataURL
-        }
+        );
+        if (oldRpcErr) throw oldRpcErr;
+        confirmedByName = String(oldRpcName || '');
 
-        try {
-          window.localStorage.setItem(`hnm_handover_sig_url_v1__${dtClean}__${activeConfirmPayload.deptName}`, finalSigUrl);
-          window.localStorage.setItem(`${basePrefix}${activeConfirmPayload.slotCode}`, finalSigUrl);
-          window.localStorage.setItem(`${basePrefix}ALL_SLOTS`, finalSigUrl);
-          window.localStorage.setItem(`${basePrefix}ALL`, finalSigUrl);
-        } catch {
-          // ignore localStorage quota errors
+        if (uploadedSignatureUrl) {
+          await supabase
+            .from('hnm_handover_slips')
+            .update({ signature_data: uploadedSignatureUrl })
+            .eq('handover_date', selectedDate)
+            .eq('department_name', activeConfirmPayload.deptName);
         }
-
-        const { error: slipUpdErr } = await supabase
-          .from('hnm_handover_slips')
-          .update({ signature_data: finalSigUrl })
-          .eq('handover_date', selectedDate)
-          .eq('department_name', activeConfirmPayload.deptName);
-
-        if (slipUpdErr) {
-          await supabase.from('hnm_meal_adjustments').insert([
-            {
-              adjustment_date: dtClean,
-              department_name: activeConfirmPayload.deptName,
-              meal_type: `SIGNATURE_LOG [${activeConfirmPayload.slotCode}]`,
-              quantity: 0,
-              reason: `[CHU_KY_BAN_GIAO] ${finalSigUrl}`,
-            },
-          ]);
-        }
+      } else {
+        confirmedByName = String(newRpcName || '');
       }
 
-      const resolvedName = String(confirmedByName || '').trim();
+      const resolvedName = confirmedByName.trim();
       const updatedSession = {
         ...currentCourier,
         code: activeCode,
@@ -1173,6 +1250,7 @@ export default function MobileWardDeliveryView() {
       setActiveSelection(null);
       setInspectedCode(null);
       setHasSignature(false);
+      setOverdueReason('');
       await loadDeliveryData(true);
     } catch (err) {
       toast.error('Lỗi xác thực / lưu bàn giao: ' + (err?.message || 'Không xác định'));
@@ -1592,6 +1670,23 @@ export default function MobileWardDeliveryView() {
               </div>
             </div>
 
+            {isOverdue15Min && (
+              <div className="rounded-xl border-2 border-rose-300 bg-rose-50/70 p-2.5 space-y-1 text-xs">
+                <span className="font-black text-rose-800 flex items-center gap-1">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  Giao trễ quá 15 phút so với giờ vàng SLA — Bắt buộc ghi lý do *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={overdueReason}
+                  onChange={(e) => setOverdueReason(e.target.value)}
+                  placeholder="VD: Chờ thang máy khoa / Điều dưỡng bận giao ca..."
+                  className="min-h-[40px] w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+            )}
+
             <div className="space-y-2 text-xs">
               <label className="block space-y-1">
                 <span className="font-extrabold text-slate-900 flex items-center gap-1">
@@ -1771,8 +1866,8 @@ export default function MobileWardDeliveryView() {
             )}
 
             {filteredSortedCards.length === 0 && !loading && (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
-                Chưa có suất ăn nào cho ngày <strong>{selectedDate}</strong> hoặc bộ lọc đang chọn.
+              <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500 shadow-2xs">
+                Không có khoa hoặc suất ăn phù hợp với bộ lọc hiện tại.
               </div>
             )}
           </div>
@@ -1780,221 +1875,291 @@ export default function MobileWardDeliveryView() {
       </main>
 
       {authModalMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border-2 border-amber-400 bg-white p-4 sm:p-5 shadow-xl space-y-3">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-2xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <div className="flex items-center gap-2">
-                <Lock className="w-5 h-5 text-amber-700" />
-                <h3 className="text-sm font-black text-slate-900">
-                  {authModalMode === 'LOGIN'
-                    ? 'Ca Giao nhận (GNBL01–GNBL10)'
-                    : authModalMode === 'CHANGE_PASS'
-                      ? 'Quản lý ca & Đổi MK'
-                      : 'Đặt lại mật khẩu bằng SĐT'}
-                </h3>
+                <div className="h-8 w-8 rounded-lg bg-slate-900 text-emerald-400 flex items-center justify-center">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Xác thực Ca Giao Nhận (GNBL01–GNBL10)</h3>
+                  <p className="text-[11px] text-slate-500">Quản lý phiên trực, mật khẩu và chuyển thiết bị</p>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAuthModalMode(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                onClick={() => {
+                  setAuthModalMode(null);
+                  setCodeErrorModal('');
+                }}
+                aria-label="Đóng hộp thoại"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {hasValidCourierSession && (
-              <div className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs">
-                <span className="font-bold text-emerald-950">
-                  Đang giữ ca: <strong>{courierCode}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleClearCourierSession}
-                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-black text-white"
-                >
-                  <LogOut className="w-3 h-3" /> Thoát ca
-                </button>
-              </div>
-            )}
-
-            <div className="flex gap-1.5 text-[11px] font-bold">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-extrabold">
               <button
                 type="button"
-                onClick={() => openDeliveryAuthModal('LOGIN')}
-                className={`flex-1 py-1.5 rounded-lg border ${
-                  authModalMode === 'LOGIN' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700'
+                onClick={() => {
+                  setAuthModalMode('LOGIN');
+                  setCodeErrorModal('');
+                  setConflictSessionInfo(null);
+                }}
+                className={`rounded-lg py-1.5 transition ${
+                  authModalMode === 'LOGIN' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Vào ca
               </button>
               <button
                 type="button"
-                onClick={() => openDeliveryAuthModal('CHANGE_PASS')}
-                className={`flex-1 py-1.5 rounded-lg border ${
-                  authModalMode === 'CHANGE_PASS' ? 'bg-sky-700 text-white border-sky-700' : 'bg-slate-100 text-slate-700'
+                onClick={() => {
+                  setAuthModalMode('CHANGE_PASS');
+                  setCodeErrorModal('');
+                }}
+                className={`rounded-lg py-1.5 transition ${
+                  authModalMode === 'CHANGE_PASS' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span className="inline-flex items-center gap-1">
-                  <KeyRound className="w-3 h-3" /> Đổi MK
-                </span>
+                Đổi MK
               </button>
               <button
                 type="button"
-                onClick={() => openDeliveryAuthModal('FORGOT_PASS')}
-                className={`flex-1 py-1.5 rounded-lg border ${
-                  authModalMode === 'FORGOT_PASS' ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-100 text-slate-700'
+                onClick={() => {
+                  setAuthModalMode('RESET_PASS');
+                  setCodeErrorModal('');
+                }}
+                className={`rounded-lg py-1.5 transition ${
+                  authModalMode === 'RESET_PASS' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span className="inline-flex items-center gap-1">
-                  <PhoneCall className="w-3 h-3" /> SĐT
-                </span>
+                Quên MK (SĐT)
               </button>
             </div>
 
-            {authModalMode === 'LOGIN' && (
-              <form onSubmit={(e) => handleSaveCodeModalSubmit(e, false)} className="space-y-2.5 text-xs">
-                <input
-                  type="text"
-                  autoFocus
-                  value={codeInputModal}
-                  onChange={(e) => {
-                    setCodeInputModal(e.target.value);
-                    if (codeErrorModal) setCodeErrorModal('');
-                  }}
-                  placeholder="Mã NV giao (GNBL01–GNBL10)..."
-                  className="min-h-[40px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-center font-mono font-black uppercase text-slate-900"
-                />
-                <input
-                  type="tel"
-                  value={phoneInputModal}
-                  onChange={(e) => {
-                    setPhoneInputModal(e.target.value);
-                    if (codeErrorModal) setCodeErrorModal('');
-                  }}
-                  placeholder="Số điện thoại cá nhân..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
-                />
-                <input
-                  type="password"
-                  value={passInputModal}
-                  onChange={(e) => {
-                    setPassInputModal(e.target.value);
-                    if (codeErrorModal) setCodeErrorModal('');
-                  }}
-                  placeholder="Mật khẩu..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
-                />
-                {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
-                {conflictSessionInfo && (
+            {codeErrorModal && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 space-y-2">
+                <div>{codeErrorModal}</div>
+                {conflictSessionInfo && authModalMode === 'LOGIN' && (
                   <button
                     type="button"
                     disabled={authSubmitting}
-                    onClick={() => handleSaveCodeModalSubmit(null, true)}
-                    className="min-h-[38px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
+                    onClick={(e) => handleSaveCodeModalSubmit(e, true)}
+                    className="w-full rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-[11px] font-black text-white transition"
                   >
-                    {authSubmitting
-                      ? 'Đang thu hồi ca cũ...'
-                      : `Thu hồi ca cũ trên ${conflictSessionInfo.device} & Vào ca`}
+                    Thu hồi ca cũ ({conflictSessionInfo.device}) &amp; Vào ca {conflictSessionInfo.code}
                   </button>
                 )}
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="min-h-[40px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-xs font-extrabold text-white"
-                >
-                  {authSubmitting ? 'Đang xác thực...' : 'Tiếp tục'}
-                </button>
+              </div>
+            )}
+
+            {authModalMode === 'LOGIN' && (
+              <form onSubmit={(e) => handleSaveCodeModalSubmit(e, false)} className="space-y-2.5 text-xs">
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Mã nhân viên giao (GNBL01–GNBL10) *</span>
+                  <input
+                    type="text"
+                    required
+                    value={codeInputModal}
+                    onChange={(e) => setCodeInputModal(e.target.value)}
+                    placeholder="VD: GNBL01"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold uppercase text-slate-900"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700 flex items-center gap-1">
+                    <PhoneCall className="w-3.5 h-3.5 text-sky-600" /> Số điện thoại cá nhân *
+                  </span>
+                  <input
+                    type="tel"
+                    required
+                    value={phoneInputModal}
+                    onChange={(e) => setPhoneInputModal(e.target.value)}
+                    placeholder="09xxxxxxxx"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Mật khẩu ca giao (tối thiểu 4 ký tự) *</span>
+                  <input
+                    type="password"
+                    required
+                    value={passInputModal}
+                    onChange={(e) => setPassInputModal(e.target.value)}
+                    placeholder="Nhập mật khẩu"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                  />
+                </label>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  {hasValidCourierSession ? (
+                    <button
+                      type="button"
+                      onClick={handleClearCourierSession}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-700"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Thoát ca
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-slate-500">Kích hoạt lần đầu hoặc đăng nhập ca</span>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white shadow-sm"
+                  >
+                    {authSubmitting ? 'Đang xác thực...' : 'Xác nhận vào ca'}
+                  </button>
+                </div>
               </form>
             )}
 
             {authModalMode === 'CHANGE_PASS' && (
               <form onSubmit={handleChangeDeliveryPassword} className="space-y-2.5 text-xs">
-                <input
-                  type="text"
-                  autoFocus
-                  value={codeInputModal}
-                  onChange={(e) => setCodeInputModal(e.target.value)}
-                  placeholder="Mã NV giao (GNBL01–GNBL10)..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
-                />
-                <input
-                  type="tel"
-                  value={phoneInputModal}
-                  onChange={(e) => setPhoneInputModal(e.target.value)}
-                  placeholder="Số điện thoại của bạn..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900"
-                />
-                <input
-                  type="password"
-                  value={oldPassInputModal}
-                  onChange={(e) => setOldPassInputModal(e.target.value)}
-                  placeholder="Mật khẩu hiện tại..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
-                />
-                <input
-                  type="password"
-                  value={newPassInputModal}
-                  onChange={(e) => setNewPassInputModal(e.target.value)}
-                  placeholder="Mật khẩu mới (tối thiểu 4 ký tự)..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
-                />
-                <input
-                  type="password"
-                  value={confirmPassInputModal}
-                  onChange={(e) => setConfirmPassInputModal(e.target.value)}
-                  placeholder="Nhập lại mật khẩu mới..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
-                />
-                {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="min-h-[40px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-xs font-extrabold text-white"
-                >
-                  {authSubmitting ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
-                </button>
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Mã nhân viên giao *</span>
+                  <input
+                    type="text"
+                    required
+                    value={codeInputModal}
+                    onChange={(e) => setCodeInputModal(e.target.value)}
+                    placeholder="GNBL01"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold uppercase text-slate-900"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Số điện thoại liên hệ</span>
+                  <input
+                    type="tel"
+                    value={phoneInputModal}
+                    onChange={(e) => setPhoneInputModal(e.target.value)}
+                    placeholder="09xxxxxxxx"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Mật khẩu hiện tại *</span>
+                  <input
+                    type="password"
+                    required
+                    value={oldPassInputModal}
+                    onChange={(e) => setOldPassInputModal(e.target.value)}
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block space-y-1">
+                    <span className="font-bold text-slate-700">Mật khẩu mới *</span>
+                    <input
+                      type="password"
+                      required
+                      value={newPassInputModal}
+                      onChange={(e) => setNewPassInputModal(e.target.value)}
+                      className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="font-bold text-slate-700">Nhập lại MK mới *</span>
+                    <input
+                      type="password"
+                      required
+                      value={confirmPassInputModal}
+                      onChange={(e) => setConfirmPassInputModal(e.target.value)}
+                      className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  {hasValidCourierSession && (
+                    <button
+                      type="button"
+                      onClick={handleClearCourierSession}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-700"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Thoát ca
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="ml-auto min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
+                  >
+                    {authSubmitting ? 'Đang cập nhật...' : 'Lưu mật khẩu mới'}
+                  </button>
+                </div>
               </form>
             )}
 
-            {authModalMode === 'FORGOT_PASS' && (
+            {authModalMode === 'RESET_PASS' && (
               <form onSubmit={handleResetDeliveryPasswordByPhone} className="space-y-2.5 text-xs">
-                <input
-                  type="text"
-                  autoFocus
-                  value={codeInputModal}
-                  onChange={(e) => setCodeInputModal(e.target.value)}
-                  placeholder="Mã NV giao (GNBL01–GNBL10)..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black uppercase text-slate-900"
-                />
-                <input
-                  type="tel"
-                  value={phoneInputModal}
-                  onChange={(e) => setPhoneInputModal(e.target.value)}
-                  placeholder="Số điện thoại cá nhân đã đăng ký..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
-                />
-                <input
-                  type="password"
-                  value={newPassInputModal}
-                  onChange={(e) => setNewPassInputModal(e.target.value)}
-                  placeholder="Nhập mật khẩu mới (tối thiểu 4 ký tự)..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
-                />
-                <input
-                  type="password"
-                  value={confirmPassInputModal}
-                  onChange={(e) => setConfirmPassInputModal(e.target.value)}
-                  placeholder="Nhập lại mật khẩu mới..."
-                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
-                />
-                {codeErrorModal && <p className="text-xs font-bold text-rose-600 text-center">{codeErrorModal}</p>}
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="min-h-[40px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-xs font-extrabold text-white"
-                >
-                  {authSubmitting ? 'Đang xác minh...' : 'Xác minh SĐT & Đặt mật khẩu mới'}
-                </button>
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Mã nhân viên giao *</span>
+                  <input
+                    type="text"
+                    required
+                    value={codeInputModal}
+                    onChange={(e) => setCodeInputModal(e.target.value)}
+                    placeholder="GNBL01"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold uppercase text-slate-900"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="font-bold text-slate-700">Số điện thoại đã đăng ký *</span>
+                  <input
+                    type="tel"
+                    required
+                    value={phoneInputModal}
+                    onChange={(e) => setPhoneInputModal(e.target.value)}
+                    placeholder="09xxxxxxxx"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block space-y-1">
+                    <span className="font-bold text-slate-700">Mật khẩu mới *</span>
+                    <input
+                      type="password"
+                      required
+                      value={newPassInputModal}
+                      onChange={(e) => setNewPassInputModal(e.target.value)}
+                      className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="font-bold text-slate-700">Nhập lại MK mới *</span>
+                    <input
+                      type="password"
+                      required
+                      value={confirmPassInputModal}
+                      onChange={(e) => setConfirmPassInputModal(e.target.value)}
+                      className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="min-h-[42px] rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
+                  >
+                    {authSubmitting ? 'Đang đặt lại...' : 'Đặt lại MK & Vào ca'}
+                  </button>
+                </div>
               </form>
             )}
           </div>

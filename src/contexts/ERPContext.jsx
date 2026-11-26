@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { ERPContext } from './erpContextValue';
 import { subscribeWithRetry } from '../lib/realtimeRetry';
-
+import { toast } from 'sonner';
 const DEFAULT_INGREDIENT_PRICES = {
   thit_nac: { name: 'Thịt nạc vai', price: 105000, unit: 'kg' },
   thit_ba_chi: { name: 'Thịt ba chỉ', price: 120000, unit: 'kg' },
@@ -106,21 +106,38 @@ export const ERPProvider = ({ children }) => {
     };
   }, [fetchAllData]);
 
-  const updateIngredientPrice = async (id, newPrice) => {
-    const numericPrice = Number(newPrice) || 0;
-    setIngredientPrices((prev) => ({
-      ...prev,
-      [id]: { ...prev[id], price: numericPrice },
-    }));
-    const { error } = await supabase
-      .from('hnm_ingredients')
-      .update({ standard_price: numericPrice })
-      .eq('ingredient_id', id);
-    if (error) {
-      console.error('Lỗi cập nhật giá hnm_ingredients:', error);
-    }
-  };
+const updateIngredientPrice = async (id, newPrice) => {
+  const numericPrice = Number(newPrice) || 0;
+  const prevItem = ingredientPrices[id]; // 👈 Lưu giá trị cũ để rollback
 
+  // 1. Optimistic update (hiển thị ngay cho mượt)
+  setIngredientPrices((prev) => ({
+    ...prev,
+    [id]: { ...prev[id], price: numericPrice },
+  }));
+
+  // 2. Ghi DB
+  const { error } = await supabase
+    .from('hnm_ingredients')
+    .update({ standard_price: numericPrice })
+    .eq('ingredient_id', id);
+
+  // 3. Nếu lỗi → ROLLBACK về giá cũ + báo cho user
+  if (error) {
+    setIngredientPrices((prev) => {
+      const next = { ...prev };
+      if (prevItem) {
+        next[id] = { ...prevItem }; // khôi phục nguyên item
+      } else {
+        delete next[id]; // trước đó không có → xóa key vừa thêm
+      }
+      return next;
+    });
+    console.error('Lỗi cập nhật giá hnm_ingredients:', error);
+    toast.error(`Không lưu được giá "${prevItem?.name || id}": ${error.message}`);
+    throw error; // để nơi gọi biết mà xử lý (VD: giữ form mở)
+  }
+};
   const posMenu = useMemo(() => {
     if (dishes.length === 0) return [];
 

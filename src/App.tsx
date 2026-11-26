@@ -1,3 +1,4 @@
+/* RBAC_HARDENED_v2 */
 ﻿// src/App.tsx
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
@@ -161,18 +162,42 @@ export default function App() {
                       </Route>
 
                       {/* 1. NHÓM BÁN HÀNG */}
-                      <Route path="/meal-distribution" element={<MealDistributionHub />} />
-                      <Route path="/pos-mart" element={<MartCatalog />} />
-                      <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
-                      <Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
-                      <Route path="/pos-teabreak-t2" element={<Floor2POSScreen key="teabreak" floor={2} isTeaBreak={true} />} />
-                      <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
-                      <Route path="/pos-vegan-t4" element={<Floor2POSScreen key="vegan" floor={4} isVegan={true} />} />
-                      <Route path="/pos-doctor-yb" element={<Floor2POSScreen key="doctor" floor={4} isDoctorRoom={true} />} />
-                      <Route path="/canteen-shift" element={<CanteenShift />} />
-                      <Route path="/pos-remote" element={<PosAndKitchenHub />} />
-                      <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
-                      <Route path="/products" element={<ProductManager />} />
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CHEF","COURIER"]} />}>
+                        <Route path="/meal-distribution" element={<MealDistributionHub />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER","WAREHOUSE"]} />}>
+                        <Route path="/pos-mart" element={<MartCatalog />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/pos-canteen" element={<Floor2POSScreen key="floor2" floor={2} />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/pos-beverage-t2" element={<Floor2POSScreen key="beverage" floor={2} isBeverage={true} />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/pos-teabreak-t2" element={<Floor2POSScreen key="teabreak" floor={2} isTeaBreak={true} />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/pos-canteen-t4" element={<Floor2POSScreen key="floor4" floor={4} />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/pos-vegan-t4" element={<Floor2POSScreen key="vegan" floor={4} isVegan={true} />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/pos-doctor-yb" element={<Floor2POSScreen key="doctor" floor={4} isDoctorRoom={true} />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER"]} />}>
+                        <Route path="/canteen-shift" element={<CanteenShift />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER","WAREHOUSE"]} />}>
+                        <Route path="/pos-remote" element={<PosAndKitchenHub />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","CASHIER","WAREHOUSE"]} />}>
+                        <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER"]} />}>
+                        <Route path="/products" element={<ProductManager />} />
+                      </Route>
 
                       {/* 2. NHÓM SẢN XUẤT, BẾP & SUẤT ĂN BỆNH LÝ (ĐÃ ĐƯA VÀO PROTECTED ROUTE) */}
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'CHEF', 'QA', 'COURIER', 'FINANCE']} />}>
@@ -271,9 +296,15 @@ export default function App() {
                         <Route path="/supplier-rating" element={<SupplierRating />} />
                       </Route>
 
-                      <Route path="/documents" element={<DocumentManager />} />
-                      <Route path="/correspondences" element={<CorrespondenceManager />} />
-                      <Route path="/management-reports" element={<ManagementReports />} />
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","QA","FINANCE"]} />}>
+                        <Route path="/documents" element={<DocumentManager />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","QA","FINANCE"]} />}>
+                        <Route path="/correspondences" element={<CorrespondenceManager />} />
+                      </Route>
+                      <Route element={<ProtectedRoute allowedRoles={["ADMIN","MANAGER","FINANCE"]} />}>
+                        <Route path="/management-reports" element={<ManagementReports />} />
+                      </Route>
 
                       {/* CÀI ĐẶT & ADMIN */}
                       <Route path="/settings" element={<AdminRoute><SystemSettings /></AdminRoute>} />

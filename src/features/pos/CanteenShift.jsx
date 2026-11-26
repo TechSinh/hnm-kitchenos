@@ -93,12 +93,12 @@ export default function CanteenShift() {
     }
   };
 
-  // 🟢 XỬ LÝ ĐÓNG CA
+  // 🟢 XỬ LÝ ĐÓNG CA & TỰ ĐỘNG CẤN TRỪ KHO FEFO (BACKFLUSHING)
   const handleCloseShift = async (e) => {
     e.preventDefault();
     setProcessing(true);
     try {
-      // Tính toán doanh thu tiền mặt từ lúc mở ca
+      // 1. Tính toán doanh thu tiền mặt từ lúc mở ca
       const { data: sales, error: salesError } = await supabase
         .from('sales_transactions')
         .select('amount_collected')
@@ -113,7 +113,8 @@ export default function CanteenShift() {
       const actual = Number(actualCash) || 0;
       const variance = actual - expectedCash;
 
-      const { error } = await supabase.from('hnm_canteen_shifts')
+      // 2. Cập nhật trạng thái ca sang CLOSED
+      const { error: updateShiftError } = await supabase.from('hnm_canteen_shifts')
         .update({
           closing_time: new Date().toISOString(),
           expected_cash: expectedCash,
@@ -124,9 +125,25 @@ export default function CanteenShift() {
         })
         .eq('id', currentShift.id);
 
-      if (error) throw error;
+      if (updateShiftError) throw updateShiftError;
+
+      // 🟢 3. TỰ ĐỘNG CẤN TRỪ KHO FEFO THEO ĐỊNH MỨC BOM (BACKFLUSHING)
+      const { data: backflushRes, error: backflushError } = await supabase.rpc(
+        'fn_backflush_shift_inventory',
+        {
+          p_shift_id: currentShift.id,
+          p_created_by: user.id
+        }
+      );
+
+      if (backflushError) {
+        console.error('Lỗi cấn trừ kho FEFO:', backflushError);
+        toast.warning('Đã đóng ca nhưng có cảnh báo cấn trừ kho FEFO: ' + backflushError.message);
+      } else {
+        const count = backflushRes?.processed_ingredients || 0;
+        toast.success(`Đã đóng ca thành công và tự động cấn trừ FEFO ${count} danh mục nguyên liệu!`);
+      }
       
-      toast.success('Đã đóng ca thành công!');
       setShowCloseModal(false);
       setActualCash('');
       setShiftNotes('');
@@ -156,7 +173,7 @@ export default function CanteenShift() {
               <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
                 <Clock className="w-7 h-7 text-blue-600" /> Quản lý Ca làm việc
               </h1>
-              <p className="text-slate-500 mt-1 text-sm">Mở ca, kiểm soát tiền mặt và đối soát doanh thu</p>
+              <p className="text-slate-500 mt-1 text-sm">Mở ca, kiểm soát tiền mặt, tự động cấn trừ kho FEFO và đối soát doanh thu</p>
             </div>
             
             {!currentShift && (
@@ -304,7 +321,7 @@ export default function CanteenShift() {
             <form onSubmit={handleCloseShift} className="p-5 space-y-4">
               <div className="bg-amber-50 text-amber-800 p-3 rounded-lg text-sm border border-amber-200 flex items-start gap-2">
                 <AlertTriangle size={18} className="shrink-0 mt-0.5"/>
-                <p>Hệ thống sẽ tự động tính toán tiền mặt kỳ vọng dựa trên các giao dịch POS bạn đã bán.</p>
+                <p>Hệ thống sẽ tự động tính toán tiền mặt kỳ vọng và tự động cấn trừ kho FEFO theo định mức BOM.</p>
               </div>
               
               <div>
@@ -318,7 +335,7 @@ export default function CanteenShift() {
               </div>
 
               <button type="submit" disabled={processing} className="w-full py-3 bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 disabled:opacity-50 transition">
-                {processing ? 'Đang đối soát...' : 'Chốt ca & Đóng'}
+                {processing ? 'Đang đối soát & trừ kho FEFO...' : 'Chốt ca & Đóng ca'}
               </button>
             </form>
           </div>

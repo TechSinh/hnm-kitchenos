@@ -21,11 +21,17 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
+      // 🆕 Nếu có prop fallback → hiển thị fallback nhỏ thay vì trang đỏ to
+      if (this.props.fallback !== undefined) {
+        return typeof this.props.fallback === 'function'
+          ? this.props.fallback({ error: this.state.error, reset: this.handleReset })
+          : this.props.fallback;
+      }
+
+      // Trang lỗi to mặc định (giữ nguyên cho route content)
       const { error, componentStack } = this.state;
       const errorMessage = error?.message || String(error);
       const errorStack = error?.stack || '';
-
-      // Dùng JSON.stringify để không bao giờ crash khi in object
       const errorStr = error
         ? JSON.stringify(error, Object.getOwnPropertyNames(error), 2) || errorMessage
         : 'Lỗi không xác định';

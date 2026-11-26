@@ -12,6 +12,8 @@ import {
   X,
   Clock,
   Calendar,
+  ScanEye,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -78,6 +80,35 @@ const extractStoragePath = (urlStr) => {
   }
 };
 
+function fileToRawBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const commaIndex = result.indexOf(',');
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Không thể đọc file ảnh thành base64.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function parseInvokeError(error) {
+  let errMsg = error?.message || 'Lỗi gọi Edge Function gemini-analyze';
+  try {
+    if (error?.context && typeof error.context.clone === 'function') {
+      const errBody = await error.context.clone().json();
+      if (errBody?.error) errMsg = errBody.error;
+    } else if (error?.context && typeof error.context.json === 'function') {
+      const errBody = await error.context.json();
+      if (errBody?.error) errMsg = errBody.error;
+    }
+  } catch {
+    // Giữ nguyên thông báo lỗi mặc định
+  }
+  return errMsg;
+}
+
 export default function LeftoverMealsTracker() {
   const { role } = useAuth();
   const userRole = normalizeRole(role);
@@ -95,6 +126,12 @@ export default function LeftoverMealsTracker() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
   const [zoomImageUrl, setZoomImageUrl] = useState('');
+
+  // STATE VISION OCR CÂN THỨC ĂN THỪA
+  const [visionImageFile, setVisionImageFile] = useState(null);
+  const [claimedWeightKg, setClaimedWeightKg] = useState('');
+  const [analyzingVision, setAnalyzingVision] = useState(false);
+  const [visionResult, setVisionResult] = useState(null);
 
   const fetchRecords = useCallback(async () => {
     setLoading(true);
@@ -119,6 +156,46 @@ export default function LeftoverMealsTracker() {
   useEffect(() => {
     fetchRecords();
   }, [fetchRecords]);
+
+  const handleAnalyzeLeftoverVision = async (e) => {
+    e.preventDefault();
+    const numericWeight = Number.parseFloat(claimedWeightKg);
+    if (!visionImageFile) {
+      return toast.warning('Vui lòng chọn ảnh mặt cân thức ăn thừa.');
+    }
+    if (!Number.isFinite(numericWeight) || numericWeight < 0) {
+      return toast.warning('Vui lòng nhập khối lượng khai báo (kg) hợp lệ.');
+    }
+
+    setAnalyzingVision(true);
+    setVisionResult(null);
+    try {
+      const base64ImageString = await fileToRawBase64(visionImageFile);
+      const { data, error } = await supabase.functions.invoke('gemini-analyze', {
+        body: {
+          action: 'ANALYZE_LEFTOVER_VISION',
+          image_base64: base64ImageString,
+          claimed_weight_kg: numericWeight,
+          file_type: visionImageFile.type || 'image/jpeg',
+        },
+      });
+
+      if (error) {
+        throw new Error(await parseInvokeError(error));
+      }
+      if (data && data.success === false) {
+        throw new Error(data.error || 'AI Vision phân tích không thành công.');
+      }
+
+      setVisionResult(data);
+      toast.success('Đã phân tích ảnh cân thức ăn thừa bằng AI Vision!');
+    } catch (err) {
+      toast.error('Lỗi phân tích Vision OCR: ' + (err?.message || 'Không xác định'));
+      setVisionResult({ error: err?.message || 'Không xác định' });
+    } finally {
+      setAnalyzingVision(false);
+    }
+  };
 
   const filteredRecords = useMemo(() => {
     const kw = searchTerm.trim().toLowerCase();
@@ -249,7 +326,7 @@ export default function LeftoverMealsTracker() {
             <Scale className="w-7 h-7 text-amber-600" /> Quản trị &amp; Đối soát Cơm – Thức ăn thừa
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tổng hợp 3 luồng (Căng tin T2/T4 · Tổ Chay T4 · Bệnh lý), kiểm tra ảnh mặt cân &amp; xuất sổ Kế toán
+            Tổng hợp 3 luồng (Căng tin T2/T4 · Tổ Chay T4 · Bệnh lý), kiểm tra ảnh mặt cân, Vision OCR &amp; xuất sổ Kế toán
           </p>
         </div>
 
@@ -276,6 +353,94 @@ export default function LeftoverMealsTracker() {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
         </div>
+      </div>
+
+      {/* PANEL VISION OCR CÂN THỨC ĂN THỪA */}
+      <div className="bg-white rounded-2xl border border-purple-200 p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-black text-slate-800 flex items-center gap-2">
+              <ScanEye className="w-5 h-5 text-purple-600" /> Vision OCR Đối soát Ảnh Cân Thức Ăn Thừa
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Gửi ảnh mặt cân (`ANALYZE_LEFTOVER_VISION`) kèm khối lượng khai báo (kg) tới Edge Function `gemini-analyze`
+            </p>
+          </div>
+          {visionResult && (
+            <button
+              type="button"
+              onClick={() => setVisionResult(null)}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100"
+            >
+              Xóa kết quả
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleAnalyzeLeftoverVision} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-5">
+            <label className="block text-xs font-bold text-slate-700 mb-1">Ảnh mặt cân thức ăn thừa *</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setVisionImageFile(e.target.files?.[0] || null)}
+              className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50"
+            />
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="block text-xs font-bold text-slate-700 mb-1">Khối lượng khai báo (kg) *</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={claimedWeightKg}
+              onChange={(e) => setClaimedWeightKg(e.target.value)}
+              placeholder="Ví dụ: 12.5"
+              className="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              disabled={analyzingVision}
+              className="w-full px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+            >
+              {analyzingVision ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" /> Đang đọc ảnh cân...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" /> Phân tích Vision OCR
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+
+        {visionResult && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2 font-bold text-purple-800">
+              <span>Kết quả phân tích Vision OCR:</span>
+              {visionResult?.model && (
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Model: {visionResult.model}
+                </span>
+              )}
+            </div>
+            {visionResult?.error ? (
+              <div className="whitespace-pre-wrap leading-relaxed bg-white p-3 rounded-lg border border-rose-200 text-rose-700">
+                {visionResult.error}
+              </div>
+            ) : (
+              <div className="whitespace-pre-wrap leading-relaxed bg-white p-3 rounded-lg border border-slate-200">
+                {visionResult?.result || 'Không có nội dung phản hồi.'}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 4 KPI CARDS */}
