@@ -6,6 +6,63 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+interface WebhookDispatchResult {
+  target: 'personal' | 'company';
+  ok: boolean;
+  status?: number;
+  error?: string;
+  result?: unknown;
+}
+
+async function postToGasWebhook(
+  target: 'personal' | 'company',
+  webhookUrl: string,
+  bodyObj: Record<string, unknown>
+): Promise<WebhookDispatchResult> {
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        ...bodyObj,
+        driveTarget: target,
+      }),
+    });
+
+    const responseText = await response.text();
+    let parsedBody: unknown = null;
+    try {
+      parsedBody = JSON.parse(responseText);
+    } catch {
+      parsedBody = { raw: responseText.slice(0, 400) };
+    }
+
+    if (!response.ok) {
+      return {
+        target,
+        ok: false,
+        status: response.status,
+        error: `Google Drive Web App (${target}) trả về HTTP ${response.status}`,
+        result: parsedBody,
+      };
+    }
+
+    return {
+      target,
+      ok: true,
+      status: response.status,
+      result: parsedBody,
+    };
+  } catch (err) {
+    return {
+      target,
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -37,10 +94,18 @@ serve(async (req) => {
       });
     }
 
-    const webhookUrl = Deno.env.get('GOOGLE_DRIVE_WEBHOOK_URL');
-    if (!webhookUrl) {
+    const personalWebhookUrl = Deno.env.get('GOOGLE_DRIVE_WEBHOOK_URL') || '';
+    const companyWebhookUrl =
+      Deno.env.get('COMPANY_GOOGLE_DRIVE_WEBHOOK_URL') ||
+      Deno.env.get('GOOGLE_DRIVE_COMPANY_WEBHOOK_URL') ||
+      '';
+
+    if (!personalWebhookUrl && !companyWebhookUrl) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'Missing GOOGLE_DRIVE_WEBHOOK_URL secret' }),
+        JSON.stringify({
+          ok: false,
+          error: 'Missing GOOGLE_DRIVE_WEBHOOK_URL / COMPANY_GOOGLE_DRIVE_WEBHOOK_URL secret',
+        }),
         {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -69,33 +134,46 @@ serve(async (req) => {
       );
     }
 
-    // Gửi sang Google Apps Script kèm thông tin user
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      redirect: 'follow', // Bắt buộc để tự động theo dõi redirect 302 của Google
-      body: JSON.stringify({
-        ...payload,
-        uploadedByUserId: user.id,
-        uploadedByEmail: user.email || '',
-      }),
-    });
+    const requestedTargets: string[] = Array.isArray(payload.driveTargets)
+      ? payload.driveTargets.map((t: unknown) => String(t).toUpperCase())
+      : ['PERSONAL', 'COMPANY'];
 
-    const responseText = await response.text();
-    let parsedBody: any = null;
-    try {
-      parsedBody = JSON.parse(responseText);
-    } catch {
-      parsedBody = { raw: responseText.slice(0, 400) };
+    const wantPersonal = requestedTargets.includes('PERSONAL') && Boolean(personalWebhookUrl);
+    const wantCompany = requestedTargets.includes('COMPANY') && Boolean(companyWebhookUrl);
+
+    const baseGasBody: Record<string, unknown> = {
+      ...payload,
+      uploadedByUserId: user.id,
+      uploadedByEmail: user.email || '',
+    };
+
+    const tasks: Array<Promise<WebhookDispatchResult>> = [];
+    if (wantPersonal) {
+      tasks.push(postToGasWebhook('personal', personalWebhookUrl, baseGasBody));
+    }
+    if (wantCompany) {
+      tasks.push(postToGasWebhook('company', companyWebhookUrl, baseGasBody));
     }
 
-    if (!response.ok) {
-      console.error('[DriveEdge] GAS HTTP Error:', response.status, responseText);
+    const settled = await Promise.all(tasks);
+    const personalRes = settled.find((r) => r.target === 'personal') || null;
+    const companyRes = settled.find((r) => r.target === 'company') || null;
+
+    const syncedPersonal = Boolean(personalRes?.ok);
+    const syncedCompany = Boolean(companyRes?.ok);
+    const anySynced = syncedPersonal || syncedCompany;
+
+    if (!anySynced) {
+      const firstErr =
+        companyRes?.error || personalRes?.error || 'Không đồng bộ được tới Google Drive';
+      console.error('[DriveEdge] Both/Target GAS failed:', { personalRes, companyRes });
       return new Response(
         JSON.stringify({
           ok: false,
-          error: `Google Drive Web App trả về HTTP ${response.status}`,
-          detail: parsedBody,
+          synced: false,
+          error: firstErr,
+          targets: { personal: syncedPersonal, company: syncedCompany },
+          detail: { personal: personalRes, company: companyRes },
         }),
         {
           status: 502,
@@ -104,10 +182,24 @@ serve(async (req) => {
       );
     }
 
-    return new Response(JSON.stringify({ ok: true, synced: true, result: parsedBody }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        synced: anySynced,
+        targets: {
+          personal: syncedPersonal,
+          company: syncedCompany,
+        },
+        result: {
+          personal: personalRes?.result ?? null,
+          company: companyRes?.result ?? null,
+        },
+      }),
+      {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    );
   } catch (err) {
     console.error('[DriveEdge] Exception:', err);
     return new Response(JSON.stringify({ ok: false, error: String(err) }), {

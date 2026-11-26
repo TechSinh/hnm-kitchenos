@@ -184,7 +184,7 @@ const detectNearestSession = () => {
   return best;
 };
 
-export default function ClinicalKitchenMobileStandalone() {
+export default function ClinicalKitchenMobileStandalone({ kioskSession = null }) {
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSession());
   const [stageFilter, setStageFilter] = useState('ALL');
@@ -211,7 +211,10 @@ export default function ClinicalKitchenMobileStandalone() {
   const [confirmPassInput, setConfirmPassInput] = useState('');
   const [authError, setAuthError] = useState('');
 
-  const staffCode = currentStaff?.code || '';
+  // Nếu mở từ /kiosk thì lấy thẳng tên người trực ca đã xác thực PIN ở ngoài
+  const kioskActor = String(kioskSession?.actor_name || '').trim();
+  const isKioskMode = Boolean(kioskActor);
+  const staffCode = isKioskMode ? kioskActor : currentStaff?.code || '';
 
   const fetchKitchenData = useCallback(
     async (silent = false) => {
@@ -263,7 +266,7 @@ export default function ClinicalKitchenMobileStandalone() {
   }, [selectedDate, fetchKitchenData]);
 
   useEffect(() => {
-    if (!currentStaff?.code || !currentStaff?.sessionToken) return;
+    if (isKioskMode || !currentStaff?.code || !currentStaff?.sessionToken) return;
     let cancelled = false;
 
     const verifyActiveSession = async () => {
@@ -292,9 +295,10 @@ export default function ClinicalKitchenMobileStandalone() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [currentStaff?.code, currentStaff?.sessionToken]);
+  }, [isKioskMode, currentStaff?.code, currentStaff?.sessionToken]);
 
   const openAuthModal = (mode) => {
+    if (isKioskMode) return;
     setAuthError('');
     setConflictSessionInfo(null);
     setCodeInput(staffCode || '');
@@ -632,8 +636,8 @@ export default function ClinicalKitchenMobileStandalone() {
     const setCodes = new Set();
     if (staffCode) setCodes.add(staffCode);
     Object.values(localNotes || {}).forEach((txt) => {
-      const m = /\[BẾP\s+([A-Z0-9_]+)/i.exec(String(txt || ''));
-      if (m?.[1]) setCodes.add(m[1].toUpperCase());
+      const m = /\[BẾP\s+([^\]]+?)\s+\d{2}:\d{2}/i.exec(String(txt || ''));
+      if (m?.[1]) setCodes.add(m[1].trim());
     });
     return Array.from(setCodes);
   }, [staffCode, localNotes]);
@@ -703,6 +707,23 @@ export default function ClinicalKitchenMobileStandalone() {
       writeActionLog(card.key, stampNote);
       setLocalNotes((prev) => ({ ...prev, [card.key]: stampNote }));
 
+      // Ghi nhận thêm vào nhật ký bất biến của Kiosk nếu đang chạy qua trạm PIN
+      if (isKioskMode && kioskSession?.station_code && kioskSession?.session_token) {
+        supabase
+          .rpc('fn_station_submit_action', {
+            p_station_code: kioskSession.station_code,
+            p_session_token: kioskSession.session_token,
+            p_actor_name: kioskActor,
+            p_action_type: `DIET_${targetStatus}`,
+            p_reference_code: `${card.baseCode} (${card.sessionLabel})`,
+            p_payload: {
+              portions: card.totalMeals,
+              stage: STAGE_META[targetStatus].label,
+            },
+          })
+          .catch(() => {});
+      }
+
       toast.success(
         `Đã cập nhật ${card.baseCode} (${card.sessionLabel}) → ${STAGE_META[targetStatus].label} [${staffCode}]`
       );
@@ -720,7 +741,6 @@ export default function ClinicalKitchenMobileStandalone() {
 
   return (
     <div className="min-h-dvh bg-slate-100 pb-12 font-sans">
-      {/* Header 2 tầng gọn trên mobile */}
       <header className="sticky top-0 z-30 bg-slate-900 text-white px-3 py-2 shadow-md space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -735,25 +755,28 @@ export default function ClinicalKitchenMobileStandalone() {
                 </span>
               </div>
               <p className="text-[10px] text-slate-300 truncate">
-                {batches.length} mẻ · Ca: <strong>{activeCookingCodes.join(', ') || 'Chưa gắn'}</strong>
+                {visibleDietCards.length} nhóm ({totalMealsCount} suất) · {batches.length} mẻ/ngày · Ca:{' '}
+                <strong>{activeCookingCodes.join(', ') || 'Chưa gắn'}</strong>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => openAuthModal(staffCode ? 'CHANGE_PASS' : 'LOGIN')}
-              className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
-                staffCode
-                  ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
-                  : 'bg-amber-950 border-amber-500 text-amber-300'
-              }`}
-              title={staffCode ? 'Quản lý ca / Đổi MK' : 'Vào ca bếp'}
-            >
-              <Lock className="w-3 h-3" />
-              <span>{staffCode || 'Vào ca'}</span>
-            </button>
+            {!isKioskMode && (
+              <button
+                type="button"
+                onClick={() => openAuthModal(staffCode ? 'CHANGE_PASS' : 'LOGIN')}
+                className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
+                  staffCode
+                    ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
+                    : 'bg-amber-950 border-amber-500 text-amber-300'
+                }`}
+                title={staffCode ? 'Quản lý ca / Đổi MK' : 'Vào ca bếp'}
+              >
+                <Lock className="w-3 h-3" />
+                <span>{staffCode || 'Vào ca'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -780,7 +803,6 @@ export default function ClinicalKitchenMobileStandalone() {
           </div>
         </div>
 
-        {/* Hàng 2: Chọn ngày + 6 khung giờ gọn */}
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
           <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] border border-slate-700 shrink-0">
             <Calendar className="w-3 h-3 text-amber-400 shrink-0" />
@@ -821,7 +843,6 @@ export default function ClinicalKitchenMobileStandalone() {
       </header>
 
       <main className="max-w-2xl mx-auto p-2.5 sm:p-4 space-y-2.5">
-        {/* 4 chip trạng thái gọn 1 hàng */}
         <div className="grid grid-cols-4 gap-1.5">
           {[
             {
@@ -892,7 +913,6 @@ export default function ClinicalKitchenMobileStandalone() {
           </div>
         )}
 
-        {/* Thanh cảnh báo biến động thu gọn mặc định */}
         <ThreePartySwapAlertBridge
           key={`${selectedDate}__${selectedSession}`}
           selectedDate={selectedDate}
@@ -902,7 +922,6 @@ export default function ClinicalKitchenMobileStandalone() {
           onDataChanged={() => fetchKitchenData(true)}
         />
 
-        {/* Danh sách chế độ ăn cần chế biến */}
         <div className="space-y-2">
           {visibleDietCards.map((card) => {
             const stMeta = STAGE_META[card.status] || STAGE_META.PENDING;
@@ -1011,7 +1030,7 @@ export default function ClinicalKitchenMobileStandalone() {
         </div>
       </main>
 
-      {authModalMode && (
+      {!isKioskMode && authModalMode && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-amber-400 p-4 sm:p-5 shadow-xl space-y-3">
             <div className="flex items-center justify-between">

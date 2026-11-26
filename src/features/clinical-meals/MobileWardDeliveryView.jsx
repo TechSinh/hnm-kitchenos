@@ -199,7 +199,7 @@ const sortPatientsByRoute = (list = []) => {
   });
 };
 
-export default function MobileWardDeliveryView() {
+export default function MobileWardDeliveryView({ kioskSession = null }) {
   const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedSession, setSelectedSession] = useState(() => detectNearestSlotCode());
@@ -224,9 +224,20 @@ export default function MobileWardDeliveryView() {
   const [tempValue, setTempValue] = useState('65°C');
   const [overdueReason, setOverdueReason] = useState('');
 
+  const kioskActor = String(kioskSession?.actor_name || '').trim();
+  const isKioskMode = Boolean(kioskActor);
+
   const [currentCourier, setCurrentCourier] = useState(() => readCourierSession());
-  const courierCode = currentCourier?.code || '';
-  const verifiedCourierName = currentCourier?.name || '';
+  const [kioskCourierName, setKioskCourierName] = useState(() => kioskActor);
+
+  useEffect(() => {
+    if (kioskActor) {
+      setKioskCourierName(kioskActor);
+    }
+  }, [kioskActor]);
+
+  const courierCode = isKioskMode ? (kioskCourierName || kioskActor) : (currentCourier?.code || '');
+  const verifiedCourierName = isKioskMode ? (kioskCourierName || kioskActor) : (currentCourier?.name || '');
 
   const [receivedBy, setReceivedBy] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -304,7 +315,7 @@ export default function MobileWardDeliveryView() {
   };
 
   useEffect(() => {
-    if (!currentCourier?.code || !currentCourier?.sessionToken) return;
+    if (isKioskMode || !currentCourier?.code || !currentCourier?.sessionToken) return;
     let cancelled = false;
 
     const verifyCourierSession = async () => {
@@ -334,9 +345,10 @@ export default function MobileWardDeliveryView() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [currentCourier?.code, currentCourier?.sessionToken]);
+  }, [isKioskMode, currentCourier?.code, currentCourier?.sessionToken]);
 
   const openDeliveryAuthModal = (mode, afterAction = null) => {
+    if (isKioskMode) return;
     setCodeErrorModal('');
     setConflictSessionInfo(null);
     setCodeInputModal(courierCode || '');
@@ -787,7 +799,7 @@ export default function MobileWardDeliveryView() {
   };
 
   const openConfirmModal = (deptName, slotCode, focusCode = null) => {
-    if (!isAllowedCourierCode(courierCode)) {
+    if (!isKioskMode && !isAllowedCourierCode(courierCode)) {
       openDeliveryAuthModal('LOGIN', { type: 'OPEN_MODAL', deptName, slotCode, focusCode });
       return;
     }
@@ -1073,8 +1085,12 @@ export default function MobileWardDeliveryView() {
   const handleConfirmSubmit = async (e) => {
     e.preventDefault();
     if (!activeConfirmPayload) return;
-    const activeCode = normalizeCourierCode(courierCode);
-    if (!isAllowedCourierCode(activeCode)) {
+
+    const activeCode = isKioskMode
+      ? String(kioskCourierName || kioskActor || 'TO_GIAO_NHAN').trim()
+      : normalizeCourierCode(courierCode);
+
+    if (!isKioskMode && !isAllowedCourierCode(activeCode)) {
       openDeliveryAuthModal('LOGIN', { type: 'SUBMIT_FORM' });
       return;
     }
@@ -1172,8 +1188,10 @@ export default function MobileWardDeliveryView() {
         : baseReceiverClean;
 
       const currentSlipId = activeConfirmPayload.existingSlip?.id || null;
-      const deviceToken = currentCourier?.sessionToken || null;
+      const deviceToken = isKioskMode ? (kioskSession?.session_token || null) : (currentCourier?.sessionToken || null);
       let confirmedByName = '';
+
+      const rpcCourierParam = isKioskMode ? 'GNBL01' : activeCode;
 
       const { data: newRpcName, error: newRpcErr } = await supabase.rpc(
         'fn_verify_and_confirm_ward_handover',
@@ -1184,7 +1202,7 @@ export default function MobileWardDeliveryView() {
           p_signature_hash: sha256Hash || null,
           p_device_token: deviceToken,
           p_overdue_reason: isOverdue15Min ? overdueReason.trim() : null,
-          p_courier_code: activeCode,
+          p_courier_code: rpcCourierParam,
           p_order_ids: activeConfirmPayload.orderIds || [],
           p_handover_date: selectedDate,
           p_department_name: activeConfirmPayload.deptName,
@@ -1208,7 +1226,7 @@ export default function MobileWardDeliveryView() {
         const { data: oldRpcName, error: oldRpcErr } = await supabase.rpc(
           'verify_and_confirm_ward_handover',
           {
-            p_courier_code: activeCode,
+            p_courier_code: rpcCourierParam,
             p_order_ids: activeConfirmPayload.orderIds || [],
             p_handover_date: selectedDate,
             p_department_name: activeConfirmPayload.deptName,
@@ -1235,17 +1253,46 @@ export default function MobileWardDeliveryView() {
         confirmedByName = String(newRpcName || '');
       }
 
-      const resolvedName = confirmedByName.trim();
-      const updatedSession = {
-        ...currentCourier,
-        code: activeCode,
-        name: resolvedName,
-      };
-      setCurrentCourier(updatedSession);
-      writeCourierSession(updatedSession);
+      if (isKioskMode) {
+        await supabase
+          .from('hnm_handover_slips')
+          .update({ delivered_by: activeCode })
+          .eq('handover_date', selectedDate)
+          .eq('department_name', activeConfirmPayload.deptName)
+          .eq('meal_session', activeConfirmPayload.slotCode);
+
+        if (kioskSession?.station_code && kioskSession?.session_token) {
+          supabase
+            .rpc('fn_station_submit_action', {
+              p_station_code: kioskSession.station_code,
+              p_session_token: kioskSession.session_token,
+              p_actor_name: activeCode,
+              p_action_type: 'WARD_HANDOVER',
+              p_reference_code: `${activeConfirmPayload.deptName} (${activeConfirmPayload.slotTitle})`,
+              p_payload: {
+                portions: Number(activeConfirmPayload.totalMeals) || 0,
+                received_by: finalReceiver,
+                actual_time: actualTime,
+                temp: tempValue,
+              },
+            })
+            .catch(() => {});
+        }
+      }
+
+      const resolvedName = isKioskMode ? activeCode : confirmedByName.trim();
+      if (!isKioskMode) {
+        const updatedSession = {
+          ...currentCourier,
+          code: activeCode,
+          name: resolvedName,
+        };
+        setCurrentCourier(updatedSession);
+        writeCourierSession(updatedSession);
+      }
 
       toast.success(
-        `Đã xác nhận giao ${activeConfirmPayload.totalMeals} suất (${activeConfirmPayload.slotTitle}) — Mã NV: ${activeCode}${resolvedName ? ` (${resolvedName})` : ''}!`
+        `Đã xác nhận giao ${activeConfirmPayload.totalMeals} suất (${activeConfirmPayload.slotTitle}) — Người giao: ${activeCode}!`
       );
       setActiveSelection(null);
       setInspectedCode(null);
@@ -1412,7 +1459,7 @@ export default function MobileWardDeliveryView() {
     </div>
   );
 
-  const hasValidCourierSession = isAllowedCourierCode(courierCode);
+  const hasValidCourierSession = isKioskMode || isAllowedCourierCode(courierCode);
 
   return (
     <div className="min-h-dvh bg-slate-100 pb-16 font-sans">
@@ -1431,25 +1478,36 @@ export default function MobileWardDeliveryView() {
               </div>
               <p className="text-[10px] text-slate-300 truncate">
                 Khoa chờ: <strong className="text-amber-300">{deliveryStats.pendingWards}/{deliveryStats.totalWards}</strong>
-                {verifiedCourierName ? ` · ${verifiedCourierName}` : ''}
+                {verifiedCourierName ? ` · Giao: ${verifiedCourierName}` : ''}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => openDeliveryAuthModal(hasValidCourierSession ? 'CHANGE_PASS' : 'LOGIN')}
-              className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
-                hasValidCourierSession
-                  ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
-                  : 'bg-amber-950 border-amber-500 text-amber-300'
-              }`}
-              title={hasValidCourierSession ? 'Quản lý ca / Đổi MK' : 'Nhập mã NV giao'}
-            >
-              <Lock className="w-3 h-3" />
-              <span>{hasValidCourierSession ? courierCode : 'Vào ca'}</span>
-            </button>
+            {isKioskMode ? (
+              <input
+                type="text"
+                value={kioskCourierName}
+                onChange={(e) => setKioskCourierName(e.target.value)}
+                title="Đổi nhanh tên người giao trong tổ (~10 người)"
+                placeholder="Người giao..."
+                className="min-h-[34px] w-[92px] sm:w-[110px] rounded-lg bg-slate-800 border border-emerald-600 px-2 py-1 text-[11px] font-extrabold text-emerald-300 outline-none focus:border-emerald-400"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => openDeliveryAuthModal(hasValidCourierSession ? 'CHANGE_PASS' : 'LOGIN')}
+                className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
+                  hasValidCourierSession
+                    ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
+                    : 'bg-amber-950 border-amber-500 text-amber-300'
+                }`}
+                title={hasValidCourierSession ? 'Quản lý ca / Đổi MK' : 'Nhập mã NV giao'}
+              >
+                <Lock className="w-3 h-3" />
+                <span>{hasValidCourierSession ? courierCode : 'Vào ca'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1874,7 +1932,7 @@ export default function MobileWardDeliveryView() {
         )}
       </main>
 
-      {authModalMode && (
+      {!isKioskMode && authModalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-2xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
