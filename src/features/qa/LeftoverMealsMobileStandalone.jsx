@@ -247,7 +247,7 @@ const prepareImageForUpload = async (file) => {
 };
 
 const uploadToGoogleDriveEdge = async ({ file, ...metadata }) => {
-  if (!file) return { synced: false };
+  if (!file) return { syncedPersonal: false, syncedCompany: false };
   try {
     const base64Data = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -259,18 +259,22 @@ const uploadToGoogleDriveEdge = async ({ file, ...metadata }) => {
     const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
       body: {
         ...metadata,
+        driveTargets: ['PERSONAL', 'COMPANY'],
         base64Data,
         mimeType: file.type || 'image/jpeg',
       },
     });
     if (error || !data?.ok) {
       console.warn('[DriveSync] Không đồng bộ được Drive:', error?.message || data?.error);
-      return { synced: false };
+      return { syncedPersonal: false, syncedCompany: false };
     }
-    return { synced: true };
+    return {
+      syncedPersonal: Boolean(data?.targets?.personal ?? data?.ok),
+      syncedCompany: Boolean(data?.targets?.company),
+    };
   } catch (err) {
     console.warn('[DriveSync] Exception:', err);
-    return { synced: false };
+    return { syncedPersonal: false, syncedCompany: false };
   }
 };
 
@@ -507,10 +511,13 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     recipientLabel,
     durationSec,
   }) => {
-    if (!evidenceFiles.length) return { url: '', urls: [], driveSynced: false };
+    if (!evidenceFiles.length) {
+      return { url: '', urls: [], syncedPersonal: false, syncedCompany: false };
+    }
     const dateFolder = buildDateFolderPath(reportDate);
     const uploadedUrls = [];
-    let anyDriveSynced = false;
+    let anyPersonal = false;
+    let anyCompany = false;
 
     for (let i = 0; i < evidenceFiles.length; i += 1) {
       const fileItem = evidenceFiles[i];
@@ -580,10 +587,16 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         weightKg: netWeight,
         durationSec,
       });
-      if (driveRes.synced) anyDriveSynced = true;
+      if (driveRes.syncedPersonal) anyPersonal = true;
+      if (driveRes.syncedCompany) anyCompany = true;
     }
 
-    return { url: uploadedUrls[0] || '', urls: uploadedUrls, driveSynced: anyDriveSynced };
+    return {
+      url: uploadedUrls[0] || '',
+      urls: uploadedUrls,
+      syncedPersonal: anyPersonal,
+      syncedCompany: anyCompany,
+    };
   };
 
   const notifyTelegramSummary = async (payload, submitTimeStr, photoCount, metaInfo) => {
@@ -653,7 +666,12 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
     setSubmitting(true);
     try {
-      const { url: uploadedUrl, urls: uploadedUrls, driveSynced } = await uploadEvidenceImage({
+      const {
+        url: uploadedUrl,
+        urls: uploadedUrls,
+        syncedPersonal,
+        syncedCompany,
+      } = await uploadEvidenceImage({
         finalReporter,
         submitTimeStr,
         netWeight: fixedNet,
@@ -702,8 +720,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
       const summary = `${finalReporter} · ${fixedNet} kg (${getStreamShortLabel(streamType)} · ${getSessionShortLabel(mealSession)}) lúc ${submitTimeStr}`;
       setLastSubmitSummary(summary);
-      if (driveSynced) {
-        toast.success('Đã gửi báo cáo & lưu Google Drive thành công!');
+      if (syncedPersonal && syncedCompany) {
+        toast.success('Đã lưu báo cáo, Drive cá nhân & Drive công ty!');
+      } else if (syncedPersonal || syncedCompany) {
+        toast.success(
+          syncedPersonal
+            ? 'Đã lưu báo cáo & Drive cá nhân (Drive công ty đang chờ cấu hình/quyền).'
+            : 'Đã lưu báo cáo & Drive công ty (Drive cá nhân chưa đồng bộ).'
+        );
       } else {
         toast.warning('Đã lưu báo cáo lên máy chủ (Google Drive chưa đồng bộ được).');
       }
