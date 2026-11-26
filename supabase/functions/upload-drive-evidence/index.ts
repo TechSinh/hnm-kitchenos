@@ -69,29 +69,35 @@ serve(async (req) => {
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
+    const apikeyHeader = req.headers.get('apikey');
+    if (!apikeyHeader) {
+      return new Response(JSON.stringify({ ok: false, error: 'Missing apikey' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
-    );
-    const {
-      data: { user },
-      error: userErr,
-    } = await supabase.auth.getUser();
+    let actorId = 'kiosk-station';
+    let actorEmail = 'kiosk@hnm-kitchenos.local';
 
-    if (userErr || !user) {
-      return new Response(JSON.stringify({ ok: false, error: 'Invalid session' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+    const authHeader = req.headers.get('Authorization');
+    if (authHeader) {
+      try {
+        const supabase = createClient(
+          Deno.env.get('SUPABASE_URL') ?? '',
+          Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+          { global: { headers: { Authorization: authHeader } } }
+        );
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          actorId = user.id;
+          actorEmail = user.email || actorEmail;
+        }
+      } catch {
+        // Cho phép luồng Kiosk dùng anon apikey đi tiếp
+      }
     }
 
     const personalWebhookUrl = Deno.env.get('GOOGLE_DRIVE_WEBHOOK_URL') || '';
@@ -143,8 +149,8 @@ serve(async (req) => {
 
     const baseGasBody: Record<string, unknown> = {
       ...payload,
-      uploadedByUserId: user.id,
-      uploadedByEmail: user.email || '',
+      uploadedByUserId: actorId,
+      uploadedByEmail: payload?.reportedBy ? `${payload.reportedBy} (${actorEmail})` : actorEmail,
     };
 
     const tasks: Array<Promise<WebhookDispatchResult>> = [];
