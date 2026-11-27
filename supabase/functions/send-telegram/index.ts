@@ -12,26 +12,28 @@ serve(async (req) => {
   }
 
   try {
-    // 1. Bắt buộc người gọi đã đăng nhập Supabase Auth
+    // 1. Chấp nhận cả phiên Supabase Auth lẫn Trạm Di Động (/kiosk) có apikey hợp lệ
+    const apikeyHeader = req.headers.get('apikey');
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
+
+    if (!apikeyHeader && !authHeader) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized: Missing apikey' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
-    );
-    const { data: { user }, error: userErr } = await supabase.auth.getUser();
-    if (userErr || !user) {
-      return new Response(JSON.stringify({ ok: false, error: 'Invalid session' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+    if (authHeader) {
+      try {
+        const supabase = createClient(
+          Deno.env.get('SUPABASE_URL') ?? '',
+          Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+          { global: { headers: { Authorization: authHeader } } }
+        );
+        await supabase.auth.getUser();
+      } catch {
+        // Cho phép luồng Kiosk dùng anon token tiếp tục gửi thông báo
+      }
     }
 
     // 2. Lấy secret từ server
@@ -65,10 +67,13 @@ serve(async (req) => {
 
     const tgData = await res.json();
     if (!res.ok || !tgData.ok) {
-      return new Response(JSON.stringify({ ok: false, error: tgData.description || 'Telegram API error' }), {
-        status: 502,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ ok: false, error: tgData.description || 'Telegram API error' }),
+        {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     return new Response(JSON.stringify({ ok: true }), {

@@ -71,7 +71,7 @@ serve(async (req) => {
   try {
     const apikeyHeader = req.headers.get('apikey');
     if (!apikeyHeader) {
-      return new Response(JSON.stringify({ ok: false, error: 'Missing apikey' }), {
+      return new Response(JSON.stringify({ ok: false, error: 'Missing apikey header' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -119,10 +119,10 @@ serve(async (req) => {
       );
     }
 
-    const payload = await req.json();
-    if (!payload?.base64Data || !payload?.fileName) {
+    const rawBodyText = await req.text();
+    if (!rawBodyText || !rawBodyText.trim()) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'Thiếu dữ liệu ảnh hoặc tên file' }),
+        JSON.stringify({ ok: false, error: 'Request body rỗng khi gửi lên upload-drive-evidence' }),
         {
           status: 400,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -130,9 +130,41 @@ serve(async (req) => {
       );
     }
 
-    if (String(payload.base64Data).length > 14_000_000) {
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(rawBodyText);
+    } catch (parseErr) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'Dung lượng ảnh vượt quá giới hạn cho phép' }),
+        JSON.stringify({
+          ok: false,
+          error: `JSON body không hợp lệ: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+        }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    const base64Data = typeof payload?.base64Data === 'string' ? payload.base64Data : '';
+    const fileName = typeof payload?.fileName === 'string' ? payload.fileName.trim() : '';
+
+    if (!base64Data || !fileName) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: `Thiếu dữ liệu bắt buộc (hasBase64=${Boolean(base64Data)}, hasFileName=${Boolean(fileName)}, keys=${Object.keys(payload || {}).join(',')})`,
+        }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    if (base64Data.length > 14_000_000) {
+      return new Response(
+        JSON.stringify({ ok: false, error: 'Dung lượng ảnh vượt quá giới hạn cho phép (14MB)' }),
         {
           status: 413,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -149,6 +181,7 @@ serve(async (req) => {
 
     const baseGasBody: Record<string, unknown> = {
       ...payload,
+      fileName,
       uploadedByUserId: actorId,
       uploadedByEmail: payload?.reportedBy ? `${payload.reportedBy} (${actorEmail})` : actorEmail,
     };

@@ -7,6 +7,7 @@ import {
   Truck,
   ClipboardCheck,
   ShieldCheck,
+  Utensils,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -14,6 +15,7 @@ import { toast } from 'sonner';
 const LeftoverMealsMobileStandalone = lazy(() => import('../qa/LeftoverMealsMobileStandalone'));
 const StandaloneWardDeliveryPage = lazy(() => import('../clinical-meals/StandaloneWardDeliveryPage'));
 const ClinicalKitchenMobileStandalone = lazy(() => import('../kitchen/ClinicalKitchenMobileStandalone'));
+const MealSampleMobileStandalone = lazy(() => import('../qa/MealSampleMobileStandalone'));
 
 const STATIONS = [
   {
@@ -22,6 +24,13 @@ const STATIONS = [
     desc: 'Báo cáo cơm & thức ăn thừa, chụp ảnh mặt cân minh chứng',
     icon: ClipboardCheck,
     color: 'bg-emerald-600',
+  },
+  {
+    code: 'SUAT_AN_MAU',
+    label: 'Suất ăn mẫu & Định lượng suất cơm',
+    desc: 'Chụp ảnh suất mẫu, nhập định lượng gram (3 chặng) & xuất Excel',
+    icon: Utensils,
+    color: 'bg-purple-600',
   },
   {
     code: 'BEP_BENH_LY',
@@ -281,6 +290,9 @@ export default function StationKiosk() {
         >
           {session.allowed_module === 'QA_COUNTER' && (
             <LeftoverMealsMobileStandalone kioskSession={session} />
+          )}
+          {session.allowed_module === 'MEAL_SAMPLE' && (
+            <MealSampleMobileStandalone kioskSession={session} />
           )}
           {session.allowed_module === 'KITCHEN_DIET' && (
             <ClinicalKitchenMobileStandalone kioskSession={session} />
