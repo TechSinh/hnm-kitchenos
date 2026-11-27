@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ShieldCheck,
   Utensils,
+  ShoppingCart,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -16,8 +17,18 @@ const LeftoverMealsMobileStandalone = lazy(() => import('../qa/LeftoverMealsMobi
 const StandaloneWardDeliveryPage = lazy(() => import('../clinical-meals/StandaloneWardDeliveryPage'));
 const ClinicalKitchenMobileStandalone = lazy(() => import('../kitchen/ClinicalKitchenMobileStandalone'));
 const MealSampleMobileStandalone = lazy(() => import('../qa/MealSampleMobileStandalone'));
+const IngredientOrderMobileStandalone = lazy(() =>
+  import('../kitchen/IngredientOrderMobileStandalone')
+);
 
 const STATIONS = [
+  {
+    code: 'DAT_HANG_NVL',
+    label: 'Đặt hàng Nguyên vật liệu các tổ',
+    desc: '8 tổ bếp đặt hàng trên điện thoại, tự cộng gộp & đẩy Excel Drive',
+    icon: ShoppingCart,
+    color: 'bg-teal-600',
+  },
   {
     code: 'TRAM_NU_HANG',
     label: 'Trạm cân & đối soát thức ăn thừa',
@@ -60,7 +71,7 @@ export default function StationKiosk() {
     }
   });
 
-  const [selectedStation, setSelectedStation] = useState('TRAM_NU_HANG');
+  const [selectedStation, setSelectedStation] = useState('DAT_HANG_NVL');
   const [actorName, setActorName] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
@@ -150,6 +161,7 @@ export default function StationKiosk() {
       const newSession = {
         station_code: data.station_code,
         station_name: data.station_name,
+        drive_folder_name: data.drive_folder_name || data.station_name,
         allowed_module: data.allowed_module,
         session_token: data.session_token,
         expires_at: data.expires_at,
@@ -288,6 +300,9 @@ export default function StationKiosk() {
             </div>
           }
         >
+          {session.allowed_module === 'INGREDIENT_ORDER' && (
+            <IngredientOrderMobileStandalone kioskSession={session} />
+          )}
           {session.allowed_module === 'QA_COUNTER' && (
             <LeftoverMealsMobileStandalone kioskSession={session} />
           )}

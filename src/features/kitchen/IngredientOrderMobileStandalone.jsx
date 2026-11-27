@@ -1,0 +1,1271 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
+import {
+  ShoppingCart,
+  Calendar,
+  Clock,
+  UserCheck,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  FileSpreadsheet,
+  Cloud,
+  CloudOff,
+  Search,
+  Layers,
+  Building2,
+  PackageCheck,
+  Send,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
+import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
+
+// 8 Tổ / Bộ phận đặt hàng theo thực tế Hoàng Nhật Minh
+const DEPARTMENT_OPTIONS = [
+  { code: 'BEP_TO', label: 'Bếp To (Bếp chính)', defaultTime: '05:30' },
+  { code: 'BEP_PHU', label: 'Bếp Phụ', defaultTime: '05:30' },
+  { code: 'TO_PHO_T2', label: 'Tổ Phở - Tầng 2', defaultTime: '05:00' },
+  { code: 'TO_BUN_T2', label: 'Tổ Bún Chả - Tầng 2', defaultTime: '05:30' },
+  { code: 'TO_CHAO', label: 'Tổ Cháo (Bệnh lý / Chính)', defaultTime: '05:00' },
+  { code: 'TO_CHAO_T2', label: 'Tổ Cháo - Tầng 2', defaultTime: '05:00' },
+  { code: 'TO_CHAY_T4', label: 'Phở / Cháo Chay - Tầng 4', defaultTime: '05:30' },
+  { code: 'TO_NUOC_T2', label: 'Tổ Nước - Tầng 2', defaultTime: '06:00' },
+];
+
+const MEAL_SESSION_OPTIONS = [
+  { code: 'ALL_DAY', label: 'Cả ngày (Sáng + Trưa + Tối)' },
+  { code: 'MORNING', label: 'Ca Sáng' },
+  { code: 'LUNCH', label: 'Ca Trưa' },
+  { code: 'DINNER', label: 'Ca Tối' },
+  { code: 'MORNING_LUNCH', label: 'Sáng + Trưa' },
+];
+
+const UNIT_OPTIONS = ['kg', 'gói', 'lít', 'chai', 'quả', 'thùng', 'hộp', 'túi', 'mớ', 'con'];
+
+// Danh mục nguyên liệu chuẩn hóa theo từng tổ (Mã NVL tạm để trống '' để cập nhật sau)
+const PRESET_ITEMS_BY_DEPT = {
+  BEP_TO: [
+    { material_code: '', material_name: 'Thịt lợn ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Thịt nạc vai tươi', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Thịt nạc vai đông lạnh', unit: 'kg', default_supplier: 'NCC Đông lạnh' },
+    { material_code: '', material_name: 'Thịt lợn có xương ĐL (Sườn)', unit: 'kg', default_supplier: 'NCC Đông lạnh' },
+    { material_code: '', material_name: 'Đùi gà chẻ', unit: 'kg', default_supplier: 'NCC Gia cầm' },
+    { material_code: '', material_name: 'Cá ba sa ĐL nguyên con làm sạch', unit: 'kg', default_supplier: 'NCC Thủy hải sản' },
+    { material_code: '', material_name: 'Cua đồng xay', unit: 'kg', default_supplier: 'NCC Thủy hải sản' },
+    { material_code: '', material_name: 'Đậu phụ', unit: 'kg', default_supplier: 'NCC Đậu phụ' },
+    { material_code: '', material_name: 'Gạo Đài Thơm', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Hạt lạc nhân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Củ cải', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Cà tím', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Cà chua', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Bắp cải', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Cải chíp', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Rau mồng tơi', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Đỗ quả (Đậu cove)', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Khoai tây không sơ chế', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Cà rốt', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+  ],
+  BEP_PHU: [
+    { material_code: '', material_name: 'Lá lốt', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Tía tô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Trứng gà/vịt', unit: 'kg', default_supplier: 'NCC Trứng' },
+    { material_code: '', material_name: 'Sả củ', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Ớt kim', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Lá mắc mật', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Tỏi bóc', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Riềng xay', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Đậu phụ', unit: 'kg', default_supplier: 'NCC Đậu phụ' },
+  ],
+  TO_PHO_T2: [
+    { material_code: '', material_name: 'Phở tươi', unit: 'kg', default_supplier: 'NCC Bún Phở' },
+    { material_code: '', material_name: 'Bún tươi', unit: 'kg', default_supplier: 'NCC Bún Phở' },
+    { material_code: '', material_name: 'Xương ống bò', unit: 'kg', default_supplier: 'NCC Thịt bò' },
+    { material_code: '', material_name: 'Xương ống lợn', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Thịt bò mông', unit: 'kg', default_supplier: 'NCC Thịt bò' },
+    { material_code: '', material_name: 'Gà nguyên con', unit: 'kg', default_supplier: 'NCC Gia cầm' },
+    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Mùi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Hành tây', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Chanh quả', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Tỏi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Ớt kim', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Gừng củ', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Hạt nêm', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Mì chính', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Đường phèn', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Muối hạt', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Nước chấm Nam Ngư Đệ Nhị', unit: 'chai', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Dấm trắng Tràng An', unit: 'chai', default_supplier: 'NCC Gia vị & Đồ khô' },
+  ],
+  TO_BUN_T2: [
+    { material_code: '', material_name: 'Bún tươi', unit: 'kg', default_supplier: 'NCC Bún Phở' },
+    { material_code: '', material_name: 'Thịt xay loại I', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Thịt xay hưng thành / ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Rau sống ăn kèm bún chả', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Đu đủ xanh / Cà rốt làm dưa góp', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+  ],
+  TO_CHAO: [
+    { material_code: '', material_name: 'Gạo Bắc Hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Gạo Khang Dân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Thịt bò', unit: 'kg', default_supplier: 'NCC Thịt bò' },
+    { material_code: '', material_name: 'Thịt gà', unit: 'kg', default_supplier: 'NCC Gia cầm' },
+    { material_code: '', material_name: 'Bí đỏ', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Rau ngót', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Hạt sen', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Nấm hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Đỗ xanh', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Nước mắm', unit: 'lít', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Đường', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Muối', unit: 'gói', default_supplier: 'NCC Gia vị & Đồ khô' },
+  ],
+  TO_CHAO_T2: [
+    { material_code: '', material_name: 'Gạo Bắc Hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Gạo Khang Dân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
+    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
+    { material_code: '', material_name: 'Thịt bò', unit: 'kg', default_supplier: 'NCC Thịt bò' },
+    { material_code: '', material_name: 'Thịt gà', unit: 'kg', default_supplier: 'NCC Gia cầm' },
+    { material_code: '', material_name: 'Bí đỏ', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Rau ngót', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Hành lá / Tía tô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+  ],
+  TO_CHAY_T4: [
+    { material_code: '', material_name: 'Phở tươi (chay)', unit: 'kg', default_supplier: 'NCC Bún Phở' },
+    { material_code: '', material_name: 'Củ đậu', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Hành tây', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Tỏi', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Rau mùi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Mùi tàu', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Chanh quả', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Chả quế chay', unit: 'kg', default_supplier: 'NCC Đồ chay' },
+    { material_code: '', material_name: 'Nấm sò', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+  ],
+  TO_NUOC_T2: [
+    { material_code: '', material_name: 'Trà mạn / Trà nhài', unit: 'kg', default_supplier: 'NCC Đồ uống & Pha chế' },
+    { material_code: '', material_name: 'Cà phê hạt / bột pha máy', unit: 'kg', default_supplier: 'NCC Đồ uống & Pha chế' },
+    { material_code: '', material_name: 'Sữa đặc có đường', unit: 'hộp', default_supplier: 'NCC Đồ uống & Pha chế' },
+    { material_code: '', material_name: 'Sữa tươi không đường', unit: 'hộp', default_supplier: 'NCC Đồ uống & Pha chế' },
+    { material_code: '', material_name: 'Đường cát trắng', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Cam tươi vắt nước', unit: 'kg', default_supplier: 'NCC Hoa quả tươi' },
+    { material_code: '', material_name: 'Chanh tươi', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Sả cây / Gừng tươi', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Đá viên tinh khiết', unit: 'túi', default_supplier: 'NCC Nước đá' },
+    { material_code: '', material_name: 'Cốc nhựa mang đi + Nắp + Ống hút', unit: 'túi', default_supplier: 'NCC Bao bì' },
+  ],
+};
+
+const tomorrowIso = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
+const roundQty = (val) => Math.round((Number(val) || 0) * 100) / 100;
+
+const sanitizeSheetName = (name) =>
+  String(name || 'Sheet')
+    .replace(/[\\/?*[\]:]/g, ' ')
+    .trim()
+    .slice(0, 31) || 'Sheet';
+
+// Tạo workbook Excel chuẩn Mẫu số 01 - YCMH/HNM
+const buildRequisitionWorkbook = (requisitions, usageDate) => {
+  const wb = XLSX.utils.book_new();
+  const formattedDate = String(usageDate || '').split('-').reverse().join('/');
+
+  // 1. SHEET 1: TỔNG HỢP TOÀN BẾP (CỘNG GỘP CÁC TỔ CHO THU MUA)
+  const aggregatedMap = new Map();
+  requisitions.forEach((req) => {
+    const items = Array.isArray(req.items) ? req.items : [];
+    items.forEach((it) => {
+      const key = `${String(it.material_code || '').trim()}__${String(it.material_name || '')
+        .trim()
+        .toLowerCase()}__${String(it.unit || '').trim().toLowerCase()}`;
+      const existing = aggregatedMap.get(key);
+      const reqQty = Number(it.requested_qty) || 0;
+      const stockQty = Number(it.stock_qty) || 0;
+      const appQty =
+        it.approved_qty !== undefined && it.approved_qty !== null && it.approved_qty !== ''
+          ? Number(it.approved_qty)
+          : reqQty;
+
+      if (existing) {
+        existing.requested_qty = roundQty(existing.requested_qty + reqQty);
+        existing.stock_qty = roundQty(existing.stock_qty + stockQty);
+        existing.approved_qty = roundQty(existing.approved_qty + appQty);
+        if (!existing.depts.includes(req.dept_name)) {
+          existing.depts.push(req.dept_name);
+        }
+        if (it.note) {
+          existing.notes.push(`${req.dept_name}: ${it.note}`);
+        }
+      } else {
+        aggregatedMap.set(key, {
+          material_code: it.material_code || '',
+          material_name: it.material_name || '',
+          unit: it.unit || 'kg',
+          requested_qty: roundQty(reqQty),
+          stock_qty: roundQty(stockQty),
+          approved_qty: roundQty(appQty),
+          unit_price: Number(it.unit_price) || '',
+          supplier_name: it.supplier_name || 'Chưa phân NCC',
+          depts: [req.dept_name],
+          notes: it.note ? [`${req.dept_name}: ${it.note}`] : [],
+        });
+      }
+    });
+  });
+
+  const summaryRows = Array.from(aggregatedMap.values()).map((row, idx) => ({
+    STT: idx + 1,
+    'MÃ NVL (1-KT Kho)': row.material_code,
+    'TÊN NGUYÊN VẬT LIỆU': row.material_name,
+    ĐVT: row.unit,
+    'SL BẾP CẦN DÙNG (2-BP Bếp)': row.requested_qty,
+    'TỒN KHO HIỆN TẠI (3-BP Kho)': row.stock_qty,
+    'SỐ LƯỢNG ĐỀ NGHỊ NHẬP MUA (4-Thu mua)': row.approved_qty,
+    'ĐƠN GIÁ DỰ KIẾN (5-Thu mua)': row.unit_price,
+    'NHÀ CUNG CẤP (6-Thu mua)': row.supplier_name,
+    'CÁC TỔ ĐẶT HÀNG': row.depts.join(', '),
+    'GHI CHÚ': row.notes.join(' | '),
+  }));
+
+  const wsSummary = XLSX.utils.json_to_sheet(
+    summaryRows.length
+      ? summaryRows
+      : [{ 'THÔNG BÁO': `Chưa có dữ liệu đặt hàng ngày ${formattedDate}` }]
+  );
+  wsSummary['!cols'] = [
+    { wch: 6 },
+    { wch: 16 },
+    { wch: 32 },
+    { wch: 8 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 24 },
+    { wch: 32 },
+    { wch: 28 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'TongHop_ThuMua');
+
+  // 2. SHEET 2: CHI TIẾT TỪNG TỔ (GIỮ NGUYÊN PHIẾU GỐC CỦA TỪNG TỔ)
+  const detailRows = [];
+  requisitions.forEach((req) => {
+    const items = Array.isArray(req.items) ? req.items : [];
+    items.forEach((it, idx) => {
+      detailRows.push({
+        'Số phiếu': req.requisition_code || '',
+        'Ngày sử dụng': formattedDate,
+        'Giờ giao': req.delivery_time || '',
+        'Tổ / Bộ phận': req.dept_name || '',
+        'Người lập phiếu': req.requester_name || '',
+        STT: idx + 1,
+        'MÃ NVL (1-KT Kho)': it.material_code || '',
+        'TÊN NGUYÊN VẬT LIỆU': it.material_name || '',
+        ĐVT: it.unit || '',
+        'SL BẾP CẦN DÙNG (2-BP Bếp)': Number(it.requested_qty) || 0,
+        'TỒN KHO (3-BP Kho)': Number(it.stock_qty) || 0,
+        'SL ĐỀ NGHỊ NHẬP (4-Thu mua)':
+          it.approved_qty !== undefined && it.approved_qty !== ''
+            ? Number(it.approved_qty)
+            : Number(it.requested_qty) || 0,
+        'NHÀ CUNG CẤP': it.supplier_name || '',
+        'Ghi chú món': it.note || '',
+      });
+    });
+  });
+
+  const wsDetail = XLSX.utils.json_to_sheet(
+    detailRows.length ? detailRows : [{ 'THÔNG BÁO': 'Chưa có phiếu chi tiết' }]
+  );
+  wsDetail['!cols'] = [
+    { wch: 18 },
+    { wch: 13 },
+    { wch: 10 },
+    { wch: 24 },
+    { wch: 20 },
+    { wch: 6 },
+    { wch: 16 },
+    { wch: 30 },
+    { wch: 8 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 24 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsDetail, 'ChiTiet_CacTo');
+
+  // 3. TỰ ĐỘNG TÁCH SHEET RIÊNG CHO TỪNG NHÀ CUNG CẤP (ĐỂ THU MUA SHARE CHO NCC)
+  const bySupplier = new Map();
+  Array.from(aggregatedMap.values()).forEach((row) => {
+    const sup = row.supplier_name || 'Chưa phân NCC';
+    if (!bySupplier.has(sup)) bySupplier.set(sup, []);
+    bySupplier.get(sup).push(row);
+  });
+
+  bySupplier.forEach((supItems, supName) => {
+    const supRows = supItems.map((r, i) => ({
+      STT: i + 1,
+      'Ngày giao hàng': formattedDate,
+      'Mã NVL': r.material_code,
+      'Tên thực phẩm / Nguyên vật liệu': r.material_name,
+      ĐVT: r.unit,
+      'Số lượng đặt hàng': r.approved_qty,
+      'Ghi chú giao nhận': r.notes.join(' | '),
+    }));
+    const wsSup = XLSX.utils.json_to_sheet(supRows);
+    wsSup['!cols'] = [
+      { wch: 6 },
+      { wch: 15 },
+      { wch: 15 },
+      { wch: 34 },
+      { wch: 10 },
+      { wch: 18 },
+      { wch: 30 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsSup, sanitizeSheetName(`NCC_${supName}`));
+  });
+
+  return wb;
+};
+
+// Đẩy file Excel lên 2 Google Drive qua Edge Function upload-drive-evidence
+const syncExcelWorkbookToTwoDrives = async ({ wb, fileName, usageDate, reporterName }) => {
+  try {
+    const base64Body = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+    const dataUrl = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${base64Body}`;
+
+    const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
+      body: {
+        fileName,
+        driveFolderName:
+          kioskSession?.drive_folder_name ||
+          kioskSession?.station_name ||
+          'Đặt hàng Nguyên vật liệu các tổ',
+        streamType: 'INGREDIENT_ORDER',
+        reportDate: usageDate,
+        submitTime: new Date().toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        streamType: 'INGREDIENT_ORDER',
+        streamLabel: 'Phiếu Đặt Hàng NVL (Mẫu 01-YCMH)',
+        mealSessionLabel: 'Đặt hàng nguyên vật liệu',
+        categoryLabel: 'Tổng hợp phiếu đặt hàng các tổ',
+        dishNote: `Phiếu yêu cầu nhập mua ngày ${usageDate}`,
+        reportedBy: reporterName,
+        recipientLabel: 'Bộ phận Thu mua + Kho + Nhà cung cấp',
+        driveTargets: ['PERSONAL', 'COMPANY'],
+        base64Data: dataUrl,
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      },
+    });
+
+    if (error || !data?.ok) {
+      return { syncedPersonal: false, syncedCompany: false };
+    }
+    return {
+      syncedPersonal: Boolean(data?.targets?.personal ?? data?.ok),
+      syncedCompany: Boolean(data?.targets?.company),
+    };
+  } catch {
+    return { syncedPersonal: false, syncedCompany: false };
+  }
+};
+
+export default function IngredientOrderMobileStandalone({ kioskSession }) {
+  const [activeTab, setActiveTab] = useState('ORDER_FORM'); // 'ORDER_FORM' | 'PURCHASING_SUMMARY'
+  const [usageDate, setUsageDate] = useState(() => tomorrowIso());
+  const [deptCode, setDeptCode] = useState('BEP_PHU');
+  const [deliveryTime, setDeliveryTime] = useState('05:30');
+  const [mealSession, setMealSession] = useState('ALL_DAY');
+  const [requesterName, setRequesterName] = useState(() => kioskSession?.actor_name || '');
+  const [generalNotes, setGeneralNotes] = useState('');
+  const [searchKeyword, setSearchKeyword] = useState('');
+
+  // Phần I: Tóm tắt thực đơn & số suất (tùy chọn nhập nhanh)
+  const [showMenuSection, setShowMenuSection] = useState(false);
+  const [menuRows, setMenuRows] = useState([{ session: 'Sáng', dish_name: '', portions: '' }]);
+
+  // Phần II: Số lượng đặt hàng cho danh mục có sẵn của tổ (key = index)
+  const [presetQuantities, setPresetQuantities] = useState({});
+  const [presetNotes, setPresetNotes] = useState({});
+
+  // Các dòng phát sinh ngoài danh mục có sẵn
+  const [customItems, setCustomItems] = useState([]);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [requisitions, setRequisitions] = useState([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [syncingDriveAll, setSyncingDriveAll] = useState(false);
+
+  const currentDept = useMemo(
+    () => DEPARTMENT_OPTIONS.find((d) => d.code === deptCode) || DEPARTMENT_OPTIONS[0],
+    [deptCode]
+  );
+
+  const presetList = useMemo(() => PRESET_ITEMS_BY_DEPT[deptCode] || [], [deptCode]);
+
+  const filteredPresetList = useMemo(() => {
+    const q = searchKeyword.trim().toLowerCase();
+    return presetList
+      .map((item, idx) => ({ ...item, originalIdx: idx }))
+      .filter((item) => !q || item.material_name.toLowerCase().includes(q));
+  }, [presetList, searchKeyword]);
+
+  const handleDeptChange = (nextCode) => {
+    setDeptCode(nextCode);
+    const found = DEPARTMENT_OPTIONS.find((d) => d.code === nextCode);
+    if (found?.defaultTime) setDeliveryTime(found.defaultTime);
+    setPresetQuantities({});
+    setPresetNotes({});
+    setCustomItems([]);
+    setSearchKeyword('');
+  };
+
+  const fetchRequisitions = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const { data, error } = await supabase
+        .from('hnm_ingredient_requisitions')
+        .select('*')
+        .eq('usage_date', usageDate)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setRequisitions(data || []);
+    } catch (err) {
+      toast.error('Lỗi tải danh sách phiếu đặt hàng: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setLoadingList(false);
+    }
+  }, [usageDate]);
+
+  useEffect(() => {
+    fetchRequisitions();
+  }, [fetchRequisitions]);
+
+  // Đếm tổng số mặt hàng đã nhập số lượng > 0
+  const selectedItemsPreview = useMemo(() => {
+    const picked = [];
+    presetList.forEach((item, idx) => {
+      const raw = String(presetQuantities[idx] || '').replace(',', '.');
+      const qty = roundQty(Number(raw));
+      if (qty > 0) {
+        picked.push({
+          material_code: item.material_code || '',
+          material_name: item.material_name,
+          unit: item.unit,
+          requested_qty: qty,
+          stock_qty: 0,
+          approved_qty: qty,
+          unit_price: '',
+          supplier_name: item.default_supplier || '',
+          note: String(presetNotes[idx] || '').trim(),
+          is_custom: false,
+        });
+      }
+    });
+
+    customItems.forEach((c) => {
+      const name = String(c.material_name || '').trim();
+      const qty = roundQty(Number(String(c.requested_qty || '').replace(',', '.')));
+      if (name && qty > 0) {
+        picked.push({
+          material_code: '',
+          material_name: name,
+          unit: c.unit || 'kg',
+          requested_qty: qty,
+          stock_qty: 0,
+          approved_qty: qty,
+          unit_price: '',
+          supplier_name: String(c.supplier_name || '').trim(),
+          note: String(c.note || '').trim(),
+          is_custom: true,
+        });
+      }
+    });
+
+    return picked;
+  }, [presetList, presetQuantities, presetNotes, customItems]);
+
+  const handleAddCustomRow = () => {
+    setCustomItems((prev) => [
+      ...prev,
+      { material_name: '', unit: 'kg', requested_qty: '', supplier_name: '', note: '' },
+    ]);
+  };
+
+  const handleUpdateCustomRow = (idx, field, val) => {
+    setCustomItems((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row)));
+  };
+
+  const handleRemoveCustomRow = (idx) => {
+    setCustomItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSubmitOrder = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+
+    const cleanRequester = requesterName.trim();
+    if (!cleanRequester) {
+      toast.warning('Vui lòng nhập họ tên người lập phiếu đặt hàng.');
+      return;
+    }
+
+    if (!selectedItemsPreview.length) {
+      toast.warning('Vui lòng nhập số lượng cho ít nhất 1 nguyên vật liệu.');
+      return;
+    }
+
+    const cleanMenu = menuRows
+      .filter((m) => String(m.dish_name || '').trim())
+      .map((m) => ({
+        session: m.session,
+        dish_name: m.dish_name.trim(),
+        portions: Number(m.portions) || 0,
+      }));
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        usage_date: usageDate,
+        delivery_time: deliveryTime,
+        meal_session: mealSession,
+        dept_code: currentDept.code,
+        dept_name: currentDept.label,
+        requester_name: cleanRequester,
+        menu_summary: cleanMenu,
+        items: selectedItemsPreview,
+        total_items_count: selectedItemsPreview.length,
+        status: 'SUBMITTED',
+        general_notes: generalNotes.trim(),
+      };
+
+      const { data: insertedRow, error } = await supabase
+        .from('hnm_ingredient_requisitions')
+        .insert([payload])
+        .select('*')
+        .single();
+
+      if (error) throw error;
+
+      // Tự động xuất bản tổng hợp mới nhất trong ngày lên 2 Google Drive để Thu mua xem ngay
+      const updatedList = [insertedRow, ...requisitions];
+      const wb = buildRequisitionWorkbook(updatedList, usageDate);
+      const driveFileName = `HNM_PhieuDatHang_NVL_${usageDate}_CapNhat_${currentDept.code}.xlsx`;
+      const { syncedPersonal, syncedCompany } = await syncExcelWorkbookToTwoDrives({
+        wb,
+        fileName: driveFileName,
+        usageDate,
+        reporterName: `${cleanRequester} (${currentDept.label})`,
+      });
+
+      if (syncedPersonal || syncedCompany) {
+        await supabase
+          .from('hnm_ingredient_requisitions')
+          .update({
+            drive_personal_synced: syncedPersonal,
+            drive_company_synced: syncedCompany,
+          })
+          .eq('id', insertedRow.id);
+      }
+
+      const previewLines = selectedItemsPreview
+        .slice(0, 8)
+        .map((it) => `  - ${it.material_name}: *${it.requested_qty} ${it.unit}*`)
+        .join('\n');
+      const moreLine =
+        selectedItemsPreview.length > 8
+          ? `\n  ... và ${selectedItemsPreview.length - 8} mặt hàng khác`
+          : '';
+
+      const tgMsg =
+        `*[PHIẾU ĐẶT HÀNG NVL • ${currentDept.label.toUpperCase()}]*\n` +
+        `• *Ngày sử dụng:* ${usageDate.split('-').reverse().join('/')} · *Giờ giao:* ${deliveryTime}\n` +
+        `• *Người lập phiếu:* ${cleanRequester} · *Tổng:* ${selectedItemsPreview.length} mặt hàng\n` +
+        `${previewLines}${moreLine}`;
+
+      await sendTelegramMessage(tgMsg);
+
+      if (syncedPersonal && syncedCompany) {
+        toast.success('Đã gửi phiếu đặt hàng & đồng bộ file Excel lên cả 2 Google Drive!');
+      } else if (syncedPersonal || syncedCompany) {
+        toast.success('Đã gửi phiếu đặt hàng & đồng bộ lên Google Drive!');
+      } else {
+        toast.success('Đã gửi phiếu đặt hàng về hệ thống Thu mua!');
+      }
+
+      setPresetQuantities({});
+      setPresetNotes({});
+      setCustomItems([]);
+      setGeneralNotes('');
+      await fetchRequisitions();
+      setActiveTab('PURCHASING_SUMMARY');
+    } catch (err) {
+      toast.error('Lỗi gửi phiếu đặt hàng: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Tổng hợp cộng gộp theo mặt hàng cho Bộ phận Thu mua
+  const aggregatedForPurchasing = useMemo(() => {
+    const map = new Map();
+    requisitions.forEach((req) => {
+      const items = Array.isArray(req.items) ? req.items : [];
+      items.forEach((it) => {
+        const key = `${String(it.material_name || '').trim().toLowerCase()}__${String(
+          it.unit || ''
+        )
+          .trim()
+          .toLowerCase()}`;
+        const qty = Number(it.requested_qty) || 0;
+        const curr = map.get(key);
+        if (curr) {
+          curr.total_qty = roundQty(curr.total_qty + qty);
+          curr.breakdown.push(`${req.dept_name}: ${qty} ${it.unit}`);
+        } else {
+          map.set(key, {
+            material_code: it.material_code || '',
+            material_name: it.material_name,
+            unit: it.unit,
+            total_qty: roundQty(qty),
+            supplier_name: it.supplier_name || 'Chưa phân NCC',
+            breakdown: [`${req.dept_name}: ${qty} ${it.unit}`],
+          });
+        }
+      });
+    });
+    return Array.from(map.values());
+  }, [requisitions]);
+
+  // Tải file Excel về máy hoặc đồng bộ lại lên 2 Google Drive cho Thu mua
+  const handleDownloadAndSyncExcel = async (alsoSyncDrive = false) => {
+    if (!requisitions.length) {
+      toast.warning('Chưa có phiếu đặt hàng nào trong ngày này để xuất Excel.');
+      return;
+    }
+
+    const wb = buildRequisitionWorkbook(requisitions, usageDate);
+    const fileName = `HNM_TongHop_DatHang_NVL_${usageDate}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+    toast.success(`Đã xuất file ${fileName} (gồm Sheet Tổng hợp, Chi tiết từng tổ & Tách theo NCC).`);
+
+    if (alsoSyncDrive) {
+      setSyncingDriveAll(true);
+      try {
+        const { syncedPersonal, syncedCompany } = await syncExcelWorkbookToTwoDrives({
+          wb,
+          fileName,
+          usageDate,
+          reporterName: kioskSession?.actor_name || 'Bộ phận Thu mua',
+        });
+        if (syncedPersonal && syncedCompany) {
+          toast.success('Đã đồng bộ file Excel tổng hợp lên cả 2 Google Drive!');
+        } else if (syncedPersonal || syncedCompany) {
+          toast.success('Đã đồng bộ file Excel lên Google Drive!');
+        } else {
+          toast.warning('Chưa đồng bộ được Google Drive, file đã tải về máy.');
+        }
+      } finally {
+        setSyncingDriveAll(false);
+      }
+    }
+  };
+
+  return (
+    <div className="min-h-dvh bg-slate-100 font-sans pb-14">
+      <header className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800">
+        <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-teal-500 text-slate-950 flex items-center justify-center shrink-0">
+              <ShoppingCart className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-black truncate">
+                Đặt Hàng Nguyên Vật Liệu Các Tổ (Mẫu 01-YCMH)
+              </h1>
+              <p className="text-[11px] text-slate-300 truncate">
+                Tổ bếp đặt trên điện thoại → Tự cộng gộp &amp; xuất Excel Drive cho Thu mua
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={usageDate}
+              onChange={(e) => setUsageDate(e.target.value)}
+              className="min-h-[36px] rounded-xl bg-slate-800 border border-slate-700 px-2.5 py-1 text-xs font-bold text-white"
+            />
+            <button
+              type="button"
+              onClick={() => handleDownloadAndSyncExcel(true)}
+              disabled={syncingDriveAll}
+              className="min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>{syncingDriveAll ? 'Đang đẩy Drive...' : 'Xuất Excel & Drive'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto p-3.5 space-y-3.5">
+        {/* Thanh chuyển Tab */}
+        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab('ORDER_FORM')}
+            className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              activeTab === 'ORDER_FORM'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <ShoppingCart className="h-4 w-4 text-teal-400" />
+            <span>1. Tổ bếp lập phiếu đặt hàng</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('PURCHASING_SUMMARY')}
+            className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              activeTab === 'PURCHASING_SUMMARY'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <PackageCheck className="h-4 w-4 text-amber-400" />
+            <span>
+              2. Tổng hợp Thu mua ({requisitions.length} phiếu · {aggregatedForPurchasing.length} món)
+            </span>
+          </button>
+        </div>
+
+        {/* TAB 1: FORM TỔ BẾP ĐẶT HÀNG TRÊN ĐIỆN THOẠI */}
+        {activeTab === 'ORDER_FORM' && (
+          <form onSubmit={handleSubmitOrder} className="space-y-3.5">
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span className="text-xs font-black uppercase text-teal-800">
+                  Thông tin phiếu yêu cầu nhập mua
+                </span>
+                <span className="text-[11px] font-bold text-slate-500">
+                  Mã NVL: Tạm để trống
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <label className="space-y-1">
+                  <span className="font-bold text-slate-700 flex items-center gap-1">
+                    <Building2 className="h-3.5 w-3.5 text-teal-600" /> Tổ / Bộ phận đặt hàng *
+                  </span>
+                  <select
+                    value={deptCode}
+                    onChange={(e) => handleDeptChange(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border-2 border-teal-300 bg-teal-50/30 px-3 py-2 text-xs sm:text-sm font-black text-slate-900"
+                  >
+                    {DEPARTMENT_OPTIONS.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="font-bold text-slate-700 flex items-center gap-1">
+                    <UserCheck className="h-3.5 w-3.5 text-emerald-600" /> Tên người yêu cầu *
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={requesterName}
+                    onChange={(e) => setRequesterName(e.target.value)}
+                    placeholder="VD: Ngô Ngọc Hà, Nguyễn Thị Luyến..."
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <label className="space-y-1">
+                  <span className="font-bold text-slate-700 flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5 text-sky-600" /> Ngày dùng *
+                  </span>
+                  <input
+                    type="date"
+                    required
+                    value={usageDate}
+                    onChange={(e) => setUsageDate(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-bold text-slate-900"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="font-bold text-slate-700 flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-amber-600" /> Giờ nhận *
+                  </span>
+                  <input
+                    type="time"
+                    required
+                    value={deliveryTime}
+                    onChange={(e) => setDeliveryTime(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-bold text-slate-900"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="font-bold text-slate-700 flex items-center gap-1">
+                    <Layers className="h-3.5 w-3.5 text-indigo-600" /> Ca phục vụ
+                  </span>
+                  <select
+                    value={mealSession}
+                    onChange={(e) => setMealSession(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-900 bg-white"
+                  >
+                    {MEAL_SESSION_OPTIONS.map((m) => (
+                      <option key={m.code} value={m.code}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {/* Phần I: Tóm tắt thực đơn & số suất (Thu gọn mặc định để thao tác nhanh) */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowMenuSection((v) => !v)}
+                  className="w-full px-3 py-2.5 text-left text-xs font-bold text-slate-700 flex items-center justify-between"
+                >
+                  <span>Phần I · Tóm tắt thực đơn &amp; số suất dự kiến (tùy chọn)</span>
+                  {showMenuSection ? (
+                    <ChevronUp className="h-4 w-4 text-slate-500" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-slate-500" />
+                  )}
+                </button>
+
+                {showMenuSection && (
+                  <div className="p-3 pt-0 space-y-2 border-t border-slate-200">
+                    {menuRows.map((row, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-1.5 text-xs pt-2">
+                        <input
+                          type="text"
+                          value={row.session}
+                          onChange={(e) =>
+                            setMenuRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, session: e.target.value } : r))
+                            )
+                          }
+                          placeholder="Ca"
+                          className="col-span-3 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 font-bold"
+                        />
+                        <input
+                          type="text"
+                          value={row.dish_name}
+                          onChange={(e) =>
+                            setMenuRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, dish_name: e.target.value } : r
+                              )
+                            )
+                          }
+                          placeholder="Tên món (VD: Phở bò, Bún chả...)"
+                          className="col-span-6 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 font-semibold"
+                        />
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          value={row.portions}
+                          onChange={(e) =>
+                            setMenuRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, portions: e.target.value } : r
+                              )
+                            )
+                          }
+                          placeholder="Suất"
+                          className="col-span-3 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 font-bold text-center"
+                        />
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMenuRows((prev) => [
+                          ...prev,
+                          { session: 'Trưa', dish_name: '', portions: '' },
+                        ])
+                      }
+                      className="text-xs font-bold text-teal-700 inline-flex items-center gap-1 pt-1"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Thêm dòng món ăn
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Phần II: Danh sách nguyên vật liệu có sẵn của tổ (Chỉ nhập số lượng) */}
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-black uppercase text-slate-900">
+                    Phần II · Danh mục {currentDept.label} ({presetList.length} mục sẵn)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Chỉ cần nhập số lượng vào các nguyên liệu cần đặt (mục để trống sẽ không gửi)
+                  </p>
+                </div>
+
+                <span className="rounded-xl bg-teal-600 px-3 py-1 text-xs font-black text-white">
+                  Đã chọn: {selectedItemsPreview.length} món
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchKeyword}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  placeholder="Tìm nhanh tên nguyên liệu trong danh sách..."
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 text-xs font-semibold text-slate-900 outline-none focus:border-teal-600 focus:bg-white"
+                />
+              </div>
+
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                {filteredPresetList.map((item) => {
+                  const idx = item.originalIdx;
+                  const qtyVal = presetQuantities[idx] ?? '';
+                  const hasQty = Number(String(qtyVal).replace(',', '.')) > 0;
+
+                  return (
+                    <div
+                      key={`${deptCode}_${idx}`}
+                      className={`p-2.5 transition ${
+                        hasQty ? 'bg-teal-50/70' : 'bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                            {idx + 1}. {item.material_name}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            ĐVT: <strong className="text-slate-700">{item.unit}</strong> ·{' '}
+                            {item.default_supplier}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.05"
+                            min="0"
+                            value={qtyVal}
+                            onChange={(e) =>
+                              setPresetQuantities((prev) => ({
+                                ...prev,
+                                [idx]: e.target.value,
+                              }))
+                            }
+                            placeholder="0"
+                            className={`min-h-[42px] w-24 rounded-xl border-2 px-2.5 py-1.5 text-right text-sm font-black outline-none ${
+                              hasQty
+                                ? 'border-teal-600 bg-white text-teal-950'
+                                : 'border-slate-300 bg-slate-50 text-slate-900 focus:border-teal-500 focus:bg-white'
+                            }`}
+                          />
+                          <span className="w-9 text-xs font-extrabold text-slate-600">
+                            {item.unit}
+                          </span>
+                        </div>
+                      </div>
+
+                      {hasQty && (
+                        <div className="mt-2">
+                          <input
+                            type="text"
+                            value={presetNotes[idx] || ''}
+                            onChange={(e) =>
+                              setPresetNotes((prev) => ({
+                                ...prev,
+                                [idx]: e.target.value,
+                              }))
+                            }
+                            placeholder="Ghi chú riêng cho món này (VD: thái sẵn, giao sớm...)"
+                            className="min-h-[34px] w-full rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-[11px] text-slate-800"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Nguyên liệu phát sinh ngoài danh mục */}
+              <div className="pt-1 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700">
+                    Nguyên liệu phát sinh ngoài danh mục sẵn có
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddCustomRow}
+                    className="min-h-[34px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-xs font-black text-amber-950 inline-flex items-center gap-1"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Thêm dòng ngoài danh mục
+                  </button>
+                </div>
+
+                {customItems.map((cItem, cIdx) => (
+                  <div
+                    key={cIdx}
+                    className="rounded-xl border border-amber-300 bg-amber-50/40 p-2.5 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={cItem.material_name}
+                        onChange={(e) =>
+                          handleUpdateCustomRow(cIdx, 'material_name', e.target.value)
+                        }
+                        placeholder="Tên nguyên liệu phát sinh..."
+                        className="flex-1 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomRow(cIdx)}
+                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-100"
+                        title="Xóa dòng"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-1.5">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.05"
+                        min="0"
+                        value={cItem.requested_qty}
+                        onChange={(e) =>
+                          handleUpdateCustomRow(cIdx, 'requested_qty', e.target.value)
+                        }
+                        placeholder="Số lượng"
+                        className="col-span-4 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 font-black text-right"
+                      />
+                      <select
+                        value={cItem.unit}
+                        onChange={(e) => handleUpdateCustomRow(cIdx, 'unit', e.target.value)}
+                        className="col-span-3 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 font-bold"
+                      >
+                        {UNIT_OPTIONS.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={cItem.note}
+                        onChange={(e) => handleUpdateCustomRow(cIdx, 'note', e.target.value)}
+                        placeholder="Ghi chú..."
+                        className="col-span-5 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <label className="block space-y-1 text-xs pt-1">
+                <span className="font-bold text-slate-700">Ghi chú chung của phiếu (nếu có)</span>
+                <input
+                  type="text"
+                  value={generalNotes}
+                  onChange={(e) => setGeneralNotes(e.target.value)}
+                  placeholder="VD: Giao hàng tại cửa kho tầng 1 trước 5h30 sáng..."
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-[52px] w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 px-6 py-3 text-sm font-black text-white shadow-md"
+              >
+                <Send className="h-5 w-5" />
+                {submitting
+                  ? 'Đang gửi phiếu & đồng bộ Google Drive...'
+                  : `Gửi phiếu đặt hàng (${selectedItemsPreview.length} mặt hàng)`}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* TAB 2: TỔNG HỢP TỰ ĐỘNG CHO THU MUA & XUẤT EXCEL LÊN DRIVE */}
+        {activeTab === 'PURCHASING_SUMMARY' && (
+          <div className="space-y-3.5">
+            {/* Bảng cộng gộp mặt hàng toàn bếp */}
+            <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-black text-slate-900">
+                    Bảng cộng gộp toàn bếp ngày {usageDate.split('-').reverse().join('/')}
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Tự động gộp các nguyên liệu trùng nhau giữa các tổ để Thu mua đặt hàng NCC
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleDownloadAndSyncExcel(true)}
+                  disabled={syncingDriveAll}
+                  className="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center gap-1.5"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <span>Tải Excel &amp; Đẩy 2 Drive</span>
+                </button>
+              </div>
+
+              {loadingList ? (
+                <div className="p-6 text-center text-xs text-slate-500">Đang tải dữ liệu...</div>
+              ) : aggregatedForPurchasing.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  Chưa có tổ nào gửi phiếu đặt hàng cho ngày này.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {aggregatedForPurchasing.map((row, idx) => (
+                    <div key={idx} className="p-3 flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-black text-slate-900">
+                          {idx + 1}. {row.material_name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {row.breakdown.join(' · ')}
+                        </div>
+                        <div className="text-[10px] font-bold text-indigo-700 mt-0.5">
+                          {row.supplier_name}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-amber-100 px-3 py-1.5 text-right shrink-0">
+                        <div className="text-sm font-black text-amber-950">
+                          {row.total_qty} {row.unit}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Danh sách từng phiếu của các tổ đã gửi */}
+            <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+                <h3 className="text-xs font-black text-slate-900">
+                  Các phiếu từng tổ đã gửi ({requisitions.length} phiếu)
+                </h3>
+              </div>
+
+              <div className="divide-y divide-slate-200">
+                {requisitions.map((req) => {
+                  const items = Array.isArray(req.items) ? req.items : [];
+                  return (
+                    <div key={req.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="rounded-lg bg-teal-700 px-2 py-0.5 text-[11px] font-black text-white">
+                              {req.dept_name}
+                            </span>
+                            <span className="text-[11px] font-mono font-bold text-slate-500">
+                              {req.requisition_code}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-700 mt-1">
+                            Người lập: <strong>{req.requester_name}</strong> · Giờ giao:{' '}
+                            <strong>{req.delivery_time}</strong> · {items.length} mặt hàng
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 text-[10px] font-bold shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${
+                              req.drive_personal_synced
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {req.drive_personal_synced ? (
+                              <Cloud className="h-3 w-3" />
+                            ) : (
+                              <CloudOff className="h-3 w-3" />
+                            )}
+                            Drive 1
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${
+                              req.drive_company_synced
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {req.drive_company_synced ? (
+                              <Cloud className="h-3 w-3" />
+                            ) : (
+                              <CloudOff className="h-3 w-3" />
+                            )}
+                            Drive 2
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {items.map((it, i) => (
+                          <span
+                            key={i}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-800"
+                          >
+                            {it.material_name}:{' '}
+                            <strong className="text-teal-900">
+                              {it.requested_qty} {it.unit}
+                            </strong>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   ChefHat,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   KeyRound,
   PhoneCall,
   X,
+  CloudUpload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -739,6 +741,91 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
     setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const [syncingDrive, setSyncingDrive] = useState(false);
+
+  const handleSyncKitchenLogToDrive = async () => {
+    if (syncingDrive) return;
+    if (!allSessionCards.length) {
+      toast.warning('Chưa có dữ liệu chế biến trong ngày để lưu lên Drive.');
+      return;
+    }
+
+    setSyncingDrive(true);
+    try {
+      const rows = allSessionCards.map((c, idx) => ({
+        STT: idx + 1,
+        'Ngày chế biến': selectedDate.split('-').reverse().join('/'),
+        'Khung giờ': c.sessionLabel,
+        'Mã chế độ': c.baseCode,
+        'Chế độ bệnh lý': c.groupName,
+        'Tổ phụ trách': c.station,
+        'Tổng số suất': c.totalMeals,
+        'Chờ nấu': c.stageCounts.PENDING,
+        'Đang nấu': c.stageCounts.PREPARING,
+        'Đã đóng khay': c.stageCounts.PACKAGED,
+        'Đã giao': c.stageCounts.DELIVERED,
+        'Danh sách khoa': Array.from(c.depts).join(', '),
+        'Nhật ký thao tác': localNotes[c.key] || c.notesList.join(' | ') || '',
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [
+        { wch: 5 },
+        { wch: 14 },
+        { wch: 12 },
+        { wch: 12 },
+        { wch: 28 },
+        { wch: 20 },
+        { wch: 14 },
+        { wch: 10 },
+        { wch: 10 },
+        { wch: 13 },
+        { wch: 10 },
+        { wch: 30 },
+        { wch: 32 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'NhatKyBepBenhLy');
+
+      const base64Str = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+      const dataUri = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${base64Str}`;
+      const submitTime = new Date().toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      const fileName = `NhatKy_BepBenhLy_${selectedDate}_${submitTime.replace(/:/g, 'h')}.xlsx`;
+
+      const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
+        body: {
+          fileName,
+          driveFolderName:
+            kioskSession?.drive_folder_name ||
+            kioskSession?.station_name ||
+            'Bếp nấu bệnh lý',
+          streamType: 'KITCHEN_DIET',
+          streamLabel: 'Nhật ký Bếp nấu bệnh lý',
+          reportDate: selectedDate,
+          submitTime,
+          reportedBy: staffCode || 'Bếp B1',
+          recipientLabel: 'Quản lý bếp & Dinh dưỡng',
+          driveTargets: ['PERSONAL', 'COMPANY'],
+          base64Data: dataUri,
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+      });
+
+      if (error || !data?.ok) {
+        throw new Error(error?.message || data?.error || 'Không đẩy được file lên Google Drive');
+      }
+      toast.success('Đã lưu nhật ký Bếp nấu bệnh lý lên 2 Google Drive!');
+    } catch (err) {
+      toast.error('Lỗi đồng bộ Drive: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setSyncingDrive(false);
+    }
+  };
+
   return (
     <div className="min-h-dvh bg-slate-100 pb-12 font-sans">
       <header className="sticky top-0 z-30 bg-slate-900 text-white px-3 py-2 shadow-md space-y-1.5">
@@ -789,6 +876,17 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               aria-label="Tìm kiếm"
             >
               <Search className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSyncKitchenLogToDrive}
+              disabled={syncingDrive}
+              className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-[11px] font-black text-white"
+              title="Lưu biên bản Excel ngày lên 2 Google Drive"
+            >
+              <CloudUpload className="w-3.5 h-3.5" />
+              <span>{syncingDrive ? 'Đang lưu...' : 'Lưu Drive'}</span>
             </button>
 
             <button

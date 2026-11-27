@@ -278,7 +278,7 @@ const uploadToGoogleDriveEdge = async ({ file, ...metadata }) => {
   }
 };
 
-export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2' }) {
+export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2', kioskSession = null }) {
   const auth = useAuth?.() || {};
   const user = auth?.user || null;
   const signOut = auth?.signOut;
@@ -568,6 +568,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       const driveRes = await uploadToGoogleDriveEdge({
         file: uploadFile,
         fileName: driveFileName,
+        driveFolderName:
+          kioskSession?.drive_folder_name ||
+          kioskSession?.station_name ||
+          'Trạm cân & đối soát thức ăn thừa',
         reportDate,
         submitTime: submitTimeStr,
         streamType,

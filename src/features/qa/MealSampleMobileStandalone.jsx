@@ -352,6 +352,10 @@ export default function MealSampleMobileStandalone({ kioskSession }) {
       const driveRes = await uploadToGoogleDriveEdge({
         file: uploadFile,
         fileName: driveFileName,
+        driveFolderName:
+          kioskSession?.drive_folder_name ||
+          kioskSession?.station_name ||
+          'Suất ăn mẫu & Định lượng suất cơm',
         reportDate: selectedDate,
         submitTime: submitTimeStr,
         streamType: 'MEAL_SAMPLE',

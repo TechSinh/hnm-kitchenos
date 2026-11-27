@@ -6,6 +6,29 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const DEFAULT_FOLDER_BY_STREAM: Record<string, string> = {
+  INGREDIENT_ORDER: 'Đặt hàng Nguyên vật liệu các tổ',
+  QA_COUNTER: 'Trạm cân & đối soát thức ăn thừa',
+  MEAL_SAMPLE: 'Suất ăn mẫu & Định lượng suất cơm',
+  KITCHEN_DIET: 'Bếp nấu bệnh lý',
+  DELIVERY_HANDOVER: 'Tổ giao nhận khoa',
+};
+
+function resolveDriveFolderName(payload: Record<string, unknown>): string {
+  const explicit = String(payload?.driveFolderName || '').trim();
+  if (explicit) return explicit;
+
+  const streamType = String(payload?.streamType || '').trim().toUpperCase();
+  if (streamType && DEFAULT_FOLDER_BY_STREAM[streamType]) {
+    return DEFAULT_FOLDER_BY_STREAM[streamType];
+  }
+
+  const streamLabel = String(payload?.streamLabel || '').trim();
+  if (streamLabel) return streamLabel;
+
+  return 'Trạm cân & đối soát thức ăn thừa';
+}
+
 interface WebhookDispatchResult {
   target: 'personal' | 'company';
   ok: boolean;
@@ -153,7 +176,7 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({
           ok: false,
-          error: `Thiếu dữ liệu bắt buộc (hasBase64=${Boolean(base64Data)}, hasFileName=${Boolean(fileName)}, keys=${Object.keys(payload || {}).join(',')})`,
+          error: `Thiếu dữ liệu bắt buộc (hasBase64=${Boolean(base64Data)}, hasFileName=${Boolean(fileName)})`,
         }),
         {
           status: 400,
@@ -164,7 +187,7 @@ serve(async (req) => {
 
     if (base64Data.length > 14_000_000) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'Dung lượng ảnh vượt quá giới hạn cho phép (14MB)' }),
+        JSON.stringify({ ok: false, error: 'Dung lượng tệp vượt quá giới hạn cho phép (14MB)' }),
         {
           status: 413,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -172,6 +195,7 @@ serve(async (req) => {
       );
     }
 
+    const resolvedFolder = resolveDriveFolderName(payload);
     const requestedTargets: string[] = Array.isArray(payload.driveTargets)
       ? payload.driveTargets.map((t: unknown) => String(t).toUpperCase())
       : ['PERSONAL', 'COMPANY'];
@@ -181,6 +205,7 @@ serve(async (req) => {
 
     const baseGasBody: Record<string, unknown> = {
       ...payload,
+      driveFolderName: resolvedFolder,
       fileName,
       uploadedByUserId: actorId,
       uploadedByEmail: payload?.reportedBy ? `${payload.reportedBy} (${actorEmail})` : actorEmail,
@@ -205,11 +230,11 @@ serve(async (req) => {
     if (!anySynced) {
       const firstErr =
         companyRes?.error || personalRes?.error || 'Không đồng bộ được tới Google Drive';
-      console.error('[DriveEdge] Both/Target GAS failed:', { personalRes, companyRes });
       return new Response(
         JSON.stringify({
           ok: false,
           synced: false,
+          folderName: resolvedFolder,
           error: firstErr,
           targets: { personal: syncedPersonal, company: syncedCompany },
           detail: { personal: personalRes, company: companyRes },
@@ -225,6 +250,7 @@ serve(async (req) => {
       JSON.stringify({
         ok: true,
         synced: anySynced,
+        folderName: resolvedFolder,
         targets: {
           personal: syncedPersonal,
           company: syncedCompany,
@@ -240,7 +266,6 @@ serve(async (req) => {
       }
     );
   } catch (err) {
-    console.error('[DriveEdge] Exception:', err);
     return new Response(JSON.stringify({ ok: false, error: String(err) }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
