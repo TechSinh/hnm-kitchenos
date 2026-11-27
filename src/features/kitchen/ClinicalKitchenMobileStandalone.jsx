@@ -15,7 +15,7 @@ import {
   KeyRound,
   PhoneCall,
   X,
-  CloudUpload,
+  Cloud,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -885,7 +885,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-[11px] font-black text-white"
               title="Lưu biên bản Excel ngày lên 2 Google Drive"
             >
-              <CloudUpload className="w-3.5 h-3.5" />
+              <Cloud className="w-3.5 h-3.5" />
               <span>{syncingDrive ? 'Đang lưu...' : 'Lưu Drive'}</span>
             </button>
 

@@ -12,6 +12,8 @@ import {
   X,
   Clock,
   Calendar,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -78,19 +80,38 @@ const extractStoragePath = (urlStr) => {
   }
 };
 
-export default function LeftoverMealsTracker() {
+export default function LeftoverMealsTracker({ kioskSession = null }) {
   const { role } = useAuth();
   const userRole = normalizeRole(role);
-  const rawRoleUpper = String(role || '').toUpperCase();
+  const isKioskApprover =
+    kioskSession?.allowed_module === 'LEFTOVER_APPROVAL' && Boolean(kioskSession?.session_token);
 
-  // Phân quyền tách bạch: Duyệt mở cho Bếp trưởng/QA/Kế toán/Quản lý; Xóa chỉ dành cho Admin/Quản lý
+  // Chỉ Admin, Quản lý (TQL), Kế toán hoặc người mở khóa trạm PIN Đối soát mới được xem & duyệt
   const canDelete = isAdminRole(role) || userRole === ROLES.MANAGER;
-  const canApprove =
-    canDelete ||
-    userRole === ROLES.QA ||
-    userRole === ROLES.FINANCE ||
-    rawRoleUpper.includes('CHEF') ||
-    rawRoleUpper.includes('BEP');
+  const canViewAndApprove = canDelete || userRole === ROLES.FINANCE || isKioskApprover;
+  const canApprove = canViewAndApprove;
+
+  if (!canViewAndApprove) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="max-w-sm w-full bg-white rounded-2xl border border-rose-200 p-6 text-center space-y-3 shadow-sm">
+          <Lock className="w-10 h-10 text-rose-600 mx-auto" />
+          <h2 className="text-base font-black text-slate-900">
+            Khu vực dành riêng cho Kế toán &amp; Quản lý
+          </h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Nhân viên trạm cân vui lòng thao tác nhập liệu và chụp ảnh mặt cân tại màn hình Trạm Di Động.
+          </p>
+          <Link
+            to="/kiosk"
+            className="inline-flex items-center justify-center w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-black"
+          >
+            Quay về Trạm Di Động (/kiosk)
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const [fromDate, setFromDate] = useState(() => daysAgoIso(6));
   const [toDate, setToDate] = useState(() => todayIso());
@@ -163,21 +184,58 @@ export default function LeftoverMealsTracker() {
     return res;
   }, [filteredRecords]);
 
-  const handleMarkReviewed = async (item) => {
-    if (!canApprove || busyId) return;
-    setBusyId(item.id);
+  const [approveModalItem, setApproveModalItem] = useState(null);
+  const [approverRole, setApproverRole] = useState('KE_TOAN');
+  const [approverName, setApproverName] = useState('');
+  const [approverPin, setApproverPin] = useState('');
+  const [approvingPin, setApprovingPin] = useState(false);
+
+  const openApprovePinModal = (item) => {
+    if (!canApprove) {
+      toast.warning('Chỉ Kế toán hoặc TQL mới có quyền duyệt đối soát phiếu cân.');
+      return;
+    }
+    setApproveModalItem(item);
+    setApproverPin('');
+  };
+
+  const handleConfirmApproveWithPin = async (e) => {
+    e.preventDefault();
+    if (!approveModalItem || approvingPin) return;
+    if (!approverName.trim()) {
+      toast.warning('Vui lòng nhập họ tên người duyệt (Kế toán hoặc TQL).');
+      return;
+    }
+    if (approverPin.trim().length < 4) {
+      toast.warning('Vui lòng nhập đủ mã PIN duyệt.');
+      return;
+    }
+
+    setApprovingPin(true);
     try {
-      const { error } = await supabase
-        .from('hnm_leftover_meals')
-        .update({ status: 'REVIEWED' })
-        .eq('id', item.id);
+      const { data, error } = await supabase.rpc('fn_approve_leftover_meal_with_pin', {
+        p_record_id: approveModalItem.id,
+        p_approver_role: approverRole,
+        p_approver_name: approverName.trim(),
+        p_pin: approverPin.trim(),
+      });
       if (error) throw error;
-      toast.success('Đã xác nhận đối soát phiếu cân!');
+      if (!data?.success) {
+        toast.error(data?.error || 'Mã PIN không chính xác!');
+        setApproverPin('');
+        return;
+      }
+
+      toast.success(
+        `Đã duyệt đối soát bởi ${approverName.trim()} (${approverRole === 'KE_TOAN' ? 'Kế toán' : 'TQL'})!`
+      );
+      setApproveModalItem(null);
+      setApproverPin('');
       await fetchRecords();
     } catch (err) {
-      toast.error('Lỗi xác nhận: ' + (err?.message || 'Không xác định'));
+      toast.error('Lỗi xác thực duyệt: ' + (err?.message || 'Không xác định'));
     } finally {
-      setBusyId('');
+      setApprovingPin(false);
     }
   };
 
@@ -475,11 +533,10 @@ export default function LeftoverMealsTracker() {
                   <div className="pt-1">
                     <button
                       type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => handleMarkReviewed(item)}
-                      className="w-full min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      onClick={() => openApprovePinModal(item)}
+                      className="w-full min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5"
                     >
-                      <CheckCircle2 className="w-4 h-4" /> Xác nhận đối soát phiếu này
+                      <Lock className="w-4 h-4" /> Kế toán / TQL nhập PIN duyệt
                     </button>
                   </div>
                 )}
@@ -625,11 +682,10 @@ export default function LeftoverMealsTracker() {
                           {canApprove && item.status !== 'REVIEWED' && (
                             <button
                               type="button"
-                              disabled={busyId === item.id}
-                              onClick={() => handleMarkReviewed(item)}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                              onClick={() => openApprovePinModal(item)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"
                             >
-                              Duyệt
+                              <Lock className="w-3 h-3" /> Duyệt (PIN)
                             </button>
                           )}
                           {canDelete && (
@@ -653,6 +709,114 @@ export default function LeftoverMealsTracker() {
           </table>
         </div>
       </div>
+
+      {/* MODAL XÁC THỰC PIN KẾ TOÁN / TQL DUYỆT PHIẾU CÂN */}
+      {approveModalItem && (
+        <div
+          onClick={() => !approvingPin && setApproveModalItem(null)}
+          className="fixed inset-0 z-[95] bg-slate-950/75 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white border-2 border-emerald-500 p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-sm font-black text-slate-900">
+                  Xác thực duyệt đối soát thức ăn thừa
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApproveModalItem(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-950 space-y-0.5">
+              <div>
+                Phiếu cân: <strong>{Number(approveModalItem.weight_kg || 0).toFixed(1)} kg</strong> ·{' '}
+                {SESSION_LABELS[approveModalItem.meal_session] || approveModalItem.meal_session}
+              </div>
+              <div className="text-[11px] text-amber-800">
+                Người gửi cân: <strong>{approveModalItem.reported_by || '---'}</strong> (
+                {approveModalItem.report_date})
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmApproveWithPin} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">1. Bộ phận duyệt *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setApproverRole('KE_TOAN')}
+                    className={`py-2.5 rounded-xl font-black border text-xs transition ${
+                      approverRole === 'KE_TOAN'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Kế toán
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApproverRole('TQL')}
+                    className={`py-2.5 rounded-xl font-black border text-xs transition ${
+                      approverRole === 'TQL'
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Tổ Quản lý (TQL)
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  2. Họ tên người duyệt *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={approverName}
+                  onChange={(e) => setApproverName(e.target.value)}
+                  placeholder="Nhập họ tên Kế toán hoặc TQL..."
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  3. Mã PIN {approverRole === 'KE_TOAN' ? 'Kế toán' : 'TQL'} *
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={approverPin}
+                  onChange={(e) => setApproverPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••••"
+                  className="min-h-[44px] w-full rounded-xl border-2 border-emerald-400 px-3 py-2 text-center text-xl tracking-[0.4em] font-mono font-black text-emerald-700"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={approvingPin}
+                className="min-h-[42px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-sm"
+              >
+                {approvingPin ? 'Đang kiểm tra PIN...' : 'Xác nhận duyệt phiếu cân'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* LIGHTBOX PHÓNG TO ẢNH */}
       {zoomImageUrl && (

@@ -257,19 +257,17 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
     { wch: 32 },
     { wch: 28 },
   ];
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'TongHop_ThuMua');
-
-  // 2. SHEET 2: CHI TIẾT TỪNG TỔ (GIỮ NGUYÊN PHIẾU GỐC CỦA TỪNG TỔ)
+  // 1. SHEET 1: BẢN GỐC CHI TIẾT TỪNG TỔ (TÊN TỔ, TÊN NGƯỜI ĐẶT, NGÀY GIỜ & TỪNG MÓN)
   const detailRows = [];
   requisitions.forEach((req) => {
     const items = Array.isArray(req.items) ? req.items : [];
     items.forEach((it, idx) => {
       detailRows.push({
-        'Số phiếu': req.requisition_code || '',
+        'Tổ / Bộ phận': req.dept_name || '',
+        'Tên người đặt': req.requester_name || '',
         'Ngày sử dụng': formattedDate,
         'Giờ giao': req.delivery_time || '',
-        'Tổ / Bộ phận': req.dept_name || '',
-        'Người lập phiếu': req.requester_name || '',
+        'Số phiếu': req.requisition_code || '',
         STT: idx + 1,
         'MÃ NVL (1-KT Kho)': it.material_code || '',
         'TÊN NGUYÊN VẬT LIỆU': it.material_name || '',
@@ -290,11 +288,11 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
     detailRows.length ? detailRows : [{ 'THÔNG BÁO': 'Chưa có phiếu chi tiết' }]
   );
   wsDetail['!cols'] = [
-    { wch: 18 },
-    { wch: 13 },
-    { wch: 10 },
     { wch: 24 },
     { wch: 20 },
+    { wch: 13 },
+    { wch: 10 },
+    { wch: 18 },
     { wch: 6 },
     { wch: 16 },
     { wch: 30 },
@@ -305,7 +303,10 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
     { wch: 22 },
     { wch: 24 },
   ];
-  XLSX.utils.book_append_sheet(wb, wsDetail, 'ChiTiet_CacTo');
+  XLSX.utils.book_append_sheet(wb, wsDetail, 'BanGoc_CacTo');
+
+  // 2. SHEET 2: BẢNG TỔNG HỢP CỘNG GỘP CHO THU MUA
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'TongHop_CongGop');
 
   // 3. TỰ ĐỘNG TÁCH SHEET RIÊNG CHO TỪNG NHÀ CUNG CẤP (ĐỂ THU MUA SHARE CHO NCC)
   const bySupplier = new Map();
@@ -342,7 +343,13 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
 };
 
 // Đẩy file Excel lên 2 Google Drive qua Edge Function upload-drive-evidence
-const syncExcelWorkbookToTwoDrives = async ({ wb, fileName, usageDate, reporterName }) => {
+const syncExcelWorkbookToTwoDrives = async ({
+  wb,
+  fileName,
+  usageDate,
+  reporterName,
+  driveFolderName,
+}) => {
   try {
     const base64Body = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
     const dataUrl = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${base64Body}`;
@@ -350,11 +357,7 @@ const syncExcelWorkbookToTwoDrives = async ({ wb, fileName, usageDate, reporterN
     const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
       body: {
         fileName,
-        driveFolderName:
-          kioskSession?.drive_folder_name ||
-          kioskSession?.station_name ||
-          'Đặt hàng Nguyên vật liệu các tổ',
-        streamType: 'INGREDIENT_ORDER',
+        driveFolderName: driveFolderName || 'Đặt hàng Nguyên vật liệu các tổ',
         reportDate: usageDate,
         submitTime: new Date().toLocaleTimeString('vi-VN', {
           hour: '2-digit',
@@ -375,19 +378,23 @@ const syncExcelWorkbookToTwoDrives = async ({ wb, fileName, usageDate, reporterN
     });
 
     if (error || !data?.ok) {
+      console.error('[IngredientOrder DriveSync] Lỗi:', error || data);
       return { syncedPersonal: false, syncedCompany: false };
     }
     return {
       syncedPersonal: Boolean(data?.targets?.personal ?? data?.ok),
       syncedCompany: Boolean(data?.targets?.company),
     };
-  } catch {
+  } catch (err) {
+    console.error('[IngredientOrder DriveSync] Exception:', err);
     return { syncedPersonal: false, syncedCompany: false };
   }
 };
 
 export default function IngredientOrderMobileStandalone({ kioskSession }) {
-  const [activeTab, setActiveTab] = useState('ORDER_FORM'); // 'ORDER_FORM' | 'PURCHASING_SUMMARY'
+  const [activeTab, setActiveTab] = useState(
+    () => kioskSession?.default_sub_tab || 'ORDER_FORM'
+  ); // 'ORDER_FORM' | 'PURCHASING_SUMMARY'
   const [usageDate, setUsageDate] = useState(() => tomorrowIso());
   const [deptCode, setDeptCode] = useState('BEP_PHU');
   const [deliveryTime, setDeliveryTime] = useState('05:30');
@@ -572,6 +579,10 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
         fileName: driveFileName,
         usageDate,
         reporterName: `${cleanRequester} (${currentDept.label})`,
+        driveFolderName:
+          kioskSession?.drive_folder_name ||
+          kioskSession?.station_name ||
+          'Đặt hàng Nguyên vật liệu các tổ',
       });
 
       if (syncedPersonal || syncedCompany) {
@@ -673,6 +684,10 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
           fileName,
           usageDate,
           reporterName: kioskSession?.actor_name || 'Bộ phận Thu mua',
+          driveFolderName:
+            kioskSession?.drive_folder_name ||
+            kioskSession?.station_name ||
+            'Đặt hàng Nguyên vật liệu các tổ',
         });
         if (syncedPersonal && syncedCompany) {
           toast.success('Đã đồng bộ file Excel tổng hợp lên cả 2 Google Drive!');

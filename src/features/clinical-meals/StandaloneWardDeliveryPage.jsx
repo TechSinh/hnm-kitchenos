@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
-import { CloudUpload, Calendar } from 'lucide-react';
+import { Cloud, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import MobileWardDeliveryView from './MobileWardDeliveryView';
@@ -119,7 +119,7 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
           disabled={syncing}
           className="min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-xs font-black text-slate-950 inline-flex items-center gap-1.5"
         >
-          <CloudUpload className="w-3.5 h-3.5" />
+          <Cloud className="w-3.5 h-3.5" />
           <span>{syncing ? 'Đang lưu...' : 'Lưu biên bản lên 2 Drive'}</span>
         </button>
       </div>
