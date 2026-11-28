@@ -56,3 +56,7 @@ src.zip
 .env
 .env.*
 !.env.example
+
+# Ignore large archives & generated repomix output
+*.zip
+tests/repomix-output.md
