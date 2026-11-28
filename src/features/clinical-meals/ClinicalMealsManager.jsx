@@ -75,8 +75,6 @@ const EMPTY_FORM = {
 
 const INPUT_CLS = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 
-// Telegram configuration centralized in src/lib/telegramNotifier.mjs
-
 const formatDate = (dateString) => {
   if (!dateString) return '';
   const d = new Date(dateString);
@@ -150,12 +148,32 @@ const normalizeTherapeuticOrder = (order) => {
   };
 };
 
+const getBatchTargetQty = (batch) => {
+  if (!batch || typeof batch !== 'object') return 0;
+  const raw = batch.target_qty ?? batch.planned_qty ?? batch.quantity ?? batch.qty ?? 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const getBatchDeliveredQty = (batch) => {
+  if (!batch || typeof batch !== 'object') return 0;
+  const raw = batch.delivered_qty ?? batch.completed_qty ?? 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const getBatchDateValue = (batch) => {
+  if (!batch || typeof batch !== 'object') return '';
+  return String(batch.batch_date || batch.order_date || '').slice(0, 10);
+};
+
 export default function ClinicalMealsManager() {
   const [meals, setMeals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [reconciliation, setReconciliation] = useState(null);
   const [qcAdjustments, setQcAdjustments] = useState([]);
+  const [productionBatches, setProductionBatches] = useState([]);
   const [handoverSlips, setHandoverSlips] = useState([]);
   const [selectedDeliveryMeal, setSelectedDeliveryMeal] = useState(null);
   const [recentHandoverAlerts, setRecentHandoverAlerts] = useState([]);
@@ -184,7 +202,7 @@ export default function ClinicalMealsManager() {
   const [filterSession, setFilterSession] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterDate, setFilterDate] = useState(todayIso);
-    const [bomRequisition, setBomRequisition] = useState(null);
+  const [bomRequisition, setBomRequisition] = useState(null);
   const [loadingBomReq, setLoadingBomReq] = useState(false);
 
   const fetchBomRequisition = useCallback(async () => {
@@ -300,6 +318,32 @@ export default function ClinicalMealsManager() {
     });
   };
 
+  const fetchProductionBatchesReadOnly = useCallback(async (targetDate) => {
+    try {
+      const { data, error } = await supabase
+        .from('production_batches')
+        .select('*');
+      if (error) {
+        console.warn('Không đọc được production_batches (chế độ cảnh báo mềm):', error.message);
+        setProductionBatches([]);
+        return;
+      }
+      const list = Array.isArray(data) ? data : [];
+      if (!targetDate) {
+        setProductionBatches(list);
+        return;
+      }
+      const byDate = list.filter((b) => {
+        const dVal = getBatchDateValue(b);
+        return !dVal || dVal === targetDate;
+      });
+      setProductionBatches(byDate.length > 0 ? byDate : list);
+    } catch (err) {
+      console.warn('Lỗi đọc chỉ đọc production_batches:', err);
+      setProductionBatches([]);
+    }
+  }, []);
+
   const fetchQcAdjustments = useCallback(async (targetDate) => {
     try {
       let query = supabase.from('hnm_meal_adjustments').select('*');
@@ -319,11 +363,12 @@ export default function ClinicalMealsManager() {
         setHandoverSlips(slips);
         setRecentHandoverAlerts(slips);
       }
+
+      await fetchProductionBatchesReadOnly(targetDate);
     } catch (err) {
       console.error('Lỗi tải biến động QC / biên bản giao nhận:', err);
     }
-  }, []);
-
+  }, [fetchProductionBatchesReadOnly]);
 
   const fetchMeals = useCallback(async () => {
     setLoading(true);
@@ -599,6 +644,101 @@ export default function ClinicalMealsManager() {
     [meals, qcAdjustments, filterDate]
   );
 
+  // Khối tổng quan chỉ đọc: ghép y lệnh với lô (production_batches), cảnh báo mềm, không chặn phát suất ăn
+  const clinicalReadOnlyOverview = useMemo(() => {
+    const scopeOrders = sessionMeals.filter(
+      (m) => filterDept === 'ALL' || m.dept === filterDept
+    );
+    const activeOrders = scopeOrders.filter(
+      (m) => m.status !== 'CANCELLED' && Number(m.quantity || 0) > 0
+    );
+    const totalPortions = activeOrders.reduce((s, m) => s + (Number(m.quantity) || 0), 0);
+    const unlinkedBatchOrders = activeOrders.filter((m) => !m.production_batch_id);
+    const missingDietOrders = activeOrders.filter(
+      (m) => !String(m.hospital_diet_code || m.diet_code || '').trim()
+    );
+    const linkedBatchIds = Array.from(
+      new Set(activeOrders.map((m) => m.production_batch_id).filter(Boolean))
+    );
+
+    const batchById = new Map();
+    (productionBatches || []).forEach((b) => {
+      const bId = b.batch_id ?? b.id;
+      if (bId != null) batchById.set(String(bId), b);
+    });
+
+    const matchedBatches = linkedBatchIds
+      .map((id) => batchById.get(String(id)))
+      .filter(Boolean);
+
+    const batchTargetQty = matchedBatches.reduce((sum, b) => sum + getBatchTargetQty(b), 0);
+    const batchDeliveredQty = matchedBatches.reduce((sum, b) => sum + getBatchDeliveredQty(b), 0);
+    const variancePortions = totalPortions - batchTargetQty;
+
+    const alerts = [];
+    if (scopeOrders.length === 0) {
+      alerts.push({
+        code: 'CLINICAL_ORDERS_EMPTY',
+        level: 'WARN_SOFT',
+        message: 'Chưa có y lệnh suất ăn bệnh lý nào trong ngày/bữa/khoa đang chọn.',
+        blocksPatientMealDelivery: false,
+        suggestedAction: 'Kiểm tra lại ngày ăn, khung bữa hoặc file nhập HIS; giữ nguyên luồng phục vụ.',
+      });
+    } else {
+      if (matchedBatches.length > 0 && variancePortions !== 0) {
+        alerts.push({
+          code: 'CLINICAL_BATCH_TARGET_VARIANCE',
+          level: 'WARN_SOFT',
+          message: `Lệch giữa thực tế y lệnh (${totalPortions} suất) và cần nấu theo lô (${batchTargetQty} suất): ${variancePortions > 0 ? `+${variancePortions}` : variancePortions} suất.`,
+          blocksPatientMealDelivery: false,
+          suggestedAction: 'Bếp trưởng & QA đối chiếu số lượng lô chế biến; tiếp tục chia và phát suất ăn cho người bệnh bình thường.',
+        });
+      }
+      if (missingDietOrders.length > 0) {
+        alerts.push({
+          code: 'CLINICAL_DIET_CODE_MISSING',
+          level: 'WARN_SOFT',
+          message: `Có ${missingDietOrders.length} y lệnh thiếu mã chế độ ăn (hospital_diet_code / diet_code).`,
+          blocksPatientMealDelivery: false,
+          suggestedAction: 'Đối chiếu Dinh dưỡng lâm sàng / Bếp trưởng; vẫn phục vụ suất ăn bình thường.',
+        });
+      }
+      if (unlinkedBatchOrders.length > 0) {
+        alerts.push({
+          code: 'CLINICAL_BATCH_UNLINKED',
+          level: 'INFO',
+          message: `Có ${unlinkedBatchOrders.length}/${activeOrders.length} y lệnh chưa gắn mã lô chế biến (production_batch_id).`,
+          blocksPatientMealDelivery: false,
+          suggestedAction: 'Theo dõi gắn lô khi tổng hợp chế biến; không chặn chia hoặc giao suất ăn cho người bệnh.',
+        });
+      }
+      if (alerts.length === 0) {
+        alerts.push({
+          code: 'CLINICAL_READ_OK',
+          level: 'INFO',
+          message: `Đang theo dõi ${activeOrders.length} y lệnh (${totalPortions} suất) · ${matchedBatches.length}/${linkedBatchIds.length} lô khớp dữ liệu.`,
+          blocksPatientMealDelivery: false,
+          suggestedAction: 'Đối chiếu danh sách giao nhận và tem khay trước giờ phát suất.',
+        });
+      }
+    }
+
+    return {
+      readOnly: true,
+      orderCount: scopeOrders.length,
+      activeOrderCount: activeOrders.length,
+      totalPortions,
+      linkedBatchCount: linkedBatchIds.length,
+      matchedBatchCount: matchedBatches.length,
+      unlinkedBatchCount: unlinkedBatchOrders.length,
+      missingDietCount: missingDietOrders.length,
+      batchTargetQty,
+      batchDeliveredQty,
+      variancePortions,
+      alerts,
+    };
+  }, [sessionMeals, filterDept, productionBatches]);
+
   const selectableFilteredMeals = useMemo(
     () => filteredMeals.filter((m) => m.status !== 'DELIVERED'),
     [filteredMeals]
@@ -809,7 +949,6 @@ export default function ClinicalMealsManager() {
         throw new Error('Không có dòng y lệnh hợp lệ để nhập.');
       }
 
-      // Tự động lọc trùng trước khi insert
       const { unique: dedupedRecords, duplicateCount } = dedupeImportedRecords(recordsToInsert);
       recordsToInsert = dedupedRecords;
 
@@ -902,7 +1041,6 @@ export default function ClinicalMealsManager() {
 
   const resolveCanonicalDeptName = (rawText, currentFilterDept) => {
     const textNorm = normalizeVietnameseName(rawText || '');
-    // Quy đổi tên viết tắt phổ biến trước khi gọi matchHospitalDepartment
     const aliasMap = [
       { re: /\brhm\b|\blien\s*khoa\s*mat\b/i, target: 'Liên khoa Mắt - RHM (CSNB)' },
       { re: /\bthan\s*kinh\b/i, target: 'Khoa Thần kinh (CSNB)' },
@@ -1034,7 +1172,6 @@ export default function ClinicalMealsManager() {
       return pool[0];
     };
 
-    // Tầng 1: Khớp đúng ngày + khung bữa + khoa + tên BN
     const tier1 = nameMatches(
       sameDate.filter((m) => {
         if (sessionCode && m.meal_session !== sessionCode) return false;
@@ -1049,13 +1186,11 @@ export default function ClinicalMealsManager() {
     );
     if (tier1.length > 0) return pickBestByCode(tier1);
 
-    // Tầng 2: Khớp đúng ngày + khung bữa + tên BN (không ép chặt tên khoa viết tắt)
     const tier2 = nameMatches(
       sameDate.filter((m) => !sessionCode || m.meal_session === sessionCode)
     );
     if (tier2.length > 0) return pickBestByCode(tier2);
 
-    // Tầng 3: Khớp khung bữa + tên BN trên toàn bộ danh sách đang tải (phòng trường hợp lệch ngày)
     const tier3 = nameMatches(
       allOrders.filter((m) => !sessionCode || m.meal_session === sessionCode)
     );
@@ -1444,8 +1579,6 @@ export default function ClinicalMealsManager() {
       const importedAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const insertedIdList = (insertedRows || []).map((x) => x.id).filter(Boolean);
 
-      // Ghi nhận dòng biến động dương (+suất) vào hnm_meal_adjustments để hiển thị ở Bổ sung (+) trên trang Điều chỉnh Suất ăn
-      // Gắn cờ [ĐÃ ĐỒNG BỘ Y LỆNH] vì suất ăn đã được chèn vào hnm_therapeutic_orders ở bước trên (tránh cộng đúp vào đối chiếu)
       const adjDate = first?.order_date || filterDate || todayIso();
       const adjPayloads = records.map((rec) => {
         const recQty = Math.max(1, Number(rec.quantity) || 1);
@@ -2403,6 +2536,63 @@ export default function ClinicalMealsManager() {
 
         {qaTab === 'ORDERS' && (
           <>
+            <div className="mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
+                  <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-black text-white">
+                    Tổng quan chỉ đọc Suất ăn bệnh lý
+                  </span>
+                  <span>Y lệnh hiệu lực: <strong className="text-slate-900">{clinicalReadOnlyOverview.activeOrderCount}</strong></span>
+                  <span>·</span>
+                  <span>Thực tế y lệnh: <strong className="text-blue-700">{clinicalReadOnlyOverview.totalPortions} suất</strong></span>
+                  <span>·</span>
+                  <span>Cần nấu theo lô: <strong className="text-indigo-700">{clinicalReadOnlyOverview.batchTargetQty} suất</strong></span>
+                  <span>·</span>
+                  <span>
+                    Chênh lệch:{' '}
+                    <strong
+                      className={
+                        clinicalReadOnlyOverview.variancePortions === 0
+                          ? 'text-emerald-700'
+                          : 'text-amber-700'
+                      }
+                    >
+                      {clinicalReadOnlyOverview.variancePortions > 0
+                        ? `+${clinicalReadOnlyOverview.variancePortions}`
+                        : clinicalReadOnlyOverview.variancePortions}{' '}
+                      suất
+                    </strong>
+                  </span>
+                  <span>·</span>
+                  <span>Lô gắn kết: <strong className="text-emerald-700">{clinicalReadOnlyOverview.linkedBatchCount}</strong></span>
+                  <span>·</span>
+                  <span>Chưa gắn lô: <strong className="text-amber-700">{clinicalReadOnlyOverview.unlinkedBatchCount}</strong></span>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Cảnh báo mềm: không chặn phát suất ăn bệnh nhân
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                {clinicalReadOnlyOverview.alerts.map((al) => (
+                  <div
+                    key={al.code}
+                    className={`rounded-xl border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 ${
+                      al.level === 'WARN_SOFT'
+                        ? 'bg-amber-50/80 border-amber-200 text-amber-950'
+                        : 'bg-slate-50 border-slate-200 text-slate-800'
+                    }`}
+                  >
+                    <span>
+                      <strong className="font-mono text-[11px] mr-1.5">[{al.level}]</strong>
+                      {al.message}
+                    </span>
+                    <span className="text-[11px] text-slate-600">{al.suggestedAction}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {fetchError ? (
               <ErrorState
                 title="Không thể tải danh sách y lệnh"
@@ -3130,8 +3320,7 @@ export default function ClinicalMealsManager() {
                                 '';
                               setNutritionRawText((prev) => {
                                 const snippet = `-1${foundOrder.hospital_diet_code || ''} ${sLabel} của BN ${foundOrder.patient_name}`;
-                                return prev ? `${prev}
-${snippet}` : snippet;
+                                return prev ? `${prev}\n${snippet}` : snippet;
                               });
                             }
                           }}

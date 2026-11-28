@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "sb-kbdiptqwriexfdmepofr-auth-token",
+          "value": "{\"access_token\":\"eyJhbGciOiJFUzI1NiIsImtpZCI6IjBhMzBlYTZmLWU0NDYtNGM3OC1hNmJmLWE0ODZmZGY3YWIwZSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tiZGlwdHF3cmlleGZkbWVwb2ZyLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiJiMTA1MmI1OC0wMDlmLTQwODktODUyMC1mMDMzZjM4MjMyNWUiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzk1ODQyODM3LCJpYXQiOjE3OTU4MzkyMzcsImVtYWlsIjoicWFAaG5tLnZuIiwicGhvbmUiOiIiLCJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJlbWFpbCIsInByb3ZpZGVycyI6WyJlbWFpbCJdfSwidXNlcl9tZXRhZGF0YSI6e30sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoicGFzc3dvcmQiLCJ0aW1lc3RhbXAiOjE3OTU4MzkyMzd9XSwic2Vzc2lvbl9pZCI6ImRlZGVhZjFlLTgzYzItNGQ1My1iOWQ5LTAxMzM3NmUyMjUxMiIsImlzX2Fub255bW91cyI6ZmFsc2V9.NfhQ6Z5kxRhaSlgjv-qNpjy-i5ETQzUR3rtSSPdgeSbRulvKoCA5HtwpUw1bH-9el1jO2TY05f4WwfZYba9KWQ\",\"token_type\":\"bearer\",\"expires_in\":3600,\"expires_at\":1795842837,\"refresh_token\":\"mez4ina2l5l5\",\"user\":{\"id\":\"b1052b58-009f-4089-8520-f033f382325e\",\"aud\":\"authenticated\",\"role\":\"authenticated\",\"email\":\"qa@hnm.vn\",\"email_confirmed_at\":\"2026-11-17T09:21:57.455628Z\",\"phone\":\"\",\"confirmed_at\":\"2026-11-17T09:21:57.455628Z\",\"last_sign_in_at\":\"2026-11-28T04:13:57.487800385Z\",\"app_metadata\":{\"provider\":\"email\",\"providers\":[\"email\"]},\"user_metadata\":{},\"identities\":[],\"created_at\":\"2026-11-17T09:21:57.455628Z\",\"updated_at\":\"2026-11-28T04:13:57.490603Z\",\"is_anonymous\":false},\"weak_password\":null}"
+        }
+      ]
+    }
+  ]
+}
