@@ -196,12 +196,44 @@ const uploadToGoogleDriveEdge = async ({ file, ...metadata }) => {
   }
 };
 
-export default function MealSampleMobileStandalone({ kioskSession }) {
+const formatShortDate = (isoOrDate) => {
+  if (!isoOrDate) return '';
+  const raw = String(isoOrDate).slice(0, 10);
+  const parts = raw.split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : raw;
+};
+
+const formatDateTimeVi = (isoTs) => {
+  if (!isoTs) return '';
+  const dt = new Date(isoTs);
+  if (Number.isNaN(dt.getTime())) return '';
+  return `${dt.toLocaleDateString('vi-VN')} ${dt.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
+};
+
+export default function MealSampleMobileStandalone({
+  kioskSession,
+  isSupervisorView = false,
+}) {
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
-  const [activeTab, setActiveTab] = useState('STAGE_1'); // 'STAGE_1' | 'STAGE_2_3'
+  const isSupervisor = Boolean(isSupervisorView || kioskSession?.is_supervisor);
+
+  const [activeTab, setActiveTab] = useState(() =>
+    isSupervisor ? 'STAGE_2_3' : kioskSession?.default_stage || 'STAGE_1'
+  ); // 'STAGE_1' | 'STAGE_2_3'
   const [selectedDate, setSelectedDate] = useState(() => todayIso());
+
+  useEffect(() => {
+    if (isSupervisor) {
+      setActiveTab('STAGE_2_3');
+    } else if (kioskSession?.default_stage) {
+      setActiveTab(kioskSession.default_stage);
+    }
+  }, [isSupervisor, kioskSession?.default_stage]);
 
   // State Chặng 1 (Bếp trưởng)
   const [chefName, setChefName] = useState(() => kioskSession?.actor_name || 'Trần Thị Hoài');
@@ -490,10 +522,14 @@ export default function MealSampleMobileStandalone({ kioskSession }) {
     }
   };
 
-  // Mở hộp thoại xác thực PIN cho Chặng 2 (CSKH) & Chặng 3 (Kế toán)
+  // Mở hộp thoại xác thực PIN cho Chặng 2 (CSKH) & Chặng 3 (Kế toán / TQL)
   const openStageVerifyModal = (record, targetStage) => {
     setAuthModal({ record, targetStage });
-    setVerifierName(targetStage === 'STAGE_2_CSKH_VERIFIED' ? 'Nguyễn Nụ' : '');
+    setVerifierName(
+      targetStage === 'STAGE_2_CSKH_VERIFIED'
+        ? record.cskh_name || 'Nguyễn Nụ'
+        : record.accounting_name || ''
+    );
     setVerifierPin('');
     setVerifierNotes('');
   };
@@ -657,20 +693,24 @@ export default function MealSampleMobileStandalone({ kioskSession }) {
       </header>
 
       <main className="max-w-xl mx-auto p-3.5 space-y-3.5">
-        {/* Thanh chuyển chế độ thao tác theo chặng */}
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('STAGE_1')}
-            className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
-              activeTab === 'STAGE_1'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Camera className="h-4 w-4 text-amber-400" />
-            <span>Chặng 1: Bếp trưởng lập mẫu</span>
-          </button>
+        {/* Thanh chuyển chế độ thao tác theo chặng: Kế toán/TQL chỉ thấy duyệt; Bếp xem đủ 2 phần */}
+        <div
+          className={`grid ${isSupervisor ? 'grid-cols-1' : 'grid-cols-2'} gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs`}
+        >
+          {!isSupervisor && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('STAGE_1')}
+              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                activeTab === 'STAGE_1'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Camera className="h-4 w-4 text-amber-400" />
+              <span>Chặng 1: Bếp trưởng lập mẫu</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -682,12 +722,16 @@ export default function MealSampleMobileStandalone({ kioskSession }) {
             }`}
           >
             <CheckCheck className="h-4 w-4 text-emerald-400" />
-            <span>Chặng 2 &amp; 3: Duyệt PIN ({records.length})</span>
+            <span>
+              {isSupervisor
+                ? `Duyệt PIN Chặng 2 & 3 (${records.length})`
+                : `Chặng 2 & 3: Trạng thái duyệt (${records.length})`}
+            </span>
           </button>
         </div>
 
-        {/* FORM CHẶNG 1: BẾP TRƯỞNG CHỤP ẢNH + NHẬP ĐỊNH LƯỢNG GRAM */}
-        {activeTab === 'STAGE_1' && (
+        {/* FORM CHẶNG 1: CHỈ DÀNH CHO BẾP TRƯỞNG LẬP MẪU (ẨN HOÀN TOÀN VỚI KẾ TOÁN / TQL) */}
+        {!isSupervisor && activeTab === 'STAGE_1' && (
           <form
             onSubmit={handleStage1Submit}
             className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
@@ -1076,43 +1120,52 @@ export default function MealSampleMobileStandalone({ kioskSession }) {
                     {/* Nhật ký 3 chặng */}
                     <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] space-y-1 text-slate-700">
                       <div>
-                        <strong>Chặng 1 (Bếp trưởng):</strong> {rec.chef_name}{' '}
+                        <strong>Chặng 1 · Bếp trưởng lập mẫu:</strong> {rec.chef_name} · Ngày lập:{' '}
+                        <strong>{formatShortDate(rec.report_date || selectedDate)}</strong>
+                        {rec.created_at ? ` (${formatDateTimeVi(rec.created_at)})` : ''}{' '}
                         {rec.chef_notes ? `— ${rec.chef_notes}` : ''}
                       </div>
                       {rec.cskh_name && (
                         <div className="text-sky-900">
-                          <strong>Chặng 2 (CSKH):</strong> {rec.cskh_name}{' '}
+                          <strong>Chặng 2 · CSKH kiểm tra &amp; xác nhận:</strong> {rec.cskh_name}
+                          {rec.cskh_verified_at
+                            ? ` (${formatDateTimeVi(rec.cskh_verified_at)})`
+                            : ''}{' '}
                           {rec.cskh_notes ? `— ${rec.cskh_notes}` : ''}
                         </div>
                       )}
                       {rec.accounting_name && (
                         <div className="text-emerald-900">
-                          <strong>Chặng 3 (Kế toán):</strong> {rec.accounting_name}{' '}
+                          <strong>Chặng 3 · Kế toán / TQL chốt báo cáo ngày:</strong>{' '}
+                          {rec.accounting_name}
+                          {rec.accounting_verified_at
+                            ? ` (${formatDateTimeVi(rec.accounting_verified_at)})`
+                            : ''}{' '}
                           {rec.accounting_notes ? `— ${rec.accounting_notes}` : ''}
                         </div>
                       )}
                     </div>
 
-                    {/* Nút mở khóa PIN để duyệt Chặng 2 (CSKH) & Chặng 3 (Kế toán) */}
-                    {rec.stage_status === 'STAGE_1_SUBMITTED' && (
+                    {/* Nút mở khóa PIN duyệt Chặng 2 & 3: chỉ bật khi có quyền giám sát / kế toán / TQL */}
+                    {isSupervisor && rec.stage_status === 'STAGE_1_SUBMITTED' && (
                       <button
                         type="button"
                         onClick={() => openStageVerifyModal(rec, 'STAGE_2_CSKH_VERIFIED')}
                         className="w-full min-h-[42px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-xs font-black text-white inline-flex items-center justify-center gap-2 shadow-xs"
                       >
                         <ShieldCheck className="h-4 w-4" />
-                        <span>Mở khóa PIN Chặng 2 · CSKH kiểm tra &amp; xác nhận</span>
+                        <span>Mở khóa PIN Chặng 2 · CSKH (Nguyễn Nụ) kiểm tra &amp; xác nhận</span>
                       </button>
                     )}
 
-                    {rec.stage_status === 'STAGE_2_CSKH_VERIFIED' && (
+                    {isSupervisor && rec.stage_status === 'STAGE_2_CSKH_VERIFIED' && (
                       <button
                         type="button"
                         onClick={() => openStageVerifyModal(rec, 'STAGE_3_ACCOUNTING_LOCKED')}
                         className="w-full min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center justify-center gap-2 shadow-xs"
                       >
                         <Calculator className="h-4 w-4" />
-                        <span>Mở khóa PIN Chặng 3 · Kế toán đối chiếu &amp; chốt ngày</span>
+                        <span>Mở khóa PIN Chặng 3 · Kế toán / TQL chốt báo cáo ngày</span>
                       </button>
                     )}
                   </div>
@@ -1148,10 +1201,11 @@ export default function MealSampleMobileStandalone({ kioskSession }) {
                 <div>
                   <h3 className="text-sm font-black text-slate-900">
                     {authModal.targetStage === 'STAGE_2_CSKH_VERIFIED'
-                      ? 'Xác thực Chặng 2 · Bộ phận CSKH'
-                      : 'Xác thực Chặng 3 · Bộ phận Kế toán'}
+                      ? 'Xác thực Chặng 2 · CSKH (Nguyễn Nụ) kiểm tra & xác nhận'
+                      : 'Xác thực Chặng 3 · Kế toán / TQL chốt báo cáo ngày'}
                   </h3>
                   <p className="text-[11px] text-slate-500">
+                    Ngày lập: {formatShortDate(authModal.record.report_date || selectedDate)} ·{' '}
                     {authModal.record.meal_type_label} · Tổng {authModal.record.total_gram}g
                   </p>
                 </div>

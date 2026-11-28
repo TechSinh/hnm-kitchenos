@@ -5,8 +5,10 @@ import {
   Camera,
   Image as ImageIcon,
   CheckCircle2,
+  CheckCheck,
   Building2,
   Clock,
+  Calendar,
   UserCheck,
   FileImage,
   Send,
@@ -145,6 +147,18 @@ const detectNearestMealSession = () => {
 };
 
 const roundToTenth = (num) => Math.round((Number(num) || 0) * 10) / 10;
+
+const formatTimeVi = (isoTs) => {
+  if (!isoTs) return '';
+  const dt = new Date(isoTs);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+};
+
+const isItemApprovedStage23 = (item) => {
+  const st = String(item?.status || '').toUpperCase();
+  return st === 'REVIEWED' || st === 'APPROVED' || st === 'VERIFIED' || st === 'CONFIRMED';
+};
 
 const buildDateFolderPath = (isoDateStr) => {
   const parts = String(isoDateStr || todayIso()).split('-');
@@ -287,13 +301,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const galleryInputRef = useRef(null);
   const formOpenedAtRef = useRef(0);
   const [lastSubmitSummary, setLastSubmitSummary] = useState('');
-  const [reportDate] = useState(() => todayIso());
+  const [reportDate, setReportDate] = useState(() => todayIso());
 
   useEffect(() => {
     formOpenedAtRef.current = Date.now();
   }, []);
 
   const [reportedBy, setReportedBy] = useState(() => {
+    if (kioskSession?.actor_name) return kioskSession.actor_name;
     try {
       const saved = localStorage.getItem(REPORTER_STORAGE_KEY);
       if (saved === 'Nguyễn Hằng' || saved === 'Nguyễn Nụ') return saved;
@@ -352,6 +367,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const [myTodayRecords, setMyTodayRecords] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [activeStreamFilter, setActiveStreamFilter] = useState('ALL');
+  const [activeStageTab, setActiveStageTab] = useState('STAGE_1');
 
   const persistPrefs = (nextReporter, nextStream, nextArea) => {
     try {
@@ -770,6 +786,15 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     return sums;
   }, [myTodayRecords]);
 
+  const approvedStage23Count = useMemo(
+    () => myTodayRecords.filter((r) => isItemApprovedStage23(r)).length,
+    [myTodayRecords]
+  );
+
+  const stage23FilteredRecords = useMemo(() => {
+    return filteredTodayRecords.filter((r) => isItemApprovedStage23(r));
+  }, [filteredTodayRecords]);
+
   return (
     <div className="min-h-dvh bg-slate-100 font-sans pb-12">
       <header className="sticky top-0 z-30 bg-slate-900 text-white px-4 py-3 shadow-md flex items-center justify-between">
@@ -785,16 +810,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <a
-            href="/qa-leftover-meals"
-            className="min-h-[38px] px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-xs font-black text-slate-950 inline-flex items-center gap-1"
-            title="Xem tổng hợp & đối soát"
-          >
-            <ClipboardList className="h-3.5 w-3.5" />
-            <span>Đối soát</span>
-          </a>
-        </div>
+
         {user && typeof signOut === 'function' && (
           <button
             type="button"
@@ -809,6 +825,176 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       </header>
 
       <main className="max-w-lg mx-auto p-3.5 space-y-3.5">
+        <div className="rounded-2xl bg-white border border-slate-200 px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2.5">
+          <label
+            htmlFor="leftover-report-date"
+            className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5 shrink-0"
+          >
+            <Calendar className="h-4 w-4 text-indigo-600" />
+            <span>Ngày báo cáo *</span>
+          </label>
+          <div className="flex items-center gap-1.5">
+            <input
+              id="leftover-report-date"
+              type="date"
+              value={reportDate}
+              onChange={(e) => {
+                if (e.target.value) setReportDate(e.target.value);
+              }}
+              className="min-h-[38px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-extrabold text-slate-900"
+            />
+            {reportDate !== todayIso() && (
+              <button
+                type="button"
+                onClick={() => setReportDate(todayIso())}
+                className="min-h-[38px] px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-extrabold text-indigo-800 whitespace-nowrap"
+              >
+                Hôm nay
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Chặng báo cáo và duyệt"
+          className="rounded-2xl bg-white border border-slate-200 p-1.5 shadow-xs grid grid-cols-2 gap-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeStageTab === 'STAGE_1'}
+            onClick={() => setActiveStageTab('STAGE_1')}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
+              activeStageTab === 'STAGE_1'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Chặng 1: Lập báo cáo</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeStageTab === 'STAGE_2_3'}
+            onClick={() => setActiveStageTab('STAGE_2_3')}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
+              activeStageTab === 'STAGE_2_3'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'text-emerald-800 hover:bg-emerald-50'
+            }`}
+          >
+            <CheckCheck className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Chặng 2 &amp; 3: Trạng thái duyệt ({approvedStage23Count})</span>
+          </button>
+        </div>
+
+        {activeStageTab === 'STAGE_2_3' ? (
+          <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+            <div className="px-3.5 py-3 bg-slate-900 text-white flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs sm:text-sm font-black">
+                  Chặng 2 &amp; 3: Trạng thái duyệt báo cáo ({reportDate.split('-').reverse().join('/')})
+                </h2>
+                <p className="text-[11px] text-slate-300">
+                  Theo dõi lượt đã được duyệt / xác nhận từ Chặng 2 (CSKH/QC) &amp; Chặng 3 (Kế toán/TQLĐ)
+                </p>
+              </div>
+              <span className="rounded-lg bg-emerald-500/20 border border-emerald-400/40 px-2 py-1 text-xs font-black text-emerald-300 shrink-0">
+                {approvedStage23Count}/{myTodayRecords.length} đã duyệt
+              </span>
+            </div>
+
+            <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-[11px] font-bold">
+              {[
+                ['ALL', `Tất cả (${todayTotalsByStream.ALL}kg)`],
+                ['TYPE_1_CANTEEN', `L1 Căng tin (${todayTotalsByStream.TYPE_1_CANTEEN}kg)`],
+                ['TYPE_2_VEGETARIAN', `L2 Chay (${todayTotalsByStream.TYPE_2_VEGETARIAN}kg)`],
+                ['TYPE_3_THERAPEUTIC', `L3 Bệnh lý (${todayTotalsByStream.TYPE_3_THERAPEUTIC}kg)`],
+              ].map(([fKey, fLbl]) => (
+                <button
+                  key={fKey}
+                  type="button"
+                  onClick={() => setActiveStreamFilter(fKey)}
+                  className={`rounded-lg px-2 py-1 whitespace-nowrap shrink-0 transition ${
+                    activeStreamFilter === fKey
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {fLbl}
+                </button>
+              ))}
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {stage23FilteredRecords.map((item) => {
+                const stCode = inferStreamFromRow(item);
+                const rawN = String(item.notes || '');
+                const cleanDisplayNote = rawN.replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, '').trim();
+                return (
+                  <div key={item.id} className="p-3 flex items-start gap-3">
+                    {item.evidence_url ? (
+                      <button
+                        type="button"
+                        onClick={() => setZoomImageUrl(item.evidence_url)}
+                        className="shrink-0 rounded-xl overflow-hidden border border-slate-200"
+                      >
+                        <img src={item.evidence_url} alt="Ảnh cân" className="h-12 w-12 object-cover" />
+                      </button>
+                    ) : (
+                      <div className="h-12 w-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                        <FileImage className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="rounded bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-black text-emerald-900 inline-flex items-center gap-1">
+                          <CheckCheck className="h-3 w-3" />
+                          Đã duyệt (Chặng 2 &amp; 3)
+                        </span>
+                        <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-black text-amber-950">
+                          {Number(item.weight_kg || 0).toFixed(1)} kg
+                        </span>
+                        <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-900">
+                          {getStreamShortLabel(stCode)}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-900">
+                        {getFloorShortLabel(item.floor_code)} · {getSessionShortLabel(item.meal_session)} ·{' '}
+                        {getCategoryLabel(item.leftover_category)}
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        Người gửi: <strong>{item.reported_by}</strong> · Ngày{' '}
+                        <strong>{reportDate.split('-').reverse().join('/')}</strong>
+                        {item.created_at ? ` · Lúc ${formatTimeVi(item.created_at)}` : ''}
+                      </div>
+                      {cleanDisplayNote && (
+                        <div className="text-[11px] text-slate-700 break-words">
+                          {cleanDisplayNote}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {stage23FilteredRecords.length === 0 && (
+                <div className="p-6 text-center space-y-1">
+                  <p className="text-xs font-bold text-slate-700">
+                    Chưa có lượt báo cáo nào được duyệt ở Chặng 2 &amp; 3 trong ngày {reportDate.split('-').reverse().join('/')}.
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Tổng lượt đã gửi ngày này: {myTodayRecords.length} lượt.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+        ) : (
+          <>
         {lastSubmitSummary && (
           <div className="rounded-2xl bg-emerald-600 text-white px-4 py-2.5 text-xs font-bold shadow-xs">
             Vừa gửi xong: {lastSubmitSummary}
@@ -1188,16 +1374,20 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                       {getFloorShortLabel(item.floor_code)} ·{' '}
                       {getCategoryLabel(item.leftover_category)}
                     </div>
-                    <div className="text-[11px] text-slate-600">
-                      <strong>{item.reported_by}</strong> ·{' '}
-                      {item.created_at
-                        ? new Date(item.created_at).toLocaleTimeString('vi-VN', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : ''}
-                      {item.status === 'REVIEWED' && (
-                        <span className="ml-1.5 text-emerald-700 font-bold">· Đã xác nhận</span>
+                    <div className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
+                      <span>
+                        <strong>{item.reported_by}</strong> · Ngày{' '}
+                        <strong>{reportDate.split('-').reverse().join('/')}</strong>
+                        {item.created_at ? ` · Lúc ${formatTimeVi(item.created_at)}` : ''}
+                      </span>
+                      {isItemApprovedStage23(item) ? (
+                        <span className="rounded bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[10px] font-extrabold">
+                          Đã duyệt
+                        </span>
+                      ) : (
+                        <span className="rounded bg-amber-50 border border-amber-200 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                          Chờ duyệt Chặng 2&amp;3
+                        </span>
                       )}
                     </div>
                     {cleanDisplayNote && (
@@ -1231,11 +1421,13 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
             {filteredTodayRecords.length === 0 && (
               <div className="p-6 text-center text-xs text-slate-500">
-                Hôm nay chưa có lượt báo cáo nào khớp bộ lọc.
+                Ngày {reportDate.split('-').reverse().join('/')} chưa có lượt báo cáo nào khớp bộ lọc.
               </div>
             )}
           </div>
         </section>
+          </>
+        )}
       </main>
 
       {zoomImageUrl && (

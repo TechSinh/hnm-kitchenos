@@ -18,6 +18,8 @@ import {
   Send,
   ChevronDown,
   ChevronUp,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -184,13 +186,25 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
 
   // 1. SHEET 1: TỔNG HỢP TOÀN BẾP (CỘNG GỘP CÁC TỔ CHO THU MUA)
   const aggregatedMap = new Map();
+  const autoCodeByItemKey = new Map();
   requisitions.forEach((req) => {
     const items = Array.isArray(req.items) ? req.items : [];
     items.forEach((it) => {
-      const key = `${String(it.material_code || '').trim()}__${String(it.material_name || '')
+      const itemNormKey = `${String(it.material_name || '').trim().toLowerCase()}__${String(
+        it.unit || ''
+      )
         .trim()
-        .toLowerCase()}__${String(it.unit || '').trim().toLowerCase()}`;
-      const existing = aggregatedMap.get(key);
+        .toLowerCase()}`;
+      if (!autoCodeByItemKey.has(itemNormKey)) {
+        const cleanExistingCode = String(it.material_code || '').trim();
+        autoCodeByItemKey.set(
+          itemNormKey,
+          cleanExistingCode || `NVL-${String(autoCodeByItemKey.size + 1).padStart(3, '0')}`
+        );
+      }
+      const resolvedCode = autoCodeByItemKey.get(itemNormKey);
+
+      const existing = aggregatedMap.get(itemNormKey);
       const reqQty = Number(it.requested_qty) || 0;
       const stockQty = Number(it.stock_qty) || 0;
       const appQty =
@@ -209,8 +223,8 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
           existing.notes.push(`${req.dept_name}: ${it.note}`);
         }
       } else {
-        aggregatedMap.set(key, {
-          material_code: it.material_code || '',
+        aggregatedMap.set(itemNormKey, {
+          material_code: resolvedCode,
           material_name: it.material_name || '',
           unit: it.unit || 'kg',
           requested_qty: roundQty(reqQty),
@@ -261,15 +275,29 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
   const detailRows = [];
   requisitions.forEach((req) => {
     const items = Array.isArray(req.items) ? req.items : [];
+    const shiftSummaryText = Array.isArray(req.menu_summary)
+      ? req.menu_summary
+          .filter((m) => Number(m.portions) > 0)
+          .map((m) => `${m.session}: ${m.portions}`)
+          .join(' | ')
+      : '';
     items.forEach((it, idx) => {
       detailRows.push({
         'Tổ / Bộ phận': req.dept_name || '',
         'Tên người đặt': req.requester_name || '',
         'Ngày sử dụng': formattedDate,
         'Giờ giao': req.delivery_time || '',
+        'Số suất dự kiến': shiftSummaryText,
         'Số phiếu': req.requisition_code || '',
         STT: idx + 1,
-        'MÃ NVL (1-KT Kho)': it.material_code || '',
+        'MÃ NVL (1-KT Kho)':
+          String(it.material_code || '').trim() ||
+          autoCodeByItemKey.get(
+            `${String(it.material_name || '').trim().toLowerCase()}__${String(it.unit || '')
+              .trim()
+              .toLowerCase()}`
+          ) ||
+          '',
         'TÊN NGUYÊN VẬT LIỆU': it.material_name || '',
         ĐVT: it.unit || '',
         'SL BẾP CẦN DÙNG (2-BP Bếp)': Number(it.requested_qty) || 0,
@@ -391,15 +419,26 @@ const syncExcelWorkbookToTwoDrives = async ({
   }
 };
 
-export default function IngredientOrderMobileStandalone({ kioskSession }) {
-  const [activeTab, setActiveTab] = useState(
-    () => kioskSession?.default_sub_tab || 'ORDER_FORM'
+export default function IngredientOrderMobileStandalone({
+  kioskSession,
+  isSupervisorView = false,
+}) {
+  const isPurchasingView = Boolean(
+    isSupervisorView ||
+      kioskSession?.is_supervisor ||
+      kioskSession?.station_code === 'KE_TOAN_KHO' ||
+      kioskSession?.default_sub_tab === 'PURCHASING_SUMMARY'
+  );
+
+  const [activeTab, setActiveTab] = useState(() =>
+    isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM'
   ); // 'ORDER_FORM' | 'PURCHASING_SUMMARY'
   const [usageDate, setUsageDate] = useState(() => tomorrowIso());
   const [deptCode, setDeptCode] = useState('BEP_PHU');
   const [deliveryTime, setDeliveryTime] = useState('05:30');
   const [mealSession, setMealSession] = useState('ALL_DAY');
   const [requesterName, setRequesterName] = useState(() => kioskSession?.actor_name || '');
+  const [shiftCounts, setShiftCounts] = useState({ sang: '', trua: '', toi: '' });
   const [generalNotes, setGeneralNotes] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
 
@@ -419,6 +458,10 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
   const [loadingList, setLoadingList] = useState(false);
   const [syncingDriveAll, setSyncingDriveAll] = useState(false);
 
+  useEffect(() => {
+    setActiveTab(isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM');
+  }, [isPurchasingView]);
+
   const currentDept = useMemo(
     () => DEPARTMENT_OPTIONS.find((d) => d.code === deptCode) || DEPARTMENT_OPTIONS[0],
     [deptCode]
@@ -437,6 +480,7 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
     setDeptCode(nextCode);
     const found = DEPARTMENT_OPTIONS.find((d) => d.code === nextCode);
     if (found?.defaultTime) setDeliveryTime(found.defaultTime);
+    setShiftCounts({ sang: '', trua: '', toi: '' });
     setPresetQuantities({});
     setPresetNotes({});
     setCustomItems([]);
@@ -533,21 +577,83 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
       return;
     }
 
+    const sangQty = Number(shiftCounts.sang) || 0;
+    const truaQty = Number(shiftCounts.trua) || 0;
+    const toiQty = Number(shiftCounts.toi) || 0;
+    const totalPortions = sangQty + truaQty + toiQty;
+
+    if (totalPortions <= 0) {
+      toast.warning('Vui lòng nhập số suất dự kiến (Ca Sáng / Trưa / Tối) để Kế toán Kho đối chiếu định mức.');
+      return;
+    }
+
     if (!selectedItemsPreview.length) {
       toast.warning('Vui lòng nhập số lượng cho ít nhất 1 nguyên vật liệu.');
       return;
     }
 
-    const cleanMenu = menuRows
-      .filter((m) => String(m.dish_name || '').trim())
-      .map((m) => ({
-        session: m.session,
-        dish_name: m.dish_name.trim(),
-        portions: Number(m.portions) || 0,
-      }));
+    const shiftSummaryRows = [
+      { session: 'Ca Sáng', dish_name: 'Tổng suất dự kiến Ca Sáng', portions: sangQty },
+      { session: 'Ca Trưa', dish_name: 'Tổng suất dự kiến Ca Trưa', portions: truaQty },
+      { session: 'Ca Tối', dish_name: 'Tổng suất dự kiến Ca Tối', portions: toiQty },
+    ].filter((r) => r.portions > 0);
+
+    const cleanMenu = [
+      ...shiftSummaryRows,
+      ...menuRows
+        .filter((m) => String(m.dish_name || '').trim())
+        .map((m) => ({
+          session: m.session,
+          dish_name: m.dish_name.trim(),
+          portions: Number(m.portions) || 0,
+        })),
+    ];
 
     setSubmitting(true);
     try {
+      // Tự động đối chiếu & cập nhật Mã NVL chuẩn từ danh mục Kho (hnm_ingredients)
+      let enrichedItems = [...selectedItemsPreview];
+      try {
+        const { data: catalogRows } = await supabase
+          .from('hnm_ingredients')
+          .select('*');
+
+        const catalogMap = new Map();
+        (catalogRows || []).forEach((row) => {
+          const nameKey = String(row.material_name || row.name || row.ingredient_name || '')
+            .trim()
+            .toLowerCase();
+          const codeVal = String(
+            row.material_code || row.ingredient_code || row.code || row.sku || ''
+          ).trim();
+          const supVal = String(row.default_supplier || row.supplier_name || '').trim();
+          if (nameKey) {
+            catalogMap.set(nameKey, { code: codeVal, supplier: supVal });
+          }
+        });
+
+        enrichedItems = selectedItemsPreview.map((it, idx) => {
+          const key = String(it.material_name || '').trim().toLowerCase();
+          const matched = catalogMap.get(key);
+          const resolvedCode =
+            String(it.material_code || '').trim() ||
+            matched?.code ||
+            `NVL-${String(idx + 1).padStart(3, '0')}`;
+
+          return {
+            ...it,
+            material_code: resolvedCode,
+            supplier_name: matched?.supplier || it.supplier_name || 'Chưa phân NCC',
+          };
+        });
+      } catch {
+        enrichedItems = selectedItemsPreview.map((it, idx) => ({
+          ...it,
+          material_code:
+            String(it.material_code || '').trim() || `NVL-${String(idx + 1).padStart(3, '0')}`,
+        }));
+      }
+
       const payload = {
         usage_date: usageDate,
         delivery_time: deliveryTime,
@@ -556,8 +662,8 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
         dept_name: currentDept.label,
         requester_name: cleanRequester,
         menu_summary: cleanMenu,
-        items: selectedItemsPreview,
-        total_items_count: selectedItemsPreview.length,
+        items: enrichedItems,
+        total_items_count: enrichedItems.length,
         status: 'SUBMITTED',
         general_notes: generalNotes.trim(),
       };
@@ -607,6 +713,7 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
       const tgMsg =
         `*[PHIẾU ĐẶT HÀNG NVL • ${currentDept.label.toUpperCase()}]*\n` +
         `• *Ngày sử dụng:* ${usageDate.split('-').reverse().join('/')} · *Giờ giao:* ${deliveryTime}\n` +
+        `• *Số suất dự kiến:* Sáng ${sangQty} · Trưa ${truaQty} · Tối ${toiQty} (Tổng: *${totalPortions} suất*)\n` +
         `• *Người lập phiếu:* ${cleanRequester} · *Tổng:* ${selectedItemsPreview.length} mặt hàng\n` +
         `${previewLines}${moreLine}`;
 
@@ -620,12 +727,15 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
         toast.success('Đã gửi phiếu đặt hàng về hệ thống Thu mua!');
       }
 
+      setShiftCounts({ sang: '', trua: '', toi: '' });
       setPresetQuantities({});
       setPresetNotes({});
       setCustomItems([]);
       setGeneralNotes('');
       await fetchRequisitions();
-      setActiveTab('PURCHASING_SUMMARY');
+      if (isPurchasingView) {
+        setActiveTab('PURCHASING_SUMMARY');
+      }
     } catch (err) {
       toast.error('Lỗi gửi phiếu đặt hàng: ' + (err?.message || 'Không xác định'));
     } finally {
@@ -727,50 +837,55 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
               onChange={(e) => setUsageDate(e.target.value)}
               className="min-h-[36px] rounded-xl bg-slate-800 border border-slate-700 px-2.5 py-1 text-xs font-bold text-white"
             />
-            <button
-              type="button"
-              onClick={() => handleDownloadAndSyncExcel(true)}
-              disabled={syncingDriveAll}
-              className="min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              <span>{syncingDriveAll ? 'Đang đẩy Drive...' : 'Xuất Excel & Drive'}</span>
-            </button>
+            {isPurchasingView && (
+              <button
+                type="button"
+                onClick={() => handleDownloadAndSyncExcel(true)}
+                disabled={syncingDriveAll}
+                className="min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>{syncingDriveAll ? 'Đang đẩy Drive...' : 'Xuất Excel & Drive'}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       <main className="max-w-2xl mx-auto p-3.5 space-y-3.5">
-        {/* Thanh chuyển Tab */}
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('ORDER_FORM')}
-            className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
-              activeTab === 'ORDER_FORM'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <ShoppingCart className="h-4 w-4 text-teal-400" />
-            <span>1. Tổ bếp lập phiếu đặt hàng</span>
-          </button>
+        {/* Chỉ hiện thanh chuyển tab khi đang ở góc nhìn Kế toán Kho / Thu mua */}
+        {isPurchasingView && (
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('ORDER_FORM')}
+              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                activeTab === 'ORDER_FORM'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <ShoppingCart className="h-4 w-4 text-teal-400" />
+              <span>1. Lập phiếu đặt hàng</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('PURCHASING_SUMMARY')}
-            className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
-              activeTab === 'PURCHASING_SUMMARY'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <PackageCheck className="h-4 w-4 text-amber-400" />
-            <span>
-              2. Tổng hợp Thu mua ({requisitions.length} phiếu · {aggregatedForPurchasing.length} món)
-            </span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('PURCHASING_SUMMARY')}
+              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                activeTab === 'PURCHASING_SUMMARY'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <PackageCheck className="h-4 w-4 text-amber-400" />
+              <span>
+                2. Tổng hợp Thu mua ({requisitions.length} phiếu · {aggregatedForPurchasing.length}{' '}
+                món)
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* TAB 1: FORM TỔ BẾP ĐẶT HÀNG TRÊN ĐIỆN THOẠI */}
         {activeTab === 'ORDER_FORM' && (
@@ -862,8 +977,62 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
                   </select>
                 </label>
               </div>
-
+              <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-black uppercase text-teal-900">
+                    Số suất dự kiến theo ca *
+                  </span>
+                  <span className="rounded-lg bg-teal-600 px-2 py-0.5 text-[11px] font-black text-white">
+                    Tổng: {(Number(shiftCounts.sang) || 0) + (Number(shiftCounts.trua) || 0) + (Number(shiftCounts.toi) || 0)} suất
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="space-y-1">
+                    <span className="font-bold text-slate-700 flex items-center gap-1">
+                      <Sun className="h-3.5 w-3.5 text-amber-500" /> Ca Sáng
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      placeholder="0"
+                      value={shiftCounts.sang}
+                      onChange={(e) => setShiftCounts((prev) => ({ ...prev, sang: e.target.value }))}
+                      className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-slate-700 flex items-center gap-1">
+                      <Sun className="h-3.5 w-3.5 text-orange-600" /> Ca Trưa
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      placeholder="0"
+                      value={shiftCounts.trua}
+                      onChange={(e) => setShiftCounts((prev) => ({ ...prev, trua: e.target.value }))}
+                      className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-slate-700 flex items-center gap-1">
+                      <Moon className="h-3.5 w-3.5 text-indigo-600" /> Ca Tối
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      placeholder="0"
+                      value={shiftCounts.toi}
+                      onChange={(e) => setShiftCounts((prev) => ({ ...prev, toi: e.target.value }))}
+                      className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
+                    />
+                  </label>
+                </div>
+              </div>
               {/* Phần I: Tóm tắt thực đơn & số suất (Thu gọn mặc định để thao tác nhanh) */}
+
               <div className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
                 <button
                   type="button"
@@ -1141,7 +1310,7 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
         )}
 
         {/* TAB 2: TỔNG HỢP TỰ ĐỘNG CHO THU MUA & XUẤT EXCEL LÊN DRIVE */}
-        {activeTab === 'PURCHASING_SUMMARY' && (
+        {isPurchasingView && activeTab === 'PURCHASING_SUMMARY' && (
           <div className="space-y-3.5">
             {/* Bảng cộng gộp mặt hàng toàn bếp */}
             <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
@@ -1178,7 +1347,11 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
                     <div key={idx} className="p-3 flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-black text-slate-900">
-                          {idx + 1}. {row.material_name}
+                          {idx + 1}.{' '}
+                          <span className="font-mono text-indigo-700">
+                            [{row.material_code || `NVL-${String(idx + 1).padStart(3, '0')}`}]
+                          </span>{' '}
+                          {row.material_name}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {row.breakdown.join(' · ')}
@@ -1223,9 +1396,31 @@ export default function IngredientOrderMobileStandalone({ kioskSession }) {
                             </span>
                           </div>
                           <div className="text-xs text-slate-700 mt-1">
-                            Người lập: <strong>{req.requester_name}</strong> · Giờ giao:{' '}
-                            <strong>{req.delivery_time}</strong> · {items.length} mặt hàng
+                            Người lập: <strong>{req.requester_name}</strong> · Ngày dùng:{' '}
+                            <strong>
+                              {String(req.usage_date || usageDate).split('-').reverse().join('/')}
+                            </strong>{' '}
+                            · Giờ giao: <strong>{req.delivery_time}</strong> · {items.length} mặt hàng
+                            {req.created_at && (
+                              <span className="text-slate-500">
+                                {' '}
+                                · Gửi lúc{' '}
+                                {new Date(req.created_at).toLocaleTimeString('vi-VN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
                           </div>
+                          {Array.isArray(req.menu_summary) && req.menu_summary.length > 0 && (
+                            <div className="text-[11px] font-bold text-teal-800 mt-0.5">
+                              Số suất dự kiến:{' '}
+                              {req.menu_summary
+                                .filter((m) => Number(m.portions) > 0)
+                                .map((m) => `${m.session}: ${m.portions}`)
+                                .join(' · ')}
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1 text-[10px] font-bold shrink-0">
