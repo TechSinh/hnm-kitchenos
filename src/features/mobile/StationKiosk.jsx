@@ -29,7 +29,6 @@ const IngredientOrderMobileStandalone = lazy(() =>
   import('../kitchen/IngredientOrderMobileStandalone')
 );
 
-// Danh bạ Họ và tên thật theo từng thẻ trạm (Cập nhật đúng họ tên đầy đủ của nhân sự thực tế)
 const STATION_STAFF_DIRECTORY = {
   MGT_DOI_SOAT_THUC_AN_THUA: ['Nguyễn Thị Oanh', 'Tổ Quản Lý Ca 1', 'Tổ Quản Lý Ca 2'],
   MGT_DAT_HANG_NVL: ['Kế Toán Kho - Thu Mua'],
@@ -49,7 +48,6 @@ const STATION_STAFF_DIRECTORY = {
   OP_TO_GIAO_NHAN: ['Tổ trưởng Giao nhận', 'Nhân viên Giao nhận 1', 'Nhân viên Giao nhận 2'],
 };
 
-// Nhóm 1: Khối Kiểm soát, Kế toán & Tổ Quản lý (Đưa lên đầu & tạo điểm nhấn)
 const MANAGEMENT_STATIONS = [
   {
     cardKey: 'MGT_DOI_SOAT_THUC_AN_THUA',
@@ -59,7 +57,7 @@ const MANAGEMENT_STATIONS = [
     badge: 'KIỂM SOÁT 5 MỤC',
     icon: Crown,
     color: 'bg-amber-500 text-slate-950',
-    idleTimeoutMs: 5 * 60 * 1000, // Tự khóa sau 5 phút rảnh
+    idleTimeoutMs: 5 * 60 * 1000,
   },
   {
     cardKey: 'MGT_DAT_HANG_NVL',
@@ -69,11 +67,10 @@ const MANAGEMENT_STATIONS = [
     badge: 'KẾ TOÁN KHO',
     icon: PackageSearch,
     color: 'bg-indigo-600 text-white',
-    idleTimeoutMs: 5 * 60 * 1000, // Tự khóa sau 5 phút rảnh
+    idleTimeoutMs: 5 * 60 * 1000,
   },
 ];
 
-// Nhóm 2: Khối Tổ Bếp & Trạm Sản xuất trực tiếp
 const OPERATION_STATIONS = [
   {
     cardKey: 'OP_DAT_HANG_NVL',
@@ -157,6 +154,23 @@ const ALL_SWITCHABLE_TABS = [
   },
 ];
 
+const WAREHOUSE_ACCOUNTANT_TABS = [
+  {
+    key: 'PURCHASING_SUMMARY',
+    shortLabel: '1. Tổng hợp Thu mua',
+    subTab: 'PURCHASING_SUMMARY',
+    module: 'INGREDIENT_ORDER',
+    folder: 'Đặt hàng Nguyên vật liệu các tổ',
+  },
+  {
+    key: 'ORDER_FORM',
+    shortLabel: '2. Lập phiếu đặt hàng',
+    subTab: 'ORDER_FORM',
+    module: 'INGREDIENT_ORDER',
+    folder: 'Đặt hàng Nguyên vật liệu các tổ',
+  },
+];
+
 const STORAGE_KEY = 'hnm_kiosk_session_v2';
 
 export default function StationKiosk() {
@@ -188,7 +202,6 @@ export default function StationKiosk() {
     [selectedCardKey]
   );
 
-  // Hỗ trợ ghim trạm cố định qua URL: /kiosk?station=TRAM_NU_HANG hoặc /kiosk?station=BEP_BENH_LY
   useEffect(() => {
     if (session) return;
     try {
@@ -209,7 +222,7 @@ export default function StationKiosk() {
         setAuthModalOpen(true);
       }
     } catch {
-      // Bỏ qua nếu URLSearchParams không khả dụng
+      // ignore
     }
   }, [session]);
 
@@ -233,7 +246,6 @@ export default function StationKiosk() {
     }
   }, []);
 
-  // Tự động khóa phiên khi người dùng không thao tác trong khoảng thời gian quy định
   useEffect(() => {
     if (!session) return;
     const timeoutMs = session.idle_timeout_ms || 15 * 60 * 1000;
@@ -314,8 +326,6 @@ export default function StationKiosk() {
       const isWarehouseAccountant =
         selectedCardKey === 'MGT_DAT_HANG_NVL' || selectedStation === 'KE_TOAN_KHO';
       const isFullSupervisor = selectedStation === 'DOI_SOAT_THUC_AN_THUA';
-
-      // Nếu hàm RPC trả về tên thật gắn cứng với PIN cá nhân (bound_actor_name) thì ưu tiên khóa theo tên đó
       const verifiedActorName = (data.bound_actor_name || cleanActor).trim();
 
       const resolvedModule = isFullSupervisor
@@ -340,6 +350,7 @@ export default function StationKiosk() {
         drive_folder_name: data.drive_folder_name || activeStationMeta.label,
         allowed_module: resolvedModule,
         is_supervisor: isFullSupervisor,
+        is_warehouse_accountant: isWarehouseAccountant,
         supervisor_role: isFullSupervisor
           ? data.supervisor_role || 'Kế toán / TQL'
           : isWarehouseAccountant
@@ -368,7 +379,6 @@ export default function StationKiosk() {
     }
   };
 
-  // Chuyển nhanh giữa 5 mục kiểm soát dành riêng cho Kế toán / TQL mà không cần nhập lại PIN
   const handleSupervisorSwitchTab = (tab) => {
     if (!session?.is_supervisor) return;
     const updated = {
@@ -390,6 +400,18 @@ export default function StationKiosk() {
     setSession(updated);
   };
 
+  const handleWarehouseSwitchTab = (tab) => {
+    if (!session) return;
+    const updated = {
+      ...session,
+      allowed_module: tab.module,
+      drive_folder_name: tab.folder,
+      default_sub_tab: tab.subTab,
+    };
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    setSession(updated);
+  };
+
   if (!session) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-center p-3.5 sm:p-5">
@@ -404,7 +426,6 @@ export default function StationKiosk() {
             </p>
           </div>
 
-          {/* KHỐI 1: KẾ TOÁN / TQL & KẾ TOÁN KHO */}
           <div className="rounded-2xl bg-gradient-to-b from-amber-500/15 to-slate-900/90 border border-amber-500/40 p-3 space-y-2.5">
             <div className="flex items-center justify-between px-1">
               <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
@@ -445,7 +466,6 @@ export default function StationKiosk() {
             })}
           </div>
 
-          {/* KHỐI 2: CÁC TỔ BẾP & TRẠM SẢN XUẤT TRỰC TIẾP */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300 px-1">
               Khối Tổ bếp &amp; Trạm vận hành trực tiếp
@@ -480,7 +500,6 @@ export default function StationKiosk() {
           </div>
         </div>
 
-        {/* HỘP THOẠI XÁC THỰC BẬT LÊN NGAY KHI CHỌN TRẠM (THAO TÁC 1 TAY, KHÔNG CUỘN TRANG) */}
         {authModalOpen && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
             <div className="w-full max-w-md bg-slate-900 border-t-2 sm:border-2 border-amber-400/70 rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-4">
@@ -509,7 +528,6 @@ export default function StationKiosk() {
               </div>
 
               <form onSubmit={handleLogin} className="space-y-4">
-                {/* BƯỚC 1: CHỌN HỌ TÊN THẬT THEO TRẠM (1 CHẠM) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-bold text-slate-200 uppercase flex items-center gap-1.5">
@@ -563,7 +581,6 @@ export default function StationKiosk() {
                   )}
                 </div>
 
-                {/* BƯỚC 2: NHẬP MÃ PIN 6 SỐ */}
                 <div className="space-y-1.5">
                   <label className="block text-[11px] font-bold text-slate-200 uppercase">
                     2. Nhập mã PIN (4–6 số) *
@@ -605,6 +622,12 @@ export default function StationKiosk() {
     );
   }
 
+  const isWarehouseAccountantRole = Boolean(
+    !session.is_supervisor &&
+      (session.is_warehouse_accountant || session.station_code === 'KE_TOAN_KHO')
+  );
+  const isPurchasingRole = Boolean(session.is_supervisor || isWarehouseAccountantRole);
+
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
       <div className="bg-slate-900 text-white px-3 py-2 sticky top-0 z-50 shadow-md border-b border-slate-800 space-y-2">
@@ -620,6 +643,11 @@ export default function StationKiosk() {
                   {session.supervisor_role} · 5 MỤC KIỂM SOÁT
                 </span>
               )}
+              {isWarehouseAccountantRole && (
+                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-400 text-slate-950 text-[10px] font-black">
+                  KẾ TOÁN KHO
+                </span>
+              )}
             </div>
           </div>
 
@@ -632,7 +660,6 @@ export default function StationKiosk() {
           </button>
         </div>
 
-        {/* Thanh chuyển nhanh 5 mục kiểm soát dành riêng cho Kế toán / TQL */}
         {session.is_supervisor && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {ALL_SWITCHABLE_TABS.map((t) => {
@@ -645,6 +672,28 @@ export default function StationKiosk() {
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap transition ${
                     active
                       ? 'bg-amber-400 text-slate-950'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {t.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {isWarehouseAccountantRole && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {WAREHOUSE_ACCOUNTANT_TABS.map((t) => {
+              const active = (session.default_sub_tab || 'PURCHASING_SUMMARY') === t.subTab;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => handleWarehouseSwitchTab(t)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap transition ${
+                    active
+                      ? 'bg-indigo-400 text-slate-950'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                   }`}
                 >
@@ -667,7 +716,7 @@ export default function StationKiosk() {
           {session.allowed_module === 'INGREDIENT_ORDER' && (
             <IngredientOrderMobileStandalone
               kioskSession={session}
-              isSupervisorView={Boolean(session.is_supervisor)}
+              isSupervisorView={isPurchasingRole}
             />
           )}
           {session.allowed_module === 'QA_COUNTER' && (

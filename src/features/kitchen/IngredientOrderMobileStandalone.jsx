@@ -26,7 +26,6 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 
-// 8 Tổ / Bộ phận đặt hàng theo thực tế Hoàng Nhật Minh
 const DEPARTMENT_OPTIONS = [
   { code: 'BEP_TO', label: 'Bếp To (Bếp chính)', defaultTime: '05:30' },
   { code: 'BEP_PHU', label: 'Bếp Phụ', defaultTime: '05:30' },
@@ -48,7 +47,6 @@ const MEAL_SESSION_OPTIONS = [
 
 const UNIT_OPTIONS = ['kg', 'gói', 'lít', 'chai', 'quả', 'thùng', 'hộp', 'túi', 'mớ', 'con'];
 
-// Danh mục nguyên liệu chuẩn hóa theo từng tổ (Mã NVL tạm để trống '' để cập nhật sau)
 const PRESET_ITEMS_BY_DEPT = {
   BEP_TO: [
     { material_code: '', material_name: 'Thịt lợn ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
@@ -184,7 +182,25 @@ const sanitizeSheetName = (name) =>
     .trim()
     .slice(0, 31) || 'Sheet';
 
-// Tạo workbook Excel chuẩn Mẫu số 01 - YCMH/HNM
+const extractCatalogMeta = (row) => {
+  const nameKey = String(row.item_name || '').trim().toLowerCase();
+  const codeVal = String(row.ingredient_id || '').trim();
+  const supVal = String(row.supplier_name || '').trim();
+  const stockQty = Number(row.stock_quantity) > 0 ? roundQty(Number(row.stock_quantity)) : 0;
+  const minStockQty = Number(row.min_stock_level) > 0 ? roundQty(Number(row.min_stock_level)) : 0;
+  const unitPrice = Number(row.standard_price) > 0 ? Number(row.standard_price) : 0;
+
+  return {
+    nameKey,
+    code: codeVal,
+    supplier: supVal,
+    stockQty,
+    minStockQty,
+    unitPrice,
+    isActive: row.is_active !== false,
+  };
+};
+
 const buildRequisitionWorkbook = (requisitions, usageDate) => {
   const wb = XLSX.utils.book_new();
   const formattedDate = String(usageDate || '').split('-').reverse().join('/');
@@ -214,8 +230,11 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
 
       if (existing) {
         existing.requested_qty = roundQty(existing.requested_qty + reqQty);
-        existing.stock_qty = roundQty(existing.stock_qty + stockQty);
+        existing.stock_qty = Math.max(existing.stock_qty, roundQty(stockQty));
         existing.approved_qty = roundQty(existing.approved_qty + appQty);
+        if (!existing.unit_price && Number(it.unit_price) > 0) {
+          existing.unit_price = Number(it.unit_price);
+        }
         if (!existing.depts.includes(req.dept_name)) {
           existing.depts.push(req.dept_name);
         }
@@ -316,14 +335,15 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
     { wch: 20 },
     { wch: 13 },
     { wch: 10 },
-    { wch: 18 },
+    { wch: 22 },
+    { wch: 16 },
     { wch: 6 },
     { wch: 16 },
     { wch: 30 },
     { wch: 8 },
-    { wch: 16 },
-    { wch: 14 },
     { wch: 18 },
+    { wch: 16 },
+    { wch: 20 },
     { wch: 22 },
     { wch: 24 },
   ];
@@ -363,7 +383,6 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
   return wb;
 };
 
-// Đẩy file Excel lên 2 Google Drive qua Edge Function upload-drive-evidence
 const syncExcelWorkbookToTwoDrives = async ({
   wb,
   fileName,
@@ -425,7 +444,7 @@ export default function IngredientOrderMobileStandalone({
 
   const initialActorName = kioskSession?.actor_name || '';
   const [activeTab, setActiveTab] = useState(() =>
-    isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM'
+    kioskSession?.default_sub_tab || (isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM')
   );
   const [usageDate, setUsageDate] = useState(() => tomorrowIso());
   const [deptCode, setDeptCode] = useState('BEP_PHU');
@@ -440,16 +459,15 @@ export default function IngredientOrderMobileStandalone({
   const [generalNotes, setGeneralNotes] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
 
-  // Phần I: Tóm tắt thực đơn & số suất (tùy chọn nhập nhanh)
   const [showMenuSection, setShowMenuSection] = useState(false);
   const [menuRows, setMenuRows] = useState([{ session: 'Sáng', dish_name: '', portions: '' }]);
 
-  // Phần II: Số lượng đặt hàng + cờ isManualOverride (manualOverrides[idx] = true khi tổ trưởng nhập/sửa tay)
+  const [catalogMap, setCatalogMap] = useState(() => new Map());
+
   const [presetQuantities, setPresetQuantities] = useState({});
   const [manualOverrides, setManualOverrides] = useState({});
   const [presetNotes, setPresetNotes] = useState({});
 
-  // Các dòng phát sinh ngoài danh mục có sẵn
   const [customItems, setCustomItems] = useState([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -459,15 +477,63 @@ export default function IngredientOrderMobileStandalone({
   const [syncingDriveAll, setSyncingDriveAll] = useState(false);
 
   useEffect(() => {
-    setActiveTab(isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM');
-  }, [isPurchasingView]);
+    if (kioskSession?.default_sub_tab) {
+      setActiveTab(kioskSession.default_sub_tab);
+    } else if (isPurchasingView) {
+      setActiveTab('PURCHASING_SUMMARY');
+    } else {
+      setActiveTab('ORDER_FORM');
+    }
+  }, [isPurchasingView, kioskSession?.default_sub_tab]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('hnm_ingredients')
+          .select(
+            'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
+          )
+          .neq('is_active', false);
+        if (error || !active) return;
+        const nextMap = new Map();
+        (data || []).forEach((row) => {
+          const meta = extractCatalogMeta(row);
+          if (meta.nameKey && meta.isActive) {
+            nextMap.set(meta.nameKey, meta);
+          }
+        });
+        setCatalogMap(nextMap);
+      } catch {
+        // giữ map rỗng nếu lỗi mạng
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentDept = useMemo(
     () => DEPARTMENT_OPTIONS.find((d) => d.code === deptCode) || DEPARTMENT_OPTIONS[0],
     [deptCode]
   );
 
-  const presetList = useMemo(() => PRESET_ITEMS_BY_DEPT[deptCode] || [], [deptCode]);
+  const presetList = useMemo(() => {
+    const baseList = PRESET_ITEMS_BY_DEPT[deptCode] || [];
+    return baseList.map((item) => {
+      const nameKey = String(item.material_name || '').trim().toLowerCase();
+      const dbMeta = catalogMap.get(nameKey);
+      return {
+        ...item,
+        material_code: item.material_code || dbMeta?.code || '',
+        default_supplier: dbMeta?.supplier || item.default_supplier || '',
+        stock_qty: dbMeta?.stockQty || 0,
+        min_stock_qty: dbMeta?.minStockQty || 0,
+        unit_price: dbMeta?.unitPrice || 0,
+      };
+    });
+  }, [deptCode, catalogMap]);
 
   const totalShiftPortions = useMemo(
     () =>
@@ -477,7 +543,6 @@ export default function IngredientOrderMobileStandalone({
     [shiftCounts]
   );
 
-  // Tải danh sách phiếu theo ngày đang chọn
   const fetchRequisitions = useCallback(async () => {
     setLoadingList(true);
     try {
@@ -499,7 +564,6 @@ export default function IngredientOrderMobileStandalone({
     fetchRequisitions();
   }, [fetchRequisitions]);
 
-  // Tải lịch sử đặt gần nhất của đúng tổ để làm nguồn ước tính gợi ý khi chưa có qtyPerPortion
   const fetchDeptHistory = useCallback(async () => {
     try {
       const { data, error } = await supabase
@@ -519,7 +583,6 @@ export default function IngredientOrderMobileStandalone({
     fetchDeptHistory();
   }, [fetchDeptHistory]);
 
-  // Map số lượng từ phiếu gần nhất của tổ hiện tại
   const latestDeptOrderMap = useMemo(() => {
     const map = new Map();
     const latestReq = deptHistoryRequisitions[0];
@@ -534,21 +597,13 @@ export default function IngredientOrderMobileStandalone({
     return map;
   }, [deptHistoryRequisitions]);
 
-  // Tính ước tính cho từng dòng: ưu tiên qtyPerPortion * totalShiftPortions nếu có; nếu không có thì lấy lần đặt gần nhất của cùng tổ
   const estimatedInfoByIdx = useMemo(() => {
     const info = {};
     presetList.forEach((item, idx) => {
-      const rate = Number(item.qtyPerPortion) || 0;
       const key = normalizeItemKey(item.material_name, item.unit);
       const historyQty = latestDeptOrderMap.get(key) || 0;
 
-      if (rate > 0 && totalShiftPortions > 0) {
-        info[idx] = {
-          qty: roundQty(rate * totalShiftPortions),
-          source: 'PORTION_RATE',
-          sourceLabel: 'Theo định mức suất',
-        };
-      } else if (historyQty > 0) {
+      if (historyQty > 0) {
         info[idx] = {
           qty: historyQty,
           source: 'LAST_DEPT_ORDER',
@@ -563,38 +618,13 @@ export default function IngredientOrderMobileStandalone({
       }
     });
     return info;
-  }, [presetList, totalShiftPortions, latestDeptOrderMap]);
+  }, [presetList, latestDeptOrderMap]);
 
   const manualOverrideCount = useMemo(
     () => Object.values(manualOverrides).filter(Boolean).length,
     [manualOverrides]
   );
 
-  // Khi đổi số suất: chỉ cập nhật các dòng có qtyPerPortion > 0 và CHƯA bật cờ isManualOverride
-  const handleShiftCountChange = (field, rawValue) => {
-    setShiftCounts((prev) => {
-      const next = { ...prev, [field]: rawValue };
-      const nextTotal =
-        (Number(next.sang) || 0) + (Number(next.trua) || 0) + (Number(next.toi) || 0);
-
-      setPresetQuantities((prevQty) => {
-        const updatedQty = { ...prevQty };
-        presetList.forEach((item, idx) => {
-          if (manualOverrides[idx]) return;
-          const rate = Number(item.qtyPerPortion) || 0;
-          if (rate > 0) {
-            const est = nextTotal > 0 ? roundQty(rate * nextTotal) : 0;
-            updatedQty[idx] = est > 0 ? String(est) : '';
-          }
-        });
-        return updatedQty;
-      });
-
-      return next;
-    });
-  };
-
-  // Nhập tay số lượng tại từng dòng -> bật cờ isManualOverride
   const handlePresetQtyChange = (idx, value) => {
     setPresetQuantities((prev) => ({
       ...prev,
@@ -606,7 +636,6 @@ export default function IngredientOrderMobileStandalone({
     }));
   };
 
-  // Bỏ cờ sửa tay của 1 dòng để trả về ước tính hiện tại
   const handleResetLineOverride = (idx) => {
     setManualOverrides((prev) => ({
       ...prev,
@@ -619,12 +648,11 @@ export default function IngredientOrderMobileStandalone({
     }));
   };
 
-  // Áp dụng ước tính cho các dòng chưa sửa tay; giữ nguyên các dòng có cờ isManualOverride
   const handleApplyAllEstimates = () => {
     const hasAnyEstimate = Object.values(estimatedInfoByIdx).some((e) => Number(e?.qty) > 0);
     if (!hasAnyEstimate) {
       toast.info(
-        'Chưa có định mức theo suất hoặc lịch sử đặt gần nhất cho tổ này. Anh có thể nhập tay trực tiếp vào từng dòng.'
+        'Chưa có lịch sử đặt gần nhất cho tổ này. Anh có thể nhập tay trực tiếp vào từng dòng.'
       );
       return;
     }
@@ -690,14 +718,15 @@ export default function IngredientOrderMobileStandalone({
       const raw = String(presetQuantities[idx] || '').replace(',', '.');
       const qty = roundQty(Number(raw));
       if (qty > 0) {
+        const stockVal = Number(item.stock_qty) || 0;
         picked.push({
           material_code: item.material_code || '',
           material_name: item.material_name,
           unit: item.unit,
           requested_qty: qty,
-          stock_qty: 0,
+          stock_qty: stockVal,
           approved_qty: qty,
-          unit_price: '',
+          unit_price: item.unit_price || '',
           supplier_name: item.default_supplier || '',
           note: String(presetNotes[idx] || '').trim(),
           is_custom: false,
@@ -710,15 +739,17 @@ export default function IngredientOrderMobileStandalone({
       const name = String(c.material_name || '').trim();
       const qty = roundQty(Number(String(c.requested_qty || '').replace(',', '.')));
       if (name && qty > 0) {
+        const dbMeta = catalogMap.get(name.toLowerCase());
+        const stockVal = dbMeta?.stockQty || 0;
         picked.push({
-          material_code: '',
+          material_code: dbMeta?.code || '',
           material_name: name,
           unit: c.unit || 'kg',
           requested_qty: qty,
-          stock_qty: 0,
+          stock_qty: stockVal,
           approved_qty: qty,
-          unit_price: '',
-          supplier_name: String(c.supplier_name || '').trim(),
+          unit_price: dbMeta?.unitPrice || '',
+          supplier_name: dbMeta?.supplier || String(c.supplier_name || '').trim(),
           note: String(c.note || '').trim(),
           is_custom: true,
           is_manual_override: true,
@@ -727,7 +758,7 @@ export default function IngredientOrderMobileStandalone({
     });
 
     return picked;
-  }, [presetList, presetQuantities, presetNotes, customItems, manualOverrides]);
+  }, [presetList, presetQuantities, presetNotes, customItems, manualOverrides, catalogMap]);
 
   const handleAddCustomRow = () => {
     setCustomItems((prev) => [
@@ -761,7 +792,7 @@ export default function IngredientOrderMobileStandalone({
 
     if (totalPortions <= 0) {
       toast.warning(
-        'Vui lòng nhập số suất dự kiến (Ca Sáng / Trưa / Tối) để Kế toán Kho đối chiếu định mức.'
+        'Vui lòng nhập số suất dự kiến (Ca Sáng / Trưa / Tối) để Kế toán Kho đối chiếu.'
       );
       return;
     }
@@ -792,33 +823,35 @@ export default function IngredientOrderMobileStandalone({
     try {
       let enrichedItems = [...selectedItemsPreview];
       try {
-        const { data: catalogRows } = await supabase.from('hnm_ingredients').select('*');
+        const { data: catalogRows } = await supabase
+          .from('hnm_ingredients')
+          .select(
+            'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
+          )
+          .neq('is_active', false);
 
-        const catalogMap = new Map();
+        const liveCatalogMap = new Map();
         (catalogRows || []).forEach((row) => {
-          const nameKey = String(row.material_name || row.name || row.ingredient_name || '')
-            .trim()
-            .toLowerCase();
-          const codeVal = String(
-            row.material_code || row.ingredient_code || row.code || row.sku || ''
-          ).trim();
-          const supVal = String(row.default_supplier || row.supplier_name || '').trim();
-          if (nameKey) {
-            catalogMap.set(nameKey, { code: codeVal, supplier: supVal });
+          const meta = extractCatalogMeta(row);
+          if (meta.nameKey && meta.isActive) {
+            liveCatalogMap.set(meta.nameKey, meta);
           }
         });
 
         enrichedItems = selectedItemsPreview.map((it, idx) => {
           const key = String(it.material_name || '').trim().toLowerCase();
-          const matched = catalogMap.get(key);
+          const matched = liveCatalogMap.get(key);
           const resolvedCode =
             String(it.material_code || '').trim() ||
             matched?.code ||
             `NVL-${String(idx + 1).padStart(3, '0')}`;
+          const stockVal = matched?.stockQty ?? Number(it.stock_qty) ?? 0;
 
           return {
             ...it,
             material_code: resolvedCode,
+            stock_qty: stockVal,
+            unit_price: matched?.unitPrice || it.unit_price || '',
             supplier_name: matched?.supplier || it.supplier_name || 'Chưa phân NCC',
           };
         });
@@ -926,23 +959,35 @@ export default function IngredientOrderMobileStandalone({
       items.forEach((it) => {
         const key = normalizeItemKey(it.material_name, it.unit);
         const qty = Number(it.requested_qty) || 0;
+        const dbMeta = catalogMap.get(String(it.material_name || '').trim().toLowerCase());
+        const stockQty = Math.max(Number(it.stock_qty) || 0, Number(dbMeta?.stockQty) || 0);
         const curr = map.get(key);
         if (curr) {
           curr.total_qty = roundQty(curr.total_qty + qty);
+          curr.stock_qty = Math.max(curr.stock_qty, roundQty(stockQty));
           curr.breakdown.push(`${req.dept_name}: ${qty} ${it.unit}`);
         } else {
           map.set(key, {
-            material_code: it.material_code || '',
+            material_code: it.material_code || dbMeta?.code || '',
             material_name: it.material_name,
             unit: it.unit,
             total_qty: roundQty(qty),
-            supplier_name: it.supplier_name || 'Chưa phân NCC',
+            stock_qty: roundQty(stockQty),
+            supplier_name: it.supplier_name || dbMeta?.supplier || 'Chưa phân NCC',
             breakdown: [`${req.dept_name}: ${qty} ${it.unit}`],
           });
         }
       });
     });
     return Array.from(map.values());
+  }, [requisitions, catalogMap]);
+
+  const deptSubmissionStatus = useMemo(() => {
+    const submittedSet = new Set(requisitions.map((r) => r.dept_code));
+    return DEPARTMENT_OPTIONS.map((d) => ({
+      ...d,
+      submitted: submittedSet.has(d.code),
+    }));
   }, [requisitions]);
 
   const handleDownloadAndSyncExcel = async (alsoSyncDrive = false) => {
@@ -1064,7 +1109,7 @@ export default function IngredientOrderMobileStandalone({
                   Thông tin phiếu yêu cầu nhập mua
                 </span>
                 <span className="text-[11px] font-bold text-slate-500">
-                  Mã NVL: Tạm để trống
+                  Mã NVL: Khớp hnm_ingredients
                 </span>
               </div>
 
@@ -1169,7 +1214,9 @@ export default function IngredientOrderMobileStandalone({
                       min={0}
                       placeholder="0"
                       value={shiftCounts.sang}
-                      onChange={(e) => handleShiftCountChange('sang', e.target.value)}
+                      onChange={(e) =>
+                        setShiftCounts((prev) => ({ ...prev, sang: e.target.value }))
+                      }
                       className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
                     />
                   </label>
@@ -1183,7 +1230,9 @@ export default function IngredientOrderMobileStandalone({
                       min={0}
                       placeholder="0"
                       value={shiftCounts.trua}
-                      onChange={(e) => handleShiftCountChange('trua', e.target.value)}
+                      onChange={(e) =>
+                        setShiftCounts((prev) => ({ ...prev, trua: e.target.value }))
+                      }
                       className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
                     />
                   </label>
@@ -1197,7 +1246,9 @@ export default function IngredientOrderMobileStandalone({
                       min={0}
                       placeholder="0"
                       value={shiftCounts.toi}
-                      onChange={(e) => handleShiftCountChange('toi', e.target.value)}
+                      onChange={(e) =>
+                        setShiftCounts((prev) => ({ ...prev, toi: e.target.value }))
+                      }
                       className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
                     />
                   </label>
@@ -1287,7 +1338,7 @@ export default function IngredientOrderMobileStandalone({
                     Phần II · Danh mục {currentDept.label} ({presetList.length} mục sẵn)
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Nhập trực tiếp số lượng cần đặt (mục để trống sẽ không gửi). Dòng sửa tay sẽ giữ nguyên khi đổi số suất hoặc áp dụng ước tính.
+                    Nhập trực tiếp số lượng cần đặt (mục để trống sẽ không gửi). Dòng sửa tay sẽ giữ nguyên khi áp dụng ước tính.
                   </p>
                 </div>
 
@@ -1359,6 +1410,9 @@ export default function IngredientOrderMobileStandalone({
                           <div className="text-[11px] text-slate-500">
                             ĐVT: <strong className="text-slate-700">{item.unit}</strong> ·{' '}
                             {item.default_supplier}
+                            {Number(item.stock_qty) > 0
+                              ? ` · Tồn kho: ${item.stock_qty} ${item.unit}`
+                              : ''}
                             {estInfo.qty > 0
                               ? ` · Gợi ý (${estInfo.sourceLabel}): ${estInfo.qty} ${item.unit}`
                               : ''}
@@ -1509,6 +1563,36 @@ export default function IngredientOrderMobileStandalone({
 
         {isPurchasingView && activeTab === 'PURCHASING_SUMMARY' && (
           <div className="space-y-3.5">
+            <section className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-black text-slate-900">
+                    Tiến độ gửi phiếu theo tổ ngày {usageDate.split('-').reverse().join('/')}
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Đã gửi:{' '}
+                    <strong>{deptSubmissionStatus.filter((d) => d.submitted).length}</strong> /{' '}
+                    {deptSubmissionStatus.length} tổ
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {deptSubmissionStatus.map((d) => (
+                  <span
+                    key={d.code}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                      d.submitted
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-amber-50 text-amber-900 border-amber-200'
+                    }`}
+                  >
+                    {d.label}: {d.submitted ? 'Đã gửi' : 'Chưa gửi'}
+                  </span>
+                ))}
+              </div>
+            </section>
+
             <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1551,6 +1635,7 @@ export default function IngredientOrderMobileStandalone({
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {row.breakdown.join(' · ')}
+                          {row.stock_qty > 0 ? ` · Tồn kho: ${row.stock_qty} ${row.unit}` : ''}
                         </div>
                         <div className="text-[10px] font-bold text-indigo-700 mt-0.5">
                           {row.supplier_name}

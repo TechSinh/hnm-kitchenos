@@ -55,10 +55,18 @@ const CATEGORY_LABELS = {
 
 const inferStreamFromRow = (item) => {
   const noteStr = String(item?.notes || '');
-  if (noteStr.includes('Loại 2') || String(item?.floor_code || '').includes('VEG')) {
+  if (
+    noteStr.includes('Loại 2') ||
+    noteStr.includes('[LUỒNG: Loại 2') ||
+    String(item?.floor_code || '').includes('VEG')
+  ) {
     return 'TYPE_2_VEGETARIAN';
   }
-  if (noteStr.includes('Loại 3') || String(item?.floor_code || '').startsWith('WARD')) {
+  if (
+    noteStr.includes('Loại 3') ||
+    noteStr.includes('[LUỒNG: Loại 3') ||
+    String(item?.floor_code || '').startsWith('WARD')
+  ) {
     return 'TYPE_3_THERAPEUTIC';
   }
   return 'TYPE_1_CANTEEN';
@@ -78,6 +86,19 @@ const extractStoragePath = (urlStr) => {
   } catch {
     return '';
   }
+};
+
+const getReviewerDisplay = (item) => {
+  const name =
+    item?.reviewed_by ||
+    item?.approved_by ||
+    item?.verified_by ||
+    item?.approver_name ||
+    '';
+  const roleTag = item?.approver_role
+    ? ` (${item.approver_role === 'KE_TOAN' ? 'Kế toán' : item.approver_role})`
+    : '';
+  return name ? `${name}${roleTag}` : '';
 };
 
 export default function LeftoverMealsTracker({ kioskSession = null }) {
@@ -159,7 +180,8 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
       return (
         String(item.reported_by || '').toLowerCase().includes(kw) ||
         String(item.notes || '').toLowerCase().includes(kw) ||
-        String(item.floor_code || '').toLowerCase().includes(kw)
+        String(item.floor_code || '').toLowerCase().includes(kw) ||
+        String(getReviewerDisplay(item)).toLowerCase().includes(kw)
       );
     });
   }, [records, streamFilter, sessionFilter, statusFilter, searchTerm]);
@@ -185,8 +207,10 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
   }, [filteredRecords]);
 
   const [approveModalItem, setApproveModalItem] = useState(null);
-  const [approverRole, setApproverRole] = useState('KE_TOAN');
-  const [approverName, setApproverName] = useState('');
+  const [approverRole, setApproverRole] = useState(() =>
+    userRole === ROLES.MANAGER ? 'TQL' : 'KE_TOAN'
+  );
+  const [approverName, setApproverName] = useState(() => kioskSession?.actor_name || '');
   const [approverPin, setApproverPin] = useState('');
   const [approvingPin, setApprovingPin] = useState(false);
 
@@ -197,6 +221,9 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
     }
     setApproveModalItem(item);
     setApproverPin('');
+    if (kioskSession?.actor_name && !approverName) {
+      setApproverName(kioskSession.actor_name);
+    }
   };
 
   const handleConfirmApproveWithPin = async (e) => {
@@ -293,14 +320,39 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
         'Khối lượng thực dư (kg)': Number(item.weight_kg || 0),
         'Người báo cáo': item.reported_by || '',
         'Trạng thái': item.status === 'REVIEWED' ? 'Đã xác nhận' : 'Chờ xác nhận',
+        'Người duyệt': getReviewerDisplay(item),
         'Chi tiết / Ghi chú': String(item.notes || '').replace(/\s*\[ẢNH_PHỤ:[^\]]+\]/g, ''),
       }));
 
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const streamSummaryMap = new Map();
+      filteredRecords.forEach((item) => {
+        const st = inferStreamFromRow(item);
+        const label = STREAM_LABELS[st] || st;
+        const w = Number(item.weight_kg || 0);
+        const curr = streamSummaryMap.get(label) || {
+          'Nhóm luồng': label,
+          'Số phiếu': 0,
+          'Đã duyệt': 0,
+          'Chờ duyệt': 0,
+          'Tổng khối lượng (kg)': 0,
+        };
+        curr['Số phiếu'] += 1;
+        if (item.status === 'REVIEWED') {
+          curr['Đã duyệt'] += 1;
+        } else {
+          curr['Chờ duyệt'] += 1;
+        }
+        curr['Tổng khối lượng (kg)'] = roundToTenth(curr['Tổng khối lượng (kg)'] + w);
+        streamSummaryMap.set(label, curr);
+      });
+
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'ThucAnThua');
+      const wsDetail = XLSX.utils.json_to_sheet(rows);
+      const wsSummary = XLSX.utils.json_to_sheet(Array.from(streamSummaryMap.values()));
+      XLSX.utils.book_append_sheet(wb, wsSummary, 'TongHop_TheoLuong');
+      XLSX.utils.book_append_sheet(wb, wsDetail, 'ThucAnThua');
       XLSX.writeFile(wb, `Doi_Soat_Thuc_An_Thua_${fromDate}_den_${toDate}.xlsx`);
-      toast.success('Đã xuất file Excel đối soát!');
+      toast.success('Đã xuất file Excel đối soát (gồm Tổng hợp theo luồng & Chi tiết)!');
     } catch (err) {
       toast.error('Lỗi xuất Excel: ' + (err?.message || 'Không xác định'));
     }
@@ -426,13 +478,13 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Tìm người cân, tên món, khoa..."
+            placeholder="Tìm người cân, tên món, khoa, người duyệt..."
             className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
       </div>
 
-      {/* MOBILE CARD VIEW (Dành cho Bếp trưởng xem nhanh trên điện thoại) */}
+      {/* MOBILE CARD VIEW */}
       <div className="md:hidden space-y-3">
         {loading ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
@@ -454,6 +506,7 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
                   .map((s) => s.trim())
                   .filter(Boolean)
               : [];
+            const reviewerLabel = getReviewerDisplay(item);
 
             return (
               <div
@@ -527,6 +580,11 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
                     </span>
                   </div>
                   <p className="text-slate-700 leading-relaxed break-words">{cleanNote || '---'}</p>
+                  {reviewerLabel && (
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      Đã duyệt bởi: {reviewerLabel}
+                    </p>
+                  )}
                 </div>
 
                 {canApprove && item.status !== 'REVIEWED' && (
@@ -546,7 +604,7 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
         )}
       </div>
 
-      {/* DESKTOP TABLE VIEW (Dành cho Kế toán & Quản lý trên máy tính) */}
+      {/* DESKTOP TABLE VIEW */}
       <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -587,6 +645,7 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
                         .map((s) => s.trim())
                         .filter(Boolean)
                     : [];
+                  const reviewerLabel = getReviewerDisplay(item);
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50 align-top">
@@ -667,9 +726,16 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
 
                       <td className="p-3 text-center whitespace-nowrap">
                         {item.status === 'REVIEWED' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-1 font-bold">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Đã duyệt
-                          </span>
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-1 font-bold">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Đã duyệt
+                            </span>
+                            {reviewerLabel && (
+                              <div className="text-[10px] font-semibold text-slate-600">
+                                {reviewerLabel}
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-800 px-2.5 py-1 font-bold">
                             Chờ duyệt
