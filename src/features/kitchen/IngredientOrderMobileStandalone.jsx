@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   ShoppingCart,
@@ -7,7 +7,6 @@ import {
   UserCheck,
   Plus,
   Trash2,
-  CheckCircle2,
   FileSpreadsheet,
   Cloud,
   CloudOff,
@@ -20,6 +19,8 @@ import {
   ChevronUp,
   Sun,
   Moon,
+  Calculator,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -50,118 +51,119 @@ const UNIT_OPTIONS = ['kg', 'gói', 'lít', 'chai', 'quả', 'thùng', 'hộp', 
 // Danh mục nguyên liệu chuẩn hóa theo từng tổ (Mã NVL tạm để trống '' để cập nhật sau)
 const PRESET_ITEMS_BY_DEPT = {
   BEP_TO: [
-    { material_code: '', material_name: 'Thịt lợn ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Thịt nạc vai tươi', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Thịt nạc vai đông lạnh', unit: 'kg', default_supplier: 'NCC Đông lạnh' },
-    { material_code: '', material_name: 'Thịt lợn có xương ĐL (Sườn)', unit: 'kg', default_supplier: 'NCC Đông lạnh' },
-    { material_code: '', material_name: 'Đùi gà chẻ', unit: 'kg', default_supplier: 'NCC Gia cầm' },
-    { material_code: '', material_name: 'Cá ba sa ĐL nguyên con làm sạch', unit: 'kg', default_supplier: 'NCC Thủy hải sản' },
-    { material_code: '', material_name: 'Cua đồng xay', unit: 'kg', default_supplier: 'NCC Thủy hải sản' },
-    { material_code: '', material_name: 'Đậu phụ', unit: 'kg', default_supplier: 'NCC Đậu phụ' },
-    { material_code: '', material_name: 'Gạo Đài Thơm', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Hạt lạc nhân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Củ cải', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Cà tím', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Cà chua', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Bắp cải', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Cải chíp', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Rau mồng tơi', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Đỗ quả (Đậu cove)', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Khoai tây không sơ chế', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Cà rốt', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Thịt lợn ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt nạc vai tươi', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt nạc vai đông lạnh', unit: 'kg', default_supplier: 'NCC Đông lạnh', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt lợn có xương ĐL (Sườn)', unit: 'kg', default_supplier: 'NCC Đông lạnh', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đùi gà chẻ', unit: 'kg', default_supplier: 'NCC Gia cầm', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cá ba sa ĐL nguyên con làm sạch', unit: 'kg', default_supplier: 'NCC Thủy hải sản', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cua đồng xay', unit: 'kg', default_supplier: 'NCC Thủy hải sản', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đậu phụ', unit: 'kg', default_supplier: 'NCC Đậu phụ', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Gạo Đài Thơm', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hạt lạc nhân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Củ cải', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cà tím', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cà chua', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Bắp cải', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cải chíp', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Rau mồng tơi', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đỗ quả (Đậu cove)', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Khoai tây không sơ chế', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cà rốt', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
   ],
   BEP_PHU: [
-    { material_code: '', material_name: 'Lá lốt', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Tía tô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Trứng gà/vịt', unit: 'kg', default_supplier: 'NCC Trứng' },
-    { material_code: '', material_name: 'Sả củ', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Ớt kim', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Lá mắc mật', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Tỏi bóc', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Riềng xay', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Đậu phụ', unit: 'kg', default_supplier: 'NCC Đậu phụ' },
+    { material_code: '', material_name: 'Lá lốt', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Tía tô', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Chuối', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Trứng gà/vịt', unit: 'kg', default_supplier: 'NCC Trứng', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Sả củ', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Ớt kim', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Lá mắc mật', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Tỏi bóc', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Riềng xay', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đậu phụ', unit: 'kg', default_supplier: 'NCC Đậu phụ', qtyPerPortion: 0 },
   ],
   TO_PHO_T2: [
-    { material_code: '', material_name: 'Phở tươi', unit: 'kg', default_supplier: 'NCC Bún Phở' },
-    { material_code: '', material_name: 'Bún tươi', unit: 'kg', default_supplier: 'NCC Bún Phở' },
-    { material_code: '', material_name: 'Xương ống bò', unit: 'kg', default_supplier: 'NCC Thịt bò' },
-    { material_code: '', material_name: 'Xương ống lợn', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Thịt bò mông', unit: 'kg', default_supplier: 'NCC Thịt bò' },
-    { material_code: '', material_name: 'Gà nguyên con', unit: 'kg', default_supplier: 'NCC Gia cầm' },
-    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Mùi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Hành tây', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Chanh quả', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Tỏi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Ớt kim', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Gừng củ', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Hạt nêm', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Mì chính', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Đường phèn', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Muối hạt', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Nước chấm Nam Ngư Đệ Nhị', unit: 'chai', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Dấm trắng Tràng An', unit: 'chai', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Phở tươi', unit: 'kg', default_supplier: 'NCC Bún Phở', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Bún tươi', unit: 'kg', default_supplier: 'NCC Bún Phở', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Xương ống bò', unit: 'kg', default_supplier: 'NCC Thịt bò', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Xương ống lợn', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt bò mông', unit: 'kg', default_supplier: 'NCC Thịt bò', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Gà nguyên con', unit: 'kg', default_supplier: 'NCC Gia cầm', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Mùi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành tây', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Chanh quả', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Tỏi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Ớt kim', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Gừng củ', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hạt nêm', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Mì chính', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đường phèn', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Muối hạt', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Nước chấm Nam Ngư Đệ Nhị', unit: 'chai', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Dấm trắng Tràng An', unit: 'chai', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
   ],
   TO_BUN_T2: [
-    { material_code: '', material_name: 'Bún tươi', unit: 'kg', default_supplier: 'NCC Bún Phở' },
-    { material_code: '', material_name: 'Thịt xay loại I', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Thịt xay hưng thành / ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Rau sống ăn kèm bún chả', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Đu đủ xanh / Cà rốt làm dưa góp', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Bún tươi', unit: 'kg', default_supplier: 'NCC Bún Phở', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt xay loại I', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt xay hưng thành / ba chỉ', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Rau sống ăn kèm bún chả', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đu đủ xanh / Cà rốt làm dưa góp', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
   ],
   TO_CHAO: [
-    { material_code: '', material_name: 'Gạo Bắc Hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Gạo Khang Dân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Thịt bò', unit: 'kg', default_supplier: 'NCC Thịt bò' },
-    { material_code: '', material_name: 'Thịt gà', unit: 'kg', default_supplier: 'NCC Gia cầm' },
-    { material_code: '', material_name: 'Bí đỏ', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Rau ngót', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Hạt sen', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Nấm hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Đỗ xanh', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Nước mắm', unit: 'lít', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Đường', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Muối', unit: 'gói', default_supplier: 'NCC Gia vị & Đồ khô' },
+    { material_code: '', material_name: 'Gạo Bắc Hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Gạo Khang Dân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt bò', unit: 'kg', default_supplier: 'NCC Thịt bò', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt gà', unit: 'kg', default_supplier: 'NCC Gia cầm', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Bí đỏ', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Rau ngót', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hạt sen', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Nấm hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đỗ xanh', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Nước mắm', unit: 'lít', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đường', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Muối', unit: 'gói', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
   ],
   TO_CHAO_T2: [
-    { material_code: '', material_name: 'Gạo Bắc Hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Gạo Khang Dân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô' },
-    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi' },
-    { material_code: '', material_name: 'Thịt bò', unit: 'kg', default_supplier: 'NCC Thịt bò' },
-    { material_code: '', material_name: 'Thịt gà', unit: 'kg', default_supplier: 'NCC Gia cầm' },
-    { material_code: '', material_name: 'Bí đỏ', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Rau ngót', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Hành lá / Tía tô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
+    { material_code: '', material_name: 'Gạo Bắc Hương', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Gạo Khang Dân', unit: 'kg', default_supplier: 'NCC Gạo & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt nạc vai', unit: 'kg', default_supplier: 'NCC Thịt tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt bò', unit: 'kg', default_supplier: 'NCC Thịt bò', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Thịt gà', unit: 'kg', default_supplier: 'NCC Gia cầm', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Bí đỏ', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Rau ngót', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành lá / Tía tô', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
   ],
   TO_CHAY_T4: [
-    { material_code: '', material_name: 'Phở tươi (chay)', unit: 'kg', default_supplier: 'NCC Bún Phở' },
-    { material_code: '', material_name: 'Củ đậu', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
-    { material_code: '', material_name: 'Hành tây', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Tỏi', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Rau mùi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Mùi tàu', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Chanh quả', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Chả quế chay', unit: 'kg', default_supplier: 'NCC Đồ chay' },
-    { material_code: '', material_name: 'Nấm sò', unit: 'kg', default_supplier: 'NCC Rau củ quả' },
+    { material_code: '', material_name: 'Phở tươi (chay)', unit: 'kg', default_supplier: 'NCC Bún Phở', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Củ đậu', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành tây', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Tỏi', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành lá', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Rau mùi ta', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Mùi tàu', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Chanh quả', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Hành khô', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Chả quế chay', unit: 'kg', default_supplier: 'NCC Đồ chay', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Nấm sò', unit: 'kg', default_supplier: 'NCC Rau củ quả', qtyPerPortion: 0 },
   ],
   TO_NUOC_T2: [
-    { material_code: '', material_name: 'Trà mạn / Trà nhài', unit: 'kg', default_supplier: 'NCC Đồ uống & Pha chế' },
-    { material_code: '', material_name: 'Cà phê hạt / bột pha máy', unit: 'kg', default_supplier: 'NCC Đồ uống & Pha chế' },
-    { material_code: '', material_name: 'Sữa đặc có đường', unit: 'hộp', default_supplier: 'NCC Đồ uống & Pha chế' },
-    { material_code: '', material_name: 'Sữa tươi không đường', unit: 'hộp', default_supplier: 'NCC Đồ uống & Pha chế' },
-    { material_code: '', material_name: 'Đường cát trắng', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô' },
-    { material_code: '', material_name: 'Cam tươi vắt nước', unit: 'kg', default_supplier: 'NCC Hoa quả tươi' },
-    { material_code: '', material_name: 'Chanh tươi', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Sả cây / Gừng tươi', unit: 'kg', default_supplier: 'NCC Rau gia vị' },
-    { material_code: '', material_name: 'Đá viên tinh khiết', unit: 'túi', default_supplier: 'NCC Nước đá' },
-    { material_code: '', material_name: 'Cốc nhựa mang đi + Nắp + Ống hút', unit: 'túi', default_supplier: 'NCC Bao bì' },
+    { material_code: '', material_name: 'Trà mạn / Trà nhài', unit: 'kg', default_supplier: 'NCC Đồ uống & Pha chế', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cà phê hạt / bột pha máy', unit: 'kg', default_supplier: 'NCC Đồ uống & Pha chế', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Sữa đặc có đường', unit: 'hộp', default_supplier: 'NCC Đồ uống & Pha chế', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Sữa tươi không đường', unit: 'hộp', default_supplier: 'NCC Đồ uống & Pha chế', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đường cát trắng', unit: 'kg', default_supplier: 'NCC Gia vị & Đồ khô', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cam tươi vắt nước', unit: 'kg', default_supplier: 'NCC Hoa quả tươi', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Chanh tươi', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Sả cây / Gừng tươi', unit: 'kg', default_supplier: 'NCC Rau gia vị', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Đá viên tinh khiết', unit: 'túi', default_supplier: 'NCC Nước đá', qtyPerPortion: 0 },
+    { material_code: '', material_name: 'Cốc nhựa mang đi + Nắp + Ống hút', unit: 'túi', default_supplier: 'NCC Bao bì', qtyPerPortion: 0 },
   ],
 };
 
@@ -172,6 +174,9 @@ const tomorrowIso = () => {
 };
 
 const roundQty = (val) => Math.round((Number(val) || 0) * 100) / 100;
+
+const normalizeItemKey = (name, unit = '') =>
+  `${String(name || '').trim().toLowerCase()}__${String(unit || '').trim().toLowerCase()}`;
 
 const sanitizeSheetName = (name) =>
   String(name || 'Sheet')
@@ -184,17 +189,12 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
   const wb = XLSX.utils.book_new();
   const formattedDate = String(usageDate || '').split('-').reverse().join('/');
 
-  // 1. SHEET 1: TỔNG HỢP TOÀN BẾP (CỘNG GỘP CÁC TỔ CHO THU MUA)
   const aggregatedMap = new Map();
   const autoCodeByItemKey = new Map();
   requisitions.forEach((req) => {
     const items = Array.isArray(req.items) ? req.items : [];
     items.forEach((it) => {
-      const itemNormKey = `${String(it.material_name || '').trim().toLowerCase()}__${String(
-        it.unit || ''
-      )
-        .trim()
-        .toLowerCase()}`;
+      const itemNormKey = normalizeItemKey(it.material_name, it.unit);
       if (!autoCodeByItemKey.has(itemNormKey)) {
         const cleanExistingCode = String(it.material_code || '').trim();
         autoCodeByItemKey.set(
@@ -271,7 +271,7 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
     { wch: 32 },
     { wch: 28 },
   ];
-  // 1. SHEET 1: BẢN GỐC CHI TIẾT TỪNG TỔ (TÊN TỔ, TÊN NGƯỜI ĐẶT, NGÀY GIỜ & TỪNG MÓN)
+
   const detailRows = [];
   requisitions.forEach((req) => {
     const items = Array.isArray(req.items) ? req.items : [];
@@ -292,11 +292,7 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
         STT: idx + 1,
         'MÃ NVL (1-KT Kho)':
           String(it.material_code || '').trim() ||
-          autoCodeByItemKey.get(
-            `${String(it.material_name || '').trim().toLowerCase()}__${String(it.unit || '')
-              .trim()
-              .toLowerCase()}`
-          ) ||
+          autoCodeByItemKey.get(normalizeItemKey(it.material_name, it.unit)) ||
           '',
         'TÊN NGUYÊN VẬT LIỆU': it.material_name || '',
         ĐVT: it.unit || '',
@@ -332,11 +328,8 @@ const buildRequisitionWorkbook = (requisitions, usageDate) => {
     { wch: 24 },
   ];
   XLSX.utils.book_append_sheet(wb, wsDetail, 'BanGoc_CacTo');
-
-  // 2. SHEET 2: BẢNG TỔNG HỢP CỘNG GỘP CHO THU MUA
   XLSX.utils.book_append_sheet(wb, wsSummary, 'TongHop_CongGop');
 
-  // 3. TỰ ĐỘNG TÁCH SHEET RIÊNG CHO TỪNG NHÀ CUNG CẤP (ĐỂ THU MUA SHARE CHO NCC)
   const bySupplier = new Map();
   Array.from(aggregatedMap.values()).forEach((row) => {
     const sup = row.supplier_name || 'Chưa phân NCC';
@@ -430,14 +423,19 @@ export default function IngredientOrderMobileStandalone({
       kioskSession?.default_sub_tab === 'PURCHASING_SUMMARY'
   );
 
+  const initialActorName = kioskSession?.actor_name || '';
   const [activeTab, setActiveTab] = useState(() =>
     isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM'
-  ); // 'ORDER_FORM' | 'PURCHASING_SUMMARY'
+  );
   const [usageDate, setUsageDate] = useState(() => tomorrowIso());
   const [deptCode, setDeptCode] = useState('BEP_PHU');
   const [deliveryTime, setDeliveryTime] = useState('05:30');
   const [mealSession, setMealSession] = useState('ALL_DAY');
-  const [requesterName, setRequesterName] = useState(() => kioskSession?.actor_name || '');
+  const [requesterName, setRequesterName] = useState(() =>
+    initialActorName || `Tổ trưởng ${DEPARTMENT_OPTIONS[1].label}`
+  );
+  const autoRequesterRef = useRef(!initialActorName);
+
   const [shiftCounts, setShiftCounts] = useState({ sang: '', trua: '', toi: '' });
   const [generalNotes, setGeneralNotes] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -446,8 +444,9 @@ export default function IngredientOrderMobileStandalone({
   const [showMenuSection, setShowMenuSection] = useState(false);
   const [menuRows, setMenuRows] = useState([{ session: 'Sáng', dish_name: '', portions: '' }]);
 
-  // Phần II: Số lượng đặt hàng cho danh mục có sẵn của tổ (key = index)
+  // Phần II: Số lượng đặt hàng + cờ isManualOverride (manualOverrides[idx] = true khi tổ trưởng nhập/sửa tay)
   const [presetQuantities, setPresetQuantities] = useState({});
+  const [manualOverrides, setManualOverrides] = useState({});
   const [presetNotes, setPresetNotes] = useState({});
 
   // Các dòng phát sinh ngoài danh mục có sẵn
@@ -455,6 +454,7 @@ export default function IngredientOrderMobileStandalone({
 
   const [submitting, setSubmitting] = useState(false);
   const [requisitions, setRequisitions] = useState([]);
+  const [deptHistoryRequisitions, setDeptHistoryRequisitions] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   const [syncingDriveAll, setSyncingDriveAll] = useState(false);
 
@@ -469,24 +469,15 @@ export default function IngredientOrderMobileStandalone({
 
   const presetList = useMemo(() => PRESET_ITEMS_BY_DEPT[deptCode] || [], [deptCode]);
 
-  const filteredPresetList = useMemo(() => {
-    const q = searchKeyword.trim().toLowerCase();
-    return presetList
-      .map((item, idx) => ({ ...item, originalIdx: idx }))
-      .filter((item) => !q || item.material_name.toLowerCase().includes(q));
-  }, [presetList, searchKeyword]);
+  const totalShiftPortions = useMemo(
+    () =>
+      (Number(shiftCounts.sang) || 0) +
+      (Number(shiftCounts.trua) || 0) +
+      (Number(shiftCounts.toi) || 0),
+    [shiftCounts]
+  );
 
-  const handleDeptChange = (nextCode) => {
-    setDeptCode(nextCode);
-    const found = DEPARTMENT_OPTIONS.find((d) => d.code === nextCode);
-    if (found?.defaultTime) setDeliveryTime(found.defaultTime);
-    setShiftCounts({ sang: '', trua: '', toi: '' });
-    setPresetQuantities({});
-    setPresetNotes({});
-    setCustomItems([]);
-    setSearchKeyword('');
-  };
-
+  // Tải danh sách phiếu theo ngày đang chọn
   const fetchRequisitions = useCallback(async () => {
     setLoadingList(true);
     try {
@@ -508,7 +499,191 @@ export default function IngredientOrderMobileStandalone({
     fetchRequisitions();
   }, [fetchRequisitions]);
 
-  // Đếm tổng số mặt hàng đã nhập số lượng > 0
+  // Tải lịch sử đặt gần nhất của đúng tổ để làm nguồn ước tính gợi ý khi chưa có qtyPerPortion
+  const fetchDeptHistory = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('hnm_ingredient_requisitions')
+        .select('id, usage_date, created_at, menu_summary, items')
+        .eq('dept_code', deptCode)
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      setDeptHistoryRequisitions(data || []);
+    } catch {
+      setDeptHistoryRequisitions([]);
+    }
+  }, [deptCode]);
+
+  useEffect(() => {
+    fetchDeptHistory();
+  }, [fetchDeptHistory]);
+
+  // Map số lượng từ phiếu gần nhất của tổ hiện tại
+  const latestDeptOrderMap = useMemo(() => {
+    const map = new Map();
+    const latestReq = deptHistoryRequisitions[0];
+    const items = Array.isArray(latestReq?.items) ? latestReq.items : [];
+    items.forEach((it) => {
+      const key = normalizeItemKey(it.material_name, it.unit);
+      const qty = roundQty(Number(it.requested_qty) || 0);
+      if (key && qty > 0 && !map.has(key)) {
+        map.set(key, qty);
+      }
+    });
+    return map;
+  }, [deptHistoryRequisitions]);
+
+  // Tính ước tính cho từng dòng: ưu tiên qtyPerPortion * totalShiftPortions nếu có; nếu không có thì lấy lần đặt gần nhất của cùng tổ
+  const estimatedInfoByIdx = useMemo(() => {
+    const info = {};
+    presetList.forEach((item, idx) => {
+      const rate = Number(item.qtyPerPortion) || 0;
+      const key = normalizeItemKey(item.material_name, item.unit);
+      const historyQty = latestDeptOrderMap.get(key) || 0;
+
+      if (rate > 0 && totalShiftPortions > 0) {
+        info[idx] = {
+          qty: roundQty(rate * totalShiftPortions),
+          source: 'PORTION_RATE',
+          sourceLabel: 'Theo định mức suất',
+        };
+      } else if (historyQty > 0) {
+        info[idx] = {
+          qty: historyQty,
+          source: 'LAST_DEPT_ORDER',
+          sourceLabel: 'Lần đặt gần nhất của tổ',
+        };
+      } else {
+        info[idx] = {
+          qty: 0,
+          source: 'NONE',
+          sourceLabel: '',
+        };
+      }
+    });
+    return info;
+  }, [presetList, totalShiftPortions, latestDeptOrderMap]);
+
+  const manualOverrideCount = useMemo(
+    () => Object.values(manualOverrides).filter(Boolean).length,
+    [manualOverrides]
+  );
+
+  // Khi đổi số suất: chỉ cập nhật các dòng có qtyPerPortion > 0 và CHƯA bật cờ isManualOverride
+  const handleShiftCountChange = (field, rawValue) => {
+    setShiftCounts((prev) => {
+      const next = { ...prev, [field]: rawValue };
+      const nextTotal =
+        (Number(next.sang) || 0) + (Number(next.trua) || 0) + (Number(next.toi) || 0);
+
+      setPresetQuantities((prevQty) => {
+        const updatedQty = { ...prevQty };
+        presetList.forEach((item, idx) => {
+          if (manualOverrides[idx]) return;
+          const rate = Number(item.qtyPerPortion) || 0;
+          if (rate > 0) {
+            const est = nextTotal > 0 ? roundQty(rate * nextTotal) : 0;
+            updatedQty[idx] = est > 0 ? String(est) : '';
+          }
+        });
+        return updatedQty;
+      });
+
+      return next;
+    });
+  };
+
+  // Nhập tay số lượng tại từng dòng -> bật cờ isManualOverride
+  const handlePresetQtyChange = (idx, value) => {
+    setPresetQuantities((prev) => ({
+      ...prev,
+      [idx]: value,
+    }));
+    setManualOverrides((prev) => ({
+      ...prev,
+      [idx]: true,
+    }));
+  };
+
+  // Bỏ cờ sửa tay của 1 dòng để trả về ước tính hiện tại
+  const handleResetLineOverride = (idx) => {
+    setManualOverrides((prev) => ({
+      ...prev,
+      [idx]: false,
+    }));
+    const estQty = estimatedInfoByIdx[idx]?.qty || 0;
+    setPresetQuantities((prev) => ({
+      ...prev,
+      [idx]: estQty > 0 ? String(estQty) : '',
+    }));
+  };
+
+  // Áp dụng ước tính cho các dòng chưa sửa tay; giữ nguyên các dòng có cờ isManualOverride
+  const handleApplyAllEstimates = () => {
+    const hasAnyEstimate = Object.values(estimatedInfoByIdx).some((e) => Number(e?.qty) > 0);
+    if (!hasAnyEstimate) {
+      toast.info(
+        'Chưa có định mức theo suất hoặc lịch sử đặt gần nhất cho tổ này. Anh có thể nhập tay trực tiếp vào từng dòng.'
+      );
+      return;
+    }
+
+    let appliedCount = 0;
+    let skippedManualCount = 0;
+
+    setPresetQuantities((prevQty) => {
+      const nextQty = { ...prevQty };
+      presetList.forEach((_, idx) => {
+        const estQty = estimatedInfoByIdx[idx]?.qty || 0;
+        if (estQty <= 0) return;
+
+        if (manualOverrides[idx]) {
+          skippedManualCount += 1;
+          return;
+        }
+
+        nextQty[idx] = String(estQty);
+        appliedCount += 1;
+      });
+      return nextQty;
+    });
+
+    if (appliedCount > 0 && skippedManualCount > 0) {
+      toast.success(
+        `Đã điền ước tính cho ${appliedCount} dòng và giữ nguyên ${skippedManualCount} dòng đã sửa tay.`
+      );
+    } else if (appliedCount > 0) {
+      toast.success(`Đã áp dụng ước tính cho ${appliedCount} dòng nguyên liệu.`);
+    } else if (skippedManualCount > 0) {
+      toast.info(
+        `Tất cả ${skippedManualCount} dòng có ước tính đều đang ở trạng thái sửa tay nên được giữ nguyên.`
+      );
+    }
+  };
+
+  const filteredPresetList = useMemo(() => {
+    const q = searchKeyword.trim().toLowerCase();
+    return presetList
+      .map((item, idx) => ({ ...item, originalIdx: idx }))
+      .filter((item) => !q || item.material_name.toLowerCase().includes(q));
+  }, [presetList, searchKeyword]);
+
+  const handleDeptChange = (nextCode) => {
+    setDeptCode(nextCode);
+    const found = DEPARTMENT_OPTIONS.find((d) => d.code === nextCode);
+    if (found?.defaultTime) setDeliveryTime(found.defaultTime);
+    if (autoRequesterRef.current && found?.label) {
+      setRequesterName(`Tổ trưởng ${found.label}`);
+    }
+    setShiftCounts({ sang: '', trua: '', toi: '' });
+    setPresetQuantities({});
+    setManualOverrides({});
+    setPresetNotes({});
+    setCustomItems([]);
+    setSearchKeyword('');
+  };
+
   const selectedItemsPreview = useMemo(() => {
     const picked = [];
     presetList.forEach((item, idx) => {
@@ -526,6 +701,7 @@ export default function IngredientOrderMobileStandalone({
           supplier_name: item.default_supplier || '',
           note: String(presetNotes[idx] || '').trim(),
           is_custom: false,
+          is_manual_override: Boolean(manualOverrides[idx]),
         });
       }
     });
@@ -545,12 +721,13 @@ export default function IngredientOrderMobileStandalone({
           supplier_name: String(c.supplier_name || '').trim(),
           note: String(c.note || '').trim(),
           is_custom: true,
+          is_manual_override: true,
         });
       }
     });
 
     return picked;
-  }, [presetList, presetQuantities, presetNotes, customItems]);
+  }, [presetList, presetQuantities, presetNotes, customItems, manualOverrides]);
 
   const handleAddCustomRow = () => {
     setCustomItems((prev) => [
@@ -583,7 +760,9 @@ export default function IngredientOrderMobileStandalone({
     const totalPortions = sangQty + truaQty + toiQty;
 
     if (totalPortions <= 0) {
-      toast.warning('Vui lòng nhập số suất dự kiến (Ca Sáng / Trưa / Tối) để Kế toán Kho đối chiếu định mức.');
+      toast.warning(
+        'Vui lòng nhập số suất dự kiến (Ca Sáng / Trưa / Tối) để Kế toán Kho đối chiếu định mức.'
+      );
       return;
     }
 
@@ -611,12 +790,9 @@ export default function IngredientOrderMobileStandalone({
 
     setSubmitting(true);
     try {
-      // Tự động đối chiếu & cập nhật Mã NVL chuẩn từ danh mục Kho (hnm_ingredients)
       let enrichedItems = [...selectedItemsPreview];
       try {
-        const { data: catalogRows } = await supabase
-          .from('hnm_ingredients')
-          .select('*');
+        const { data: catalogRows } = await supabase.from('hnm_ingredients').select('*');
 
         const catalogMap = new Map();
         (catalogRows || []).forEach((row) => {
@@ -676,7 +852,6 @@ export default function IngredientOrderMobileStandalone({
 
       if (error) throw error;
 
-      // Tự động xuất bản tổng hợp mới nhất trong ngày lên 2 Google Drive để Thu mua xem ngay
       const updatedList = [insertedRow, ...requisitions];
       const wb = buildRequisitionWorkbook(updatedList, usageDate);
       const driveFileName = `HNM_PhieuDatHang_NVL_${usageDate}_CapNhat_${currentDept.code}.xlsx`;
@@ -729,10 +904,11 @@ export default function IngredientOrderMobileStandalone({
 
       setShiftCounts({ sang: '', trua: '', toi: '' });
       setPresetQuantities({});
+      setManualOverrides({});
       setPresetNotes({});
       setCustomItems([]);
       setGeneralNotes('');
-      await fetchRequisitions();
+      await Promise.all([fetchRequisitions(), fetchDeptHistory()]);
       if (isPurchasingView) {
         setActiveTab('PURCHASING_SUMMARY');
       }
@@ -743,17 +919,12 @@ export default function IngredientOrderMobileStandalone({
     }
   };
 
-  // Tổng hợp cộng gộp theo mặt hàng cho Bộ phận Thu mua
   const aggregatedForPurchasing = useMemo(() => {
     const map = new Map();
     requisitions.forEach((req) => {
       const items = Array.isArray(req.items) ? req.items : [];
       items.forEach((it) => {
-        const key = `${String(it.material_name || '').trim().toLowerCase()}__${String(
-          it.unit || ''
-        )
-          .trim()
-          .toLowerCase()}`;
+        const key = normalizeItemKey(it.material_name, it.unit);
         const qty = Number(it.requested_qty) || 0;
         const curr = map.get(key);
         if (curr) {
@@ -774,7 +945,6 @@ export default function IngredientOrderMobileStandalone({
     return Array.from(map.values());
   }, [requisitions]);
 
-  // Tải file Excel về máy hoặc đồng bộ lại lên 2 Google Drive cho Thu mua
   const handleDownloadAndSyncExcel = async (alsoSyncDrive = false) => {
     if (!requisitions.length) {
       toast.warning('Chưa có phiếu đặt hàng nào trong ngày này để xuất Excel.');
@@ -853,7 +1023,6 @@ export default function IngredientOrderMobileStandalone({
       </header>
 
       <main className="max-w-2xl mx-auto p-3.5 space-y-3.5">
-        {/* Chỉ hiện thanh chuyển tab khi đang ở góc nhìn Kế toán Kho / Thu mua */}
         {isPurchasingView && (
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
             <button
@@ -887,7 +1056,6 @@ export default function IngredientOrderMobileStandalone({
           </div>
         )}
 
-        {/* TAB 1: FORM TỔ BẾP ĐẶT HÀNG TRÊN ĐIỆN THOẠI */}
         {activeTab === 'ORDER_FORM' && (
           <form onSubmit={handleSubmitOrder} className="space-y-3.5">
             <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
@@ -926,7 +1094,10 @@ export default function IngredientOrderMobileStandalone({
                     type="text"
                     required
                     value={requesterName}
-                    onChange={(e) => setRequesterName(e.target.value)}
+                    onChange={(e) => {
+                      autoRequesterRef.current = false;
+                      setRequesterName(e.target.value);
+                    }}
                     placeholder="VD: Ngô Ngọc Hà, Nguyễn Thị Luyến..."
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900"
                   />
@@ -977,13 +1148,14 @@ export default function IngredientOrderMobileStandalone({
                   </select>
                 </label>
               </div>
+
               <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-black uppercase text-teal-900">
                     Số suất dự kiến theo ca *
                   </span>
                   <span className="rounded-lg bg-teal-600 px-2 py-0.5 text-[11px] font-black text-white">
-                    Tổng: {(Number(shiftCounts.sang) || 0) + (Number(shiftCounts.trua) || 0) + (Number(shiftCounts.toi) || 0)} suất
+                    Tổng: {totalShiftPortions} suất
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -997,7 +1169,7 @@ export default function IngredientOrderMobileStandalone({
                       min={0}
                       placeholder="0"
                       value={shiftCounts.sang}
-                      onChange={(e) => setShiftCounts((prev) => ({ ...prev, sang: e.target.value }))}
+                      onChange={(e) => handleShiftCountChange('sang', e.target.value)}
                       className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
                     />
                   </label>
@@ -1011,7 +1183,7 @@ export default function IngredientOrderMobileStandalone({
                       min={0}
                       placeholder="0"
                       value={shiftCounts.trua}
-                      onChange={(e) => setShiftCounts((prev) => ({ ...prev, trua: e.target.value }))}
+                      onChange={(e) => handleShiftCountChange('trua', e.target.value)}
                       className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
                     />
                   </label>
@@ -1025,13 +1197,12 @@ export default function IngredientOrderMobileStandalone({
                       min={0}
                       placeholder="0"
                       value={shiftCounts.toi}
-                      onChange={(e) => setShiftCounts((prev) => ({ ...prev, toi: e.target.value }))}
+                      onChange={(e) => handleShiftCountChange('toi', e.target.value)}
                       className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-sm font-black text-slate-900"
                     />
                   </label>
                 </div>
               </div>
-              {/* Phần I: Tóm tắt thực đơn & số suất (Thu gọn mặc định để thao tác nhanh) */}
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
                 <button
@@ -1109,7 +1280,6 @@ export default function IngredientOrderMobileStandalone({
               </div>
             </div>
 
-            {/* Phần II: Danh sách nguyên vật liệu có sẵn của tổ (Chỉ nhập số lượng) */}
             <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1117,13 +1287,25 @@ export default function IngredientOrderMobileStandalone({
                     Phần II · Danh mục {currentDept.label} ({presetList.length} mục sẵn)
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Chỉ cần nhập số lượng vào các nguyên liệu cần đặt (mục để trống sẽ không gửi)
+                    Nhập trực tiếp số lượng cần đặt (mục để trống sẽ không gửi). Dòng sửa tay sẽ giữ nguyên khi đổi số suất hoặc áp dụng ước tính.
                   </p>
                 </div>
 
-                <span className="rounded-xl bg-teal-600 px-3 py-1 text-xs font-black text-white">
-                  Đã chọn: {selectedItemsPreview.length} món
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleApplyAllEstimates}
+                    className="min-h-[32px] px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-black text-slate-800 inline-flex items-center gap-1"
+                  >
+                    <Calculator className="h-3.5 w-3.5 text-teal-700" />
+                    <span>Áp dụng toàn bộ ước tính</span>
+                  </button>
+
+                  <span className="rounded-xl bg-teal-600 px-3 py-1 text-xs font-black text-white">
+                    Đã chọn: {selectedItemsPreview.length} món
+                    {manualOverrideCount > 0 ? ` · ${manualOverrideCount} sửa tay` : ''}
+                  </span>
+                </div>
               </div>
 
               <div className="relative">
@@ -1142,6 +1324,8 @@ export default function IngredientOrderMobileStandalone({
                   const idx = item.originalIdx;
                   const qtyVal = presetQuantities[idx] ?? '';
                   const hasQty = Number(String(qtyVal).replace(',', '.')) > 0;
+                  const isManualOverride = Boolean(manualOverrides[idx]);
+                  const estInfo = estimatedInfoByIdx[idx] || { qty: 0, sourceLabel: '' };
 
                   return (
                     <div
@@ -1152,12 +1336,32 @@ export default function IngredientOrderMobileStandalone({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                            {idx + 1}. {item.material_name}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                              {idx + 1}. {item.material_name}
+                            </span>
+                            {isManualOverride && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 inline-flex items-center gap-1">
+                                Đã sửa tay
+                                {estInfo.qty > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetLineOverride(idx)}
+                                    className="hover:text-rose-700"
+                                    title="Quay lại theo ước tính"
+                                  >
+                                    <RotateCcw className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-500">
                             ĐVT: <strong className="text-slate-700">{item.unit}</strong> ·{' '}
                             {item.default_supplier}
+                            {estInfo.qty > 0
+                              ? ` · Gợi ý (${estInfo.sourceLabel}): ${estInfo.qty} ${item.unit}`
+                              : ''}
                           </div>
                         </div>
 
@@ -1168,13 +1372,8 @@ export default function IngredientOrderMobileStandalone({
                             step="0.05"
                             min="0"
                             value={qtyVal}
-                            onChange={(e) =>
-                              setPresetQuantities((prev) => ({
-                                ...prev,
-                                [idx]: e.target.value,
-                              }))
-                            }
-                            placeholder="0"
+                            onChange={(e) => handlePresetQtyChange(idx, e.target.value)}
+                            placeholder={estInfo.qty > 0 ? String(estInfo.qty) : '0'}
                             className={`min-h-[42px] w-24 rounded-xl border-2 px-2.5 py-1.5 text-right text-sm font-black outline-none ${
                               hasQty
                                 ? 'border-teal-600 bg-white text-teal-950'
@@ -1208,7 +1407,6 @@ export default function IngredientOrderMobileStandalone({
                 })}
               </div>
 
-              {/* Nguyên liệu phát sinh ngoài danh mục */}
               <div className="pt-1 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">
@@ -1309,10 +1507,8 @@ export default function IngredientOrderMobileStandalone({
           </form>
         )}
 
-        {/* TAB 2: TỔNG HỢP TỰ ĐỘNG CHO THU MUA & XUẤT EXCEL LÊN DRIVE */}
         {isPurchasingView && activeTab === 'PURCHASING_SUMMARY' && (
           <div className="space-y-3.5">
-            {/* Bảng cộng gộp mặt hàng toàn bếp */}
             <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1372,7 +1568,6 @@ export default function IngredientOrderMobileStandalone({
               )}
             </section>
 
-            {/* Danh sách từng phiếu của các tổ đã gửi */}
             <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
                 <h3 className="text-xs font-black text-slate-900">
