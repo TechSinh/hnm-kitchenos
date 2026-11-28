@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   ShoppingCart,
@@ -21,6 +21,7 @@ import {
   Moon,
   Calculator,
   RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -46,6 +47,40 @@ const MEAL_SESSION_OPTIONS = [
 ];
 
 const UNIT_OPTIONS = ['kg', 'gói', 'lít', 'chai', 'quả', 'thùng', 'hộp', 'túi', 'mớ', 'con'];
+
+const ITEM_NAME_ALIASES = {
+  'thịt nạc vai': 'thịt lợn nạc vai',
+  'thịt nạc vai tươi': 'thịt lợn nạc vai',
+  'thịt lợn ba chỉ': 'thịt ba chỉ',
+  'thịt xay loại i': 'thịt lợn xay',
+  'thịt xay hưng thành / ba chỉ': 'thịt ba chỉ',
+  'thịt gà': 'gà',
+  'gà nguyên con': 'gà nguyên con đông lạnh',
+  'đùi gà chẻ': 'đùi gà',
+  'cá ba sa đl nguyên con làm sạch': 'cá ba sa nguyên con đông lạnh',
+  'cua đồng xay': 'cua đồng xay đông lạnh',
+  'đỗ quả (đậu cove)': 'đỗ cove',
+  'khoai tây không sơ chế': 'khoai tây không sc',
+  'lá lốt': 'lá lốt lá',
+  'tỏi bóc': 'tỏi ta',
+  'tỏi': 'tỏi ta',
+  'phở tươi': 'bánh phở',
+  'phở tươi (chay)': 'bánh phở',
+  'xương ống lợn': 'heo xương ống',
+  'mùi ta': 'hạt mùi',
+  'rau mùi ta': 'hạt mùi',
+  'đường': 'đường kính trắng',
+  'đường phèn': 'đường phèn xuất khẩu hạt kim cương lam sơn',
+  'muối': 'muối hạt sạch cao cấp',
+  'muối hạt': 'muối hạt sạch cao cấp',
+  'nước chấm nam ngư đệ nhị': 'nước chấm nam ngư đệ nhị',
+  'nước mắm': 'nước mắm cốt cá cơm phan thiết',
+  'nấm': 'nấm hương',
+  'chả quế chay': 'chả quế lợn',
+  'sữa đặc có đường': 'creamer đặc có đường - ngôi sao phương nam 1284g (xanh lá) ( 12 hộp/ thùng)',
+  'cam tươi vắt nước': 'cam',
+  'chanh tươi': 'chanh quả',
+};
 
 const PRESET_ITEMS_BY_DEPT = {
   BEP_TO: [
@@ -173,8 +208,19 @@ const tomorrowIso = () => {
 
 const roundQty = (val) => Math.round((Number(val) || 0) * 100) / 100;
 
+const normalizeName = (name) => String(name || '').trim().toLowerCase();
+
 const normalizeItemKey = (name, unit = '') =>
-  `${String(name || '').trim().toLowerCase()}__${String(unit || '').trim().toLowerCase()}`;
+  `${normalizeName(name)}__${String(unit || '').trim().toLowerCase()}`;
+
+const resolveCatalogMeta = (catalogMap, rawName) => {
+  const exactKey = normalizeName(rawName);
+  if (!exactKey) return null;
+  if (catalogMap.has(exactKey)) return catalogMap.get(exactKey);
+  const aliasedKey = ITEM_NAME_ALIASES[exactKey];
+  if (aliasedKey && catalogMap.has(aliasedKey)) return catalogMap.get(aliasedKey);
+  return null;
+};
 
 const sanitizeSheetName = (name) =>
   String(name || 'Sheet')
@@ -183,7 +229,7 @@ const sanitizeSheetName = (name) =>
     .slice(0, 31) || 'Sheet';
 
 const extractCatalogMeta = (row) => {
-  const nameKey = String(row.item_name || '').trim().toLowerCase();
+  const nameKey = normalizeName(row.item_name);
   const codeVal = String(row.ingredient_id || '').trim();
   const supVal = String(row.supplier_name || '').trim();
   const stockQty = Number(row.stock_quantity) > 0 ? roundQty(Number(row.stock_quantity)) : 0;
@@ -200,6 +246,24 @@ const extractCatalogMeta = (row) => {
     isActive: row.is_active !== false,
   };
 };
+
+const enrichItemsWithCatalog = (items, liveCatalogMap, fallbackSupplier = 'Chưa phân NCC') =>
+  (items || []).map((it, idx) => {
+    const matched = resolveCatalogMeta(liveCatalogMap, it.material_name);
+    const resolvedCode =
+      matched?.code ||
+      String(it.material_code || '').trim() ||
+      `NVL-${String(idx + 1).padStart(3, '0')}`;
+    const stockVal = matched?.stockQty ?? Number(it.stock_qty) ?? 0;
+
+    return {
+      ...it,
+      material_code: resolvedCode,
+      stock_qty: stockVal,
+      unit_price: matched?.unitPrice || it.unit_price || '',
+      supplier_name: matched?.supplier || it.supplier_name || fallbackSupplier,
+    };
+  });
 
 const buildRequisitionWorkbook = (requisitions, usageDate) => {
   const wb = XLSX.utils.book_new();
@@ -443,15 +507,15 @@ export default function IngredientOrderMobileStandalone({
   );
 
   const initialActorName = kioskSession?.actor_name || '';
-  const [activeTab, setActiveTab] = useState(() =>
-    kioskSession?.default_sub_tab || (isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM')
+  const [activeTab, setActiveTab] = useState(
+    () => kioskSession?.default_sub_tab || (isPurchasingView ? 'PURCHASING_SUMMARY' : 'ORDER_FORM')
   );
   const [usageDate, setUsageDate] = useState(() => tomorrowIso());
   const [deptCode, setDeptCode] = useState('BEP_PHU');
   const [deliveryTime, setDeliveryTime] = useState('05:30');
   const [mealSession, setMealSession] = useState('ALL_DAY');
-  const [requesterName, setRequesterName] = useState(() =>
-    initialActorName || `Tổ trưởng ${DEPARTMENT_OPTIONS[1].label}`
+  const [requesterName, setRequesterName] = useState(
+    () => initialActorName || `Tổ trưởng ${DEPARTMENT_OPTIONS[1].label}`
   );
   const autoRequesterRef = useRef(!initialActorName);
 
@@ -471,6 +535,7 @@ export default function IngredientOrderMobileStandalone({
   const [customItems, setCustomItems] = useState([]);
 
   const [submitting, setSubmitting] = useState(false);
+  const [refreshingReqId, setRefreshingReqId] = useState(null);
   const [requisitions, setRequisitions] = useState([]);
   const [deptHistoryRequisitions, setDeptHistoryRequisitions] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
@@ -522,11 +587,10 @@ export default function IngredientOrderMobileStandalone({
   const presetList = useMemo(() => {
     const baseList = PRESET_ITEMS_BY_DEPT[deptCode] || [];
     return baseList.map((item) => {
-      const nameKey = String(item.material_name || '').trim().toLowerCase();
-      const dbMeta = catalogMap.get(nameKey);
+      const dbMeta = resolveCatalogMeta(catalogMap, item.material_name);
       return {
         ...item,
-        material_code: item.material_code || dbMeta?.code || '',
+        material_code: dbMeta?.code || item.material_code || '',
         default_supplier: dbMeta?.supplier || item.default_supplier || '',
         stock_qty: dbMeta?.stockQty || 0,
         min_stock_qty: dbMeta?.minStockQty || 0,
@@ -739,7 +803,7 @@ export default function IngredientOrderMobileStandalone({
       const name = String(c.material_name || '').trim();
       const qty = roundQty(Number(String(c.requested_qty || '').replace(',', '.')));
       if (name && qty > 0) {
-        const dbMeta = catalogMap.get(name.toLowerCase());
+        const dbMeta = resolveCatalogMeta(catalogMap, name);
         const stockVal = dbMeta?.stockQty || 0;
         picked.push({
           material_code: dbMeta?.code || '',
@@ -773,6 +837,46 @@ export default function IngredientOrderMobileStandalone({
 
   const handleRemoveCustomRow = (idx) => {
     setCustomItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSyncRequisitionCatalog = async (req) => {
+    if (!req?.id || refreshingReqId) return;
+    setRefreshingReqId(req.id);
+    try {
+      let activeCatalogMap = catalogMap;
+      const { data: catalogRows } = await supabase
+        .from('hnm_ingredients')
+        .select(
+          'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
+        )
+        .neq('is_active', false);
+
+      if (Array.isArray(catalogRows)) {
+        const nextMap = new Map();
+        catalogRows.forEach((row) => {
+          const meta = extractCatalogMeta(row);
+          if (meta.nameKey && meta.isActive) {
+            nextMap.set(meta.nameKey, meta);
+          }
+        });
+        activeCatalogMap = nextMap;
+        setCatalogMap(nextMap);
+      }
+
+      const nextItems = enrichItemsWithCatalog(req.items, activeCatalogMap, 'Chưa phân NCC');
+      const { error } = await supabase
+        .from('hnm_ingredient_requisitions')
+        .update({ items: nextItems })
+        .eq('id', req.id);
+
+      if (error) throw error;
+      toast.success(`Đã cập nhật lại mã NVL cho phiếu ${req.dept_name}.`);
+      await fetchRequisitions();
+    } catch (err) {
+      toast.error('Lỗi cập nhật mã phiếu: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setRefreshingReqId(null);
+    }
   };
 
   const handleSubmitOrder = async (e) => {
@@ -838,23 +942,11 @@ export default function IngredientOrderMobileStandalone({
           }
         });
 
-        enrichedItems = selectedItemsPreview.map((it, idx) => {
-          const key = String(it.material_name || '').trim().toLowerCase();
-          const matched = liveCatalogMap.get(key);
-          const resolvedCode =
-            String(it.material_code || '').trim() ||
-            matched?.code ||
-            `NVL-${String(idx + 1).padStart(3, '0')}`;
-          const stockVal = matched?.stockQty ?? Number(it.stock_qty) ?? 0;
-
-          return {
-            ...it,
-            material_code: resolvedCode,
-            stock_qty: stockVal,
-            unit_price: matched?.unitPrice || it.unit_price || '',
-            supplier_name: matched?.supplier || it.supplier_name || 'Chưa phân NCC',
-          };
-        });
+        enrichedItems = enrichItemsWithCatalog(
+          selectedItemsPreview,
+          liveCatalogMap,
+          'Chưa phân NCC'
+        );
       } catch {
         enrichedItems = selectedItemsPreview.map((it, idx) => ({
           ...it,
@@ -959,7 +1051,7 @@ export default function IngredientOrderMobileStandalone({
       items.forEach((it) => {
         const key = normalizeItemKey(it.material_name, it.unit);
         const qty = Number(it.requested_qty) || 0;
-        const dbMeta = catalogMap.get(String(it.material_name || '').trim().toLowerCase());
+        const dbMeta = resolveCatalogMeta(catalogMap, it.material_name);
         const stockQty = Math.max(Number(it.stock_qty) || 0, Number(dbMeta?.stockQty) || 0);
         const curr = map.get(key);
         if (curr) {
@@ -968,12 +1060,12 @@ export default function IngredientOrderMobileStandalone({
           curr.breakdown.push(`${req.dept_name}: ${qty} ${it.unit}`);
         } else {
           map.set(key, {
-            material_code: it.material_code || dbMeta?.code || '',
+            material_code: dbMeta?.code || it.material_code || '',
             material_name: it.material_name,
             unit: it.unit,
             total_qty: roundQty(qty),
             stock_qty: roundQty(stockQty),
-            supplier_name: it.supplier_name || dbMeta?.supplier || 'Chưa phân NCC',
+            supplier_name: dbMeta?.supplier || it.supplier_name || 'Chưa phân NCC',
             breakdown: [`${req.dept_name}: ${qty} ${it.unit}`],
           });
         }
@@ -1109,7 +1201,7 @@ export default function IngredientOrderMobileStandalone({
                   Thông tin phiếu yêu cầu nhập mua
                 </span>
                 <span className="text-[11px] font-bold text-slate-500">
-                  Mã NVL: Khớp hnm_ingredients
+                  Mã NVL: Khớp hnm_ingredients ({catalogMap.size} món)
                 </span>
               </div>
 
@@ -1391,6 +1483,15 @@ export default function IngredientOrderMobileStandalone({
                             <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                               {idx + 1}. {item.material_name}
                             </span>
+                            {item.material_code ? (
+                              <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 font-mono text-[10px] font-black text-indigo-800">
+                                {item.material_code}
+                              </span>
+                            ) : (
+                              <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                                Mã tạm NVL
+                              </span>
+                            )}
                             {isManualOverride && (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 inline-flex items-center gap-1">
                                 Đã sửa tay
@@ -1674,6 +1775,22 @@ export default function IngredientOrderMobileStandalone({
                             <span className="text-[11px] font-mono font-bold text-slate-500">
                               {req.requisition_code}
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => handleSyncRequisitionCatalog(req)}
+                              disabled={refreshingReqId === req.id}
+                              className="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-800 inline-flex items-center gap-1 disabled:opacity-50"
+                              title="Cập nhật lại mã ingredient_id, NCC, giá từ hnm_ingredients cho phiếu này"
+                            >
+                              <RefreshCw
+                                className={`h-2.5 w-2.5 ${
+                                  refreshingReqId === req.id ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>
+                                {refreshingReqId === req.id ? 'Đang cập nhật...' : 'Cập nhật mã DB'}
+                              </span>
+                            </button>
                           </div>
                           <div className="text-xs text-slate-700 mt-1">
                             Người lập: <strong>{req.requester_name}</strong> · Ngày dùng:{' '}
@@ -1741,6 +1858,7 @@ export default function IngredientOrderMobileStandalone({
                             key={i}
                             className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-800"
                           >
+                            {it.material_code ? `[${it.material_code}] ` : ''}
                             {it.material_name}:{' '}
                             <strong className="text-teal-900">
                               {it.requested_qty} {it.unit}
