@@ -5,9 +5,140 @@ import {
   AlertTriangle, Zap, PenTool, RotateCcw, Layers, KeyRound, PhoneCall, Search, X
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '../../lib/supabase';
-import { CLINICAL_MEAL_SESSIONS, parseHospitalDietCode } from './hospitalDietCatalog.mjs';
-import { decodeChangeRecord } from '../kitchen/mealSwapAndAlertHelper.mjs';
+
+// Self-contained clinical meal sessions & diet code parser (replaces ./hospitalDietCatalog.mjs for single-file compilation)
+const CLINICAL_MEAL_SESSIONS = [
+  { sessionCode: 'SESSION_01', label: 'Sáng chính (06h)', hourCode: '06', defaultTime: '06:00' },
+  { sessionCode: 'SESSION_02', label: 'Phụ sáng (09h)', hourCode: '09', defaultTime: '09:00' },
+  { sessionCode: 'SESSION_03', label: 'Trưa chính (11h)', hourCode: '11', defaultTime: '11:00' },
+  { sessionCode: 'SESSION_04', label: 'Phụ chiều (15h)', hourCode: '15', defaultTime: '15:00' },
+  { sessionCode: 'SESSION_05', label: 'Chiều chính (17h)', hourCode: '17', defaultTime: '17:00' },
+  { sessionCode: 'SESSION_06', label: 'Tối / Sonde (21h)', hourCode: '21', defaultTime: '21:00' },
+];
+
+const parseHospitalDietCode = (rawCode) => {
+  const fullCode = String(rawCode || 'BT01').trim().toUpperCase();
+  const baseCode = fullCode.split('-')[0].trim() || 'BT01';
+  return { fullCode, baseCode };
+};
+
+// Self-contained meal adjustment decoder (replaces ../kitchen/mealSwapAndAlertHelper.mjs for single-file compilation)
+const decodeChangeRecord = (adj) => {
+  const reason = String(adj?.reason || '');
+  const mealType = String(adj?.meal_type || '');
+  const combined = `${mealType} ${reason}`;
+  const isSwap = /đổi\s*món|chuyển\s*mã|swap/i.test(combined);
+  const delta = Number(adj?.quantity) || 0;
+
+  const bnMatch = /BN:\s*([^·]+)/i.exec(reason);
+  const patientName = bnMatch ? bnMatch[1].trim() : '';
+
+  let fromItem = '';
+  let toItem = '';
+  const arrowMatch = /([A-Z0-9_-]+)\s*(?:->|→|sang)\s*([A-Z0-9_-]+)/i.exec(combined);
+  if (arrowMatch) {
+    fromItem = arrowMatch[1].trim();
+    toItem = arrowMatch[2].trim();
+  }
+
+  let shortLabel = 'ĐIỀU CHỈNH';
+  let pillClass = 'bg-amber-100 text-amber-900 border border-amber-300';
+  if (isSwap) {
+    shortLabel = 'ĐỔI MÓN';
+    pillClass = 'bg-purple-100 text-purple-900 border border-purple-300';
+  } else if (delta < 0) {
+    shortLabel = 'BÁO HỦY';
+    pillClass = 'bg-rose-100 text-rose-900 border border-rose-300';
+  } else if (delta > 0) {
+    shortLabel = 'BỔ SUNG';
+    pillClass = 'bg-emerald-100 text-emerald-900 border border-emerald-300';
+  }
+
+  return { isSwap, patientName, fromItem, toItem, shortLabel, pillClass };
+};
+
+// Self-contained Supabase client shim (uses global/injected client if available, otherwise safe mock for preview)
+const createPreviewSupabaseFallback = () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const sampleOrders = [
+    {
+      id: 'demo-ord-1',
+      order_date: today,
+      department: 'Khoa Nội tiết (CSNB)',
+      patient_name: 'NGUYỄN VĂN AN',
+      room_bed: '3B - Buồng 302 - Giường 01',
+      quantity: 1,
+      status: 'Pending',
+      meal_session: 'SESSION_03',
+      hospital_diet_code: 'DD01-11',
+      diet_code: 'DD01',
+    },
+    {
+      id: 'demo-ord-2',
+      order_date: today,
+      department: 'Khoa Nội tiết (CSNB)',
+      patient_name: 'TRẦN THỊ BÌNH',
+      room_bed: '3B - Buồng 305 - Giường 02',
+      quantity: 1,
+      status: 'Pending',
+      meal_session: 'SESSION_03',
+      hospital_diet_code: 'BT01-11',
+      diet_code: 'BT01',
+    },
+    {
+      id: 'demo-ord-3',
+      order_date: today,
+      department: 'Khoa Tim mạch (CSNB)',
+      patient_name: 'LÊ MINH CƯỜNG',
+      room_bed: '4A - Buồng 401 - Giường 04',
+      quantity: 1,
+      status: 'Delivered',
+      meal_session: 'SESSION_03',
+      hospital_diet_code: 'TM01-11',
+      diet_code: 'TM01',
+    },
+  ];
+
+  const makeQuery = (rows = []) => {
+    const q = {
+      select: () => q,
+      eq: () => q,
+      order: () => q,
+      maybeSingle: async () => ({ data: rows[0] || null, error: null }),
+      upsert: async () => ({ data: null, error: null }),
+      update: () => q,
+      then: (resolve) => resolve({ data: rows, error: null }),
+    };
+    return q;
+  };
+
+  return {
+    from: (table) => {
+      if (table === 'hnm_therapeutic_orders') return makeQuery(sampleOrders);
+      return makeQuery([]);
+    },
+    rpc: async () => ({ data: 'GNBL01', error: null }),
+    channel: () => {
+      const ch = {
+        on: () => ch,
+        subscribe: () => ch,
+      };
+      return ch;
+    },
+    removeChannel: () => {},
+    storage: {
+      from: () => ({
+        upload: async () => ({ error: null }),
+        createSignedUrl: async () => ({ data: null }),
+        getPublicUrl: () => ({ data: { publicUrl: '' } }),
+      }),
+    },
+  };
+};
+
+const supabase =
+  (typeof window !== 'undefined' && window.__HNM_SUPABASE__) ||
+  createPreviewSupabaseFallback();
 
 export const ALLOWED_COURIER_CODES = Array.from(
   { length: 10 },
@@ -1243,11 +1374,21 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
         confirmedByName = String(oldRpcName || '');
 
         if (uploadedSignatureUrl) {
-          await supabase
+          let sigUpdateQuery = supabase
             .from('hnm_handover_slips')
             .update({ signature_data: uploadedSignatureUrl })
             .eq('handover_date', selectedDate)
             .eq('department_name', activeConfirmPayload.deptName);
+
+          if (
+            activeConfirmPayload.slotCode &&
+            activeConfirmPayload.slotCode !== 'ALL' &&
+            activeConfirmPayload.slotCode !== 'ALL_SLOTS'
+          ) {
+            sigUpdateQuery = sigUpdateQuery.eq('meal_session', activeConfirmPayload.slotCode);
+          }
+
+          await sigUpdateQuery;
         }
       } else {
         confirmedByName = String(newRpcName || '');

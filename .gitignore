@@ -1,62 +1,44 @@
-
-# ═══════════════════════════════════════════
+# ===========================================
 # BẢO MẬT - KHÔNG ĐƯỢC XÓA
-# ═══════════════════════════════════════════
+# ===========================================
 .env
+.env.*
+!.env.example
 .env.local
 .env.*.local
 hnm-secrets.txt
+tests/e2e/.pos-device.json
 
+# ===========================================
+# THƯ MỤC BUILD, PHỤ THUỘC & BÁO CÁO
+# ===========================================
 node_modules/
 dist/
 .vite/node_modules/
-node_modules/
-node_modules/
-dist/
 change-reports/
 
-# Playwright
+# ===========================================
+# KIỂM THỬ PLAYWRIGHT & LOG
+# ===========================================
 /test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
-# Environment files — NEVER commit
-.env
-.env.*
-!.env.example
-.env.local
-.env.*.local
-
-
-# Playwright auth state - NEVER commit
 tests/e2e/.auth/
-
-# Test logs
-test-output.log
-*-output.log
-
-
-# Playwright auth state - NEVER commit
-tests/e2e/.auth/
-
-# Test logs
 test-output.log
 *-output.log
 _m6_5_verify.mjs
 tests/e2e/05_Issue_log.xlsx
 
-
-# M7.7 - Playwright test device (contains secret)
-tests/e2e/.pos-device.json
-
-
+# ===========================================
+# TỆP NÉN, BẢN XUẤT & KIỂM TOÁN TẠM
+# ===========================================
 src.zip
-
-.env
-.env.*
-!.env.example
-
-# Ignore large archives & generated repomix output
 *.zip
 tests/repomix-output.md
+_export_clean/
+_audit_summary.txt
+_duplicate_report.txt
+_duplicates_trash/
+_cleanup_audit.txt

@@ -364,7 +364,7 @@ export const EXCEL_19_11_DIETS: Array<{
     department_id: null,
     status: 'Active',
     description: 'Chế độ DN theo báo ăn HIS ngày 19/11/2026',
-  }
+  },
 ];
 
 export default function DietsPage() {
@@ -386,7 +386,6 @@ export default function DietsPage() {
   const [editingItem, setEditingItem] = useState<DietWithRouting | null>(null);
   const [seedingSamples, setSeedingSamples] = useState(false);
 
-  // Hiển thị danh sách từ DB nếu đã có, hoặc tự hiển thị đủ 38 mã từ file báo ăn 19/11/2026 để dễ thao tác ngay
   const displayDiets = useMemo<DietWithRouting[]>(() => {
     if (diets && diets.length > 0) {
       return diets as DietWithRouting[];
@@ -426,7 +425,12 @@ export default function DietsPage() {
       const name = item.diet_name ? String(item.diet_name).toLowerCase() : '';
       const station = item.kitchen_station ? String(item.kitchen_station).toLowerCase() : '';
       const desc = item.description ? String(item.description).toLowerCase() : '';
-      return code.includes(search) || name.includes(search) || station.includes(search) || desc.includes(search);
+      return (
+        code.includes(search) ||
+        name.includes(search) ||
+        station.includes(search) ||
+        desc.includes(search)
+      );
     });
   }, [displayDiets, searchTerm, statusFilter, stationFilter]);
 
@@ -488,14 +492,15 @@ export default function DietsPage() {
       if (!String(item.id).startsWith('excel-1911-')) {
         await deleteDiet(item.id);
       } else {
-        toast.info('Đang hiển thị danh mục xem trước từ file 19/11/2026; bấm "Update.');
+        toast.info(
+          'Đang hiển thị danh mục xem trước từ file 19/11/2026; bấm "Lưu đủ 38 mã 19/11" để lưu vào cơ sở dữ liệu trước khi thao tác xóa.'
+        );
       }
     }
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-50 to-indigo-50/40 p-4 md:p-6 space-y-5">
-      {/* HEADER GỌN ĐẸP, DỄ THAO TÁC */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
@@ -532,7 +537,6 @@ export default function DietsPage() {
         </div>
       </div>
 
-      {/* 3 THẺ KPI */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-extrabold uppercase text-slate-500">
@@ -565,7 +569,6 @@ export default function DietsPage() {
         </div>
       </div>
 
-      {/* BỘ LỌC NHANH & TÌM KIẾM */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
@@ -618,7 +621,6 @@ export default function DietsPage() {
           </div>
         </div>
 
-        {/* Lọc nhanh theo Tổ bếp */}
         <div className="flex flex-wrap gap-1.5 pt-1">
           <button
             type="button"
@@ -672,5 +674,3 @@ export default function DietsPage() {
     </div>
   );
 }
-
-

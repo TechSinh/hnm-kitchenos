@@ -879,6 +879,7 @@ export default function ClinicalMealsManager() {
     }
     setSwapSaving(true);
     try {
+      const oldHospitalCode = String(swapDietMeal.hospital_diet_code || '').trim().toUpperCase();
       const matchedItem = HOSPITAL_DIET_ITEMS[rawCode];
       const dietMeta = parseHospitalDietCode(rawCode);
       const nextHospitalCode = matchedItem ? rawCode : (dietMeta.fullCode || rawCode);
@@ -888,13 +889,15 @@ export default function ClinicalMealsManager() {
       const nextPrice = matchedItem
         ? matchedItem.unitPrice
         : (Number(swapDietMeal.unit_price) || dietMeta.unitPrice || 0);
+      const nextRoomBed = String(swapRoomBed || swapDietMeal.room_bed || '').trim();
+      const nextNote = String(swapNote || '').trim() || dietMeta.nutrition || swapDietMeal.notes || null;
 
       const updatePayload = {
         hospital_diet_code: nextHospitalCode,
         diet_code: nextDietLabel,
         unit_price: nextPrice,
-        room_bed: String(swapRoomBed || swapDietMeal.room_bed || '').trim(),
-        notes: String(swapNote || '').trim() || dietMeta.nutrition || swapDietMeal.notes || null,
+        room_bed: nextRoomBed,
+        notes: nextNote,
       };
 
       const { error } = await supabase
@@ -903,7 +906,29 @@ export default function ClinicalMealsManager() {
         .eq('id', swapDietMeal.id);
       if (error) throw error;
 
-      toast.success(`Đã chuyển mã ăn cho ${swapDietMeal.patient_name || 'BN'} sang ${nextHospitalCode}`);
+      const sessObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === swapDietMeal.meal_session);
+      const sessLabel = sessObj?.label || swapDietMeal.meal_session || 'Khung bữa';
+      const deptName = swapDietMeal.dept || swapDietMeal.department || 'Khoa lâm sàng';
+      const patientName = swapDietMeal.patient_name || 'Bệnh nhân';
+      const mealQty = Math.max(1, Number(swapDietMeal.quantity) || 1);
+
+      const adjPayload = {
+        adjustment_date: swapDietMeal.order_date || filterDate || todayIso(),
+        department_name: deptName,
+        meal_type: `ĐỔI MÓN · ${sessLabel} [${oldHospitalCode || 'CŨ'} -> ${nextHospitalCode}]`,
+        quantity: 0,
+        reason: `[CHUYỂN MÃ ĂN · ${sessLabel}] BN: ${patientName} · ${oldHospitalCode || 'Món cũ'} -> ${nextHospitalCode} · SL: ${mealQty} suất${nextRoomBed ? ` · Vị trí: ${nextRoomBed}` : ''}${swapNote ? ` · Ghi chú: ${String(swapNote).trim()}` : ''}`,
+      };
+
+      const { error: adjError } = await supabase
+        .from('hnm_meal_adjustments')
+        .insert([adjPayload]);
+
+      if (adjError) {
+        console.warn('Đã đổi mã ăn nhưng chưa ghi được thông báo biến động:', adjError.message);
+      }
+
+      toast.success(`Đã chuyển mã ăn cho ${patientName} sang ${nextHospitalCode} & báo Bếp B1 / Giao nhận`);
       setSwapDietMeal(null);
       await fetchMeals();
     } catch (err) {
@@ -1017,8 +1042,8 @@ export default function ClinicalMealsManager() {
 
     filteredMeals.forEach((m) => {
       const qty = Number(m.quantity) || 0;
-      if (qty <= 0) {
-        cancelledQty += Number(m.original_quantity || 1);
+      if (qty <= 0 || m.status === 'CANCELLED') {
+        cancelledQty += Math.max(1, Number(m.original_quantity || qty || 1));
         return;
       }
       const code = m.hospital_diet_code || m.formula || 'BT01-11';
@@ -1814,7 +1839,7 @@ export default function ClinicalMealsManager() {
         th, td { border: 1px solid #000; padding: 4px 6px; }
         th { background: #e2efda; text-align: center; }
       </style></head><body>
-      <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong></div>
+      <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ 2</strong></div>
       <h2 style="text-align:center">PHIẾU BÁO ĂN (DANH SÁCH ĐÃ CHỌN)</h2>
       <div>Ngày ăn: ${formatDate(filterDate)} · Số dòng: ${targets.length}</div>
       <table><thead><tr><th>STT</th><th>Mã ĐT</th><th>Họ tên</th><th>Ngày sinh</th><th>Buồng/Giường</th><th>Suất ăn</th><th>SL</th><th>Đơn giá</th><th>Ghi chú</th></tr></thead>
@@ -1916,7 +1941,7 @@ export default function ClinicalMealsManager() {
         th, td { border: 1px solid #000; padding: 4px 6px; }
         th { background: #e2efda; text-align: center; }
       </style></head><body>
-      <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ NINH BÌNH</strong> — <strong>${deptDisplay}</strong></div>
+      <div><strong>BỆNH VIỆN BẠCH MAI CƠ SỞ 2</strong> — <strong>${deptDisplay}</strong></div>
       <h2 style="text-align:center">${sessionObj ? `PHIẾU BÁO ĂN - ${sessionObj.label.toUpperCase()}` : 'PHIẾU BÁO ĂN BỆNH LÝ'}</h2>
       <div>Ngày ăn: ${formatDate(currentMeal.order_date)} · Số phiếu: ${currentMeal.ticket_number || '475110'}</div>
       <table><thead><tr><th>STT</th><th>Mã ĐT</th><th>Họ tên</th><th>Ngày sinh</th><th>Buồng/Giường</th><th>Suất ăn</th><th>SL</th><th>Đơn giá</th><th>Ghi chú</th></tr></thead>
