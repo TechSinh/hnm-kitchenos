@@ -23,6 +23,8 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 
+const KIOSK_SESSION_STORAGE_KEY = 'hnm_kiosk_session_v2';
+
 const STAFF_PROFILES = [
   {
     name: 'Nguyễn Nụ',
@@ -158,6 +160,23 @@ const formatTimeVi = (isoTs) => {
 const isItemApprovedStage23 = (item) => {
   const st = String(item?.status || '').toUpperCase();
   return st === 'REVIEWED' || st === 'APPROVED' || st === 'VERIFIED' || st === 'CONFIRMED';
+};
+
+const isSessionExpiredMessage = (msg) => {
+  const txt = String(msg || '').toLowerCase();
+  return (
+    txt.includes('phiên làm việc hết hạn') ||
+    txt.includes('không hợp lệ') ||
+    txt.includes('nhập lại mã pin')
+  );
+};
+
+const clearStoredKioskSession = () => {
+  try {
+    sessionStorage.removeItem(KIOSK_SESSION_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
 };
 
 const buildDateFolderPath = (isoDateStr) => {
@@ -318,6 +337,12 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     }
   });
 
+  useEffect(() => {
+    if (kioskSession?.actor_name) {
+      setReportedBy(kioskSession.actor_name);
+    }
+  }, [kioskSession?.actor_name]);
+
   const [streamType, setStreamType] = useState(() => {
     try {
       const saved = localStorage.getItem(STREAM_STORAGE_KEY);
@@ -368,6 +393,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const [submitting, setSubmitting] = useState(false);
   const [activeStreamFilter, setActiveStreamFilter] = useState('ALL');
   const [activeStageTab, setActiveStageTab] = useState('STAGE_1');
+
+  const handleSessionInvalid = useCallback((errMsg) => {
+    clearStoredKioskSession();
+    toast.error(errMsg || 'Phiên làm việc trạm đã hết hạn, vui lòng đăng nhập lại mã PIN.');
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  }, []);
 
   const persistPrefs = (nextReporter, nextStream, nextArea) => {
     try {
@@ -423,6 +456,31 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
   const fetchTodaySubmissions = useCallback(async () => {
     try {
+      const hasKioskToken = Boolean(kioskSession?.session_token && kioskSession?.station_code);
+      if (hasKioskToken) {
+        const { data: rpcRes, error } = await supabase.rpc('fn_kiosk_list_leftover_meals', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+          p_report_date: reportDate,
+        });
+        if (error) {
+          if (isSessionExpiredMessage(error.message)) {
+            handleSessionInvalid(error.message);
+            return;
+          }
+          throw error;
+        }
+        if (rpcRes && rpcRes.success === false) {
+          if (isSessionExpiredMessage(rpcRes.error)) {
+            handleSessionInvalid(rpcRes.error);
+            return;
+          }
+          throw new Error(rpcRes.error || 'Không tải được dữ liệu báo cáo thức ăn thừa');
+        }
+        setMyTodayRecords(Array.isArray(rpcRes?.data) ? rpcRes.data : []);
+        return;
+      }
+
       const { data, error } = await supabase
         .from('hnm_leftover_meals')
         .select(
@@ -436,7 +494,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     } catch (err) {
       console.error('Lỗi tải lịch sử hôm nay:', err);
     }
-  }, [reportDate]);
+  }, [reportDate, kioskSession?.session_token, kioskSession?.station_code, handleSessionInvalid]);
 
   useEffect(() => {
     fetchTodaySubmissions();
@@ -716,11 +774,12 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         uploadedUrls.length > 1 ? ` [ẢNH_PHỤ: ${uploadedUrls.slice(1).join(' | ')}]` : '';
       const mergedNotes = `${cleanDishNote} (${extraParts.join(' · ')}, ${submitTimeStr})${extraUrlsTag}`;
 
+      const safeCategory = DB_SAFE_CATEGORY_MAP[leftoverCategory] || 'UNSOLD_PORTION';
       const payload = {
         report_date: reportDate,
         floor_code: floorCode,
         meal_session: mealSession,
-        leftover_category: DB_SAFE_CATEGORY_MAP[leftoverCategory] || 'UNSOLD_PORTION',
+        leftover_category: safeCategory,
         weight_kg: fixedNet,
         reported_by: finalReporter,
         notes: mergedNotes,
@@ -728,8 +787,42 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
         status: 'SUBMITTED',
       };
 
-      const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
-      if (error) throw error;
+      const hasKioskToken = Boolean(kioskSession?.session_token && kioskSession?.station_code);
+      if (hasKioskToken) {
+        const { data: rpcRes, error } = await supabase.rpc('fn_kiosk_create_leftover_meal', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+          p_report_date: reportDate,
+          p_floor_code: floorCode,
+          p_meal_session: mealSession,
+          p_leftover_category: safeCategory,
+          p_weight_kg: fixedNet,
+          p_reported_by: finalReporter,
+          p_notes: mergedNotes,
+          p_evidence_url: uploadedUrl,
+          p_stream_type: streamType,
+          p_sub_reason: subReasonLabel || null,
+          p_drive_file_url: null,
+          p_drive_file_path: null,
+        });
+        if (error) {
+          if (isSessionExpiredMessage(error.message)) {
+            handleSessionInvalid(error.message);
+            return;
+          }
+          throw error;
+        }
+        if (rpcRes && rpcRes.success === false) {
+          if (isSessionExpiredMessage(rpcRes.error)) {
+            handleSessionInvalid(rpcRes.error);
+            return;
+          }
+          throw new Error(rpcRes.error || 'Không lưu được báo cáo thức ăn thừa');
+        }
+      } else {
+        const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
+        if (error) throw error;
+      }
 
       await notifyTelegramSummary(payload, submitTimeStr, evidenceFiles.length, {
         cleanDishNote,

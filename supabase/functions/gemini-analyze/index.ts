@@ -1,16 +1,36 @@
 ﻿import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+type SoftAlertLevel = "INFO" | "WARN_SOFT" | "CRITICAL_SOFT";
+
+interface SoftAlert {
+  level: SoftAlertLevel;
+  blocking: false;
+  code: string;
+  message: string;
+  recommended_action?: string;
+}
+
 interface GeminiRequest {
-  action: "ANALYZE_LEFTOVER_VISION" | "CHECK_CCP_SAFETY" | "GENERATE_RCA_CAPA";
+  action:
+    | "ANALYZE_LEFTOVER_VISION"
+    | "CHECK_CCP_SAFETY"
+    | "GENERATE_RCA_CAPA"
+    | "AGENT_OPERATIONAL_ADVISORY";
   image_base64?: string;
   file_type?: string;
   claimed_weight_kg?: number;
   dish_name?: string;
+  dish_id?: string | null;
+  servings?: number;
+  expiry_within_days?: number;
+  target_date?: string;
+  question?: string;
   ccp_temperature?: number;
   cooking_batch_code?: string;
   incident_summary?: string;
@@ -56,6 +76,30 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+function normalizeSoftAlerts(rawAlerts: unknown): SoftAlert[] {
+  if (!Array.isArray(rawAlerts)) return [];
+  return rawAlerts.map((item) => {
+    const obj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const rawLevel = String(obj.level || "INFO").toUpperCase();
+    const level: SoftAlertLevel =
+      rawLevel === "CRITICAL_SOFT" || rawLevel === "WARN_SOFT" || rawLevel === "INFO"
+        ? rawLevel
+        : "INFO";
+    return {
+      level,
+      blocking: false as const,
+      code: typeof obj.code === "string" && obj.code.trim() ? obj.code.trim() : "SOFT_NOTICE",
+      message:
+        typeof obj.message === "string" && obj.message.trim()
+          ? obj.message.trim()
+          : "Cảnh báo mềm từ hệ thống điều hành.",
+      ...(typeof obj.recommended_action === "string" && obj.recommended_action.trim()
+        ? { recommended_action: obj.recommended_action.trim() }
+        : {}),
+    };
+  });
+}
+
 function normalizeVisionResult(rawParsed: unknown, claimedWeight: number) {
   const obj = (rawParsed && typeof rawParsed === "object"
     ? rawParsed
@@ -88,6 +132,7 @@ function normalizeVisionResult(rawParsed: unknown, claimedWeight: number) {
           ? obj.qa_notes.trim()
           : "Không đọc rõ số hoặc kim chỉ trên mặt cân. Cần kiểm tra lại ảnh.",
       warning_flag: true,
+      blocking: false as const,
     };
   }
 
@@ -117,34 +162,71 @@ function normalizeVisionResult(rawParsed: unknown, claimedWeight: number) {
     confidence_score: confidence > 0 ? confidence : 0.8,
     qa_notes: noteWithVariance,
     warning_flag: warningFlag,
+    blocking: false as const,
   };
 }
 
-function buildFallbackData(body: GeminiRequest, reason: string) {
+function normalizeCcpResult(rawParsed: unknown, temp: number, batch: string, dish: string) {
+  const obj = (rawParsed && typeof rawParsed === "object"
+    ? rawParsed
+    : {}) as Record<string, unknown>;
+  const isViolation = temp < 70.0;
+  const actions = Array.isArray(obj.corrective_actions)
+    ? obj.corrective_actions.map((x) => String(x)).filter(Boolean)
+    : isViolation
+      ? [
+          "Gia nhiệt lại món ăn tới khi tâm thực phẩm đạt >= 70°C và đo kiểm lại ngay.",
+          "Lập phiếu kiểm soát điểm tới hạn CCP & ghi nhận sự cố vào nhật ký bếp.",
+        ]
+      : [
+          "Duy trì nhiệt độ giữ nóng >= 65°C cho tới khi giao lên khoa.",
+          "Ghi nhận số đo vào sổ theo dõi CCP đúng khung giờ.",
+        ];
+
+  return {
+    ccp_status:
+      typeof obj.ccp_status === "string" && obj.ccp_status.trim()
+        ? obj.ccp_status.trim()
+        : isViolation
+          ? "VIOLATION_RED"
+          : "PASSED_GREEN",
+    temperature_measured:
+      typeof obj.temperature_measured === "number" && Number.isFinite(obj.temperature_measured)
+        ? obj.temperature_measured
+        : temp,
+    is_safe: typeof obj.is_safe === "boolean" ? obj.is_safe : !isViolation,
+    blocking: false as const,
+    root_cause_analysis:
+      typeof obj.root_cause_analysis === "string" && obj.root_cause_analysis.trim()
+        ? obj.root_cause_analysis.trim()
+        : isViolation
+          ? `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, thấp hơn ngưỡng >= 70°C.`
+          : `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, đạt chuẩn >= 70°C.`,
+    corrective_actions: actions,
+    telegram_alert_message:
+      typeof obj.telegram_alert_message === "string" && obj.telegram_alert_message.trim()
+        ? obj.telegram_alert_message.trim()
+        : isViolation
+          ? `[CẢNH BÁO CCP] Mẻ ${batch} - ${dish}: ${temp}°C (< 70°C). Cần xử lý ngay!`
+          : `[CCP ĐẠT] Mẻ ${batch} - ${dish}: ${temp}°C (>= 70°C).`,
+  };
+}
+
+function buildFallbackData(
+  body: GeminiRequest,
+  reason: string,
+  operationalCtx?: Record<string, unknown> | null
+) {
   if (body.action === "CHECK_CCP_SAFETY") {
     const temp = Number(body.ccp_temperature ?? 0);
-    const isViolation = temp < 70.0;
     const batch = body.cooking_batch_code || "N/A";
     const dish = body.dish_name || "N/A";
     return {
-      ccp_status: isViolation ? "VIOLATION_RED" : "PASSED_GREEN",
-      temperature_measured: temp,
-      is_safe: !isViolation,
-      root_cause_analysis: isViolation
-        ? `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, thấp hơn ngưỡng an toàn HACCP >= 70°C (${reason}).`
-        : `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, đạt chuẩn an toàn >= 70°C.`,
-      corrective_actions: isViolation
-        ? [
-            "Gia nhiệt lại món ăn tới khi tâm thực phẩm đạt >= 70°C và đo kiểm lại ngay.",
-            "Lập phiếu kiểm soát điểm tới hạn CCP & ghi nhận sự cố vào nhật ký bếp.",
-          ]
-        : [
-            "Duy trì nhiệt độ giữ nóng >= 65°C cho tới khi giao lên khoa.",
-            "Ghi nhận số đo vào sổ theo dõi CCP đúng khung giờ.",
-          ],
-      telegram_alert_message: isViolation
-        ? `[CẢNH BÁO CCP] Mẻ ${batch} - ${dish}: ${temp}°C (< 70°C). Cần xử lý ngay!`
-        : `[CCP ĐẠT] Mẻ ${batch} - ${dish}: ${temp}°C (>= 70°C).`,
+      ...normalizeCcpResult({}, temp, batch, dish),
+      root_cause_analysis:
+        temp < 70.0
+          ? `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, thấp hơn ngưỡng an toàn HACCP >= 70°C (${reason}).`
+          : `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, đạt chuẩn an toàn >= 70°C.`,
       fallback_mode: true,
     };
   }
@@ -160,6 +242,28 @@ function buildFallbackData(body: GeminiRequest, reason: string) {
       confidence_score: 0,
       qa_notes: `Chế độ dự phòng quy tắc nội bộ (${reason}). Đề nghị QA đối chiếu trực tiếp ảnh mặt cân.`,
       warning_flag: true,
+      blocking: false as const,
+      fallback_mode: true,
+    };
+  }
+
+  if (body.action === "AGENT_OPERATIONAL_ADVISORY") {
+    const ctxAlerts = normalizeSoftAlerts(operationalCtx?.soft_alerts);
+    const fallbackAlert: SoftAlert = {
+      level: "WARN_SOFT",
+      blocking: false,
+      code: "AGENT_RULE_FALLBACK",
+      message: `AI Agent đang ở chế độ tổng hợp quy tắc chỉ đọc (${reason}); không chặn cứng ca phát cơm.`,
+      recommended_action: "Rà soát trực tiếp số liệu BOM, lô tồn FEFO và đơn suất ăn bệnh lý trên màn hình.",
+    };
+    return {
+      read_only: true,
+      blocking: false as const,
+      executive_summary:
+        "Tổng hợp nhanh từ dữ liệu chỉ đọc của hệ thống (chế độ dự phòng quy tắc, không chặn cứng vận hành).",
+      highlights: [],
+      soft_alerts: [fallbackAlert, ...ctxAlerts],
+      operational_context: operationalCtx ?? null,
       fallback_mode: true,
     };
   }
@@ -167,6 +271,7 @@ function buildFallbackData(body: GeminiRequest, reason: string) {
   return {
     incident_code: body.cooking_batch_code || "INC-AUTO",
     severity: "MEDIUM",
+    blocking: false as const,
     root_cause_5_whys: [
       `Ghi nhận sự cố: ${body.incident_summary || body.notes || "Chưa có mô tả chi tiết"}.`,
       `Đánh giá sơ bộ theo quy trình nội bộ (${reason}).`,
@@ -187,7 +292,7 @@ async function callGeminiJson(
   apiKey: string,
   parts: Array<Record<string, unknown>>
 ): Promise<{ parsed: unknown; modelUsed: string } | { lastError: string }> {
-  const models = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"];
+  const models = ["gemini-2.5-flash", "gemini-flash-latest"];
   const errors: string[] = [];
 
   for (const modelName of models) {
@@ -240,12 +345,77 @@ async function callGeminiJson(
   return { lastError: errors.join(" | ") || "Không thể kết nối tới Gemini API" };
 }
 
+async function fetchReadOnlyOperationalContext(req: Request, body: GeminiRequest) {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const authHeader = req.headers.get("Authorization") ?? "";
+
+  if (!supabaseUrl || !supabaseAnonKey || !authHeader) {
+    return {
+      context: null as Record<string, unknown> | null,
+      rpcError: "Thiếu ngữ cảnh phiên đăng nhập (Authorization)",
+    };
+  }
+
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+
+  const targetDate =
+    typeof body.target_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.target_date)
+      ? body.target_date
+      : new Date().toISOString().slice(0, 10);
+
+  const [ctxRes, lockRes] = await Promise.all([
+    userClient.rpc("fn_agent_read_operational_context", {
+      p_servings: Math.max(Number(body.servings ?? 10) || 10, 1),
+      p_dish_id: body.dish_id ? String(body.dish_id) : null,
+      p_expiry_within_days: Math.max(Number(body.expiry_within_days ?? 3) || 3, 0),
+      p_target_date: targetDate,
+    }),
+    userClient.rpc("fn_agent_read_attendance_lock_status", {
+      p_work_date: targetDate,
+    }),
+  ]);
+
+  if (ctxRes.error) {
+    return {
+      context: null as Record<string, unknown> | null,
+      rpcError: ctxRes.error.message,
+    };
+  }
+
+  const baseCtx =
+    ctxRes.data && typeof ctxRes.data === "object"
+      ? (ctxRes.data as Record<string, unknown>)
+      : {};
+  const lockStatus =
+    !lockRes.error && lockRes.data && typeof lockRes.data === "object"
+      ? (lockRes.data as Record<string, unknown>)
+      : null;
+
+  const combinedAlerts = normalizeSoftAlerts([
+    ...(Array.isArray(baseCtx.soft_alerts) ? baseCtx.soft_alerts : []),
+    ...(lockStatus && Array.isArray(lockStatus.soft_alerts) ? lockStatus.soft_alerts : []),
+  ]);
+
+  return {
+    context: {
+      ...baseCtx,
+      attendance_lock: lockStatus,
+      soft_alerts: combinedAlerts,
+    },
+    rpcError: null as string | null,
+  };
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   let body: GeminiRequest | null = null;
+  let operationalCtx: Record<string, unknown> | null = null;
 
   try {
     body = await req.json();
@@ -254,7 +424,8 @@ serve(async (req) => {
     if (
       action !== "ANALYZE_LEFTOVER_VISION" &&
       action !== "CHECK_CCP_SAFETY" &&
-      action !== "GENERATE_RCA_CAPA"
+      action !== "GENERATE_RCA_CAPA" &&
+      action !== "AGENT_OPERATIONAL_ADVISORY"
     ) {
       return new Response(
         JSON.stringify({ success: false, error: "Action không hợp lệ!" }),
@@ -301,7 +472,30 @@ Trả về đúng 1 JSON object theo mẫu:
 Mẻ nấu: ${body.cooking_batch_code || "N/A"}, Món: ${body.dish_name || "N/A"}, Nhiệt độ: ${temp}°C, Ghi chú: ${body.notes || "Không có"}.
 Trả về JSON: {"ccp_status":"${isViolation ? "VIOLATION_RED" : "PASSED_GREEN"}","temperature_measured":${temp},"is_safe":${!isViolation},"root_cause_analysis":"string","corrective_actions":["string"],"telegram_alert_message":"string"}`;
       parts = [{ text: prompt }];
-    } else if (action === "GENERATE_RCA_CAPA") {
+    } else if (action === "AGENT_OPERATIONAL_ADVISORY") {
+      const ctxRes = await fetchReadOnlyOperationalContext(req, body);
+      operationalCtx = ctxRes.context;
+
+      if (!operationalCtx) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            model_used: "read-only-fallback",
+            rpc_error: ctxRes.rpcError,
+            data: buildFallbackData(body, ctxRes.rpcError || "Không lấy được ngữ cảnh chỉ đọc"),
+          }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const prompt = `Bạn là Trợ lý AI Agent chỉ đọc cho bếp ăn bệnh viện (HNM KitchenOS).
+Chỉ sử dụng dữ liệu chỉ đọc dưới đây, KHÔNG bịa số liệu và KHÔNG chặn cứng luồng chia/giao suất ăn bệnh nhân (blocking luôn là false).
+Câu hỏi điều hành: ${body.question || "Tổng hợp nhanh tình hình định mức BOM, tồn kho FEFO, suất ăn bệnh lý/mẻ nấu và trạng thái kỳ công."}
+Dữ liệu chỉ đọc: ${JSON.stringify(operationalCtx)}
+Trả về đúng 1 JSON object:
+{"executive_summary":"string","highlights":["string"],"soft_alerts":[{"level":"INFO|WARN_SOFT|CRITICAL_SOFT","blocking":false,"code":"string","message":"string","recommended_action":"string"}]}`;
+      parts = [{ text: prompt }];
+    } else {
       const prompt = `Lập báo cáo RCA & CAPA ngắn gọn cho sự cố bếp ăn bệnh viện.
 Mã: ${body.cooking_batch_code || "N/A"}, Món/Khu vực: ${body.dish_name || "N/A"}, Sự cố: ${body.incident_summary || body.notes || "N/A"}.
 Trả về JSON: {"incident_code":"string","severity":"LOW|MEDIUM|HIGH|CRITICAL","root_cause_5_whys":["string"],"corrective_actions":["string"],"owner_role":"string","due_hours":24,"report_summary":"string"}`;
@@ -311,17 +505,45 @@ Trả về JSON: {"incident_code":"string","severity":"LOW|MEDIUM|HIGH|CRITICAL"
     if (apiKey) {
       const aiRes = await callGeminiJson(apiKey, parts);
       if ("parsed" in aiRes) {
-        const finalData =
-          action === "ANALYZE_LEFTOVER_VISION"
-            ? normalizeVisionResult(aiRes.parsed, claimedWeight)
-            : aiRes.parsed;
+        let finalData: unknown = aiRes.parsed;
+        if (action === "ANALYZE_LEFTOVER_VISION") {
+          finalData = normalizeVisionResult(aiRes.parsed, claimedWeight);
+        } else if (action === "CHECK_CCP_SAFETY") {
+          finalData = normalizeCcpResult(
+            aiRes.parsed,
+            Number(body.ccp_temperature ?? 0),
+            body.cooking_batch_code || "N/A",
+            body.dish_name || "N/A"
+          );
+        } else if (action === "AGENT_OPERATIONAL_ADVISORY") {
+          const parsedObj = (aiRes.parsed && typeof aiRes.parsed === "object"
+            ? aiRes.parsed
+            : {}) as Record<string, unknown>;
+          const mergedAlerts = normalizeSoftAlerts([
+            ...(Array.isArray(parsedObj.soft_alerts) ? parsedObj.soft_alerts : []),
+            ...(Array.isArray(operationalCtx?.soft_alerts) ? operationalCtx.soft_alerts : []),
+          ]);
+          finalData = {
+            read_only: true,
+            blocking: false as const,
+            executive_summary:
+              typeof parsedObj.executive_summary === "string"
+                ? parsedObj.executive_summary
+                : "Đã tổng hợp trạng thái chỉ đọc từ hệ thống.",
+            highlights: Array.isArray(parsedObj.highlights)
+              ? parsedObj.highlights.map((x) => String(x))
+              : [],
+            soft_alerts: mergedAlerts,
+            operational_context: operationalCtx,
+          };
+        }
         return new Response(
           JSON.stringify({ success: true, model_used: aiRes.modelUsed, data: finalData }),
           { headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
 
-      const fallback = buildFallbackData(body, aiRes.lastError);
+      const fallback = buildFallbackData(body, aiRes.lastError, operationalCtx);
       return new Response(
         JSON.stringify({
           success: true,
@@ -333,7 +555,7 @@ Trả về JSON: {"incident_code":"string","severity":"LOW|MEDIUM|HIGH|CRITICAL"
       );
     }
 
-    const fallback = buildFallbackData(body, "Chưa cấu hình GEMINI_API_KEY");
+    const fallback = buildFallbackData(body, "Chưa cấu hình GEMINI_API_KEY", operationalCtx);
     return new Response(
       JSON.stringify({
         success: true,
@@ -351,7 +573,7 @@ Trả về JSON: {"incident_code":"string","severity":"LOW|MEDIUM|HIGH|CRITICAL"
           success: true,
           model_used: "error-fallback",
           gemini_error: message,
-          data: buildFallbackData(body, message),
+          data: buildFallbackData(body, message, operationalCtx),
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );

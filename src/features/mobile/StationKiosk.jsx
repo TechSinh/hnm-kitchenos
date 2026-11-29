@@ -237,7 +237,11 @@ export default function StationKiosk() {
   };
 
   const handleLockStation = useCallback((notify = true, reasonMessage = 'Đã khóa trạm làm việc') => {
-    sessionStorage.removeItem(STORAGE_KEY);
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     setSession(null);
     setPinInput('');
     setAuthModalOpen(false);
@@ -245,6 +249,32 @@ export default function StationKiosk() {
       toast.info(reasonMessage);
     }
   }, []);
+
+  const handleChildSessionExpired = useCallback(
+    (reasonMessage, expiredSession) => {
+      const targetStationCode = expiredSession?.station_code || session?.station_code;
+      const targetCardKey =
+        ALL_STATIONS.find((s) => s.code === targetStationCode)?.cardKey || selectedCardKey;
+      const targetStation =
+        ALL_STATIONS.find((s) => s.code === targetStationCode)?.code || selectedStation;
+
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+
+      setSession(null);
+      setPinInput('');
+      setSelectedCardKey(targetCardKey);
+      setSelectedStation(targetStation);
+      setAuthModalOpen(false);
+      toast.error(
+        reasonMessage || 'Phiên làm việc của trạm đã hết hạn. Vui lòng nhập lại mã PIN.'
+      );
+    },
+    [session?.station_code, selectedCardKey, selectedStation]
+  );
 
   useEffect(() => {
     if (!session) return;
@@ -717,36 +747,43 @@ export default function StationKiosk() {
             <IngredientOrderMobileStandalone
               kioskSession={session}
               isSupervisorView={isPurchasingRole}
+              onSessionExpired={handleChildSessionExpired}
+              onSessionInvalid={handleChildSessionExpired}
             />
           )}
           {session.allowed_module === 'QA_COUNTER' && (
             <LeftoverMealsMobileStandalone
               kioskSession={session}
               isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
             />
           )}
           {session.allowed_module === 'LEFTOVER_APPROVAL' && (
             <LeftoverMealsTracker
               kioskSession={session}
               isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
             />
           )}
           {session.allowed_module === 'MEAL_SAMPLE' && (
             <MealSampleMobileStandalone
               kioskSession={session}
               isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
             />
           )}
           {session.allowed_module === 'KITCHEN_DIET' && (
             <ClinicalKitchenMobileStandalone
               kioskSession={session}
               isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
             />
           )}
           {session.allowed_module === 'DELIVERY_HANDOVER' && (
             <StandaloneWardDeliveryPage
               kioskSession={session}
               isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
             />
           )}
         </Suspense>

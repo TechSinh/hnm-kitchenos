@@ -213,6 +213,41 @@ const normalizeName = (name) => String(name || '').trim().toLowerCase();
 const normalizeItemKey = (name, unit = '') =>
   `${normalizeName(name)}__${String(unit || '').trim().toLowerCase()}`;
 
+const isKioskSessionError = (errOrMsg) => {
+  const raw =
+    typeof errOrMsg === 'string'
+      ? errOrMsg
+      : [
+          errOrMsg?.message,
+          errOrMsg?.details,
+          errOrMsg?.error_description,
+          errOrMsg?.code,
+        ]
+          .filter(Boolean)
+          .join(' ');
+  const txt = String(raw || '').toLowerCase();
+  return (
+    txt.includes('phiên làm việc hết hạn') ||
+    txt.includes('hết hạn phiên') ||
+    txt.includes('session expired') ||
+    txt.includes('invalid session') ||
+    txt.includes('session_token') ||
+    txt.includes('không hợp lệ') ||
+    txt.includes('nhập lại mã pin') ||
+    txt.includes('jwt expired') ||
+    txt.includes('pgrst301') ||
+    txt.includes('pgrst302')
+  );
+};
+
+const isSessionExpiredByTimestamp = (sessionObj) => {
+  const expRaw = sessionObj?.expires_at || sessionObj?.expiresAt;
+  if (!expRaw) return false;
+  const expMs = typeof expRaw === 'number' ? expRaw : Date.parse(String(expRaw));
+  if (!Number.isFinite(expMs)) return false;
+  return Date.now() >= expMs;
+};
+
 const resolveCatalogMeta = (catalogMap, rawName) => {
   const exactKey = normalizeName(rawName);
   if (!exactKey) return null;
@@ -483,22 +518,85 @@ const syncExcelWorkbookToTwoDrives = async ({
 
     if (error || !data?.ok) {
       console.error('[IngredientOrder DriveSync] Lỗi:', error || data);
-      return { syncedPersonal: false, syncedCompany: false };
+      const errReason =
+        error?.message ||
+        data?.error ||
+        (data?.success === false ? data?.error : '') ||
+        '';
+      return {
+        syncedPersonal: false,
+        syncedCompany: false,
+        sessionExpired: isKioskSessionError(errReason || error),
+        errorMessage: errReason,
+      };
     }
     return {
       syncedPersonal: Boolean(data?.targets?.personal ?? data?.ok),
       syncedCompany: Boolean(data?.targets?.company),
+      sessionExpired: false,
+      errorMessage: '',
     };
   } catch (err) {
     console.error('[IngredientOrder DriveSync] Exception:', err);
-    return { syncedPersonal: false, syncedCompany: false };
+    return {
+      syncedPersonal: false,
+      syncedCompany: false,
+      sessionExpired: isKioskSessionError(err),
+      errorMessage: err?.message || 'Lỗi đồng bộ Google Drive',
+    };
   }
 };
 
 export default function IngredientOrderMobileStandalone({
   kioskSession,
   isSupervisorView = false,
+  onSessionExpired,
+  onSessionInvalid,
 }) {
+  const sessionExpiredCallback = onSessionExpired || onSessionInvalid || null;
+  const sessionExpiredFiredRef = useRef(false);
+
+  const triggerSessionExpired = useCallback(
+    (reasonMessage) => {
+      const msg =
+        String(reasonMessage || '').trim() ||
+        'Phiên làm việc trạm đã hết hạn hoặc không hợp lệ. Vui lòng nhập lại mã PIN.';
+      if (typeof sessionExpiredCallback === 'function') {
+        if (sessionExpiredFiredRef.current) return true;
+        sessionExpiredFiredRef.current = true;
+        sessionExpiredCallback(msg, kioskSession || null);
+        return true;
+      }
+      return false;
+    },
+    [sessionExpiredCallback, kioskSession]
+  );
+
+  useEffect(() => {
+    sessionExpiredFiredRef.current = false;
+  }, [kioskSession?.session_token, kioskSession?.station_code]);
+
+  useEffect(() => {
+    if (!kioskSession) return;
+    if (isSessionExpiredByTimestamp(kioskSession)) {
+      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      return;
+    }
+    const expRaw = kioskSession?.expires_at || kioskSession?.expiresAt;
+    if (!expRaw) return;
+    const expMs = typeof expRaw === 'number' ? expRaw : Date.parse(String(expRaw));
+    if (!Number.isFinite(expMs)) return;
+    const remainingMs = expMs - Date.now();
+    if (remainingMs <= 0) {
+      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      return;
+    }
+    const timer = setTimeout(() => {
+      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+    }, remainingMs);
+    return () => clearTimeout(timer);
+  }, [kioskSession, triggerSessionExpired]);
+
   const isPurchasingView = Boolean(
     isSupervisorView ||
       kioskSession?.is_supervisor ||
@@ -561,7 +659,13 @@ export default function IngredientOrderMobileStandalone({
             'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
           )
           .neq('is_active', false);
-        if (error || !active) return;
+        if (!active) return;
+        if (error) {
+          if (isKioskSessionError(error) && triggerSessionExpired(error.message)) {
+            return;
+          }
+          return;
+        }
         const nextMap = new Map();
         (data || []).forEach((row) => {
           const meta = extractCatalogMeta(row);
@@ -570,14 +674,16 @@ export default function IngredientOrderMobileStandalone({
           }
         });
         setCatalogMap(nextMap);
-      } catch {
-        // giữ map rỗng nếu lỗi mạng
+      } catch (err) {
+        if (active && isKioskSessionError(err)) {
+          triggerSessionExpired(err?.message);
+        }
       }
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [triggerSessionExpired]);
 
   const currentDept = useMemo(
     () => DEPARTMENT_OPTIONS.find((d) => d.code === deptCode) || DEPARTMENT_OPTIONS[0],
@@ -618,11 +724,14 @@ export default function IngredientOrderMobileStandalone({
       if (error) throw error;
       setRequisitions(data || []);
     } catch (err) {
+      if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
+        return;
+      }
       toast.error('Lỗi tải danh sách phiếu đặt hàng: ' + (err?.message || 'Không xác định'));
     } finally {
       setLoadingList(false);
     }
-  }, [usageDate]);
+  }, [usageDate, triggerSessionExpired]);
 
   useEffect(() => {
     fetchRequisitions();
@@ -638,10 +747,13 @@ export default function IngredientOrderMobileStandalone({
         .limit(10);
       if (error) throw error;
       setDeptHistoryRequisitions(data || []);
-    } catch {
+    } catch (err) {
+      if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
+        return;
+      }
       setDeptHistoryRequisitions([]);
     }
-  }, [deptCode]);
+  }, [deptCode, triggerSessionExpired]);
 
   useEffect(() => {
     fetchDeptHistory();
@@ -841,15 +953,21 @@ export default function IngredientOrderMobileStandalone({
 
   const handleSyncRequisitionCatalog = async (req) => {
     if (!req?.id || refreshingReqId) return;
+    if (isSessionExpiredByTimestamp(kioskSession)) {
+      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      return;
+    }
     setRefreshingReqId(req.id);
     try {
       let activeCatalogMap = catalogMap;
-      const { data: catalogRows } = await supabase
+      const { data: catalogRows, error: catalogErr } = await supabase
         .from('hnm_ingredients')
         .select(
           'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
         )
         .neq('is_active', false);
+
+      if (catalogErr) throw catalogErr;
 
       if (Array.isArray(catalogRows)) {
         const nextMap = new Map();
@@ -873,6 +991,9 @@ export default function IngredientOrderMobileStandalone({
       toast.success(`Đã cập nhật lại mã NVL cho phiếu ${req.dept_name}.`);
       await fetchRequisitions();
     } catch (err) {
+      if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
+        return;
+      }
       toast.error('Lỗi cập nhật mã phiếu: ' + (err?.message || 'Không xác định'));
     } finally {
       setRefreshingReqId(null);
@@ -882,6 +1003,11 @@ export default function IngredientOrderMobileStandalone({
   const handleSubmitOrder = async (e) => {
     e.preventDefault();
     if (submitting) return;
+
+    if (isSessionExpiredByTimestamp(kioskSession)) {
+      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      return;
+    }
 
     const cleanRequester = requesterName.trim();
     if (!cleanRequester) {
@@ -980,7 +1106,12 @@ export default function IngredientOrderMobileStandalone({
       const updatedList = [insertedRow, ...requisitions];
       const wb = buildRequisitionWorkbook(updatedList, usageDate);
       const driveFileName = `HNM_PhieuDatHang_NVL_${usageDate}_CapNhat_${currentDept.code}.xlsx`;
-      const { syncedPersonal, syncedCompany } = await syncExcelWorkbookToTwoDrives({
+      const {
+        syncedPersonal,
+        syncedCompany,
+        sessionExpired: driveSessionExpired,
+        errorMessage: driveErrorMessage,
+      } = await syncExcelWorkbookToTwoDrives({
         wb,
         fileName: driveFileName,
         usageDate,
@@ -990,6 +1121,10 @@ export default function IngredientOrderMobileStandalone({
           kioskSession?.station_name ||
           'Đặt hàng Nguyên vật liệu các tổ',
       });
+
+      if (driveSessionExpired && triggerSessionExpired(driveErrorMessage)) {
+        return;
+      }
 
       if (syncedPersonal || syncedCompany) {
         await supabase
@@ -1038,6 +1173,9 @@ export default function IngredientOrderMobileStandalone({
         setActiveTab('PURCHASING_SUMMARY');
       }
     } catch (err) {
+      if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
+        return;
+      }
       toast.error('Lỗi gửi phiếu đặt hàng: ' + (err?.message || 'Không xác định'));
     } finally {
       setSubmitting(false);
@@ -1088,6 +1226,11 @@ export default function IngredientOrderMobileStandalone({
       return;
     }
 
+    if (alsoSyncDrive && isSessionExpiredByTimestamp(kioskSession)) {
+      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      return;
+    }
+
     const wb = buildRequisitionWorkbook(requisitions, usageDate);
     const fileName = `HNM_TongHop_DatHang_NVL_${usageDate}.xlsx`;
     XLSX.writeFile(wb, fileName);
@@ -1096,7 +1239,12 @@ export default function IngredientOrderMobileStandalone({
     if (alsoSyncDrive) {
       setSyncingDriveAll(true);
       try {
-        const { syncedPersonal, syncedCompany } = await syncExcelWorkbookToTwoDrives({
+        const {
+          syncedPersonal,
+          syncedCompany,
+          sessionExpired: driveSessionExpired,
+          errorMessage: driveErrorMessage,
+        } = await syncExcelWorkbookToTwoDrives({
           wb,
           fileName,
           usageDate,
@@ -1106,6 +1254,9 @@ export default function IngredientOrderMobileStandalone({
             kioskSession?.station_name ||
             'Đặt hàng Nguyên vật liệu các tổ',
         });
+        if (driveSessionExpired && triggerSessionExpired(driveErrorMessage)) {
+          return;
+        }
         if (syncedPersonal && syncedCompany) {
           toast.success('Đã đồng bộ file Excel tổng hợp lên cả 2 Google Drive!');
         } else if (syncedPersonal || syncedCompany) {

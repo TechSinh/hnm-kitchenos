@@ -1,4 +1,3 @@
-// src/features/dashboard/ExecutiveDashboard.tsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   DollarSign, TrendingUp, ClipboardList, 
@@ -11,6 +10,7 @@ import {
 } from 'recharts';
 import { supabase } from '../../lib/supabase';
 import OperationsAlerts from './OperationsAlerts';
+import AiAgentAdvisoryPanel from './AiAgentAdvisoryPanel';
 import TotalDebtWidget from './TotalDebtWidget';
 import { toast } from 'sonner';
 
@@ -249,6 +249,8 @@ export default function ExecutiveDashboard() {
       {activeTab === 'overview' && (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 space-y-6">
           <OperationsAlerts />
+
+          <AiAgentAdvisoryPanel defaultServings={10} defaultExpiryDays={3} />
 
           {/* Cập nhật grid-cols thành 6 để chứa thêm 1 thẻ */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
