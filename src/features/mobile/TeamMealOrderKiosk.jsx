@@ -1,6 +1,3 @@
-$filePath = "C:\Users\ANH SINH RAU\Downloads\Documents\Desktop\hnm-kitchenos\src\features\mobile\TeamMealOrderKiosk.jsx"
-
-$code = @'
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   UtensilsCrossed,
@@ -164,7 +161,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
       parsedLunch < 0 ||
       parsedDinner < 0
     ) {
-      setFeedback({ type: 'error', text: 'Số suất Bữa trưa và Bữa tối phải là số >= 0.' });
+      setFeedback({ type: 'error', text: 'Số suất Bữa trưa và Bữa tố phải là số >= 0.' });
       return;
     }
 
@@ -252,7 +249,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
     const [y, m, d] = String(targetDate || '').split('-');
     const vnDate = y && m && d ? `${d}/${m}/${y}` : targetDate;
     const lines = [
-      `📋 TỔNG HỢP BÁO CƠM NGÀY ${vnDate} (Khung chốt 14:00–16:00 ngày hôm trước)`,
+      `TỔNG HỢP BÁO CƠM NGÀY ${vnDate} (Khung chốt 14:00–16:00 ngày hôm trước)`,
       `• Bữa trưa: ${ordersData.lunch_total} suất`,
       `• Bữa tối: ${ordersData.dinner_total} suất`,
       `• Tổng cộng: ${ordersData.grand_total} suất`,
@@ -582,7 +579,3 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
     </div>
   );
 }
-'@
-
-[System.IO.File]::WriteAllText($filePath, $code, (New-Object System.Text.UTF8Encoding($false)))
-npm run build
