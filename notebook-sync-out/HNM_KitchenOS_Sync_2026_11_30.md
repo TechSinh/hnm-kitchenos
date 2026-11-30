@@ -1,10 +1,10 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 08:20:43 30/11/2026
-- **Thời điểm ISO:** 2026-11-30T01:20:43.837Z
+- **Thời điểm đồng bộ (VN):** 08:48:50 30/11/2026
+- **Thời điểm ISO:** 2026-11-30T01:48:50.567Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** 8c927a0c | 2026-11-30 08:20:43 +0700 | feat(warehouse): upgrade gemini-analyze to gemini-2.5-pro and streamline WarehouseAccountingHub
-- **Tổng số tệp mã nguồn/tài liệu rà soát:** 580
+- **Commit mới nhất:** 71131bb4 | 2026-11-30 08:48:34 +0700 | chore(kitchenos): sync warehouse, po, and requisition rls changes
+- **Tổng số tệp mã nguồn/tài liệu rà soát:** 581
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
 - Hệ thống HNM KitchenOS triển khai cho Công ty CP TM Hoàng Nhật Minh tại Bệnh viện Bạch Mai Cơ sở 2 – Ninh Bình.
@@ -13,6 +13,7 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- 71131bb4 (2026-11-30): chore(kitchenos): sync warehouse, po, and requisition rls changes
 - 8c927a0c (2026-11-30): feat(warehouse): upgrade gemini-analyze to gemini-2.5-pro and streamline WarehouseAccountingHub
 - e45a49df (2026-11-30): chore(repo): merge nested folder changes to root src and remove duplicate subfolder
 - 57ace461 (2026-11-30): feat(kiosk): sync dept receipt confirmation, realtime tracking and migrations 20261130
@@ -22,14 +23,11 @@
 - 20e8c664 (2026-11-29): feat(clinical-meals): add read-only production batch comparison
 - a67f278c (2026-11-28): chore(git): ignore zip archives and generated repomix output
 - ca36e59c (2026-11-28): chore(db): apply and sync unified conflict remediation migration
-- 9354af64 (2026-11-28): fix(kitchen): clean escape characters and map ingredients in IngredientOrderMobileStandalone
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text
 M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
  M notebook-sync-out/latest-sync-manifest.json
- M src/features/kitchen/IngredientOrderMobileStandalone.jsx
-?? supabase/migrations/20261130000005_kiosk_submit_requisition_rpc.sql
 ```
 
 ## 4. Danh mục tệp dự án hiện hành
@@ -521,6 +519,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `supabase/migrations/20261130000003_kiosk_session_token_rpc_and_anon_lockdown.sql`
 - `supabase/migrations/20261130000004_p0_material_code_compat.sql`
 - `supabase/migrations/20261130000005_kiosk_submit_requisition_rpc.sql`
+- `supabase/migrations/20261130000008_fix_hnm_ingredient_requisitions_rls.sql`
 - `supabase/schema_dump.sql`
 - `supabase/seed_production_master_data.sql`
 - `supabase/tests/20261109051000_workflows-pglite.mjs`
