@@ -271,15 +271,34 @@ export default function PurchaseOrderManager() {
   // --- XỬ LÝ XEM CHI TIẾT ---
   const handleViewDetails = async (po) => {
     try {
-      const { data: details, error } = await supabase.from('hnm_po_items').select('*').eq('po_id', po.id);
+      let { data: details, error } = await supabase
+        .from('hnm_po_items')
+        .select('*')
+        .eq('po_id', po.id);
       if (error) throw error;
-      
-      const mappedDetails = details.map(d => ({
-        ...d,
-        name: ingredients.find(i => i.ingredient_id === d.ingredient_id)?.item_name || 'Không xác định',
-        unit: ingredients.find(i => i.ingredient_id === d.ingredient_id)?.unit || ''
-      }));
-      
+
+      if (!details || details.length === 0) {
+        const resAlt = await supabase
+          .from('hnm_purchase_order_items')
+          .select('*')
+          .eq('po_id', po.id);
+        if (!resAlt.error && Array.isArray(resAlt.data)) {
+          details = resAlt.data.map((d) => ({
+            ...d,
+            quantity: d.ordered_qty ?? d.suggested_qty ?? 0,
+          }));
+        }
+      }
+
+      const mappedDetails = (details || []).map((d) => {
+        const ing = ingredients.find((i) => i.ingredient_id === d.ingredient_id);
+        return {
+          ...d,
+          name: ing?.item_name || d.ingredient_id || 'Không xác định',
+          unit: ing?.unit || 'kg',
+        };
+      });
+
       setDetailItems(mappedDetails);
       setShowDetailModal(po);
     } catch (err) {

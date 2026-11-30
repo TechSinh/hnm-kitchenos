@@ -1295,13 +1295,24 @@ export default function IngredientOrderMobileStandalone({
         general_notes: generalNotes.trim(),
       };
 
-      const { data: insertedRow, error } = await supabase
-        .from('hnm_ingredient_requisitions')
-        .insert([payload])
-        .select('*')
-        .single();
-
-      if (error) throw error;
+      let insertedRow = null;
+      if (kioskSession?.station_code && kioskSession?.session_token) {
+        const { data: rpcRow, error: rpcErr } = await supabase.rpc('fn_kiosk_submit_requisition', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+          p_payload: payload,
+        });
+        if (rpcErr) throw rpcErr;
+        insertedRow = rpcRow;
+      } else {
+        const { data: directRow, error: directErr } = await supabase
+          .from('hnm_ingredient_requisitions')
+          .insert([payload])
+          .select('*')
+          .single();
+        if (directErr) throw directErr;
+        insertedRow = directRow;
+      }
 
       const updatedList = [insertedRow, ...requisitions];
       const wb = buildRequisitionWorkbook(updatedList, usageDate);
@@ -1327,13 +1338,26 @@ export default function IngredientOrderMobileStandalone({
       }
 
       if (syncedPersonal || syncedCompany) {
-        await supabase
-          .from('hnm_ingredient_requisitions')
-          .update({
-            drive_personal_synced: syncedPersonal,
-            drive_company_synced: syncedCompany,
-          })
-          .eq('id', insertedRow.id);
+        if (kioskSession?.station_code && kioskSession?.session_token) {
+          const { error: markErr } = await supabase.rpc('fn_kiosk_mark_requisition_drive_sync', {
+            p_station_code: kioskSession.station_code,
+            p_session_token: kioskSession.session_token,
+            p_requisition_id: insertedRow.id,
+            p_drive_personal_synced: syncedPersonal,
+            p_drive_company_synced: syncedCompany,
+          });
+          if (markErr) {
+            console.error('[IngredientOrder DriveSync] Lỗi cập nhật cờ Drive:', markErr);
+          }
+        } else {
+          await supabase
+            .from('hnm_ingredient_requisitions')
+            .update({
+              drive_personal_synced: syncedPersonal,
+              drive_company_synced: syncedCompany,
+            })
+            .eq('id', insertedRow.id);
+        }
       }
 
       const previewLines = selectedItemsPreview
