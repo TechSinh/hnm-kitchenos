@@ -18,6 +18,8 @@ import { toast } from 'sonner';
 
 const MODULE_OPTIONS = [
   { value: 'LEFTOVER_APPROVAL', label: 'Kế toán / TQL • Kiểm soát 5 mục & Duyệt đối soát' },
+  { value: 'TEAM_MEAL_ORDER', label: 'Báo cơm các Tổ trưởng (Trưa & Tối)' },
+  { value: 'WAREHOUSE_KIOSK', label: 'Thủ kho • Xuất/Nhập & Lô FEFO' },
   { value: 'INGREDIENT_ORDER', label: 'Đặt hàng Nguyên vật liệu & Tổng hợp Kho' },
   { value: 'QA_COUNTER', label: 'Trạm cân thức ăn thừa & Kiểm soát định lượng' },
   { value: 'MEAL_SAMPLE', label: 'Suất ăn mẫu & Định lượng suất cơm (3 chặng)' },
@@ -27,11 +29,11 @@ const MODULE_OPTIONS = [
   { value: 'DELIVERY_HANDOVER', label: 'Tổ giao nhận suất ăn khoa phòng' },
 ];
 
-// Ánh xạ đúng 7 thẻ đang hiển thị trên màn hình /kiosk
+// Ánh xạ đúng các thẻ đang hiển thị trên màn hình /kiosk
 const KIOSK_GROUP_MAP = {
   DOI_SOAT_THUC_AN_THUA: {
     group: 'MANAGEMENT',
-    kioskTitle: 'Kế toán / TQL • Đối soát & Kiểm soát 5 mục',
+    kioskTitle: 'Kế toán / TQL • Điều phối & Kiểm soát',
     order: 1,
   },
   KE_TOAN_KHO: {
@@ -39,30 +41,40 @@ const KIOSK_GROUP_MAP = {
     kioskTitle: 'Kế toán Kho & Thu mua • Tổng hợp Đặt hàng NVL',
     order: 2,
   },
+  BAO_COM_TO_TRUONG: {
+    group: 'OPERATION',
+    kioskTitle: 'Báo cơm các Tổ trưởng (Trưa & Tối)',
+    order: 3,
+  },
+  THU_KHO: {
+    group: 'OPERATION',
+    kioskTitle: '1. Thủ kho • Xuất/Nhập & Lô FEFO',
+    order: 4,
+  },
   DAT_HANG_NVL: {
     group: 'OPERATION',
-    kioskTitle: '1. Tổ bếp đặt hàng Nguyên vật liệu (~10 tổ)',
-    order: 3,
+    kioskTitle: '2. Tổ bếp đặt hàng Nguyên vật liệu (~10 tổ)',
+    order: 5,
   },
   TRAM_NU_HANG: {
     group: 'OPERATION',
-    kioskTitle: '2. Trạm cân thức ăn thừa & Kiểm soát định lượng',
-    order: 4,
+    kioskTitle: '3. Trạm cân thức ăn thừa & Kiểm soát định lượng',
+    order: 6,
   },
   SUAT_AN_MAU: {
     group: 'OPERATION',
-    kioskTitle: '3. Suất ăn mẫu & Định lượng suất cơm',
-    order: 5,
+    kioskTitle: '4. Suất ăn mẫu & Định lượng suất cơm',
+    order: 7,
   },
   BEP_BENH_LY: {
     group: 'OPERATION',
-    kioskTitle: '4. Bếp nấu bệnh lý',
-    order: 6,
+    kioskTitle: '5. Bếp nấu bệnh lý',
+    order: 8,
   },
   TO_GIAO_NHAN: {
     group: 'OPERATION',
-    kioskTitle: '5. Tổ giao nhận khoa',
-    order: 7,
+    kioskTitle: '6. Tổ giao nhận khoa',
+    order: 9,
   },
 };
 
@@ -75,7 +87,7 @@ export default function StationPinManager() {
 
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
-  const [newModule, setNewModule] = useState('KITCHEN_DIET');
+  const [newModule, setNewModule] = useState('TEAM_MEAL_ORDER');
   const [newPin, setNewPin] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -334,7 +346,7 @@ export default function StationPinManager() {
             Quản lý Mã PIN Trạm Di Động (/kiosk)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Đồng bộ 1-1 với màn hình /kiosk: Khối Kế toán/TQL (trên cùng) &amp; 5 trạm vận hành trực tiếp.
+            Đồng bộ với màn hình /kiosk: Báo cơm Tổ trưởng, Thủ kho &amp; các trạm vận hành trực tiếp.
           </p>
         </div>
         <button
@@ -364,7 +376,6 @@ export default function StationPinManager() {
         </table>
       </div>
 
-      {/* Nhóm mã PIN phụ trợ / Chặng xác thực riêng (Thu gọn để tránh rối mắt) */}
       {legacyStations.length > 0 && (
         <div className="border-t border-slate-200 bg-slate-50/70">
           <button
@@ -407,7 +418,7 @@ export default function StationPinManager() {
             required
             value={newCode}
             onChange={(e) => setNewCode(e.target.value)}
-            placeholder="Mã trạm (VD: KE_TOAN_KHO)"
+            placeholder="Mã trạm (VD: BAO_COM_TO_TRUONG)"
             className="px-3 py-2 border rounded-xl text-sm font-mono uppercase bg-white"
           />
           <input
