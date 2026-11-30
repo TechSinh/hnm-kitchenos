@@ -1,20 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
+import { config } from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 
-// 1. KHAI BÁO THÔNG TIN KẾT NỐI
-const SUPABASE_URL = 'https://kjesaymkfykdqbkvpgtp.supabase.co';
-// ⚠️ DÁN KEY SERVICE_ROLE VÀO ĐÂY (nằm gọn trong 2 dấu nháy đơn)
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtqZXNheW1rZnlrZHFia3ZwZ3RwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDE0NzY5NSwiZXhwIjoyMTA5NzIzNjk1fQ.XYMgT1C4R6dAs3rPZv3_Rs-hynJRbqwQf8XMwdDOKQk';
-
-// 2. KIỂM TRA KEY (In ra màn hình để debug)
-console.log('--- KIỂM TRA KEY ---');
-console.log('Độ dài key:', SUPABASE_KEY.length);
-if (SUPABASE_KEY.length > 22) {
-  console.log('Mã ký tự thứ 22:', SUPABASE_KEY.charCodeAt(22));
+// 1. THÔNG TIN KẾT NỐI: chỉ đọc từ .env.test (không commit), không ghi khóa vào mã nguồn
+config({ path: '.env.test' });
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  console.error('Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY trong .env.test.');
+  process.exit(1);
 }
-console.log('20 ký tự đầu:', SUPABASE_KEY.substring(0, 20) + '...');
-console.log('--------------------');
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 

@@ -1,3 +1,6 @@
+-- ⚠️ SCRIPT THỦ CÔNG — KHÔNG PHẢI MIGRATION. Đã tách khỏi supabase/migrations để `supabase db push` không tự chạy.
+-- Script XÓA VẬT LÝ dữ liệu nghiệp vụ, gồm cả nhật ký ATTP/CCP và audit log (trái chính sách lưu trữ ≥ 12 tháng),
+-- và bỏ qua lỗi theo từng bảng nên có thể xóa dở dang. Chỉ chạy khi đã sao lưu, thử khôi phục và có phê duyệt.
 -- Dọn dữ liệu nghiệp vụ / giao dịch / log trên phần mềm (giữ nguyên tài khoản & danh mục nền).
 -- Các bảng được GIỮ LẠI:
 --   Tài khoản / nhân sự / kỹ năng / hợp đồng lao động:

@@ -1,12 +1,14 @@
 // src/features/debt/useDebtData.js
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
+import { newIdempotencyKey } from '../../lib/idempotency';
 import { toast } from 'sonner';
 import { calculateDebtStatus } from '../../utils/debtCalculator';
 
 export function useDebtData() {
   const [loading, setLoading] = useState(true);
   const [pos, setPos] = useState([]);
+  const paymentRequest = useRef(null);
 
   const fetchDebtData = async () => {
     setLoading(true);
@@ -48,8 +50,28 @@ export function useDebtData() {
 
   const savePayment = async (paymentData) => {
     try {
-      const { error } = await supabase.from('supplier_payments').insert([paymentData]);
+      // Gửi lại cùng một khoản (ví dụ sau lỗi mạng) dùng lại khóa cũ để máy chủ không ghi trùng
+      const signature = JSON.stringify([
+        paymentData.po_id,
+        paymentData.supplier_id,
+        paymentData.amount,
+        paymentData.payment_method,
+        paymentData.notes,
+      ]);
+      if (paymentRequest.current?.signature !== signature) {
+        paymentRequest.current = { signature, key: newIdempotencyKey() };
+      }
+
+      const { error } = await supabase.rpc('fn_record_po_supplier_payment', {
+        p_po_id: String(paymentData.po_id ?? ''),
+        p_supplier_id: paymentData.supplier_id || null,
+        p_amount: paymentData.amount,
+        p_payment_method: paymentData.payment_method || null,
+        p_notes: paymentData.notes || null,
+        p_idempotency_key: paymentRequest.current.key,
+      });
       if (error) throw error;
+      paymentRequest.current = null;
       
       toast.success("Đã ghi nhận thanh toán thành công!");
       await fetchDebtData(); // Tải lại dữ liệu sau khi thanh toán

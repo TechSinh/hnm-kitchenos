@@ -13,6 +13,7 @@ const formatMoney = (val) => `${Math.round(Number(val) || 0).toLocaleString('vi-
 
 export default function CanteenShift() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [currentShift, setCurrentShift] = useState(null);
   const [pastShifts, setPastShifts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -27,14 +28,14 @@ export default function CanteenShift() {
   const [processing, setProcessing] = useState(false);
 
   const fetchShiftData = useCallback(async () => {
-    if (!user?.id) return;
+    if (!userId) return;
     setLoading(true);
     setFetchError(null);
     try {
       const { data: openData, error: openError } = await supabase
         .from('hnm_canteen_shifts')
         .select('*')
-        .eq('cashier_id', user.id)
+        .eq('cashier_id', userId)
         .eq('status', 'OPEN')
         .order('opening_time', { ascending: false })
         .limit(1);
@@ -45,7 +46,7 @@ export default function CanteenShift() {
       const { data: historyData, error: historyError } = await supabase
         .from('hnm_canteen_shifts')
         .select('*')
-        .eq('cashier_id', user.id)
+        .eq('cashier_id', userId)
         .eq('status', 'CLOSED')
         .order('closing_time', { ascending: false })
         .limit(10);
@@ -57,19 +58,19 @@ export default function CanteenShift() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    if (user?.id) {
+    if (userId) {
       fetchShiftData();
     } else {
       setLoading(false);
     }
-  }, [user?.id, fetchShiftData]);
+  }, [userId, fetchShiftData]);
 
   const handleOpenShift = async (e) => {
     e.preventDefault();
-    if (processing || !user?.id) return;
+    if (processing || !userId) return;
     setProcessing(true);
     try {
       const shiftCode = `CA-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
@@ -78,7 +79,7 @@ export default function CanteenShift() {
       const { error } = await supabase.from('hnm_canteen_shifts').insert([
         {
           shift_code: shiftCode,
-          cashier_id: user.id,
+          cashier_id: userId,
           starting_cash: openCash,
           status: 'OPEN',
         },

@@ -1,9 +1,9 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 09:45:20 30/11/2026
-- **Thời điểm ISO:** 2026-11-30T02:45:20.353Z
+- **Thời điểm đồng bộ (VN):** 10:46:25 30/11/2026
+- **Thời điểm ISO:** 2026-11-30T03:46:25.768Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** 416eb79b | 2026-11-30 09:45:20 +0700 | chore(kitchenos): purge therapeutic orders and keep catalogs
+- **Commit mới nhất:** 0f76b2ea | 2026-11-30 10:46:25 +0700 | feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
 - **Tổng số tệp mã nguồn/tài liệu rà soát:** 583
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
@@ -13,6 +13,8 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- 0f76b2ea (2026-11-30): feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
+- 9334bd49 (2026-11-30): chore(kitchenos): purge remaining operational and batch data
 - 416eb79b (2026-11-30): chore(kitchenos): purge therapeutic orders and keep catalogs
 - 71131bb4 (2026-11-30): chore(kitchenos): sync warehouse, po, and requisition rls changes
 - 8c927a0c (2026-11-30): feat(warehouse): upgrade gemini-analyze to gemini-2.5-pro and streamline WarehouseAccountingHub
@@ -21,12 +23,12 @@
 - 01c4ca48 (2026-11-30): feat(kiosk): add session expiry callback and update notebook sync script
 - 534e0390 (2026-11-30): chore(db): harden RBAC RLS across all 105 tables and sync migration 20261130000001
 - a432566e (2026-11-29): fix(clinical-meals): remove duplicate swap handler and harden meal adjustments
-- 20e8c664 (2026-11-29): feat(clinical-meals): add read-only production batch comparison
-- a67f278c (2026-11-28): chore(git): ignore zip archives and generated repomix output
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text
-(Không có thay đổi chưa commit)
+M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
+ M notebook-sync-out/latest-sync-manifest.json
+ M src/features/mobile/StationKiosk.jsx
 ```
 
 ## 4. Danh mục tệp dự án hiện hành

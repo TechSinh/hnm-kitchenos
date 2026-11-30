@@ -27,6 +27,11 @@ const EXCLUDE_FILES = new Set([
   'Thumbs.db'
 ]);
 
+// Không đưa tệp bí mật hoặc phiên đăng nhập vào bản xuất
+const isSensitiveFile = (fullPath, name) =>
+  (name.startsWith('.env') && name !== '.env.example') ||
+  fullPath.split(path.sep).includes('.auth');
+
 // Phần mở rộng tệp nhị phân phổ biến (vẫn ghi nhận đường dẫn và kích thước, không làm hỏng văn bản)
 const BINARY_EXTENSIONS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.bmp', '.tiff',
@@ -68,7 +73,7 @@ function collectFiles(currentDir, results = []) {
       }
       collectFiles(fullPath, results);
     } else if (entry.isFile()) {
-      if (EXCLUDE_FILES.has(entry.name)) {
+      if (EXCLUDE_FILES.has(entry.name) || isSensitiveFile(fullPath, entry.name)) {
         continue;
       }
       if (path.resolve(fullPath) === path.resolve(outputFile)) {

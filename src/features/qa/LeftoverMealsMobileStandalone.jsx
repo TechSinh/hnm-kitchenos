@@ -27,14 +27,14 @@ const KIOSK_SESSION_STORAGE_KEY = 'hnm_kiosk_session_v2';
 
 const STAFF_PROFILES = [
   {
-    name: 'Nguyễn Nụ',
+    name: 'QA Trạm cân Ca 1',
     roleTitle: 'CSKH – Cân thực phẩm',
     defaultStream: 'TYPE_1_CANTEEN',
     defaultFloor: 'FLOOR_2',
     defaultRecipient: 'ACCOUNTING_AND_ALL',
   },
   {
-    name: 'Nguyễn Hằng',
+    name: 'QA Trạm cân Ca 2',
     roleTitle: 'QC – Bệnh lý',
     defaultStream: 'TYPE_3_THERAPEUTIC',
     defaultFloor: 'WARD_3_TOP',
@@ -330,10 +330,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     if (kioskSession?.actor_name) return kioskSession.actor_name;
     try {
       const saved = localStorage.getItem(REPORTER_STORAGE_KEY);
-      if (saved === 'Nguyễn Hằng' || saved === 'Nguyễn Nụ') return saved;
-      return 'Nguyễn Nụ';
+      if (saved && saved.trim()) return saved;
+      return 'QA Trạm cân Ca 1';
     } catch {
-      return 'Nguyễn Nụ';
+      return 'QA Trạm cân Ca 1';
     }
   });
 
@@ -353,7 +353,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       ) {
         return saved;
       }
-      return reportedBy === 'Nguyễn Hằng' ? 'TYPE_3_THERAPEUTIC' : 'TYPE_1_CANTEEN';
+      return reportedBy === 'QA Trạm cân Ca 2' ? 'TYPE_3_THERAPEUTIC' : 'TYPE_1_CANTEEN';
     } catch {
       return 'TYPE_1_CANTEEN';
     }
@@ -456,11 +456,12 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
   const fetchTodaySubmissions = useCallback(async () => {
     try {
-      const hasKioskToken = Boolean(kioskSession?.session_token && kioskSession?.station_code);
+      const { session_token: sessionToken, station_code: stationCode } = kioskSession || {};
+      const hasKioskToken = Boolean(sessionToken && stationCode);
       if (hasKioskToken) {
         const { data: rpcRes, error } = await supabase.rpc('fn_kiosk_list_leftover_meals', {
-          p_station_code: kioskSession.station_code,
-          p_session_token: kioskSession.session_token,
+          p_station_code: stationCode,
+          p_session_token: sessionToken,
           p_report_date: reportDate,
         });
         if (error) {
@@ -494,7 +495,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
     } catch (err) {
       console.error('Lỗi tải lịch sử hôm nay:', err);
     }
-  }, [reportDate, kioskSession?.session_token, kioskSession?.station_code, handleSessionInvalid]);
+  }, [reportDate, kioskSession, handleSessionInvalid]);
 
   useEffect(() => {
     fetchTodaySubmissions();

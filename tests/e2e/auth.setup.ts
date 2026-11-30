@@ -6,27 +6,33 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Đầy đủ toàn bộ 10 phân quyền UAT của hệ thống HNM-KitchenOS
+// Mật khẩu chỉ đọc từ biến môi trường (tệp .env.e2e.local, không commit).
 const roles = [
-  { name: 'admin', email: 'admin@hnm.vn', pass: '111111' },
-  { name: 'chef', email: 'bep@hnm.vn', pass: '123456' },
-  { name: 'qa', email: 'qa@hnm.vn', pass: '123456' },
-  { name: 'ketoan', email: 'ketoan@hnm.vn', pass: '111111' },
-  { name: 'manager', email: 'manager@hnm.vn', pass: 'Hnm@2026#02' },
-  { name: 'finance', email: 'finance@hnm.vn', pass: 'Hnm@2026#03' },
-  { name: 'kho', email: 'kho@hnm.vn', pass: 'Hnm@2026#04' },
-  { name: 'thungan', email: 'thungan@hnm.vn', pass: 'Hnm@2026#05' },
-  { name: 'viewer', email: 'viewer@hnm.vn', pass: 'Hnm@2026#06' },
-  { name: 'chutich', email: 'chutich@hnm.vn', pass: 'Hnm@2026#07' },
+  { name: 'admin', email: 'admin@hnm.vn', passEnv: 'E2E_ADMIN_PASS' },
+  { name: 'chef', email: 'bep@hnm.vn', passEnv: 'E2E_BEP_PASS' },
+  { name: 'qa', email: 'qa@hnm.vn', passEnv: 'E2E_QA_PASS' },
+  { name: 'ketoan', email: 'ketoan@hnm.vn', passEnv: 'E2E_KETOAN_PASS' },
+  { name: 'manager', email: 'manager@hnm.vn', passEnv: 'E2E_MANAGER_PASS' },
+  { name: 'finance', email: 'finance@hnm.vn', passEnv: 'E2E_FINANCE_PASS' },
+  { name: 'kho', email: 'kho@hnm.vn', passEnv: 'E2E_KHO_PASS' },
+  { name: 'thungan', email: 'thungan@hnm.vn', passEnv: 'E2E_THUNGAN_PASS' },
+  { name: 'viewer', email: 'viewer@hnm.vn', passEnv: 'E2E_VIEWER_PASS' },
+  { name: 'chutich', email: 'chutich@hnm.vn', passEnv: 'E2E_CHUTICH_PASS' },
 ];
 
 for (const role of roles) {
   setup(`authenticate as ${role.name}`, async ({ page }) => {
+    const pass = process.env[role.passEnv];
+    if (!pass) {
+      throw new Error(`Thiếu biến ${role.passEnv} trong .env.e2e.local cho tài khoản ${role.email}.`);
+    }
+
     // 1. Mở trang đăng nhập
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
     
     // 2. Điền thông tin tài khoản
     await page.fill('input[type="email"]', role.email);
-    await page.fill('input[type="password"]', role.pass);
+    await page.fill('input[type="password"]', pass);
     
     // 3. Click nút đăng nhập và đồng thời chờ chuyển hướng an toàn (không bị treo)
     await Promise.all([

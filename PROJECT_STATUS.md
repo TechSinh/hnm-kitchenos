@@ -12,7 +12,7 @@
 
 ## 1. BỐI CẢNH CHUNG
 - **Dự án:** HNM KitchenOS - Hệ thống Quản trị Bếp ăn Bệnh viện & Nhà hàng.
-- **Công nghệ:** React 19 (Vite), TypeScript, TailwindCSS, Supabase (PostgreSQL, Auth, RLS).
+- **Công nghệ:** React 18 (Vite), TypeScript, TailwindCSS, Supabase (PostgreSQL, Auth, RLS).
 - **Kiến trúc cốt lõi:** 
   - Sử dụng **RPC Functions (Database Transactions)** cho các nghiệp vụ kho phức tạp (Nhập/Xuất/Hủy) để đảm bảo tính toàn vẹn dữ liệu.
   - Áp dụng nguyên tắc **FEFO** (Hết hạn trước - Xuất trước) triệt để.

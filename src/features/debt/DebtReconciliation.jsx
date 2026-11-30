@@ -43,7 +43,6 @@ export default function DebtReconciliation() {
       supplier_id: selectedPO.supplier_id,
       amount: Number(paymentAmount),
       payment_method: paymentMethod,
-      payment_date: new Date().toISOString(),
       notes: paymentNotes
     });
     

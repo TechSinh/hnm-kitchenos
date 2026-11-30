@@ -1,13 +1,18 @@
 // src/lib/access.ts
-import { normalizeRole, ROLES } from './roles';
+import { hasAnyRole, normalizeRole, ROLES, type Role } from './roles';
 
 type MenuItem = {
   name: string;
   path: string;
   adminOnly?: boolean;
+  allowedRoles?: readonly (Role | string)[];
 };
 
 export function canAccessMenuItem(item: MenuItem, role: string | undefined): boolean {
+  if (item.allowedRoles && item.allowedRoles.length > 0) {
+    return hasAnyRole(role, item.allowedRoles as string[]);
+  }
+
   const userRole = normalizeRole(role);
 
   if (!item.adminOnly) return true;

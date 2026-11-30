@@ -14,7 +14,7 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: DietFormValues & { unit_price?: number; kitchen_station?: string }) => void;
-  initialData?: (Diet & { unit_price?: number; kitchen_station?: string }) | null;
+  initialData?: (Diet & { unit_price?: number | null; kitchen_station?: string | null }) | null;
   isSubmitting: boolean;
   departments: Department[];
 }

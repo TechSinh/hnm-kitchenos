@@ -8,6 +8,10 @@
 .env.*.local
 hnm-secrets.txt
 tests/e2e/.pos-device.json
+# Phiên đăng nhập Playwright (chứa token Supabase)
+tests/.auth/
+# Bản xuất toàn bộ dự án (có thể chứa dữ liệu và khóa)
+full_project_dump.txt
 
 # ===========================================
 # THƯ MỤC BUILD, PHỤ THUỘC & BÁO CÁO

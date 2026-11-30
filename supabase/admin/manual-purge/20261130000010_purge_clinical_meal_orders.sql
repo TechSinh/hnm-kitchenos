@@ -1,3 +1,6 @@
+-- ⚠️ SCRIPT THỦ CÔNG — KHÔNG PHẢI MIGRATION. Đã tách khỏi supabase/migrations để `supabase db push` không tự chạy.
+-- Script XÓA VẬT LÝ y lệnh SABL, giao nhận và lưu mẫu (trái chính sách lưu trữ ≥ 12 tháng), tắt trigger bảo vệ
+-- trên hnm_therapeutic_orders và bỏ qua lỗi theo từng bảng. Chỉ chạy khi đã sao lưu, thử khôi phục và có phê duyệt.
 -- Dọn dữ liệu y lệnh suất ăn bệnh lý, giao nhận 6 khung giờ & các bảng giao dịch liên quan
 -- (giữ nguyên tài khoản & danh mục chế độ ăn / khoa phòng / tầng).
 BEGIN;

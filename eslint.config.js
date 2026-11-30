@@ -14,7 +14,16 @@ const reactHooksRules =
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'supabase/**', 'backups/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'supabase/**',
+      'backups/**',
+      // Tệp worker pdf.js đã minify của bên thứ ba, không phải mã nguồn dự án
+      'public/pdf.worker.min.js',
+      // Bản sao lưu trữ của một đợt vá cũ; mã đang chạy nằm trong src/
+      'hnm-kitchenos-fixed-files-v2/**',
+    ],
   },
 
   // 1. BẮT BUỘC KIỂM TRA CHẶT BIẾN/HÀM CHƯA KHAI BÁO CHO TOÀN BỘ .js / .jsx / .mjs
@@ -96,6 +105,17 @@ export default [
     languageOptions: {
       globals: {
         ...globals.node,
+      },
+    },
+  },
+
+  // 4. SCRIPT NODE (ESM) Ở THƯ MỤC GỐC VÀ BỘ KIỂM THỬ E2E: chỉ cấp biến dựng sẵn của Node,
+  //    không cấp require/__dirname để vẫn bắt lỗi dùng nhầm CommonJS trong ESM
+  {
+    files: ['*.{js,mjs}', 'tests/**/*.{js,mjs,ts}'],
+    languageOptions: {
+      globals: {
+        ...globals.nodeBuiltin,
       },
     },
   },

@@ -134,6 +134,17 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
     );
   }
 
+  return (
+    <LeftoverMealsTrackerContent
+      kioskSession={kioskSession}
+      userRole={userRole}
+      canDelete={canDelete}
+      canApprove={canApprove}
+    />
+  );
+}
+
+function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApprove }) {
   const [fromDate, setFromDate] = useState(() => daysAgoIso(6));
   const [toDate, setToDate] = useState(() => todayIso());
   const [streamFilter, setStreamFilter] = useState('ALL');

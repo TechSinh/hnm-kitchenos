@@ -8,6 +8,8 @@ const __dirname = path.dirname(__filename);
 
 // Load biến môi trường từ file .env.production
 dotenv.config({ path: path.resolve(__dirname, '.env.production') });
+// Mật khẩu tài khoản kiểm thử E2E (tệp cục bộ, không commit)
+dotenv.config({ path: path.resolve(__dirname, '.env.e2e.local') });
 
 // Khóa cứng tuyệt đối cổng 5173 theo ý sếp
 const PORT = '5173';

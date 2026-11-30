@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Loader2, PackagePlus, RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowDownToLine, FileText, Loader2, PackagePlus, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -11,6 +12,13 @@ export default function IngredientReceiptManager() {
 }
 
 function IngredientReceiptPanel({ userId }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(
+    searchParams.get('tab') === 'history' ? 'RECEIPT_HISTORY' : 'RECEIPT_FORM'
+  );
+  const [receipts, setReceipts] = useState([]);
+  const [loadingReceipts, setLoadingReceipts] = useState(false);
+
   const useSafeReceipt = import.meta.env.VITE_ATOMIC_INGREDIENT_RECEIPT === 'true';
   const storageKey = userId ? `hnm.ingredient-receipt.pending.${userId}` : '';
   const [recovery] = useState(() => {
@@ -55,6 +63,36 @@ function IngredientReceiptPanel({ userId }) {
   useEffect(() => {
     fetchIngredients();
   }, []);
+
+  const fetchReceipts = useCallback(async () => {
+    setLoadingReceipts(true);
+    const { data, error } = await supabase
+      .from('hnm_purchase_receipts')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) {
+      toast.error(`Không tải được lịch sử phiếu nhận hàng: ${error.message}`);
+    } else {
+      setReceipts(data || []);
+    }
+    setLoadingReceipts(false);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'RECEIPT_HISTORY') {
+      fetchReceipts();
+    }
+  }, [activeTab, fetchReceipts]);
+
+  const switchTab = (nextTab) => {
+    setActiveTab(nextTab);
+    if (nextTab === 'RECEIPT_HISTORY') {
+      setSearchParams({ tab: 'history' }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const submitSafeReceipt = async (request, isRetry) => {
     if (inFlight.current || storageError || !storageKey) return;
@@ -162,13 +200,81 @@ function IngredientReceiptPanel({ userId }) {
         </div>
         <button
           type="button"
-          onClick={fetchIngredients}
+          onClick={activeTab === 'RECEIPT_HISTORY' ? fetchReceipts : fetchIngredients}
           className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700"
         >
           <RefreshCw className="h-4 w-4" /> Làm mới
         </button>
       </div>
 
+      <div className="mx-auto mb-5 flex max-w-4xl gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs w-fit">
+        <button
+          type="button"
+          onClick={() => switchTab('RECEIPT_FORM')}
+          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition ${
+            activeTab === 'RECEIPT_FORM'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <PackagePlus className="h-4 w-4" /> Lập phiếu nhập kho
+        </button>
+        <button
+          type="button"
+          onClick={() => switchTab('RECEIPT_HISTORY')}
+          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition ${
+            activeTab === 'RECEIPT_HISTORY'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <FileText className="h-4 w-4" /> Lịch sử Phiếu nhận hàng
+        </button>
+      </div>
+
+      {activeTab === 'RECEIPT_HISTORY' ? (
+        <div className="mx-auto max-w-4xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <table className="min-w-full text-sm">
+            <thead className="bg-slate-800 text-white">
+              <tr>
+                <th className="px-4 py-3 text-left">Mã Phiếu</th>
+                <th className="px-4 py-3 text-left">Mã NCC</th>
+                <th className="px-4 py-3 text-right">Tổng Tiền</th>
+                <th className="px-4 py-3 text-left">Ngày Nhận</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loadingReceipts ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center">
+                    <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />
+                  </td>
+                </tr>
+              ) : receipts.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-slate-500">
+                    Chưa có phiếu nhận hàng nào.
+                  </td>
+                </tr>
+              ) : (
+                receipts.map((item) => (
+                  <tr key={item.receipt_id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-medium text-slate-800">{item.receipt_code}</td>
+                    <td className="px-4 py-3">{item.supplier_id}</td>
+                    <td className="px-4 py-3 text-right font-semibold">
+                      {item.total_amount != null
+                        ? `${Number(item.total_amount).toLocaleString('vi-VN')} đ`
+                        : '—'}
+                    </td>
+                    <td className="px-4 py-3">{item.receipt_date}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+      <>
       {(pending || storageError || (useSafeReceipt && !storageKey)) && (
         <div role="alert" className="mx-auto mb-4 max-w-4xl rounded-lg border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
           {storageError || (!storageKey ? 'Không xác định được tài khoản.' : 'Yêu cầu nhập kho chưa được xác nhận. Gửi lại cùng yêu cầu trước khi tạo phiếu khác.')}
@@ -272,6 +378,8 @@ function IngredientReceiptPanel({ userId }) {
           </button>
         </div>
       </form>
+      </>
+      )}
     </div>
   );
 }

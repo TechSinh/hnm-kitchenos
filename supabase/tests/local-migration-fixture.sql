@@ -15,14 +15,26 @@ create table public.purchase_order_details (
   po_id uuid references public.purchase_orders(po_id),
   ingredient_id text, quantity numeric, unit text, unit_price numeric, total_price numeric
 );
-create table public.hnm_therapeutic_orders (
+create table if not exists public.hnm_therapeutic_orders (
   id uuid primary key default gen_random_uuid(),
   order_date date, meal_session text, diet_code text, status text, total_price numeric
 );
-create table public.system_settings (
+create table if not exists public.system_settings (
   id integer primary key, facility_name text, address text, phone text, tax_code text,
   enable_expiry_warning boolean, auto_close_shift boolean
 );
+create table if not exists public.hnm_production_plans (
+  plan_date date not null,
+  plan_type text not null,
+  item_id text not null,
+  planned_quantity numeric not null default 0,
+  unit_cost numeric not null default 0,
+  attachments jsonb not null default '[]'::jsonb,
+  updated_by uuid,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
 create table public.hnm_staff_profiles (id uuid primary key, job_title text, status text);
 create table public.staff (id uuid primary key default gen_random_uuid(), staff_code text unique, full_name text);
 create table public.hnm_attendance (staff_id uuid, work_date date, status text);

@@ -319,7 +319,9 @@ const enrichItemsWithCatalog = (items, liveCatalogMap, fallbackSupplier = 'Chưa
       matched?.code ||
       String(it.material_code || '').trim() ||
       `NVL-${String(idx + 1).padStart(3, '0')}`;
-    const stockVal = matched?.stockQty ?? Number(it.stock_qty) ?? 0;
+    const fallbackStock = Number(it.stock_qty);
+    const stockVal =
+      matched?.stockQty ?? (Number.isFinite(fallbackStock) ? fallbackStock : 0);
 
     return {
       ...it,

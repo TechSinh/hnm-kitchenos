@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import {
   Smartphone,
   Lock,
@@ -16,10 +16,25 @@ import {
   X,
   CheckCircle2,
   Clock,
+  RefreshCw,
+  AlertTriangle,
+  Boxes,
+  FileSpreadsheet,
+  Sparkles,
+  Camera,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Delete,
+  Eye,
+  EyeOff,
+  PackagePlus,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { buildReadFefoStockStatus } from '../agent/readFefoStockStatus';
 
+const BarcodeScanner = lazy(() => import('../../components/BarcodeScanner'));
 const LeftoverMealsMobileStandalone = lazy(() => import('../qa/LeftoverMealsMobileStandalone'));
 const LeftoverMealsTracker = lazy(() => import('../qa/LeftoverMealsTracker'));
 const StandaloneWardDeliveryPage = lazy(() => import('../clinical-meals/StandaloneWardDeliveryPage'));
@@ -30,8 +45,7 @@ const IngredientOrderMobileStandalone = lazy(() =>
 );
 
 const STATION_STAFF_DIRECTORY = {
-  MGT_DOI_SOAT_THUC_AN_THUA: ['Nguyễn Thị Oanh', 'Tổ Quản Lý Ca 1', 'Tổ Quản Lý Ca 2'],
-  MGT_DAT_HANG_NVL: ['Kế Toán Kho - Thu Mua'],
+  MGT_DOI_SOAT_THUC_AN_THUA: ['Kế toán Ca 1', 'Tổ Quản Lý Ca 1', 'Tổ Quản Lý Ca 2'],
   OP_DAT_HANG_NVL: [
     'Tổ trưởng Bếp To',
     'Tổ trưởng Bếp Phụ',
@@ -42,7 +56,8 @@ const STATION_STAFF_DIRECTORY = {
     'Tổ trưởng Quầy Nước',
     'Tổ trưởng Bếp Bệnh lý',
   ],
-  OP_TRAM_CAN_QA: ['Trần Thị Nụ', 'Lê Thu Hằng'],
+  OP_THU_KHO: ['Thủ kho Ca 1', 'Thủ kho Ca 2', 'Nhân viên Kho'],
+  OP_TRAM_CAN_QA: ['QA Trạm cân Ca 1', 'QA Trạm cân Ca 2'],
   OP_SUAT_AN_MAU: ['Nhân viên QA Mẫu Ca 1', 'Nhân viên QA Mẫu Ca 2'],
   OP_BEP_BENH_LY: ['Bếp trưởng Bệnh lý', 'Đầu bếp Bệnh lý Ca 1'],
   OP_TO_GIAO_NHAN: ['Tổ trưởng Giao nhận', 'Nhân viên Giao nhận 1', 'Nhân viên Giao nhận 2'],
@@ -52,30 +67,29 @@ const MANAGEMENT_STATIONS = [
   {
     cardKey: 'MGT_DOI_SOAT_THUC_AN_THUA',
     code: 'DOI_SOAT_THUC_AN_THUA',
-    label: 'Kế toán / TQL • Đối soát & Kiểm soát 5 mục',
-    desc: 'Dùng PIN cá nhân duyệt phiếu cân & chuyển nhanh 5 mục kiểm soát',
-    badge: 'KIỂM SOÁT 5 MỤC',
+    label: 'Kế toán / TQL • Điều phối & Kiểm soát',
+    desc: 'Dùng PIN cá nhân duyệt phiếu cân, xem tổng hợp đặt hàng & kiểm soát 6 phân hệ',
+    badge: 'QUẢN LÝ & TQL',
     icon: Crown,
     color: 'bg-amber-500 text-slate-950',
-    idleTimeoutMs: 5 * 60 * 1000,
-  },
-  {
-    cardKey: 'MGT_DAT_HANG_NVL',
-    code: 'KE_TOAN_KHO',
-    label: 'Kế toán Kho & Thu mua • Tổng hợp Đặt hàng NVL',
-    desc: 'Chốt tổng hợp ~10 tổ, kiểm tồn kho, xuất Excel & đồng bộ 2 Drive',
-    badge: 'KẾ TOÁN KHO',
-    icon: PackageSearch,
-    color: 'bg-indigo-600 text-white',
-    idleTimeoutMs: 5 * 60 * 1000,
+    idleTimeoutMs: 15 * 60 * 1000,
   },
 ];
 
 const OPERATION_STATIONS = [
   {
+    cardKey: 'OP_THU_KHO',
+    code: 'THU_KHO',
+    label: '1. Thủ kho • Xuất/Nhập & Lô FEFO',
+    desc: 'Quét mã QR/lô, xem chi tiết phiếu xuất, nhập nhanh NCC & tra cứu hạn dùng FEFO',
+    icon: PackageSearch,
+    color: 'bg-cyan-600 text-white',
+    idleTimeoutMs: 20 * 60 * 1000,
+  },
+  {
     cardKey: 'OP_DAT_HANG_NVL',
     code: 'DAT_HANG_NVL',
-    label: '1. Tổ bếp đặt hàng Nguyên vật liệu (~10 tổ)',
+    label: '2. Tổ bếp đặt hàng Nguyên vật liệu (~10 tổ)',
     desc: 'Khai báo số suất Sáng/Trưa/Tối & đặt NVL theo danh mục chuẩn',
     icon: ShoppingCart,
     color: 'bg-teal-600 text-white',
@@ -84,7 +98,7 @@ const OPERATION_STATIONS = [
   {
     cardKey: 'OP_TRAM_CAN_QA',
     code: 'TRAM_NU_HANG',
-    label: '2. Trạm cân thức ăn thừa & Kiểm soát định lượng',
+    label: '3. Trạm cân thức ăn thừa & Kiểm soát định lượng',
     desc: 'Cân định lượng cơm & thức ăn thừa, chụp ảnh mặt cân gửi báo cáo',
     icon: ClipboardCheck,
     color: 'bg-emerald-600 text-white',
@@ -93,7 +107,7 @@ const OPERATION_STATIONS = [
   {
     cardKey: 'OP_SUAT_AN_MAU',
     code: 'SUAT_AN_MAU',
-    label: '3. Suất ăn mẫu & Định lượng suất cơm',
+    label: '4. Suất ăn mẫu & Định lượng suất cơm',
     desc: 'Chụp ảnh suất mẫu, lưu mẫu & kiểm soát định lượng 3 chặng',
     icon: Utensils,
     color: 'bg-purple-600 text-white',
@@ -102,7 +116,7 @@ const OPERATION_STATIONS = [
   {
     cardKey: 'OP_BEP_BENH_LY',
     code: 'BEP_BENH_LY',
-    label: '4. Bếp nấu bệnh lý',
+    label: '5. Bếp nấu bệnh lý',
     desc: 'Chế biến suất ăn theo chế độ bệnh lý & đo nhiệt độ CCP',
     icon: ChefHat,
     color: 'bg-orange-600 text-white',
@@ -111,7 +125,7 @@ const OPERATION_STATIONS = [
   {
     cardKey: 'OP_TO_GIAO_NHAN',
     code: 'TO_GIAO_NHAN',
-    label: '5. Tổ giao nhận khoa',
+    label: '6. Tổ giao nhận khoa',
     desc: 'Xác nhận xuất bếp & bàn giao suất ăn tại từng khoa phòng',
     icon: Truck,
     color: 'bg-blue-600 text-white',
@@ -135,20 +149,26 @@ const ALL_SWITCHABLE_TABS = [
     folder: 'Đặt hàng Nguyên vật liệu các tổ',
   },
   {
+    code: 'THU_KHO',
+    shortLabel: '3. Kho & Lô FEFO',
+    module: 'WAREHOUSE_KIOSK',
+    folder: 'Thủ kho & Lô FEFO',
+  },
+  {
     code: 'SUAT_AN_MAU',
-    shortLabel: '3. Suất ăn mẫu',
+    shortLabel: '4. Suất ăn mẫu',
     module: 'MEAL_SAMPLE',
     folder: 'Suất ăn mẫu & Định lượng suất cơm',
   },
   {
     code: 'BEP_BENH_LY',
-    shortLabel: '4. Bếp bệnh lý',
+    shortLabel: '5. Bếp bệnh lý',
     module: 'KITCHEN_DIET',
     folder: 'Bếp nấu bệnh lý',
   },
   {
     code: 'TO_GIAO_NHAN',
-    shortLabel: '5. Giao nhận khoa',
+    shortLabel: '6. Giao nhận khoa',
     module: 'DELIVERY_HANDOVER',
     folder: 'Tổ giao nhận khoa',
   },
@@ -173,6 +193,952 @@ const WAREHOUSE_ACCOUNTANT_TABS = [
 
 const STORAGE_KEY = 'hnm_kiosk_session_v2';
 
+function isSessionExpiredError(message) {
+  const lower = String(message || '').toLowerCase();
+  return (
+    lower.includes('token') ||
+    lower.includes('session') ||
+    lower.includes('het han') ||
+    lower.includes('hết hạn') ||
+    lower.includes('thu hoi') ||
+    lower.includes('thu hồi') ||
+    lower.includes('forbidden')
+  );
+}
+
+function buildLocalWarehouseAiSummary(issues, batches, fefoStatus) {
+  const pendingCount = issues.filter((x) => !x.confirmed_by_dept).length;
+  const nearExpiry = batches.filter((b) => {
+    if (!b.expiry_date) return false;
+    const diffDays = Math.ceil((new Date(b.expiry_date).getTime() - Date.now()) / 86400000);
+    return diffDays <= 5;
+  });
+
+  const softAlerts = [];
+  if (pendingCount > 0) {
+    softAlerts.push({
+      level: 'WARN_SOFT',
+      blocking: false,
+      code: 'PENDING_ISSUE_CONFIRM',
+      message: `Còn ${pendingCount} phiếu xuất chưa xác nhận giao cho tổ.`,
+      recommended_action: 'Kiểm tra danh sách phiếu xuất và bấm Xác nhận giao sau khi bàn giao đủ.',
+    });
+  }
+  if (nearExpiry.length > 0) {
+    softAlerts.push({
+      level: 'CRITICAL_SOFT',
+      blocking: false,
+      code: 'FEFO_NEAR_EXPIRY_SOFT',
+      message: `Có ${nearExpiry.length} lô tồn có hạn dùng trong vòng 5 ngày hoặc đã quá hạn.`,
+      recommended_action:
+        'Ưu tiên lấy lô xếp hạng FEFO sớm nhất và kiểm tra cảm quan/QA; không chặn phát suất ăn.',
+    });
+  }
+  if (fefoStatus && Array.isArray(fefoStatus.alerts)) {
+    for (const al of fefoStatus.alerts) {
+      softAlerts.push({
+        level: al.level || 'INFO',
+        blocking: false,
+        code: al.code || 'FEFO_ITEM_NOTICE',
+        message: al.message,
+        recommended_action: al.suggestedAction || 'Đối chiếu lô FEFO trước khi xuất.',
+      });
+    }
+  }
+  if (softAlerts.length === 0) {
+    softAlerts.push({
+      level: 'INFO',
+      blocking: false,
+      code: 'WAREHOUSE_SUMMARY_OK',
+      message: `Đang theo dõi ${issues.length} phiếu xuất và ${batches.length} lô tồn dương.`,
+      recommended_action: 'Tiếp tục xuất theo thứ tự lô FEFO.',
+    });
+  }
+
+  return {
+    summary: `Tổng hợp nhanh: ${issues.length} phiếu xuất (${pendingCount} chờ tổ nhận), ${batches.length} lô còn tồn${
+      fefoStatus ? ` • NVL đang chọn: ${fefoStatus.ingredientName || fefoStatus.ingredientId}` : ''
+    }.`,
+    soft_alerts: softAlerts,
+    read_only: true,
+    blocks_patient_meal_delivery: false,
+  };
+}
+
+function WarehouseKioskView({ kioskSession, onSessionExpired }) {
+  const [subTab, setSubTab] = useState('ISSUES');
+  const [loading, setLoading] = useState(true);
+  const [issues, setIssues] = useState([]);
+  const [batches, setBatches] = useState([]);
+  const [ingredients, setIngredients] = useState([]);
+  const [selectedIngredientId, setSelectedIngredientId] = useState('');
+  const [ingredientSearch, setIngredientSearch] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [confirmingIssueId, setConfirmingIssueId] = useState(null);
+  const [expandedIssueId, setExpandedIssueId] = useState(null);
+  const [issueItemsCache, setIssueItemsCache] = useState({});
+  const [loadingIssueId, setLoadingIssueId] = useState(null);
+  const [showScanner, setShowScanner] = useState(false);
+  const [highlightedBatchId, setHighlightedBatchId] = useState(null);
+  const [receiving, setSubmittingReceive] = useState(false);
+  const [receiveForm, setReceiveForm] = useState({
+    ingredientId: '',
+    batchCode: '',
+    quantity: '',
+    expiryDate: '',
+    unitCost: '',
+  });
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiReport, setAiReport] = useState(null);
+
+  const loadWarehouseData = useCallback(async () => {
+    setLoading(true);
+    try {
+      let issueList = [];
+      let batchList = [];
+      let ingList = [];
+
+      if (kioskSession?.station_code && kioskSession?.session_token) {
+        const { data, error } = await supabase.rpc('fn_kiosk_warehouse_get_overview', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+        });
+
+        if (error) throw error;
+        if (!data?.success) {
+          throw new Error(data?.error || 'Không thể tải dữ liệu trạm Thủ kho');
+        }
+
+        issueList = Array.isArray(data.issues) ? data.issues : [];
+        batchList = Array.isArray(data.batches) ? data.batches : [];
+        ingList = Array.isArray(data.ingredients) ? data.ingredients : [];
+      } else {
+        const [issueRes, batchRes, ingRes] = await Promise.all([
+          supabase
+            .from('hnm_stock_issues')
+            .select(
+              'id, export_code, export_date, export_type, warehouse, dept_code, confirmed_by_dept, confirmed_at, total_amount, notes, created_at'
+            )
+            .order('created_at', { ascending: false })
+            .limit(60),
+          supabase
+            .from('hnm_inventory_batches')
+            .select(
+              'id, ingredient_id, batch_code, warehouse, qty, unit, expiry_date, received_date, unit_cost'
+            )
+            .gt('qty', 0)
+            .order('expiry_date', { ascending: true, nullsFirst: false })
+            .limit(200),
+          supabase
+            .from('hnm_ingredients')
+            .select('ingredient_id, item_name, unit, stock_quantity, reserved_qty, available_qty')
+            .order('item_name')
+            .limit(400),
+        ]);
+
+        if (issueRes.error) throw issueRes.error;
+        if (batchRes.error) throw batchRes.error;
+        if (ingRes.error) throw ingRes.error;
+
+        issueList = issueRes.data || [];
+        batchList = batchRes.data || [];
+        ingList = ingRes.data || [];
+      }
+
+      setIssues(issueList);
+      setBatches(batchList);
+      setIngredients(ingList);
+
+      if (!selectedIngredientId && ingList.length > 0) {
+        setSelectedIngredientId(ingList[0].ingredient_id || '');
+      }
+    } catch (err) {
+      const msg = err?.message || 'Không tải được dữ liệu kho';
+      if (typeof onSessionExpired === 'function' && isSessionExpiredError(msg)) {
+        onSessionExpired(msg, kioskSession);
+      } else {
+        toast.error(`Không tải được dữ liệu kho: ${msg}`);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [kioskSession, selectedIngredientId, onSessionExpired]);
+
+  useEffect(() => {
+    loadWarehouseData();
+  }, [loadWarehouseData]);
+
+  const handleConfirmIssue = useCallback(
+    async (issueItem) => {
+      if (!issueItem?.id || confirmingIssueId) return;
+      if (!kioskSession?.station_code || !kioskSession?.session_token) {
+        toast.error('Thiếu phiên trạm hợp lệ để xác nhận phiếu xuất.');
+        return;
+      }
+
+      setConfirmingIssueId(issueItem.id);
+      try {
+        const { data, error } = await supabase.rpc('fn_kiosk_warehouse_confirm_issue', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+          p_issue_id: issueItem.id,
+          p_actor_name: kioskSession.actor_name || 'Thủ kho',
+          p_note: null,
+        });
+
+        if (error) throw error;
+        if (!data?.success) {
+          throw new Error(data?.error || 'Không thể xác nhận phiếu xuất');
+        }
+
+        toast.success(`Đã xác nhận giao phiếu ${issueItem.export_code}`);
+        await loadWarehouseData();
+      } catch (err) {
+        const msg = err?.message || 'Lỗi xác nhận phiếu xuất';
+        if (typeof onSessionExpired === 'function' && isSessionExpiredError(msg)) {
+          onSessionExpired(msg, kioskSession);
+        } else {
+          toast.error(`Xác nhận thất bại: ${msg}`);
+        }
+      } finally {
+        setConfirmingIssueId(null);
+      }
+    },
+    [confirmingIssueId, kioskSession, loadWarehouseData, onSessionExpired]
+  );
+
+  const ingredientMap = useMemo(() => {
+    const map = {};
+    for (const ing of ingredients) {
+      if (ing.ingredient_id) map[ing.ingredient_id] = ing;
+    }
+    return map;
+  }, [ingredients]);
+
+  const batchMap = useMemo(() => {
+    const map = {};
+    for (const b of batches) {
+      if (b.id) map[b.id] = b;
+    }
+    return map;
+  }, [batches]);
+
+  const filteredIngredients = useMemo(() => {
+    const q = ingredientSearch.trim().toLowerCase();
+    const list = ingredients.filter((ing) => Boolean(ing.ingredient_id));
+    if (!q) return list;
+    return list.filter(
+      (ing) =>
+        String(ing.item_name || '').toLowerCase().includes(q) ||
+        String(ing.ingredient_id || '').toLowerCase().includes(q)
+    );
+  }, [ingredients, ingredientSearch]);
+
+  const handleToggleIssueDetails = useCallback(
+    async (issueId) => {
+      if (expandedIssueId === issueId) {
+        setExpandedIssueId(null);
+        return;
+      }
+      setExpandedIssueId(issueId);
+      if (issueItemsCache[issueId]) return;
+
+      setLoadingIssueId(issueId);
+      try {
+        const { data: lines, error } = await supabase
+          .from('hnm_stock_issue_items')
+          .select('id, ingredient_id, batch_id, quantity')
+          .eq('issue_id', issueId);
+        if (error) throw error;
+
+        const mapped = (lines || []).map((li) => ({
+          ...li,
+          item_name: ingredientMap[li.ingredient_id]?.item_name || li.ingredient_id || 'NVL',
+          unit: ingredientMap[li.ingredient_id]?.unit || '',
+          batch_code: batchMap[li.batch_id]?.batch_code || '—',
+        }));
+        setIssueItemsCache((prev) => ({ ...prev, [issueId]: mapped }));
+      } catch (err) {
+        toast.error(`Không tải được chi tiết món: ${err?.message || 'Lỗi kết nối'}`);
+      } finally {
+        setLoadingIssueId(null);
+      }
+    },
+    [expandedIssueId, issueItemsCache, ingredientMap, batchMap]
+  );
+
+  const handleScanSuccess = useCallback(
+    (decodedText) => {
+      const code = String(decodedText || '').trim();
+      setShowScanner(false);
+      if (!code) return;
+
+      const lower = code.toLowerCase();
+      const matchedIssue = issues.find(
+        (iss) => String(iss.export_code || '').toLowerCase() === lower
+      );
+      if (matchedIssue) {
+        setSubTab('ISSUES');
+        setSearchTerm(matchedIssue.export_code);
+        handleToggleIssueDetails(matchedIssue.id);
+        toast.success(`Đã mở phiếu xuất ${matchedIssue.export_code}`);
+        return;
+      }
+
+      const matchedBatch = batches.find(
+        (b) =>
+          String(b.batch_code || '').toLowerCase() === lower ||
+          String(b.id || '').toLowerCase() === lower
+      );
+      if (matchedBatch) {
+        setSubTab('FEFO');
+        setSelectedIngredientId(matchedBatch.ingredient_id || '');
+        setHighlightedBatchId(matchedBatch.id);
+        toast.success(
+          `Đã tìm thấy lô ${matchedBatch.batch_code || matchedBatch.id} (${
+            ingredientMap[matchedBatch.ingredient_id]?.item_name || matchedBatch.ingredient_id
+          })`
+        );
+        return;
+      }
+
+      if (subTab === 'RECEIVE') {
+        const matchedIng = ingredients.find(
+          (ing) => String(ing.ingredient_id || '').toLowerCase() === lower
+        );
+        if (matchedIng) {
+          setReceiveForm((prev) => ({ ...prev, ingredientId: matchedIng.ingredient_id }));
+          toast.success(`Đã chọn nguyên liệu: ${matchedIng.item_name}`);
+        } else {
+          setReceiveForm((prev) => ({ ...prev, batchCode: code }));
+          toast.success(`Đã điền mã lô: ${code}`);
+        }
+        return;
+      }
+
+      setSubTab('ISSUES');
+      setSearchTerm(code);
+      toast.info(`Đã điền mã quét: ${code}`);
+    },
+    [subTab, issues, batches, ingredients, ingredientMap, handleToggleIssueDetails]
+  );
+
+  const handleQuickReceive = async (e) => {
+    e.preventDefault();
+    const qty = Number(receiveForm.quantity);
+    const cost = Number(receiveForm.unitCost || 0);
+    if (!receiveForm.ingredientId || !Number.isFinite(qty) || qty <= 0 || !receiveForm.expiryDate) {
+      toast.warning('Vui lòng chọn nguyên liệu, nhập số lượng > 0 và hạn sử dụng.');
+      return;
+    }
+
+    setSubmittingReceive(true);
+    try {
+      const { error } = await supabase.rpc('fn_receive_ingredient_batch_v2', {
+        p_idempotency_key: crypto.randomUUID(),
+        p_ingredient_id: receiveForm.ingredientId,
+        p_batch_code: receiveForm.batchCode.trim() || null,
+        p_quantity: qty,
+        p_expiry_date: receiveForm.expiryDate,
+        p_unit_cost: Number.isFinite(cost) && cost >= 0 ? cost : 0,
+        p_received_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+
+      toast.success('Đã nhập nhanh lô hàng vào kho!');
+      setReceiveForm({
+        ingredientId: '',
+        batchCode: '',
+        quantity: '',
+        expiryDate: '',
+        unitCost: '',
+      });
+      await loadWarehouseData();
+    } catch (err) {
+      toast.error(`Lỗi nhập kho: ${err?.message || 'Không xác định'}`);
+    } finally {
+      setSubmittingReceive(false);
+    }
+  };
+
+  const readFefoStockStatus = useMemo(
+    () => buildReadFefoStockStatus(batches),
+    [batches]
+  );
+
+  const fefoStatus = useMemo(() => {
+    if (!selectedIngredientId) return null;
+    const ingMeta = ingredientMap[selectedIngredientId];
+    return readFefoStockStatus({
+      ingredientId: selectedIngredientId,
+      ingredientName: ingMeta?.item_name || selectedIngredientId,
+      unit: ingMeta?.unit || null,
+      nearExpiryDays: 5,
+      excludeExpiredFromAvailable: true,
+    });
+  }, [readFefoStockStatus, selectedIngredientId, ingredientMap]);
+
+  const handleRunWarehouseAi = useCallback(async () => {
+    if (aiLoading) return;
+    const fallbackReport = buildLocalWarehouseAiSummary(issues, batches, fefoStatus);
+    setAiLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('gemini-analyze', {
+        body: {
+          action: 'AGENT_WAREHOUSE_REQUISITION_AUDIT',
+          expiry_within_days: 5,
+          question:
+            'Tóm tắt nhanh trạng thái phiếu xuất kho, thứ tự lô FEFO và cảnh báo mềm hạn dùng (không chặn chia suất ăn).',
+          warehouse_snapshot: {
+            station_code: kioskSession?.station_code || 'THU_KHO',
+            actor_name: kioskSession?.actor_name || 'Thủ kho',
+            pending_issues_count: issues.filter((x) => !x.confirmed_by_dept).length,
+            total_issues_count: issues.length,
+            active_batches_count: batches.length,
+            selected_fefo: fefoStatus,
+          },
+        },
+      });
+
+      if (error || !data) {
+        setAiReport(fallbackReport);
+        return;
+      }
+
+      const rawObj = data && typeof data === 'object' ? data : {};
+      const alerts = Array.isArray(rawObj.soft_alerts)
+        ? rawObj.soft_alerts.map((a) => ({ ...a, blocking: false }))
+        : fallbackReport.soft_alerts;
+
+      setAiReport({
+        summary:
+          typeof rawObj.summary === 'string' && rawObj.summary.trim()
+            ? rawObj.summary.trim()
+            : fallbackReport.summary,
+        soft_alerts: alerts,
+        read_only: true,
+        blocks_patient_meal_delivery: false,
+      });
+    } catch {
+      setAiReport(fallbackReport);
+    } finally {
+      setAiLoading(false);
+    }
+  }, [aiLoading, issues, batches, fefoStatus, kioskSession]);
+
+  const filteredIssues = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return issues;
+    return issues.filter(
+      (item) =>
+        (item.export_code || '').toLowerCase().includes(q) ||
+        (item.dept_code || '').toLowerCase().includes(q) ||
+        (item.warehouse || '').toLowerCase().includes(q)
+    );
+  }, [issues, searchTerm]);
+
+  const pendingConfirmCount = useMemo(
+    () => issues.filter((x) => !x.confirmed_by_dept).length,
+    [issues]
+  );
+
+  return (
+    <div className="max-w-3xl mx-auto p-3.5 sm:p-4 space-y-3.5">
+      <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-black text-slate-900 uppercase">
+              Trạm Thủ kho • {kioskSession?.actor_name || 'Nhân viên kho'}
+            </h2>
+            <p className="text-xs text-slate-500">
+              Phiếu xuất kho theo tổ, danh sách lô FEFO &amp; cảnh báo mềm hạn dùng
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs"
+            >
+              <Camera className="w-4 h-4" />
+              Quét mã QR/Lô
+            </button>
+            <button
+              type="button"
+              onClick={handleRunWarehouseAi}
+              disabled={aiLoading}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+              {aiLoading ? 'AI đang đọc...' : 'AI Cảnh báo'}
+            </button>
+            <button
+              type="button"
+              onClick={loadWarehouseData}
+              disabled={loading}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Tải lại
+            </button>
+          </div>
+        </div>
+
+        {aiReport && (
+          <div className="rounded-xl bg-slate-50 border border-cyan-200 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase text-cyan-800">
+                AI Agent (Chỉ đọc • Cảnh báo mềm • Không chặn suất ăn)
+              </span>
+              <button
+                type="button"
+                onClick={() => setAiReport(null)}
+                className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+              >
+                Ẩn
+              </button>
+            </div>
+            <p className="text-xs font-semibold text-slate-800">{aiReport.summary}</p>
+            <div className="space-y-1.5">
+              {aiReport.soft_alerts.map((al, idx) => (
+                <div
+                  key={`${al.code || 'alert'}-${idx}`}
+                  className={`rounded-lg p-2 text-xs border ${
+                    al.level === 'CRITICAL_SOFT'
+                      ? 'bg-rose-50 border-rose-200 text-rose-900'
+                      : al.level === 'WARN_SOFT'
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-sky-50 border-sky-200 text-sky-900'
+                  }`}
+                >
+                  <div className="font-bold">{al.message}</div>
+                  {al.recommended_action && (
+                    <div className="text-[11px] opacity-90 mt-0.5">{al.recommended_action}</div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            <div className="text-[11px] font-semibold text-slate-500">Phiếu xuất</div>
+            <div className="text-base font-black text-slate-900">{issues.length}</div>
+          </div>
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5">
+            <div className="text-[11px] font-semibold text-amber-700">Chờ tổ nhận</div>
+            <div className="text-base font-black text-amber-900">{pendingConfirmCount}</div>
+          </div>
+          <div className="rounded-xl bg-cyan-50 border border-cyan-200 p-2.5">
+            <div className="text-[11px] font-semibold text-cyan-700">Lô còn tồn</div>
+            <div className="text-base font-black text-cyan-900">{batches.length}</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSubTab('ISSUES')}
+            className={`min-h-[42px] py-2 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 border transition ${
+              subTab === 'ISSUES'
+                ? 'bg-cyan-600 text-white border-cyan-600'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+            <span>1. Xuất ({issues.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('FEFO')}
+            className={`min-h-[42px] py-2 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 border transition ${
+              subTab === 'FEFO'
+                ? 'bg-cyan-600 text-white border-cyan-600'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <Boxes className="w-3.5 h-3.5 shrink-0" />
+            <span>2. FEFO ({batches.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('RECEIVE')}
+            className={`min-h-[42px] py-2 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 border transition ${
+              subTab === 'RECEIVE'
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <PackagePlus className="w-3.5 h-3.5 shrink-0" />
+            <span>3. Nhập nhanh</span>
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'ISSUES' && (
+        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3">
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm theo mã phiếu xuất (PX-...), mã tổ, kho..."
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-cyan-600"
+          />
+
+          {loading ? (
+            <div className="py-8 text-center text-xs text-slate-500">Đang tải danh sách phiếu xuất...</div>
+          ) : filteredIssues.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500">
+              Chưa có phiếu xuất kho nào.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredIssues.map((iss) => {
+                const isExpanded = expandedIssueId === iss.id;
+                const lines = issueItemsCache[iss.id] || [];
+                const isLoadingLines = loadingIssueId === iss.id;
+
+                return (
+                  <div
+                    key={iss.id}
+                    className="rounded-xl border border-slate-200 p-3 space-y-2.5 bg-white"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="font-mono text-xs font-black text-slate-900">
+                          {iss.export_code}
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Kho: <strong>{iss.warehouse || 'N/A'}</strong> • Ngày:{' '}
+                          {iss.export_date || 'N/A'} • Tổ:{' '}
+                          <strong>{iss.dept_code || 'Chung'}</strong>
+                        </div>
+                        {iss.notes && (
+                          <div className="text-[11px] text-slate-500 break-words">{iss.notes}</div>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <span
+                          className={`px-2 py-1 rounded-lg text-[10px] font-black ${
+                            iss.confirmed_by_dept
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {iss.confirmed_by_dept ? 'Tổ đã nhận' : 'Chờ tổ nhận'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleIssueDetails(iss.id)}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            {isExpanded ? (
+                              <>
+                                <ChevronUp className="w-3.5 h-3.5" /> Ẩn món
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="w-3.5 h-3.5" /> Chi tiết món
+                              </>
+                            )}
+                          </button>
+                          {!iss.confirmed_by_dept && (
+                            <button
+                              type="button"
+                              disabled={confirmingIssueId === iss.id}
+                              onClick={() => handleConfirmIssue(iss)}
+                              className="min-h-[34px] px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-black disabled:opacity-50"
+                            >
+                              {confirmingIssueId === iss.id ? 'Đang xác nhận...' : 'Xác nhận giao'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs">
+                        {isLoadingLines ? (
+                          <div className="text-slate-500 py-2 text-center">
+                            Đang tải danh sách nguyên liệu...
+                          </div>
+                        ) : lines.length === 0 ? (
+                          <div className="text-slate-500 py-1">
+                            Chưa có dòng nguyên liệu chi tiết trong phiếu này.
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-200">
+                            {lines.map((li) => (
+                              <div
+                                key={li.id}
+                                className="py-1.5 flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-800 truncate">
+                                    {li.item_name}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 font-mono">
+                                    Lô: {li.batch_code}
+                                  </div>
+                                </div>
+                                <div className="font-mono font-black text-cyan-900 shrink-0">
+                                  {li.quantity} {li.unit}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'FEFO' && (
+        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3">
+          <div className="space-y-2">
+            <label className="block text-[11px] font-bold uppercase text-slate-600">
+              Tìm &amp; chọn nguyên liệu kiểm tra thứ tự lô FEFO
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={ingredientSearch}
+                onChange={(e) => setIngredientSearch(e.target.value)}
+                placeholder="Gõ tên hoặc mã NVL (VD: thịt, gà, NVL-)..."
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-white outline-none focus:border-cyan-600"
+              />
+            </div>
+            <select
+              value={selectedIngredientId}
+              onChange={(e) => {
+                setSelectedIngredientId(e.target.value);
+                setHighlightedBatchId(null);
+              }}
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white outline-none focus:border-cyan-600"
+            >
+              <option value="">
+                -- Chọn nguyên liệu ({filteredIngredients.length} mặt hàng) --
+              </option>
+              {filteredIngredients.map((ing) => (
+                <option key={ing.ingredient_id} value={ing.ingredient_id}>
+                  {ing.ingredient_id} — {ing.item_name || 'Chưa rõ tên'} ({ing.unit || 'đvt'} • Tồn:{' '}
+                  {ing.available_qty ?? ing.stock_quantity ?? 0})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {fefoStatus && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-2">
+                  <div className="text-[10px] text-slate-500">Tổng tồn dương</div>
+                  <div className="font-black text-slate-900">{fefoStatus.totalPositiveQty}</div>
+                </div>
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2">
+                  <div className="text-[10px] text-emerald-700">Khả dụng FEFO</div>
+                  <div className="font-black text-emerald-900">{fefoStatus.totalUsableQty}</div>
+                </div>
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2">
+                  <div className="text-[10px] text-rose-700">Tồn quá hạn</div>
+                  <div className="font-black text-rose-900">{fefoStatus.expiredQty}</div>
+                </div>
+              </div>
+
+              {Array.isArray(fefoStatus.alerts) && fefoStatus.alerts.length > 0 && (
+                <div className="space-y-1.5">
+                  {fefoStatus.alerts.map((al, i) => (
+                    <div
+                      key={`${al.code}-${i}`}
+                      className={`rounded-xl p-2.5 text-xs border flex items-start gap-2 ${
+                        al.level === 'CRITICAL_SOFT'
+                          ? 'bg-rose-50 border-rose-200 text-rose-900'
+                          : al.level === 'WARN_SOFT'
+                            ? 'bg-amber-50 border-amber-200 text-amber-900'
+                            : 'bg-sky-50 border-sky-200 text-sky-900'
+                      }`}
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div className="font-bold">{al.message}</div>
+                        {al.suggestedAction && (
+                          <div className="text-[11px] opacity-90">{al.suggestedAction}</div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                {fefoStatus.rankedBatches.map((rb) => (
+                  <div
+                    key={rb.id}
+                    className={`p-2.5 flex items-center justify-between gap-2 text-xs ${
+                      highlightedBatchId === rb.id ? 'bg-emerald-50 ring-1 ring-emerald-400' : 'bg-white'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-bold text-slate-900">
+                        #{rb.fefoRank} • Lô: <span className="font-mono">{rb.batchCode || rb.id}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Kho: {rb.warehouse || 'N/A'} • HSD: {rb.expiryDate || 'Không ghi'}
+                        {rb.daysToExpiry !== null ? ` (${rb.daysToExpiry} ngày)` : ''}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono font-black text-slate-900">
+                      {rb.qty} {rb.unit || ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'RECEIVE' && (
+        <form
+          onSubmit={handleQuickReceive}
+          className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-black text-slate-900 uppercase">
+                Nhập nhanh hàng NCC vào kho
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Bấm &quot;Quét mã QR/Lô&quot; ở trên để tự điền mã lô hoặc mã NVL
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={ingredientSearch}
+                onChange={(e) => setIngredientSearch(e.target.value)}
+                placeholder="Tìm nhanh nguyên liệu..."
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-white outline-none focus:border-emerald-600"
+              />
+            </div>
+
+            <select
+              required
+              value={receiveForm.ingredientId}
+              onChange={(e) =>
+                setReceiveForm((prev) => ({ ...prev, ingredientId: e.target.value }))
+              }
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white outline-none focus:border-emerald-600"
+            >
+              <option value="">
+                -- Chọn nguyên liệu ({filteredIngredients.length} mặt hàng) * --
+              </option>
+              {filteredIngredients.map((ing) => (
+                <option key={ing.ingredient_id} value={ing.ingredient_id}>
+                  {ing.item_name || ing.ingredient_id} ({ing.unit || 'đvt'})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+              <span>Số lượng nhập *</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={receiveForm.quantity}
+                onChange={(e) =>
+                  setReceiveForm((prev) => ({ ...prev, quantity: e.target.value }))
+                }
+                placeholder="VD: 10.5"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-black text-slate-900 outline-none focus:border-emerald-600"
+              />
+            </label>
+
+            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+              <span>Hạn sử dụng *</span>
+              <input
+                type="date"
+                required
+                value={receiveForm.expiryDate}
+                onChange={(e) =>
+                  setReceiveForm((prev) => ({ ...prev, expiryDate: e.target.value }))
+                }
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 outline-none focus:border-emerald-600"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+              <span>Mã lô (tự tạo nếu trống)</span>
+              <input
+                type="text"
+                value={receiveForm.batchCode}
+                onChange={(e) =>
+                  setReceiveForm((prev) => ({ ...prev, batchCode: e.target.value }))
+                }
+                placeholder="Quét hoặc nhập mã lô"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold text-slate-900 outline-none focus:border-emerald-600"
+              />
+            </label>
+
+            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+              <span>Đơn giá nhập (đ)</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                value={receiveForm.unitCost}
+                onChange={(e) =>
+                  setReceiveForm((prev) => ({ ...prev, unitCost: e.target.value }))
+                }
+                placeholder="Tuỳ chọn"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 outline-none focus:border-emerald-600"
+              />
+            </label>
+          </div>
+
+          <button
+            type="submit"
+            disabled={receiving}
+            className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+          >
+            <PackagePlus className="w-4 h-4" />
+            {receiving ? 'Đang ghi nhận nhập kho...' : 'Xác nhận nhập lô vào kho'}
+          </button>
+        </form>
+      )}
+
+      {showScanner && (
+        <Suspense fallback={null}>
+          <BarcodeScanner
+            onScanSuccess={handleScanSuccess}
+            onClose={() => setShowScanner(false)}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
 export default function StationKiosk() {
   const [session, setSession] = useState(() => {
     try {
@@ -190,6 +1156,7 @@ export default function StationKiosk() {
   const [actorName, setActorName] = useState('');
   const [customActorMode, setCustomActorMode] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [pinVisible, setPinVisible] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
 
   const activeStationMeta = useMemo(
@@ -230,11 +1197,38 @@ export default function StationKiosk() {
     setSelectedCardKey(st.cardKey);
     setSelectedStation(st.code);
     const list = STATION_STAFF_DIRECTORY[st.cardKey] || [];
-    setActorName(list[0] || '');
-    setCustomActorMode(list.length === 0);
+    let remembered = '';
+    try {
+      remembered = localStorage.getItem(`hnm.kiosk.last_actor.${st.cardKey}`) || '';
+    } catch {
+      remembered = '';
+    }
+    const defaultActor = remembered || list[0] || '';
+    setActorName(defaultActor);
+    setCustomActorMode(list.length === 0 || (Boolean(remembered) && !list.includes(remembered)));
     setPinInput('');
+    setPinVisible(false);
     setAuthModalOpen(true);
   };
+
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const onKeyDown = (e) => {
+      const tag = String(document.activeElement?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        setPinInput((prev) => (prev.length < 6 ? prev + e.key : prev));
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        setPinInput((prev) => prev.slice(0, -1));
+      } else if (e.key === 'Escape') {
+        setAuthModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen]);
 
   const handleLockStation = useCallback((notify = true, reasonMessage = 'Đã khóa trạm làm việc') => {
     try {
@@ -372,7 +1366,9 @@ export default function StationKiosk() {
                   ? 'KITCHEN_DIET'
                   : activeStationMeta.code === 'TO_GIAO_NHAN'
                     ? 'DELIVERY_HANDOVER'
-                    : data.allowed_module;
+                    : activeStationMeta.code === 'THU_KHO'
+                      ? 'WAREHOUSE_KIOSK'
+                      : data.allowed_module;
 
       const newSession = {
         station_code: selectedStation,
@@ -393,6 +1389,11 @@ export default function StationKiosk() {
         idle_timeout_ms: activeStationMeta.idleTimeoutMs || 15 * 60 * 1000,
       };
 
+      try {
+        localStorage.setItem(`hnm.kiosk.last_actor.${selectedCardKey}`, verifiedActorName);
+      } catch {
+        // ignore
+      }
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(newSession));
       setSession(newSession);
       setPinInput('');
@@ -400,7 +1401,7 @@ export default function StationKiosk() {
       toast.success(
         isFullSupervisor
           ? `Mở khóa kiểm soát (${newSession.supervisor_role}): ${verifiedActorName}`
-          : `Đã mở khóa: ${data.station_name} • ${verifiedActorName}`
+          : `Đã mở khóa: ${data.station_name || activeStationMeta.label} • ${verifiedActorName}`
       );
     } catch (err) {
       toast.error(`Lỗi kết nối: ${err.message}`);
@@ -605,28 +1606,96 @@ export default function StationKiosk() {
                       required
                       value={actorName}
                       onChange={(e) => setActorName(e.target.value)}
-                      placeholder="Nhập đầy đủ Họ và Tên (VD: Nguyễn Thị Oanh)"
+                      placeholder="Nhập đầy đủ Họ và Tên người trực"
                       className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-bold outline-none focus:border-amber-400"
                     />
                   )}
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold text-slate-200 uppercase">
-                    2. Nhập mã PIN (4–6 số) *
-                  </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={6}
-                    autoFocus
-                    required
-                    value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                    placeholder="••••••"
-                    className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-2xl tracking-[0.45em] font-mono font-black text-emerald-400 outline-none focus:border-emerald-500"
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-bold text-slate-200 uppercase">
+                      2. Nhập mã PIN (4–6 số) *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setPinVisible((prev) => !prev)}
+                      className="text-[11px] font-bold text-slate-300 hover:text-white inline-flex items-center gap-1"
+                    >
+                      {pinVisible ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" /> Ẩn số
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" /> Hiện số
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div
+                    className="grid grid-cols-6 gap-2 py-1"
+                    aria-label="Hiển thị mã PIN đã nhập"
+                  >
+                    {Array.from({ length: 6 }, (_, idx) => {
+                      const ch = pinInput[idx] || '';
+                      const isActiveSlot = idx === pinInput.length;
+                      return (
+                        <div
+                          key={idx}
+                          className={`h-12 rounded-xl border-2 flex items-center justify-center font-mono text-xl font-black transition ${
+                            ch
+                              ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400'
+                              : isActiveSlot
+                                ? 'border-amber-400 bg-slate-950 text-slate-500'
+                                : 'border-slate-700 bg-slate-950 text-slate-600'
+                          }`}
+                        >
+                          {ch ? (pinVisible ? ch : '•') : ''}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                      <button
+                        key={digit}
+                        type="button"
+                        onClick={() =>
+                          setPinInput((prev) => (prev.length < 6 ? prev + digit : prev))
+                        }
+                        className="min-h-[48px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white font-mono text-lg font-black transition"
+                      >
+                        {digit}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setPinInput('')}
+                      className="min-h-[48px] rounded-xl bg-slate-800/70 hover:bg-slate-700 text-slate-300 text-xs font-bold transition"
+                    >
+                      Xóa hết
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPinInput((prev) => (prev.length < 6 ? prev + '0' : prev))
+                      }
+                      className="min-h-[48px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white font-mono text-lg font-black transition"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPinInput((prev) => prev.slice(0, -1))}
+                      aria-label="Xóa 1 số"
+                      className="min-h-[48px] rounded-xl bg-slate-800/70 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition"
+                    >
+                      <Delete className="w-5 h-5" />
+                    </button>
+                  </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3" /> Tự khóa khi rảnh{' '}
@@ -670,7 +1739,7 @@ export default function StationKiosk() {
               <span className="text-emerald-300 font-bold">{session.actor_name}</span>
               {session.is_supervisor && (
                 <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">
-                  {session.supervisor_role} · 5 MỤC KIỂM SOÁT
+                  {session.supervisor_role} · 6 MỤC KIỂM SOÁT
                 </span>
               )}
               {isWarehouseAccountantRole && (
@@ -783,6 +1852,12 @@ export default function StationKiosk() {
             <StandaloneWardDeliveryPage
               kioskSession={session}
               isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
+            />
+          )}
+          {session.allowed_module === 'WAREHOUSE_KIOSK' && (
+            <WarehouseKioskView
+              kioskSession={session}
               onSessionExpired={handleChildSessionExpired}
             />
           )}

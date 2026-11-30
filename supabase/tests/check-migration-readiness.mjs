@@ -28,6 +28,16 @@ for (const name of tests) {
   }
 }
 
+// Từ mốc này, migration được viết trên cấu trúc production thực tế (nhiều bảng tạo ngoài chuỗi migration,
+// một số kiểu cột khác chuỗi lịch sử), nên phải kiểm tra trên baseline production thay vì nối vào chuỗi cũ.
+const FIRST_FORWARD_MIGRATION = '20261128000001';
+const historicalNames = names.filter(name => name.slice(0, 14) < FIRST_FORWARD_MIGRATION);
+const forwardNames = names.filter(name => name.slice(0, 14) >= FIRST_FORWARD_MIGRATION);
+const bootstrapSql = `create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;`;
+const withoutPgcrypto = sql => sql.replace(/^\s*create extension if not exists pgcrypto\s*;\s*$/im, '');
+
 let db;
 try {
   const moduleName = process.env.PGLITE_MODULE
@@ -35,12 +45,10 @@ try {
     : '@electric-sql/pglite';
   const { PGlite } = await import(moduleName);
   db = new PGlite();
-  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
-    create table auth.users(id uuid primary key);
-    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;`);
-  console.log('\nKiểm tra chuỗi migration trên PostgreSQL giả lập với fixture LOCAL TEST.');
+  await db.exec(bootstrapSql);
+  console.log('\nPha 1 — chuỗi migration lịch sử trên PostgreSQL giả lập với fixture LOCAL TEST.');
   console.log('Giả lập vai trò Supabase và auth.users/auth.uid; bỏ lệnh cài pgcrypto vì PGlite không hỗ trợ extension này.');
-  for (const name of names) {
+  for (const name of historicalNames) {
     if (name === '20261107120000_supplier_contract_po_payables.sql') {
       await db.exec(await readFile(join(testsDir, 'local-migration-fixture.sql'), 'utf8'));
       console.log('  Đã nạp fixture LOCAL TEST trước migration 15; không phải schema triển khai.');
@@ -101,14 +109,32 @@ try {
       if (privileges.rows[0].allowed) throw new Error('Rào chắn chưa khóa RPC WIP cũ.');
       console.log('  Đã khóa các đường ghi kho cũ CHỈ TRONG PGLITE; môi trường thật chưa được xác minh.');
     }
-    let sql = await readFile(join(migrationsDir, name), 'utf8');
-    sql = sql.replace(/^\s*create extension if not exists pgcrypto\s*;\s*$/im, '');
+    const sql = withoutPgcrypto(await readFile(join(migrationsDir, name), 'utf8'));
     try {
       await db.exec(sql);
       console.log(`  Đạt: ${name}`);
     } catch (error) {
       console.error(`  Dừng tại ${name}: ${error.message}`);
-      console.error('Không thể kết luận các migration tiếp theo tương thích; cần đối chiếu schema tiền nhiệm thực tế trên staging.');
+      console.error('Không thể kết luận các migration lịch sử tiếp theo tương thích; cần đối chiếu schema tiền nhiệm thực tế trên staging.');
+      failed = true;
+      break;
+    }
+  }
+
+  await db.close();
+  db = new PGlite();
+  await db.exec(bootstrapSql);
+  await db.exec(await readFile(join(testsDir, 'local-production-baseline-fixture.sql'), 'utf8'));
+  console.log(`\nPha 2 — migration từ ${FIRST_FORWARD_MIGRATION} trên baseline cấu trúc production (database giả lập riêng).`);
+  console.log('Baseline sinh từ catalog production chỉ đọc; không có dữ liệu, DEFAULT, CHECK, khóa ngoại, RLS hay trigger sẵn có.');
+  for (const name of forwardNames) {
+    const sql = withoutPgcrypto(await readFile(join(migrationsDir, name), 'utf8'));
+    try {
+      await db.exec(sql);
+      console.log(`  Đạt: ${name}`);
+    } catch (error) {
+      console.error(`  Dừng tại ${name}: ${error.message}`);
+      console.error('Không thể kết luận các migration tiếp theo tương thích với cấu trúc production.');
       failed = true;
       break;
     }

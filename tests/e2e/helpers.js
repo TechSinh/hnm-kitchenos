@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.production') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env.e2e.local') });
 
 const POS_DEVICE_FILE = 'tests/e2e/.pos-device.json';
 
@@ -23,21 +24,21 @@ export function writeTestDevice(device) {
 }
 
 const PASS = {
-  'admin@hnm.vn':    process.env.VITE_ADMIN_PASS    || '111111',
-  'bep@hnm.vn':      process.env.VITE_BEP_PASS      || '123456',
-  'qa@hnm.vn':       process.env.VITE_QA_PASS       || '123456',
-  'ketoan@hnm.vn':   process.env.VITE_KETOAN_PASS   || '111111',
-  'manager@hnm.vn':  process.env.E2E_MANAGER_PASS  || 'Hnm@2026#02',
-  'finance@hnm.vn':  process.env.E2E_FINANCE_PASS  || 'Hnm@2026#03',
-  'kho@hnm.vn':      process.env.E2E_KHO_PASS      || 'Hnm@2026#04',
-  'thungan@hnm.vn':  process.env.E2E_THUNGAN_PASS  || 'Hnm@2026#05',
-  'viewer@hnm.vn':   process.env.E2E_VIEWER_PASS   || 'Hnm@2026#06',
-  'chutich@hnm.vn':  process.env.E2E_CHUTICH_PASS  || 'Hnm@2026#07',
+  'admin@hnm.vn':    process.env.E2E_ADMIN_PASS    || process.env.VITE_ADMIN_PASS,
+  'bep@hnm.vn':      process.env.E2E_BEP_PASS      || process.env.VITE_BEP_PASS,
+  'qa@hnm.vn':       process.env.E2E_QA_PASS       || process.env.VITE_QA_PASS,
+  'ketoan@hnm.vn':   process.env.E2E_KETOAN_PASS   || process.env.VITE_KETOAN_PASS,
+  'manager@hnm.vn':  process.env.E2E_MANAGER_PASS,
+  'finance@hnm.vn':  process.env.E2E_FINANCE_PASS,
+  'kho@hnm.vn':      process.env.E2E_KHO_PASS,
+  'thungan@hnm.vn':  process.env.E2E_THUNGAN_PASS,
+  'viewer@hnm.vn':   process.env.E2E_VIEWER_PASS,
+  'chutich@hnm.vn':  process.env.E2E_CHUTICH_PASS,
 };
 
 export async function login(page, email, password) {
   const pwd = password || PASS[email];
-  if (!pwd) throw new Error(`Không có password cho ${email}. Kiểm tra .env.production.`);
+  if (!pwd) throw new Error(`Không có password cho ${email}. Kiểm tra .env.e2e.local.`);
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
   await page.locator('input[type="email"], input[name="email"]').first().fill(email);
   await page.locator('input[type="password"], input[name="password"]').first().fill(pwd);

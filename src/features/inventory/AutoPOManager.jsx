@@ -8,6 +8,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export default function AutoPOManager() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [targetDate, setTargetDate] = useState(() => todayIso());
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -20,7 +21,7 @@ export default function AutoPOManager() {
         'fn_suggest_smart_auto_po',
         {
           p_target_date: targetDate,
-          p_created_by: user?.id || null,
+          p_created_by: userId || null,
         }
       );
 
@@ -41,7 +42,7 @@ export default function AutoPOManager() {
     } finally {
       setLoading(false);
     }
-  }, [targetDate, user?.id]);
+  }, [targetDate, userId]);
 
   useEffect(() => {
     fetchSuggest();
