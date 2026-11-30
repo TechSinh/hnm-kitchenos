@@ -1,10 +1,10 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 23:20:15 30/11/2026
-- **Thời điểm ISO:** 2026-11-30T16:20:15.597Z
+- **Thời điểm đồng bộ (VN):** 23:34:15 30/11/2026
+- **Thời điểm ISO:** 2026-11-30T16:34:15.464Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** b69088b1 | 2026-11-30 23:19:38 +0700 | feat(kiosk): harden station sessions, rpc, gateway, and anon lockdown
-- **Tổng số tệp mã nguồn/tài liệu rà soát:** 598
+- **Commit mới nhất:** 1ba1724e | 2026-11-30 23:34:11 +0700 | chore(ops): add docker verify setup and update sync manifest
+- **Tổng số tệp mã nguồn/tài liệu rà soát:** 599
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
 - Hệ thống HNM KitchenOS triển khai cho Công ty CP TM Hoàng Nhật Minh tại Bệnh viện Bạch Mai Cơ sở 2 – Ninh Bình.
@@ -13,6 +13,7 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- 1ba1724e (2026-11-30): chore(ops): add docker verify setup and update sync manifest
 - b69088b1 (2026-11-30): feat(kiosk): harden station sessions, rpc, gateway, and anon lockdown
 - 2a23b4e0 (2026-11-30): fix(scanner): auto-start camera and support image scan fallback
 - d1ad823f (2026-11-30): feat(settings): sync StationPinManager with KIOSK stations and modules
@@ -22,7 +23,6 @@
 - bc8a5646 (2026-11-30): fix(drinks): use hnm_dishes, hnm_bom_versions, and hnm_dish_bom on /drinks
 - bebdf54d (2026-11-30): Harden operations and route supplier payments through RPC
 - 0f76b2ea (2026-11-30): feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
-- 9334bd49 (2026-11-30): chore(kitchenos): purge remaining operational and batch data
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text
@@ -92,6 +92,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `backup_data.js`
 - `check_errors.js`
 - `components/inventory/ExportManager.jsx`
+- `docker-compose.yml`
 - `eslint.config.js`
 - `export_project_files.mjs`
 - `generate_import_templates.js`
