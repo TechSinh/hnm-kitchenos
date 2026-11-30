@@ -21,7 +21,8 @@ interface GeminiRequest {
     | "ANALYZE_LEFTOVER_VISION"
     | "CHECK_CCP_SAFETY"
     | "GENERATE_RCA_CAPA"
-    | "AGENT_OPERATIONAL_ADVISORY";
+    | "AGENT_OPERATIONAL_ADVISORY"
+    | "AGENT_WAREHOUSE_REQUISITION_AUDIT";
   image_base64?: string;
   file_type?: string;
   claimed_weight_kg?: number;
@@ -35,6 +36,7 @@ interface GeminiRequest {
   cooking_batch_code?: string;
   incident_summary?: string;
   notes?: string;
+  warehouse_snapshot?: Record<string, unknown>;
 }
 
 function parseBase64Image(
@@ -212,6 +214,58 @@ function normalizeCcpResult(rawParsed: unknown, temp: number, batch: string, dis
   };
 }
 
+function buildWarehouseRuleAlerts(snapshot?: Record<string, unknown> | null): SoftAlert[] {
+  if (!snapshot) return [];
+  const alerts: SoftAlert[] = [];
+  const items = Array.isArray(snapshot.consolidated_items) ? snapshot.consolidated_items : [];
+  let unmappedCount = 0;
+  let expiringStockCount = 0;
+  let deficitCount = 0;
+
+  for (const raw of items) {
+    const it = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (!it.in_catalog) unmappedCount += 1;
+    if (Number(it.expiring_3d_qty || 0) > 0 && Number(it.from_stock_qty || 0) === 0) {
+      expiringStockCount += 1;
+    }
+    if (Number(it.order_more_qty || 0) > 0) {
+      deficitCount += 1;
+    }
+  }
+
+  if (unmappedCount > 0) {
+    alerts.push({
+      level: "WARN_SOFT",
+      blocking: false,
+      code: "UNMAPPED_CATALOG_ITEMS",
+      message: `Có ${unmappedCount} mã NVL trên phiếu tổ chưa có trong danh mục kho (ví dụ NVL-001...), hệ thống sẽ chuyển sang đặt NCC thay vì trừ tồn kho.`,
+      recommended_action: "Chuẩn hóa mã NVL của tổ về mã danh mục kho chuẩn để tự động đối trừ tồn kho.",
+    });
+  }
+
+  if (expiringStockCount > 0) {
+    alerts.push({
+      level: "CRITICAL_SOFT",
+      blocking: false,
+      code: "FEFO_EXPIRING_UNUSED",
+      message: `Có ${expiringStockCount} mặt hàng đang có lô cận hạn (<= 3 ngày) trong kho nhưng chưa được phân bổ lấy từ kho.`,
+      recommended_action: "Ưu tiên tăng cột 'Lấy từ kho' cho các mặt hàng cận hạn để xuất FEFO tránh hủy hàng.",
+    });
+  }
+
+  if (deficitCount > 0) {
+    alerts.push({
+      level: "INFO",
+      blocking: false,
+      code: "PO_DEFICIT_READY",
+      message: `Có ${deficitCount} mặt hàng thiếu so với tồn khả dụng; sẵn sàng gom thành Đơn mua hàng (PO) theo nhà cung cấp.`,
+      recommended_action: "Bấm 'Sinh PO phần thiếu' sau khi chốt phân bổ để gửi phòng thu mua.",
+    });
+  }
+
+  return alerts;
+}
+
 function buildFallbackData(
   body: GeminiRequest,
   reason: string,
@@ -243,6 +297,30 @@ function buildFallbackData(
       qa_notes: `Chế độ dự phòng quy tắc nội bộ (${reason}). Đề nghị QA đối chiếu trực tiếp ảnh mặt cân.`,
       warning_flag: true,
       blocking: false as const,
+      fallback_mode: true,
+    };
+  }
+
+  if (body.action === "AGENT_WAREHOUSE_REQUISITION_AUDIT") {
+    const ruleAlerts = buildWarehouseRuleAlerts(body.warehouse_snapshot);
+    return {
+      read_only: true,
+      blocking: false as const,
+      executive_summary:
+        "Đã rà soát tự động bảng tổng hợp đặt hàng của các tổ theo quy tắc tồn khả dụng & FEFO (chế độ dự phòng quy tắc, không chặn thao tác của Kế toán kho).",
+      highlights: [
+        "Đã kiểm tra đối chiếu mã NVL với danh mục kho hnm_ingredients.",
+        "Đã kiểm tra cảnh báo lô cận hạn FEFO và phần thiếu cần sinh PO.",
+      ],
+      soft_alerts: [
+        {
+          level: "INFO" as const,
+          blocking: false as const,
+          code: "WAREHOUSE_AUDIT_RULE_MODE",
+          message: `Trợ lý đang dùng bộ quy tắc nội bộ (${reason}).`,
+        },
+        ...ruleAlerts,
+      ],
       fallback_mode: true,
     };
   }
@@ -311,7 +389,7 @@ async function callGeminiJson(
           generationConfig: {
             temperature: 0.1,
             topP: 0.95,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 1200,
             responseMimeType: "application/json",
           },
         }),
@@ -425,7 +503,8 @@ serve(async (req) => {
       action !== "ANALYZE_LEFTOVER_VISION" &&
       action !== "CHECK_CCP_SAFETY" &&
       action !== "GENERATE_RCA_CAPA" &&
-      action !== "AGENT_OPERATIONAL_ADVISORY"
+      action !== "AGENT_OPERATIONAL_ADVISORY" &&
+      action !== "AGENT_WAREHOUSE_REQUISITION_AUDIT"
     ) {
       return new Response(
         JSON.stringify({ success: false, error: "Action không hợp lệ!" }),
@@ -472,6 +551,16 @@ Trả về đúng 1 JSON object theo mẫu:
 Mẻ nấu: ${body.cooking_batch_code || "N/A"}, Món: ${body.dish_name || "N/A"}, Nhiệt độ: ${temp}°C, Ghi chú: ${body.notes || "Không có"}.
 Trả về JSON: {"ccp_status":"${isViolation ? "VIOLATION_RED" : "PASSED_GREEN"}","temperature_measured":${temp},"is_safe":${!isViolation},"root_cause_analysis":"string","corrective_actions":["string"],"telegram_alert_message":"string"}`;
       parts = [{ text: prompt }];
+    } else if (action === "AGENT_WAREHOUSE_REQUISITION_AUDIT") {
+      const snapshot = body.warehouse_snapshot ?? {};
+      const prompt = `Bạn là Trợ lý AI Kế toán Kho cho bếp ăn bệnh viện (HNM KitchenOS).
+Nhiệm vụ: Rà soát CHỈ ĐỌC bảng tổng hợp phiếu đặt hàng nguyên liệu của các tổ bếp/căng tin, đối chiếu tồn khả dụng (available_qty), lô cận hạn FEFO (<= 3 ngày) và lượng cần đặt thêm nhà cung cấp (order_more_qty).
+Quy tắc bắt buộc: KHÔNG bịa số liệu, KHÔNG chặn cứng thao tác của kế toán kho (blocking luôn là false).
+Câu hỏi/yêu cầu kiểm tra: ${body.question || "Kiểm tra bất thường số lượng đặt hàng, lô cận hạn FEFO chưa dùng và gợi ý phân bổ kho / PO tối ưu."}
+Dữ liệu bảng tổng hợp hiện tại: ${JSON.stringify(snapshot)}
+Trả về đúng 1 JSON object:
+{"executive_summary":"string","highlights":["string"],"soft_alerts":[{"level":"INFO|WARN_SOFT|CRITICAL_SOFT","blocking":false,"code":"string","message":"string","recommended_action":"string"}]}`;
+      parts = [{ text: prompt }];
     } else if (action === "AGENT_OPERATIONAL_ADVISORY") {
       const ctxRes = await fetchReadOnlyOperationalContext(req, body);
       operationalCtx = ctxRes.context;
@@ -515,6 +604,27 @@ Trả về JSON: {"incident_code":"string","severity":"LOW|MEDIUM|HIGH|CRITICAL"
             body.cooking_batch_code || "N/A",
             body.dish_name || "N/A"
           );
+        } else if (action === "AGENT_WAREHOUSE_REQUISITION_AUDIT") {
+          const parsedObj = (aiRes.parsed && typeof aiRes.parsed === "object"
+            ? aiRes.parsed
+            : {}) as Record<string, unknown>;
+          const ruleAlerts = buildWarehouseRuleAlerts(body.warehouse_snapshot);
+          const mergedAlerts = normalizeSoftAlerts([
+            ...(Array.isArray(parsedObj.soft_alerts) ? parsedObj.soft_alerts : []),
+            ...ruleAlerts,
+          ]);
+          finalData = {
+            read_only: true,
+            blocking: false as const,
+            executive_summary:
+              typeof parsedObj.executive_summary === "string"
+                ? parsedObj.executive_summary
+                : "Đã rà soát bảng tổng hợp đặt hàng và tồn kho khả dụng.",
+            highlights: Array.isArray(parsedObj.highlights)
+              ? parsedObj.highlights.map((x) => String(x))
+              : [],
+            soft_alerts: mergedAlerts,
+          };
         } else if (action === "AGENT_OPERATIONAL_ADVISORY") {
           const parsedObj = (aiRes.parsed && typeof aiRes.parsed === "object"
             ? aiRes.parsed

@@ -22,6 +22,11 @@ import {
   Calculator,
   RotateCcw,
   RefreshCw,
+  CheckCircle2,
+  Bell,
+  Truck,
+  Package,
+  AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -47,6 +52,25 @@ const MEAL_SESSION_OPTIONS = [
 ];
 
 const UNIT_OPTIONS = ['kg', 'gói', 'lít', 'chai', 'quả', 'thùng', 'hộp', 'túi', 'mớ', 'con'];
+
+const STATUS_BADGE_MAP = {
+  SUBMITTED: {
+    label: 'Đã gửi • Chờ kho phân bổ',
+    cls: 'bg-amber-100 text-amber-900 border-amber-300',
+  },
+  ALLOCATED: {
+    label: 'Kho đã chốt phân bổ',
+    cls: 'bg-sky-100 text-sky-900 border-sky-300',
+  },
+  ISSUED: {
+    label: 'Kho đã xuất hàng • Chờ tổ nhận',
+    cls: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+  },
+  RECEIVED_BY_DEPT: {
+    label: 'Tổ đã xác nhận nhận đủ',
+    cls: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+  },
+};
 
 const ITEM_NAME_ALIASES = {
   'thịt nạc vai': 'thịt lợn nạc vai',
@@ -213,6 +237,11 @@ const normalizeName = (name) => String(name || '').trim().toLowerCase();
 const normalizeItemKey = (name, unit = '') =>
   `${normalizeName(name)}__${String(unit || '').trim().toLowerCase()}`;
 
+const getEffectiveStatus = (req) =>
+  String(req?.fulfillment_status || req?.status || 'SUBMITTED')
+    .trim()
+    .toUpperCase();
+
 const isKioskSessionError = (errOrMsg) => {
   const raw =
     typeof errOrMsg === 'string'
@@ -228,6 +257,7 @@ const isKioskSessionError = (errOrMsg) => {
   const txt = String(raw || '').toLowerCase();
   return (
     txt.includes('phiên làm việc hết hạn') ||
+    txt.includes('phiên làm việc đã hết hạn') ||
     txt.includes('hết hạn phiên') ||
     txt.includes('session expired') ||
     txt.includes('invalid session') ||
@@ -579,7 +609,9 @@ export default function IngredientOrderMobileStandalone({
   useEffect(() => {
     if (!kioskSession) return;
     if (isSessionExpiredByTimestamp(kioskSession)) {
-      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
       return;
     }
     const expRaw = kioskSession?.expires_at || kioskSession?.expiresAt;
@@ -588,11 +620,15 @@ export default function IngredientOrderMobileStandalone({
     if (!Number.isFinite(expMs)) return;
     const remainingMs = expMs - Date.now();
     if (remainingMs <= 0) {
-      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
       return;
     }
     const timer = setTimeout(() => {
-      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
     }, remainingMs);
     return () => clearTimeout(timer);
   }, [kioskSession, triggerSessionExpired]);
@@ -634,7 +670,9 @@ export default function IngredientOrderMobileStandalone({
 
   const [submitting, setSubmitting] = useState(false);
   const [refreshingReqId, setRefreshingReqId] = useState(null);
+  const [confirmingReceiptId, setConfirmingReceiptId] = useState(null);
   const [requisitions, setRequisitions] = useState([]);
+  const [stockIssuesByReqId, setStockIssuesByReqId] = useState(() => new Map());
   const [deptHistoryRequisitions, setDeptHistoryRequisitions] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   const [syncingDriveAll, setSyncingDriveAll] = useState(false);
@@ -722,7 +760,48 @@ export default function IngredientOrderMobileStandalone({
         .eq('usage_date', usageDate)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setRequisitions(data || []);
+      const rows = data || [];
+      setRequisitions(rows);
+
+      // Tải danh sách phiếu xuất kho hnm_stock_issues liên kết với các phiếu đặt hàng trong ngày
+      const reqIds = rows.map((r) => r.id).filter(Boolean);
+      const linkedIssueIds = rows
+        .flatMap((r) => (Array.isArray(r.issue_ids) ? r.issue_ids : []))
+        .filter(Boolean);
+
+      if (reqIds.length > 0 || linkedIssueIds.length > 0) {
+        const filters = [];
+        if (reqIds.length > 0) {
+          filters.push(`requisition_id.in.(${reqIds.join(',')})`);
+        }
+        if (linkedIssueIds.length > 0) {
+          filters.push(`id.in.(${linkedIssueIds.join(',')})`);
+        }
+
+        const { data: issueRows, error: issueErr } = await supabase
+          .from('hnm_stock_issues')
+          .select('id, export_code, export_date, requisition_id, dept_code, confirmed_by_dept, confirmed_at, notes')
+          .or(filters.join(','));
+
+        if (!issueErr && Array.isArray(issueRows)) {
+          const mapByReq = new Map();
+          rows.forEach((r) => {
+            const matched = issueRows.filter(
+              (iss) =>
+                iss.requisition_id === r.id ||
+                (Array.isArray(r.issue_ids) && r.issue_ids.includes(iss.id))
+            );
+            if (matched.length > 0) {
+              mapByReq.set(r.id, matched);
+            }
+          });
+          setStockIssuesByReqId(mapByReq);
+        } else {
+          setStockIssuesByReqId(new Map());
+        }
+      } else {
+        setStockIssuesByReqId(new Map());
+      }
     } catch (err) {
       if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
         return;
@@ -736,6 +815,53 @@ export default function IngredientOrderMobileStandalone({
   useEffect(() => {
     fetchRequisitions();
   }, [fetchRequisitions]);
+
+  // Realtime đồng bộ ngay khi Kế toán Kho chốt phân bổ hoặc phát hành phiếu xuất kho
+  useEffect(() => {
+    const channel = supabase
+      .channel(`kiosk_req_realtime_${usageDate}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'hnm_ingredient_requisitions',
+          filter: `usage_date=eq.${usageDate}`,
+        },
+        (payload) => {
+          fetchRequisitions();
+          const nextRow = payload?.new;
+          const nextStatus = getEffectiveStatus(nextRow);
+          if (
+            payload?.eventType === 'UPDATE' &&
+            nextRow?.dept_code === deptCode &&
+            (nextStatus === 'ALLOCATED' || nextStatus === 'ISSUED')
+          ) {
+            toast.info(
+              nextStatus === 'ISSUED'
+                ? `Kho đã xuất hàng cho ${nextRow.dept_name} (${nextRow.requisition_code}). Vui lòng kiểm nhận!`
+                : `Kế toán Kho đã chốt phân bổ cho ${nextRow.dept_name} (${nextRow.requisition_code}).`
+            );
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'hnm_stock_issues',
+        },
+        () => {
+          fetchRequisitions();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [usageDate, deptCode, fetchRequisitions]);
 
   const fetchDeptHistory = useCallback(async () => {
     try {
@@ -758,6 +884,19 @@ export default function IngredientOrderMobileStandalone({
   useEffect(() => {
     fetchDeptHistory();
   }, [fetchDeptHistory]);
+
+  const deptRequisitionsForDate = useMemo(
+    () => requisitions.filter((r) => r.dept_code === deptCode),
+    [requisitions, deptCode]
+  );
+
+  const pendingDeptReceiptCount = useMemo(
+    () =>
+      deptRequisitionsForDate.filter((r) =>
+        ['ALLOCATED', 'ISSUED'].includes(getEffectiveStatus(r))
+      ).length,
+    [deptRequisitionsForDate]
+  );
 
   const latestDeptOrderMap = useMemo(() => {
     const map = new Map();
@@ -954,7 +1093,9 @@ export default function IngredientOrderMobileStandalone({
   const handleSyncRequisitionCatalog = async (req) => {
     if (!req?.id || refreshingReqId) return;
     if (isSessionExpiredByTimestamp(kioskSession)) {
-      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
       return;
     }
     setRefreshingReqId(req.id);
@@ -1000,12 +1141,70 @@ export default function IngredientOrderMobileStandalone({
     }
   };
 
+  // Tổ bếp xác nhận đã nhận đủ hàng từ Kho (gọi fn_dept_confirm_receipt đồng bộ Kiosk PIN)
+  const handleDeptConfirmReceipt = async (req, stockIssueId = null) => {
+    if (!req?.id || confirmingReceiptId) return;
+
+    if (isSessionExpiredByTimestamp(kioskSession)) {
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
+      return;
+    }
+
+    const receiverName = (kioskSession?.actor_name || requesterName || currentDept.label).trim();
+    setConfirmingReceiptId(req.id);
+    try {
+      const { data, error } = await supabase.rpc('fn_dept_confirm_receipt', {
+        p_requisition_id: req.id,
+        p_stock_issue_id: stockIssueId || null,
+        p_station_code: kioskSession?.station_code || null,
+        p_session_token: kioskSession?.session_token || null,
+        p_received_by: receiverName,
+      });
+
+      if (error) throw error;
+      if (data && data.success === false) {
+        const errMsg = data.error || 'Không thể xác nhận nhận hàng';
+        if (isKioskSessionError(errMsg) && triggerSessionExpired(errMsg)) {
+          return;
+        }
+        throw new Error(errMsg);
+      }
+
+      toast.success(
+        `Đã xác nhận ${req.dept_name} nhận đủ hàng phiếu ${req.requisition_code} (${receiverName}).`
+      );
+
+      await sendTelegramMessage(
+        `*[TỔ XÁC NHẬN NHẬN HÀNG • ${req.dept_name.toUpperCase()}]*\n` +
+          `• *Mã phiếu:* ${req.requisition_code}\n` +
+          `• *Người nhận:* ${receiverName}\n` +
+          `• *Thời điểm nhận:* ${new Date().toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}`
+      );
+
+      await fetchRequisitions();
+    } catch (err) {
+      if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
+        return;
+      }
+      toast.error('Lỗi xác nhận nhận hàng: ' + (err?.message || 'Không xác định'));
+    } finally {
+      setConfirmingReceiptId(null);
+    }
+  };
+
   const handleSubmitOrder = async (e) => {
     e.preventDefault();
     if (submitting) return;
 
     if (isSessionExpiredByTimestamp(kioskSession)) {
-      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
       return;
     }
 
@@ -1092,6 +1291,7 @@ export default function IngredientOrderMobileStandalone({
         items: enrichedItems,
         total_items_count: enrichedItems.length,
         status: 'SUBMITTED',
+        fulfillment_status: 'SUBMITTED',
         general_notes: generalNotes.trim(),
       };
 
@@ -1171,6 +1371,8 @@ export default function IngredientOrderMobileStandalone({
       await Promise.all([fetchRequisitions(), fetchDeptHistory()]);
       if (isPurchasingView) {
         setActiveTab('PURCHASING_SUMMARY');
+      } else {
+        setActiveTab('DEPT_TRACKING');
       }
     } catch (err) {
       if (isKioskSessionError(err) && triggerSessionExpired(err?.message)) {
@@ -1227,7 +1429,9 @@ export default function IngredientOrderMobileStandalone({
     }
 
     if (alsoSyncDrive && isSessionExpiredByTimestamp(kioskSession)) {
-      triggerSessionExpired('Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.');
+      triggerSessionExpired(
+        'Phiên làm việc trạm đã hết thời gian hiệu lực. Vui lòng nhập lại mã PIN.'
+      );
       return;
     }
 
@@ -1283,7 +1487,7 @@ export default function IngredientOrderMobileStandalone({
                 Đặt Hàng Nguyên Vật Liệu Các Tổ (Mẫu 01-YCMH)
               </h1>
               <p className="text-[11px] text-slate-300 truncate">
-                Tổ bếp đặt trên điện thoại → Tự cộng gộp &amp; xuất Excel Drive cho Thu mua
+                Tổ bếp đặt trên điện thoại → Kế toán Kho phân bổ &amp; xuất kho → Tổ kiểm nhận
               </p>
             </div>
           </div>
@@ -1311,7 +1515,7 @@ export default function IngredientOrderMobileStandalone({
       </header>
 
       <main className="max-w-2xl mx-auto p-3.5 space-y-3.5">
-        {isPurchasingView && (
+        {isPurchasingView ? (
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
             <button
               type="button"
@@ -1342,10 +1546,67 @@ export default function IngredientOrderMobileStandalone({
               </span>
             </button>
           </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('ORDER_FORM')}
+              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                activeTab === 'ORDER_FORM'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <ShoppingCart className="h-4 w-4 text-teal-400" />
+              <span>1. Lập phiếu đặt NVL</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('DEPT_TRACKING')}
+              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                activeTab === 'DEPT_TRACKING'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Bell className="h-4 w-4 text-amber-400" />
+              <span>
+                2. Theo dõi &amp; Nhận hàng ({deptRequisitionsForDate.length})
+              </span>
+              {pendingDeptReceiptCount > 0 && (
+                <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                  {pendingDeptReceiptCount}
+                </span>
+              )}
+            </button>
+          </div>
         )}
 
         {activeTab === 'ORDER_FORM' && (
           <form onSubmit={handleSubmitOrder} className="space-y-3.5">
+            {pendingDeptReceiptCount > 0 && !isPurchasingView && (
+              <div className="rounded-2xl border-2 border-indigo-300 bg-indigo-50 p-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-indigo-950">
+                  <Truck className="h-5 w-5 text-indigo-600 shrink-0" />
+                  <div>
+                    <strong>{currentDept.label}</strong> có{' '}
+                    <span className="font-black text-indigo-700">
+                      {pendingDeptReceiptCount} phiếu
+                    </span>{' '}
+                    đã được Kế toán Kho phân bổ / xuất hàng.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('DEPT_TRACKING')}
+                  className="shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-xs font-black text-white"
+                >
+                  Kiểm nhận ngay
+                </button>
+              </div>
+            )}
+
             <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <span className="text-xs font-black uppercase text-teal-800">
@@ -1813,6 +2074,217 @@ export default function IngredientOrderMobileStandalone({
           </form>
         )}
 
+        {!isPurchasingView && activeTab === 'DEPT_TRACKING' && (
+          <div className="space-y-3.5">
+            <section className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-black uppercase text-slate-900">
+                    Theo dõi phân bổ &amp; nhận hàng • {currentDept.label}
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Ngày sử dụng: <strong>{usageDate.split('-').reverse().join('/')}</strong> · Tự
+                    động cập nhật realtime khi Kế toán Kho chốt phân bổ hoặc xuất hàng
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={deptCode}
+                    onChange={(e) => handleDeptChange(e.target.value)}
+                    className="min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-black text-slate-900"
+                  >
+                    {DEPARTMENT_OPTIONS.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={fetchRequisitions}
+                    disabled={loadingList}
+                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1"
+                    title="Làm mới trạng thái"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {loadingList ? (
+              <div className="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500">
+                Đang tải trạng thái phiếu của tổ...
+              </div>
+            ) : deptRequisitionsForDate.length === 0 ? (
+              <div className="rounded-2xl bg-white border border-slate-200 p-6 text-center space-y-2">
+                <AlertCircle className="h-6 w-6 text-slate-400 mx-auto" />
+                <div className="text-xs font-bold text-slate-700">
+                  {currentDept.label} chưa có phiếu đặt hàng nào cho ngày{' '}
+                  {usageDate.split('-').reverse().join('/')}.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('ORDER_FORM')}
+                  className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-black text-white"
+                >
+                  Quay lại lập phiếu đặt NVL
+                </button>
+              </div>
+            ) : (
+              deptRequisitionsForDate.map((req) => {
+                const rawItems = Array.isArray(req.items) ? req.items : [];
+                const allocItems = Array.isArray(req.allocated_items) ? req.allocated_items : [];
+                const displayItems = allocItems.length > 0 ? allocItems : rawItems;
+
+                const effStatus = getEffectiveStatus(req);
+                const stMeta = STATUS_BADGE_MAP[effStatus] || {
+                  label: effStatus,
+                  cls: 'bg-slate-100 text-slate-800 border-slate-300',
+                };
+                const canConfirmReceipt = ['ALLOCATED', 'ISSUED'].includes(effStatus);
+                const isConfirmed = effStatus === 'RECEIVED_BY_DEPT';
+                const linkedIssues = stockIssuesByReqId.get(req.id) || [];
+
+                return (
+                  <section
+                    key={req.id}
+                    className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-xs font-black text-slate-900">
+                            {req.requisition_code}
+                          </span>
+                          <span
+                            className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${stMeta.cls}`}
+                          >
+                            {stMeta.label}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          Người lập: <strong>{req.requester_name}</strong> · Giờ nhận:{' '}
+                          <strong>{req.delivery_time}</strong> · {displayItems.length} mặt hàng
+                        </div>
+                        {req.warehouse_checker && (
+                          <div className="text-[11px] text-slate-600">
+                            Kế toán Kho xử lý: <strong>{req.warehouse_checker}</strong>
+                          </div>
+                        )}
+                        {linkedIssues.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {linkedIssues.map((iss) => (
+                              <span
+                                key={iss.id}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-800"
+                              >
+                                <Package className="h-3 w-3" />
+                                Phiếu xuất kho:{' '}
+                                <span className="font-mono">{iss.export_code || iss.id}</span>
+                                {iss.confirmed_by_dept ? ' (Đã nhận)' : ''}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {isConfirmed && req.general_notes && (
+                          <div className="text-[11px] font-bold text-emerald-700">
+                            {req.general_notes}
+                          </div>
+                        )}
+                      </div>
+
+                      {canConfirmReceipt && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDeptConfirmReceipt(req, linkedIssues[0]?.id || null)
+                          }
+                          disabled={confirmingReceiptId === req.id}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>
+                            {confirmingReceiptId === req.id
+                              ? 'Đang xác nhận...'
+                              : 'Xác nhận Tổ đã nhận đủ'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                      {displayItems.map((it, idx) => {
+                        const itemName = it.material_name || it.item_name || '';
+                        const itemCode =
+                          it.material_code || it.ingredient_id || it.ingredient_code || '';
+                        const unit = it.unit || 'kg';
+                        const reqQty = Number(it.requested_qty ?? it.qty ?? 0);
+                        const fromStockQty = Number(
+                          it.from_stock_qty ?? it.issued_qty ?? 0
+                        );
+                        const toPoQty = Number(it.to_po_qty ?? it.po_qty ?? 0);
+                        const hasAllocation =
+                          allocItems.length > 0 ||
+                          it.from_stock_qty !== undefined ||
+                          it.to_po_qty !== undefined ||
+                          it.issued_qty !== undefined ||
+                          it.po_qty !== undefined;
+
+                        return (
+                          <div
+                            key={idx}
+                            className="p-2.5 bg-slate-50/60 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-slate-900 truncate">
+                                {idx + 1}.{' '}
+                                {itemCode ? (
+                                  <span className="font-mono text-indigo-700 mr-1">
+                                    [{itemCode}]
+                                  </span>
+                                ) : null}
+                                {itemName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 mt-0.5">
+                                Tổ đặt:{' '}
+                                <strong className="text-slate-800">
+                                  {reqQty} {unit}
+                                </strong>
+                                {hasAllocation ? (
+                                  <>
+                                    {' '}
+                                    · Xuất từ kho:{' '}
+                                    <strong className="text-emerald-700">
+                                      {fromStockQty} {unit}
+                                    </strong>
+                                    {toPoQty > 0 && (
+                                      <>
+                                        {' '}
+                                        · Đặt mua PO:{' '}
+                                        <strong className="text-amber-700">
+                                          {toPoQty} {unit}
+                                        </strong>
+                                      </>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span> · Đang chờ Kế toán Kho phân bổ</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })
+            )}
+          </div>
+        )}
+
         {isPurchasingView && activeTab === 'PURCHASING_SUMMARY' && (
           <div className="space-y-3.5">
             <section className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-2.5">
@@ -1915,6 +2387,8 @@ export default function IngredientOrderMobileStandalone({
               <div className="divide-y divide-slate-200">
                 {requisitions.map((req) => {
                   const items = Array.isArray(req.items) ? req.items : [];
+                  const effStatus = getEffectiveStatus(req);
+                  const stMeta = STATUS_BADGE_MAP[effStatus];
                   return (
                     <div key={req.id} className="p-4 space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -1926,6 +2400,13 @@ export default function IngredientOrderMobileStandalone({
                             <span className="text-[11px] font-mono font-bold text-slate-500">
                               {req.requisition_code}
                             </span>
+                            {stMeta && (
+                              <span
+                                className={`rounded-lg border px-1.5 py-0.5 text-[10px] font-black ${stMeta.cls}`}
+                              >
+                                {stMeta.label}
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleSyncRequisitionCatalog(req)}

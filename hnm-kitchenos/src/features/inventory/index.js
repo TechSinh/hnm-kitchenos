@@ -1,6 +1,7 @@
 // src/features/inventory/index.js
 
 // 1. Nhóm Kho vận hành, Nhập - Xuất - Tồn & Kiểm kê
+export { default as WarehouseAccountingHub } from './WarehouseAccountingHub';
 export { default as IngredientReceiptManager } from './IngredientReceiptManager';
 export { default as PurchaseReceipts } from './PurchaseReceipts';
 export { default as ExportManager } from './ExportManager';

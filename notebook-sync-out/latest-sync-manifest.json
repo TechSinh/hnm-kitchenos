@@ -1,0 +1,11 @@
+{
+  "syncedAtVn": "01:37:29 30/11/2026",
+  "syncedAtIso": "2026-11-29T18:37:29.110Z",
+  "bundleFile": "HNM_KitchenOS_Sync_2026_11_29.md",
+  "branch": "main",
+  "lastCommit": "01c4ca48 | 2026-11-30 01:36:40 +0700 | feat(kiosk): add session expiry callback and update notebook sync script",
+  "totalTrackedFiles": 1074,
+  "gitStatusLines": [
+    "?? notebook-sync-out/"
+  ]
+}

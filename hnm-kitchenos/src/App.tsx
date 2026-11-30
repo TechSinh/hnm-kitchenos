@@ -41,6 +41,7 @@ const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
 const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
 
 // ===== III. QUẢN LÝ KHO & THU MUA =====
+const WarehouseAccountingHub = lazy(() => import('./features/inventory/WarehouseAccountingHub'));
 const InventoryDashboard = lazy(() => import('./features/inventory/InventoryDashboard'));
 const ExportManager = lazy(() => import('./features/inventory/ExportManager'));
 const IngredientReceiptManager = lazy(() => import('./features/inventory/IngredientReceiptManager'));
@@ -223,6 +224,7 @@ export default function App() {
 
                       {/* 3. NHÓM QUẢN LÝ KHO */}
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'WAREHOUSE', 'FINANCE']} />}>
+                        <Route path="/warehouse-accounting" element={<WarehouseAccountingHub />} />
                         <Route path="/inventory" element={<InventoryDashboard />} />
                         <Route path="/export" element={<ExportManager />} />
                         <Route path="/import" element={<IngredientReceiptManager />} />
