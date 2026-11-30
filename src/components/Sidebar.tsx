@@ -41,6 +41,7 @@ import {
   Stethoscope,
   Search,
   Wallet,
+  Layers,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -121,6 +122,7 @@ const MENU_GROUPS: MenuGroupDef[] = [
   {
     group: 'QUẢN LÝ KHO',
     items: [
+      { name: 'Kế toán Kho & Đặt hàng', path: '/warehouse-accounting', icon: Layers, divider: true },
       { name: 'Tổng quan Kho', path: '/inventory', icon: Package },
       { name: 'Báo cáo Nhập - Xuất - Tồn', path: '/inventory-report', icon: FileSpreadsheet, divider: true },
       { name: 'Nhập kho (Bếp)', path: '/import', icon: Truck },
