@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   Calendar,
   Building2,
+  X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
@@ -57,7 +58,9 @@ function getTomorrowIso() {
 function formatNumber(val) {
   const n = Number(val || 0);
   if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? n.toLocaleString('vi-VN') : n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+  return Number.isInteger(n)
+    ? n.toLocaleString('vi-VN')
+    : n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 }
 
 function formatCurrency(val) {
@@ -78,9 +81,9 @@ function normalizeItemCode(rawItem) {
 export default function WarehouseAccountingHub() {
   const navigate = useNavigate();
 
-  // Bộ lọc chính
+  // Bộ lọc chính: mặc định lọc theo ngày sử dụng ngày mai để tránh gom nhầm phiếu cũ
   const [usageDate, setUsageDate] = useState(() => getTomorrowIso());
-  const [showAllDates, setShowAllDates] = useState(true);
+  const [showAllDates, setShowAllDates] = useState(false);
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
@@ -98,12 +101,12 @@ export default function WarehouseAccountingHub() {
   const [linkedPOs, setLinkedPOs] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Lựa chọn & chỉnh sửa phân bổ trên UI: { [reqId]: { [itemIdx]: { from_stock_qty, order_more_qty } } }
+  // Lựa chọn & chỉnh sửa phân bổ trên UI
   const [selectedReqIds, setSelectedReqIds] = useState({});
   const [draftAllocations, setDraftAllocations] = useState({});
   const [busyAction, setBusyAction] = useState('');
 
-  // Gemini AI Agent state
+  // Gemini AI Agent state (thu gọn 1 dòng, chỉ mở khi bấm)
   const [aiQuestion, setAiQuestion] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiReport, setAiReport] = useState(null);
@@ -140,13 +143,17 @@ export default function WarehouseAccountingHub() {
           .lte('expiry_date', in3DaysIso),
         supabase
           .from('hnm_stock_issues')
-          .select('id, export_code, export_date, warehouse, total_amount, requisition_id, dept_code, confirmed_by_dept, created_at')
+          .select(
+            'id, export_code, export_date, warehouse, total_amount, requisition_id, dept_code, confirmed_by_dept, created_at'
+          )
           .not('requisition_id', 'is', null)
           .order('created_at', { ascending: false })
           .limit(50),
         supabase
           .from('hnm_purchase_orders')
-          .select('id, po_code, order_date, target_delivery_date, supplier_name, total_amount, status, fulfillment_status, source_type, requisition_ids, created_at')
+          .select(
+            'id, po_code, order_date, target_delivery_date, supplier_name, total_amount, status, fulfillment_status, source_type, requisition_ids, created_at'
+          )
           .eq('source_type', 'FROM_REQUISITION')
           .order('created_at', { ascending: false })
           .limit(50),
@@ -175,10 +182,16 @@ export default function WarehouseAccountingHub() {
       setLinkedIssues(issueRes.data || []);
       setLinkedPOs(poRes.data || []);
 
-      // Tự động tính nháp phân bổ thông minh (ưu tiên tồn khả dụng) cho các phiếu chưa ISSUED
+      // Tính nháp phân bổ thông minh (ưu tiên tồn khả dụng) cho các phiếu chưa ISSUED
       const runningAvail = {};
       for (const ing of ingList) {
-        runningAvail[ing.ingredient_id] = Math.max(0, Number(ing.available_qty ?? (Number(ing.stock_quantity || 0) - Number(ing.reserved_qty || 0))));
+        runningAvail[ing.ingredient_id] = Math.max(
+          0,
+          Number(
+            ing.available_qty ??
+              Number(ing.stock_quantity || 0) - Number(ing.reserved_qty || 0)
+          )
+        );
       }
 
       const nextDrafts = {};
@@ -231,7 +244,7 @@ export default function WarehouseAccountingHub() {
       }
 
       setDraftAllocations(nextDrafts);
-      setSelectedReqIds((prev) => (Object.keys(prev).length > 0 ? prev : nextSelected));
+      setSelectedReqIds(nextSelected);
     } catch (err) {
       console.error('Lỗi tải dữ liệu WarehouseAccountingHub:', err);
       toast.error(`Không thể tải dữ liệu phân bổ kho: ${err.message || err}`);
@@ -361,7 +374,7 @@ export default function WarehouseAccountingHub() {
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [filteredRequisitions, selectedReqIds, draftAllocations, ingredientsMap, expiringMap]);
 
-  // Chỉ số KPI nhanh trên đầu trang
+  // Chỉ số KPI nhanh
   const kpiStats = useMemo(() => {
     const selectedReqs = filteredRequisitions.filter((r) => selectedReqIds[r.id]);
     const pendingCount = filteredRequisitions.filter(
@@ -369,9 +382,6 @@ export default function WarehouseAccountingHub() {
     ).length;
     const allocatedCount = filteredRequisitions.filter(
       (r) => r.fulfillment_status === 'ALLOCATED'
-    ).length;
-    const issuedCount = filteredRequisitions.filter(
-      (r) => r.fulfillment_status === 'ISSUED' || r.fulfillment_status === 'RECEIVED_BY_DEPT'
     ).length;
 
     let totalFromStockValue = 0;
@@ -389,7 +399,6 @@ export default function WarehouseAccountingHub() {
       selectedCount: selectedReqs.length,
       pendingCount,
       allocatedCount,
-      issuedCount,
       totalFromStockValue,
       totalPoOrderValue,
       expiringWarningItems,
@@ -435,7 +444,7 @@ export default function WarehouseAccountingHub() {
     });
   };
 
-  // 1. Chốt phân bổ 1 phiếu hoặc hàng loạt phiếu đã chọn
+  // 1. Chốt phân bổ hàng loạt phiếu đã chọn
   const handleAllocateSelected = async (singleReq = null) => {
     const targets = singleReq
       ? [singleReq]
@@ -510,10 +519,14 @@ export default function WarehouseAccountingHub() {
       if (createdCount > 0) {
         toast.success(
           `Đã phát hành ${createdCount} phiếu xuất kho FEFO từ ${selectedWarehouse}!` +
-            (skippedNoStockCount > 0 ? ` (${skippedNoStockCount} phiếu không có dòng lấy kho được bỏ qua)` : '')
+            (skippedNoStockCount > 0
+              ? ` (${skippedNoStockCount} phiếu không có dòng lấy kho được bỏ qua)`
+              : '')
         );
       } else if (skippedNoStockCount > 0) {
-        toast.info('Các phiếu được chọn đều có số lượng "Lấy từ kho = 0", hãy bấm "Sinh PO phần thiếu" để đặt hàng NCC.');
+        toast.info(
+          'Các phiếu được chọn đều có số lượng "Lấy từ kho = 0", hãy bấm "3. Sinh PO Phần Thiếu" để đặt hàng NCC.'
+        );
       }
 
       await loadAllData();
@@ -525,7 +538,7 @@ export default function WarehouseAccountingHub() {
     }
   };
 
-  // 3. Sinh Đơn mua hàng (PO) gom theo NCC cho phần thiếu (order_more_qty > 0)
+  // 3. Sinh Đơn mua hàng (PO) gom theo NCC cho phần thiếu
   const handleCreatePOFromDeficit = async () => {
     const allocatedIds = filteredRequisitions
       .filter(
@@ -565,24 +578,7 @@ export default function WarehouseAccountingHub() {
     }
   };
 
-  // 4. Xác nhận tổ đã nhận hàng
-  const handleConfirmDeptReceipt = async (reqId) => {
-    setBusyAction(`CONFIRM-${reqId}`);
-    try {
-      const { error } = await supabase.rpc('fn_dept_confirm_receipt', {
-        p_requisition_id: reqId,
-      });
-      if (error) throw error;
-      toast.success('Đã xác nhận tổ nhận hàng & hoàn tất phiếu!');
-      await loadAllData();
-    } catch (err) {
-      toast.error(`Lỗi xác nhận nhận hàng: ${err.message || err}`);
-    } finally {
-      setBusyAction('');
-    }
-  };
-
-  // 5. Xuất Excel Bảng Tổng Hợp Phân Bổ & Đặt Hàng
+  // 4. Xuất Excel Bảng Tổng Hợp Phân Bổ & Đặt Hàng
   const handleExportExcel = () => {
     if (consolidatedRows.length === 0) {
       toast.warning('Chưa có dữ liệu tổng hợp để xuất Excel.');
@@ -593,7 +589,7 @@ export default function WarehouseAccountingHub() {
       STT: idx + 1,
       'Mã NVL': r.code,
       'Tên nguyên liệu': r.name,
-      'ĐVT': r.unit,
+      ĐVT: r.unit,
       'Trạng thái danh mục': r.in_catalog ? 'Chuẩn danh mục' : 'Mã tạm tổ bếp',
       'Tồn thực tế': r.stock_quantity,
       'Đang giữ chỗ': r.reserved_qty,
@@ -620,10 +616,11 @@ export default function WarehouseAccountingHub() {
           'Mã phiếu': req.requisition_code,
           'Ngày sử dụng': req.usage_date,
           'Tổ / Bộ phận': req.dept_name || req.dept_code,
-          'Trạng thái': STATUS_META[req.fulfillment_status || 'SUBMITTED']?.label || req.fulfillment_status,
+          'Trạng thái':
+            STATUS_META[req.fulfillment_status || 'SUBMITTED']?.label || req.fulfillment_status,
           'Mã NVL': code,
           'Tên nguyên liệu': it.material_name || it.item_name || code,
-          'ĐVT': it.unit || 'kg',
+          ĐVT: it.unit || 'kg',
           'Tổ yêu cầu': reqQty,
           'Xuất từ kho': alloc.from_stock_qty,
           'Đặt thêm NCC': alloc.order_more_qty,
@@ -643,7 +640,7 @@ export default function WarehouseAccountingHub() {
     toast.success('Đã xuất file Excel bảng tổng hợp phân bổ & đặt hàng!');
   };
 
-  // 6. Gọi Gemini AI Agent rà soát bảng tổng hợp (chỉ đọc, không chặn)
+  // 5. Gọi Gemini AI Agent rà soát bảng tổng hợp (chỉ đọc, không chặn)
   const handleRunAiAudit = async () => {
     setAiLoading(true);
     try {
@@ -670,17 +667,17 @@ export default function WarehouseAccountingHub() {
           action: 'AGENT_WAREHOUSE_REQUISITION_AUDIT',
           question:
             aiQuestion.trim() ||
-            'Rà soát giúp tôi các bất thường về số lượng tổ đặt, lô tồn cận hạn FEFO chưa sử dụng và các mã NVL chưa chuẩn hóa danh mục.',
+            'Rà soát bất thường số lượng tổ đặt, lô tồn cận hạn FEFO chưa dùng và các mã NVL chưa chuẩn hóa danh mục.',
           warehouse_snapshot: snapshot,
         },
       });
 
       if (error) throw error;
       setAiReport(data?.data || null);
-      toast.success('Trợ lý Gemini AI đã hoàn tất rà soát bảng tổng hợp!');
+      toast.success('Đã hoàn tất rà soát bảng tổng hợp!');
     } catch (err) {
       console.error('Lỗi gọi Gemini AI Audit:', err);
-      toast.error(`Không thể gọi Gemini AI: ${err.message || err}`);
+      toast.error(`Không thể gọi trợ lý AI: ${err.message || err}`);
     } finally {
       setAiLoading(false);
     }
@@ -695,22 +692,20 @@ export default function WarehouseAccountingHub() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6 space-y-5">
+    <div className="min-h-screen bg-slate-50 p-4 md:p-5 space-y-4">
       {/* HEADER */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
-              <Layers className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">
-                Kế Toán Kho & Điều Phối Đặt Hàng
-              </h1>
-              <p className="text-xs text-slate-500">
-                Tổng hợp phiếu yêu cầu từ các tổ bếp • Chốt phân bổ tồn khả dụng • Xuất kho FEFO & Sinh PO tự động
-              </p>
-            </div>
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+            <Layers className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">
+              Kế Toán Kho & Điều Phối Đặt Hàng
+            </h1>
+            <p className="text-xs text-slate-500">
+              Tổng hợp phiếu tổ bếp • Chốt phân bổ tồn khả dụng • Xuất kho FEFO & Sinh PO tự động
+            </p>
           </div>
         </div>
 
@@ -719,7 +714,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={loadAllData}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Làm mới
@@ -728,17 +723,17 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
-            Xuất Excel Tổng Hợp
+            Xuất Excel
           </button>
 
           <button
             type="button"
             onClick={() => handleAllocateSelected(null)}
             disabled={Boolean(busyAction)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             {busyAction === 'ALLOCATE' ? 'Đang chốt...' : '1. Chốt Phân Bổ'}
@@ -748,7 +743,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={() => handleCreateStockIssues(null)}
             disabled={Boolean(busyAction)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
           >
             <Truck className="h-3.5 w-3.5" />
             {busyAction === 'ISSUE' ? 'Đang xuất FEFO...' : '2. Xuất Kho FEFO'}
@@ -758,7 +753,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={handleCreatePOFromDeficit}
             disabled={Boolean(busyAction)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             {busyAction === 'CREATE_PO' ? 'Đang sinh PO...' : '3. Sinh PO Phần Thiếu'}
@@ -767,76 +762,74 @@ export default function WarehouseAccountingHub() {
       </div>
 
       {/* KPI CARDS */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Phiếu đặt hàng (Đã chọn / Tổng)
+            Phiếu đặt hàng (Chọn / Tổng)
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900">{kpiStats.selectedCount}</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-bold text-slate-900">{kpiStats.selectedCount}</span>
             <span className="text-xs text-slate-500">/ {kpiStats.totalReqs} phiếu</span>
           </div>
-          <div className="mt-1 text-[11px] text-amber-600 font-medium">
+          <div className="mt-0.5 text-[11px] text-amber-600 font-medium">
             {kpiStats.pendingCount} chờ phân bổ • {kpiStats.allocatedCount} đã chốt
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Giá trị xuất từ tồn kho
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-emerald-600">
+          <div className="mt-1 text-xl font-bold text-emerald-600">
             {formatCurrency(kpiStats.totalFromStockValue)}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
-            Kho xuất mặc định: <strong className="text-slate-700">{selectedWarehouse}</strong>
+          <div className="mt-0.5 text-[11px] text-slate-500">
+            Kho xuất: <strong className="text-slate-700">{selectedWarehouse}</strong>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Dự kiến đặt mua thêm (PO)
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-indigo-600">
+          <div className="mt-1 text-xl font-bold text-indigo-600">
             {formatCurrency(kpiStats.totalPoOrderValue)}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
-            Tự động tách theo nhà cung cấp
-          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Tự động gom theo NCC</div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Cảnh báo lô cận hạn (≤ 3 ngày)
+            Lô cận hạn (≤ 3 ngày)
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
+          <div className="mt-1 flex items-baseline gap-2">
             <span
-              className={`text-2xl font-bold ${
+              className={`text-xl font-bold ${
                 kpiStats.expiringWarningItems > 0 ? 'text-rose-600' : 'text-slate-800'
               }`}
             >
               {kpiStats.expiringWarningItems}
             </span>
-            <span className="text-xs text-slate-500">mặt hàng có lô cận hạn</span>
+            <span className="text-xs text-slate-500">mặt hàng</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Ưu tiên xuất trước theo FEFO</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Ưu tiên xuất trước FEFO</div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Chứng từ đã liên thông
+            Chứng từ liên thông
           </div>
-          <div className="mt-1.5 flex items-baseline gap-3">
+          <div className="mt-1 flex items-baseline gap-3">
             <span className="text-xl font-bold text-slate-900">{linkedIssues.length} PXK</span>
             <span className="text-slate-300">|</span>
             <span className="text-xl font-bold text-blue-600">{linkedPOs.length} PO</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Đồng bộ Realtime 2 chiều</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Đồng bộ Realtime 2 chiều</div>
         </div>
       </div>
 
       {/* FILTER & WAREHOUSE CONFIG BAR */}
-      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-2 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm md:grid-cols-2 lg:grid-cols-6">
         <div>
           <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
             <Calendar className="h-3 w-3" /> Ngày sử dụng
@@ -858,7 +851,7 @@ export default function WarehouseAccountingHub() {
                   : 'border-slate-200 bg-white text-slate-600'
               }`}
             >
-              {showAllDates ? 'Tất cả ngày' : 'Theo ngày'}
+              {showAllDates ? 'Tất cả' : 'Theo ngày'}
             </button>
           </div>
         </div>
@@ -941,26 +934,19 @@ export default function WarehouseAccountingHub() {
         </div>
       </div>
 
-      {/* GEMINI AI AGENT PANEL (CHỈ ĐỌC & CẢNH BÁO MỀM) */}
-      <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-cyan-50/60 p-4 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-900">
-                  Trợ Lý Gemini AI Kế Toán Kho (Chế độ rà soát chỉ đọc)
-                </h2>
-                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-                  Không chặn thao tác
-                </span>
-              </div>
-              <p className="text-xs text-slate-600">
-                Đối chiếu tồn khả dụng, phát hiện lô cận hạn FEFO chưa dùng, mã NVL chưa khớp danh mục và gợi ý tối ưu đơn mua hàng NCC.
-              </p>
-            </div>
+      {/* THANH GEMINI AI THU GỌN 1 DÒNG (CHỈ MỞ RỘNG KHI BẤM RÀ SOÁT) */}
+      <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-cyan-50/60 px-4 py-2.5 shadow-sm">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+              <Sparkles className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-xs font-bold text-slate-900">
+              Trợ Lý Gemini AI Kế Toán Kho
+            </span>
+            <span className="hidden sm:inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+              Chỉ đọc • Không chặn thao tác
+            </span>
           </div>
 
           <div className="flex flex-1 items-center gap-2 lg:max-w-xl">
@@ -968,26 +954,36 @@ export default function WarehouseAccountingHub() {
               type="text"
               value={aiQuestion}
               onChange={(e) => setAiQuestion(e.target.value)}
-              placeholder="Hỏi AI (vd: Có lô nào cận hạn cần ưu tiên xuất trước không?)"
-              className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+              placeholder="Hỏi AI đối soát tồn cận hạn FEFO, mã NVL chưa khớp..."
+              className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
             />
             <button
               type="button"
               onClick={handleRunAiAudit}
               disabled={aiLoading}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" />
-              {aiLoading ? 'AI đang rà soát...' : 'AI Rà Soát'}
+              <Send className="h-3 w-3" />
+              {aiLoading ? 'Đang rà soát...' : 'AI Rà Soát'}
             </button>
           </div>
         </div>
 
         {aiReport && (
-          <div className="mt-3 space-y-2.5 border-t border-indigo-100 pt-3">
-            <div className="rounded-xl bg-white/90 p-3 text-xs text-slate-800 border border-indigo-100">
-              <strong className="text-indigo-700">Nhận định tổng hợp: </strong>
-              {aiReport.executive_summary}
+          <div className="mt-2.5 space-y-2 border-t border-indigo-100 pt-2.5">
+            <div className="flex items-start justify-between gap-2 rounded-xl bg-white/90 p-2.5 text-xs text-slate-800 border border-indigo-100">
+              <div>
+                <strong className="text-indigo-700">Nhận định tổng hợp: </strong>
+                {aiReport.executive_summary}
+              </div>
+              <button
+                type="button"
+                onClick={() => setAiReport(null)}
+                title="Thu gọn kết quả AI"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
 
             {Array.isArray(aiReport.soft_alerts) && aiReport.soft_alerts.length > 0 && (
@@ -998,7 +994,7 @@ export default function WarehouseAccountingHub() {
                   return (
                     <div
                       key={`${al.code}-${i}`}
-                      className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
+                      className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
                         isCrit
                           ? 'border-rose-200 bg-rose-50 text-rose-900'
                           : isWarn
@@ -1007,16 +1003,16 @@ export default function WarehouseAccountingHub() {
                       }`}
                     >
                       {isCrit ? (
-                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                        <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
                       ) : isWarn ? (
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                       ) : (
-                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
                       )}
                       <div>
                         <div className="font-semibold">{al.message}</div>
                         {al.recommended_action && (
-                          <div className="mt-1 text-[11px] opacity-85">
+                          <div className="mt-0.5 text-[11px] opacity-85">
                             Gợi ý: {al.recommended_action}
                           </div>
                         )}
@@ -1036,7 +1032,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={() => setActiveTab('CONSOLIDATED')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === 'CONSOLIDATED'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1049,7 +1045,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={() => setActiveTab('REQUISITIONS')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === 'REQUISITIONS'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1062,7 +1058,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={() => setActiveTab('LINKED_DOCS')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === 'LINKED_DOCS'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1113,7 +1109,7 @@ export default function WarehouseAccountingHub() {
                 {consolidatedRows.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="px-4 py-10 text-center text-slate-400">
-                      Chưa có dòng nguyên liệu nào từ các phiếu được chọn. Hãy chọn phiếu ở tab "Chi tiết Phiếu từng Tổ".
+                      Chưa có dòng nguyên liệu nào cho bộ lọc hiện tại. Bấm "Tất cả" ở ô Ngày sử dụng hoặc kiểm tra tab "Chi tiết Phiếu từng Tổ".
                     </td>
                   </tr>
                 ) : (
@@ -1255,17 +1251,6 @@ export default function WarehouseAccountingHub() {
                           className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                           Xuất kho FEFO
-                        </button>
-                      )}
-
-                      {(fStatus === 'ALLOCATED' || fStatus === 'ISSUED') && (
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmDeptReceipt(req.id)}
-                          disabled={Boolean(busyAction)}
-                          className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                        >
-                          Xác nhận tổ đã nhận
                         </button>
                       )}
                     </div>

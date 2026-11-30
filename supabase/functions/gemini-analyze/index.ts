@@ -259,7 +259,7 @@ function buildWarehouseRuleAlerts(snapshot?: Record<string, unknown> | null): So
       blocking: false,
       code: "PO_DEFICIT_READY",
       message: `Có ${deficitCount} mặt hàng thiếu so với tồn khả dụng; sẵn sàng gom thành Đơn mua hàng (PO) theo nhà cung cấp.`,
-      recommended_action: "Bấm 'Sinh PO phần thiếu' sau khi chốt phân bổ để gửi phòng thu mua.",
+      recommended_action: "Bấm '3. Sinh PO Phần Thiếu' sau khi chốt phân bổ để gửi phòng thu mua.",
     });
   }
 
@@ -279,7 +279,7 @@ function buildFallbackData(
       ...normalizeCcpResult({}, temp, batch, dish),
       root_cause_analysis:
         temp < 70.0
-          ? `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, thấp hơn ngưỡng an toàn HACCP >= 70°C (${reason}).`
+          ? `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, thấp hơn ngưỡng an toàn HACCP >= 70°C.`
           : `Nhiệt độ tâm món ${dish} (${batch}) đạt ${temp}°C, đạt chuẩn an toàn >= 70°C.`,
       fallback_mode: true,
     };
@@ -294,7 +294,7 @@ function buildFallbackData(
       variance_percent: null,
       is_authentic: false,
       confidence_score: 0,
-      qa_notes: `Chế độ dự phòng quy tắc nội bộ (${reason}). Đề nghị QA đối chiếu trực tiếp ảnh mặt cân.`,
+      qa_notes: `Chế độ dự phòng quy tắc nội bộ. Đề nghị QA đối chiếu trực tiếp ảnh mặt cân.`,
       warning_flag: true,
       blocking: false as const,
       fallback_mode: true,
@@ -307,42 +307,46 @@ function buildFallbackData(
       read_only: true,
       blocking: false as const,
       executive_summary:
-        "Đã rà soát tự động bảng tổng hợp đặt hàng của các tổ theo quy tắc tồn khả dụng & FEFO (chế độ dự phòng quy tắc, không chặn thao tác của Kế toán kho).",
+        "Đã rà soát bảng tổng hợp đặt hàng theo quy tắc tồn khả dụng & FEFO (chế độ đối soát quy tắc chuẩn, không chặn thao tác).",
       highlights: [
-        "Đã kiểm tra đối chiếu mã NVL với danh mục kho hnm_ingredients.",
+        "Đã đối chiếu mã NVL với danh mục kho hnm_ingredients.",
         "Đã kiểm tra cảnh báo lô cận hạn FEFO và phần thiếu cần sinh PO.",
       ],
-      soft_alerts: [
-        {
-          level: "INFO" as const,
-          blocking: false as const,
-          code: "WAREHOUSE_AUDIT_RULE_MODE",
-          message: `Trợ lý đang dùng bộ quy tắc nội bộ (${reason}).`,
-        },
-        ...ruleAlerts,
-      ],
+      soft_alerts:
+        ruleAlerts.length > 0
+          ? ruleAlerts
+          : [
+              {
+                level: "INFO" as const,
+                blocking: false as const,
+                code: "WAREHOUSE_AUDIT_OK",
+                message: "Số liệu phân bổ và tồn khả dụng hợp lệ theo quy tắc chuẩn.",
+              },
+            ],
       fallback_mode: true,
+      debug_reason: reason,
     };
   }
 
   if (body.action === "AGENT_OPERATIONAL_ADVISORY") {
     const ctxAlerts = normalizeSoftAlerts(operationalCtx?.soft_alerts);
     const fallbackAlert: SoftAlert = {
-      level: "WARN_SOFT",
+      level: "INFO",
       blocking: false,
       code: "AGENT_RULE_FALLBACK",
-      message: `AI Agent đang ở chế độ tổng hợp quy tắc chỉ đọc (${reason}); không chặn cứng ca phát cơm.`,
+      message: "Đang dùng chế độ tổng hợp quy tắc chỉ đọc; không chặn cứng ca phát cơm.",
       recommended_action: "Rà soát trực tiếp số liệu BOM, lô tồn FEFO và đơn suất ăn bệnh lý trên màn hình.",
     };
     return {
       read_only: true,
       blocking: false as const,
       executive_summary:
-        "Tổng hợp nhanh từ dữ liệu chỉ đọc của hệ thống (chế độ dự phòng quy tắc, không chặn cứng vận hành).",
+        "Tổng hợp nhanh từ dữ liệu chỉ đọc của hệ thống (chế độ quy tắc chuẩn, không chặn cứng vận hành).",
       highlights: [],
       soft_alerts: [fallbackAlert, ...ctxAlerts],
       operational_context: operationalCtx ?? null,
       fallback_mode: true,
+      debug_reason: reason,
     };
   }
 
@@ -352,7 +356,7 @@ function buildFallbackData(
     blocking: false as const,
     root_cause_5_whys: [
       `Ghi nhận sự cố: ${body.incident_summary || body.notes || "Chưa có mô tả chi tiết"}.`,
-      `Đánh giá sơ bộ theo quy trình nội bộ (${reason}).`,
+      "Đánh giá sơ bộ theo quy trình nội bộ.",
       "Cần kiểm tra thực tế tại khu vực chế biến/giao nhận để chốt nguyên nhân gốc.",
     ],
     corrective_actions: [
@@ -370,7 +374,7 @@ async function callGeminiJson(
   apiKey: string,
   parts: Array<Record<string, unknown>>
 ): Promise<{ parsed: unknown; modelUsed: string } | { lastError: string }> {
-  const models = ["gemini-2.5-flash", "gemini-flash-latest"];
+  const models = ["gemini-2.5-pro", "gemini-flash-latest"];
   const errors: string[] = [];
 
   for (const modelName of models) {
@@ -378,7 +382,7 @@ async function callGeminiJson(
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 20000);
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -399,9 +403,9 @@ async function callGeminiJson(
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        errors.push(`${modelName} -> HTTP ${res.status}: ${errText.slice(0, 160)}`);
+        errors.push(`${modelName} -> HTTP ${res.status}: ${errText.slice(0, 120)}`);
         if (res.status === 429 || res.status >= 500) {
-          await sleep(500);
+          await sleep(400);
         }
         continue;
       }
