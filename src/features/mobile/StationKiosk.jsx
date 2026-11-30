@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ShieldCheck,
   Utensils,
+  UtensilsCrossed,
   ShoppingCart,
   Crown,
   PackageSearch,
@@ -43,9 +44,20 @@ const MealSampleMobileStandalone = lazy(() => import('../qa/MealSampleMobileStan
 const IngredientOrderMobileStandalone = lazy(() =>
   import('../kitchen/IngredientOrderMobileStandalone')
 );
+const TeamMealOrderKiosk = lazy(() => import('./TeamMealOrderKiosk'));
 
 const STATION_STAFF_DIRECTORY = {
   MGT_DOI_SOAT_THUC_AN_THUA: ['Kế toán Ca 1', 'Tổ Quản Lý Ca 1', 'Tổ Quản Lý Ca 2'],
+  OP_BAO_COM_TO_TRUONG: [
+    'Tổ trưởng Bếp To',
+    'Tổ trưởng Bếp Phụ',
+    'Tổ trưởng Tổ Phở',
+    'Tổ trưởng Tổ Bún',
+    'Tổ trưởng Tổ Cháo',
+    'Tổ trưởng Tổ Chay',
+    'Tổ trưởng Quầy Nước',
+    'Tổ trưởng Bếp Bệnh lý',
+  ],
   OP_DAT_HANG_NVL: [
     'Tổ trưởng Bếp To',
     'Tổ trưởng Bếp Phụ',
@@ -77,6 +89,15 @@ const MANAGEMENT_STATIONS = [
 ];
 
 const OPERATION_STATIONS = [
+  {
+    cardKey: 'OP_BAO_COM_TO_TRUONG',
+    code: 'BAO_COM_TO_TRUONG',
+    label: 'Báo cơm các Tổ trưởng (Trưa & Tối)',
+    desc: 'Báo suất Trưa/Tối ngày hôm sau (14:00–16:00) & xuất tổng hợp gửi Zalo',
+    icon: UtensilsCrossed,
+    color: 'bg-lime-600 text-white',
+    idleTimeoutMs: 20 * 60 * 1000,
+  },
   {
     cardKey: 'OP_THU_KHO',
     code: 'THU_KHO',
@@ -171,6 +192,12 @@ const ALL_SWITCHABLE_TABS = [
     shortLabel: '6. Giao nhận khoa',
     module: 'DELIVERY_HANDOVER',
     folder: 'Tổ giao nhận khoa',
+  },
+  {
+    code: 'BAO_COM_TO_TRUONG',
+    shortLabel: '7. Báo cơm tổ trưởng',
+    module: 'TEAM_MEAL_ORDER',
+    folder: 'Báo cơm các tổ trưởng',
   },
 ];
 
@@ -1356,19 +1383,21 @@ export default function StationKiosk() {
         ? 'LEFTOVER_APPROVAL'
         : isWarehouseAccountant
           ? 'INGREDIENT_ORDER'
-          : activeStationMeta.code === 'DAT_HANG_NVL'
-            ? 'INGREDIENT_ORDER'
-            : activeStationMeta.code === 'TRAM_NU_HANG'
-              ? 'QA_COUNTER'
-              : activeStationMeta.code === 'SUAT_AN_MAU'
-                ? 'MEAL_SAMPLE'
-                : activeStationMeta.code === 'BEP_BENH_LY'
-                  ? 'KITCHEN_DIET'
-                  : activeStationMeta.code === 'TO_GIAO_NHAN'
-                    ? 'DELIVERY_HANDOVER'
-                    : activeStationMeta.code === 'THU_KHO'
-                      ? 'WAREHOUSE_KIOSK'
-                      : data.allowed_module;
+          : activeStationMeta.code === 'BAO_COM_TO_TRUONG'
+            ? 'TEAM_MEAL_ORDER'
+            : activeStationMeta.code === 'DAT_HANG_NVL'
+              ? 'INGREDIENT_ORDER'
+              : activeStationMeta.code === 'TRAM_NU_HANG'
+                ? 'QA_COUNTER'
+                : activeStationMeta.code === 'SUAT_AN_MAU'
+                  ? 'MEAL_SAMPLE'
+                  : activeStationMeta.code === 'BEP_BENH_LY'
+                    ? 'KITCHEN_DIET'
+                    : activeStationMeta.code === 'TO_GIAO_NHAN'
+                      ? 'DELIVERY_HANDOVER'
+                      : activeStationMeta.code === 'THU_KHO'
+                        ? 'WAREHOUSE_KIOSK'
+                        : data.allowed_module;
 
       const newSession = {
         station_code: selectedStation,
@@ -1739,7 +1768,7 @@ export default function StationKiosk() {
               <span className="text-emerald-300 font-bold">{session.actor_name}</span>
               {session.is_supervisor && (
                 <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">
-                  {session.supervisor_role} · 6 MỤC KIỂM SOÁT
+                  {session.supervisor_role} · KIỂM SOÁT
                 </span>
               )}
               {isWarehouseAccountantRole && (
@@ -1812,6 +1841,13 @@ export default function StationKiosk() {
             </div>
           }
         >
+          {session.allowed_module === 'TEAM_MEAL_ORDER' && (
+            <TeamMealOrderKiosk
+              kioskSession={session}
+              isSupervisorView={Boolean(session.is_supervisor)}
+              onSessionExpired={handleChildSessionExpired}
+            />
+          )}
           {session.allowed_module === 'INGREDIENT_ORDER' && (
             <IngredientOrderMobileStandalone
               kioskSession={session}
