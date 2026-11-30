@@ -78,6 +78,20 @@ function normalizeItemCode(rawItem) {
   ).trim();
 }
 
+function compareBatchesOldestFirst(a, b) {
+  const expA = a?.expiry_date ? String(a.expiry_date) : '9999-12-31';
+  const expB = b?.expiry_date ? String(b.expiry_date) : '9999-12-31';
+  if (expA !== expB) return expA.localeCompare(expB);
+
+  const recA = a?.received_date || a?.inbound_date || a?.created_at || '9999-12-31T23:59:59Z';
+  const recB = b?.received_date || b?.inbound_date || b?.created_at || '9999-12-31T23:59:59Z';
+  if (String(recA) !== String(recB)) {
+    return String(recA).localeCompare(String(recB));
+  }
+
+  return String(a?.id || '').localeCompare(String(b?.id || ''));
+}
+
 export default function WarehouseAccountingHub() {
   const navigate = useNavigate();
 
@@ -97,6 +111,7 @@ export default function WarehouseAccountingHub() {
   const [requisitions, setRequisitions] = useState([]);
   const [ingredientsMap, setIngredientsMap] = useState({});
   const [expiringMap, setExpiringMap] = useState({});
+  const [oldestBatchInfoMap, setOldestBatchInfoMap] = useState({});
   const [linkedIssues, setLinkedIssues] = useState([]);
   const [linkedPOs, setLinkedPOs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -138,9 +153,13 @@ export default function WarehouseAccountingHub() {
           ),
         supabase
           .from('hnm_inventory_batches')
-          .select('ingredient_id, qty, expiry_date, warehouse')
+          .select(
+            'id, ingredient_id, batch_code, qty, expiry_date, received_date, created_at, warehouse'
+          )
           .gt('qty', 0)
-          .lte('expiry_date', in3DaysIso),
+          .order('expiry_date', { ascending: true, nullsFirst: false })
+          .order('received_date', { ascending: true, nullsFirst: false })
+          .limit(500),
         supabase
           .from('hnm_stock_issues')
           .select(
@@ -164,7 +183,8 @@ export default function WarehouseAccountingHub() {
 
       const reqList = reqRes.data || [];
       const ingList = ingRes.data || [];
-      const batchList = batchRes.data || [];
+      const batchList = Array.isArray(batchRes.data) ? [...batchRes.data] : [];
+      batchList.sort(compareBatchesOldestFirst);
 
       const nextIngMap = {};
       for (const ing of ingList) {
@@ -172,17 +192,42 @@ export default function WarehouseAccountingHub() {
       }
 
       const nextExpMap = {};
+      const batchesByIngredient = {};
       for (const b of batchList) {
-        nextExpMap[b.ingredient_id] = (nextExpMap[b.ingredient_id] || 0) + Number(b.qty || 0);
+        if (!b?.ingredient_id) continue;
+        if (!batchesByIngredient[b.ingredient_id]) {
+          batchesByIngredient[b.ingredient_id] = [];
+        }
+        batchesByIngredient[b.ingredient_id].push(b);
+
+        if (b.expiry_date && String(b.expiry_date) <= in3DaysIso) {
+          nextExpMap[b.ingredient_id] =
+            (nextExpMap[b.ingredient_id] || 0) + Number(b.qty || 0);
+        }
+      }
+
+      const nextOldestMap = {};
+      for (const [ingId, list] of Object.entries(batchesByIngredient)) {
+        const oldest = list[0];
+        if (oldest) {
+          nextOldestMap[ingId] = {
+            batch_code: oldest.batch_code || oldest.id,
+            warehouse: oldest.warehouse || '',
+            expiry_date: oldest.expiry_date || null,
+            received_date: oldest.received_date || oldest.created_at || null,
+            qty: Number(oldest.qty || 0),
+          };
+        }
       }
 
       setRequisitions(reqList);
       setIngredientsMap(nextIngMap);
       setExpiringMap(nextExpMap);
+      setOldestBatchInfoMap(nextOldestMap);
       setLinkedIssues(issueRes.data || []);
       setLinkedPOs(poRes.data || []);
 
-      // Tính nháp phân bổ thông minh (ưu tiên tồn khả dụng) cho các phiếu chưa ISSUED
+      // Tính nháp phân bổ thông minh (ưu tiên tồn khả dụng + các phiếu ngày sớm/tạo sớm trước)
       const runningAvail = {};
       for (const ing of ingList) {
         runningAvail[ing.ingredient_id] = Math.max(
@@ -194,10 +239,17 @@ export default function WarehouseAccountingHub() {
         );
       }
 
+      const orderedReqsForDraft = [...reqList].sort((a, b) => {
+        const dateA = String(a.usage_date || '9999-12-31');
+        const dateB = String(b.usage_date || '9999-12-31');
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+        return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+      });
+
       const nextDrafts = {};
       const nextSelected = {};
 
-      for (const req of reqList) {
+      for (const req of orderedReqsForDraft) {
         const fStatus = req.fulfillment_status || 'SUBMITTED';
         if (fStatus === 'SUBMITTED' || fStatus === 'REVIEWED' || fStatus === 'ALLOCATED') {
           nextSelected[req.id] = true;
@@ -257,7 +309,7 @@ export default function WarehouseAccountingHub() {
     loadAllData();
   }, [loadAllData]);
 
-  // Lắng nghe Supabase Realtime khi tổ gửi phiếu mới hoặc kho cập nhật
+  // Lắng nghe Supabase Realtime khi tổ gửi phiếu mới, kho cập nhật, lô đổi hoặc sinh PO
   useEffect(() => {
     const channel = supabase
       .channel('warehouse-accounting-hub-realtime')
@@ -271,6 +323,20 @@ export default function WarehouseAccountingHub() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'hnm_stock_issues' },
+        () => {
+          loadAllData();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'hnm_inventory_batches' },
+        () => {
+          loadAllData();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'hnm_purchase_orders' },
         () => {
           loadAllData();
         }
@@ -316,7 +382,7 @@ export default function WarehouseAccountingHub() {
     });
   }, [requisitions, deptFilter, statusFilter, searchTerm]);
 
-  // Tổng hợp theo mặt hàng từ các phiếu được chọn
+  // Tổng hợp theo mặt hàng (tự cộng dồn các phiếu/dòng trùng mã NVL + ưu tiên tồn lâu ngày)
   const consolidatedRows = useMemo(() => {
     const map = new Map();
 
@@ -330,6 +396,7 @@ export default function WarehouseAccountingHub() {
         const ing = ingredientsMap[code];
         const reqQty = Math.max(0, Number(it.approved_qty ?? it.requested_qty ?? 0));
         const alloc = reqDraft[idx] || { from_stock_qty: 0, order_more_qty: reqQty };
+        const oldestBatch = oldestBatchInfoMap[code] || null;
 
         if (!map.has(code)) {
           map.set(code, {
@@ -344,6 +411,7 @@ export default function WarehouseAccountingHub() {
                 Math.max(0, Number(ing?.stock_quantity || 0) - Number(ing?.reserved_qty || 0))
             ),
             expiring_3d_qty: Number(expiringMap[code] || 0),
+            oldest_batch: oldestBatch,
             unit_price: Number(ing?.standard_price || it.unit_price || 0),
             supplier_name:
               (ing?.supplier_name && ing.supplier_name.trim()) ||
@@ -352,11 +420,13 @@ export default function WarehouseAccountingHub() {
             total_requested_qty: 0,
             from_stock_qty: 0,
             order_more_qty: 0,
+            req_ids: new Set(),
             dept_breakdown: [],
           });
         }
 
         const entry = map.get(code);
+        entry.req_ids.add(req.id);
         entry.total_requested_qty += reqQty;
         entry.from_stock_qty += Number(alloc.from_stock_qty || 0);
         entry.order_more_qty += Number(alloc.order_more_qty || 0);
@@ -371,8 +441,20 @@ export default function WarehouseAccountingHub() {
       });
     }
 
-    return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
-  }, [filteredRequisitions, selectedReqIds, draftAllocations, ingredientsMap, expiringMap]);
+    return Array.from(map.values())
+      .map((row) => ({
+        ...row,
+        merged_req_count: row.req_ids.size,
+      }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [
+    filteredRequisitions,
+    selectedReqIds,
+    draftAllocations,
+    ingredientsMap,
+    expiringMap,
+    oldestBatchInfoMap,
+  ]);
 
   // Chỉ số KPI nhanh
   const kpiStats = useMemo(() => {
@@ -591,9 +673,13 @@ export default function WarehouseAccountingHub() {
       'Tên nguyên liệu': r.name,
       ĐVT: r.unit,
       'Trạng thái danh mục': r.in_catalog ? 'Chuẩn danh mục' : 'Mã tạm tổ bếp',
+      'Số phiếu gộp': r.merged_req_count,
       'Tồn thực tế': r.stock_quantity,
       'Đang giữ chỗ': r.reserved_qty,
       'Tồn khả dụng': r.available_qty,
+      'Lô tồn lâu ngày / HSD sớm': r.oldest_batch
+        ? `${r.oldest_batch.batch_code} (HSD: ${r.oldest_batch.expiry_date || 'N/A'})`
+        : '-',
       'Cận hạn <=3 ngày': r.expiring_3d_qty,
       'Tổng tổ đặt': r.total_requested_qty,
       'Lấy từ kho': r.from_stock_qty,
@@ -653,7 +739,9 @@ export default function WarehouseAccountingHub() {
           name: r.name,
           unit: r.unit,
           in_catalog: r.in_catalog,
+          merged_req_count: r.merged_req_count,
           available_qty: r.available_qty,
+          oldest_batch: r.oldest_batch,
           expiring_3d_qty: r.expiring_3d_qty,
           total_requested_qty: r.total_requested_qty,
           from_stock_qty: r.from_stock_qty,
@@ -667,7 +755,7 @@ export default function WarehouseAccountingHub() {
           action: 'AGENT_WAREHOUSE_REQUISITION_AUDIT',
           question:
             aiQuestion.trim() ||
-            'Rà soát bất thường số lượng tổ đặt, lô tồn cận hạn FEFO chưa dùng và các mã NVL chưa chuẩn hóa danh mục.',
+            'Rà soát bất thường số lượng tổ đặt, lô tồn lâu ngày/cận hạn FEFO chưa dùng và các mã NVL chưa chuẩn hóa danh mục.',
           warehouse_snapshot: snapshot,
         },
       });
@@ -704,7 +792,7 @@ export default function WarehouseAccountingHub() {
               Kế Toán Kho & Điều Phối Đặt Hàng
             </h1>
             <p className="text-xs text-slate-500">
-              Tổng hợp phiếu tổ bếp • Chốt phân bổ tồn khả dụng • Xuất kho FEFO & Sinh PO tự động
+              Gộp phiếu trùng mã NVL • Ưu tiên tồn lâu ngày / FEFO • Chốt phân bổ & Sinh PO tự động
             </p>
           </div>
         </div>
@@ -784,7 +872,7 @@ export default function WarehouseAccountingHub() {
             {formatCurrency(kpiStats.totalFromStockValue)}
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
-            Kho xuất: <strong className="text-slate-700">{selectedWarehouse}</strong>
+            Ưu tiên tồn lâu ngày • Kho: <strong className="text-slate-700">{selectedWarehouse}</strong>
           </div>
         </div>
 
@@ -1098,6 +1186,7 @@ export default function WarehouseAccountingHub() {
                   <th className="px-3 py-3 text-right">Tồn thực</th>
                   <th className="px-3 py-3 text-right">Giữ chỗ</th>
                   <th className="px-3 py-3 text-right">Khả dụng</th>
+                  <th className="px-3 py-3">Lô tồn lâu ngày / FEFO</th>
                   <th className="px-3 py-3 text-right">Cận hạn ≤3d</th>
                   <th className="px-3 py-3 text-right bg-amber-50/70">Tổng tổ đặt</th>
                   <th className="px-3 py-3 text-right bg-emerald-50/70">Lấy từ kho</th>
@@ -1108,7 +1197,7 @@ export default function WarehouseAccountingHub() {
               <tbody className="divide-y divide-slate-100">
                 {consolidatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="px-4 py-10 text-center text-slate-400">
+                    <td colSpan={12} className="px-4 py-10 text-center text-slate-400">
                       Chưa có dòng nguyên liệu nào cho bộ lọc hiện tại. Bấm "Tất cả" ở ô Ngày sử dụng hoặc kiểm tra tab "Chi tiết Phiếu từng Tổ".
                     </td>
                   </tr>
@@ -1117,11 +1206,18 @@ export default function WarehouseAccountingHub() {
                     <tr key={row.code} className="hover:bg-slate-50/80">
                       <td className="px-3 py-2.5 font-mono font-semibold text-slate-800">
                         <div>{row.code}</div>
-                        {!row.in_catalog && (
-                          <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-amber-800">
-                            Mã tạm tổ
-                          </span>
-                        )}
+                        <div className="mt-0.5 flex flex-wrap gap-1">
+                          {row.merged_req_count > 1 && (
+                            <span className="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-blue-800">
+                              Gộp {row.merged_req_count} phiếu
+                            </span>
+                          )}
+                          {!row.in_catalog && (
+                            <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-amber-800">
+                              Mã tạm tổ
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="font-semibold text-slate-900">{row.name}</div>
@@ -1140,6 +1236,22 @@ export default function WarehouseAccountingHub() {
                       </td>
                       <td className="px-3 py-2.5 text-right font-bold text-slate-900">
                         {formatNumber(row.available_qty)}
+                      </td>
+                      <td className="px-3 py-2.5 text-[11px] text-slate-600">
+                        {row.oldest_batch ? (
+                          <div>
+                            <span className="font-mono font-semibold text-slate-800">
+                              {row.oldest_batch.batch_code}
+                            </span>{' '}
+                            ({formatNumber(row.oldest_batch.qty)})
+                            <div className="text-[10px] text-slate-500">
+                              HSD: {row.oldest_batch.expiry_date || 'Không ghi'}
+                              {row.oldest_batch.warehouse ? ` • ${row.oldest_batch.warehouse}` : ''}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-right">
                         {row.expiring_3d_qty > 0 ? (
@@ -1265,6 +1377,7 @@ export default function WarehouseAccountingHub() {
                           <th className="px-3 py-2">Tên nguyên liệu</th>
                           <th className="px-3 py-2 text-center">ĐVT</th>
                           <th className="px-3 py-2 text-right">Khả dụng kho</th>
+                          <th className="px-3 py-2">Lô lâu ngày</th>
                           <th className="px-3 py-2 text-right">Tổ đặt</th>
                           <th className="px-3 py-2 text-right">Lấy từ kho (Sửa được)</th>
                           <th className="px-3 py-2 text-right">Đặt thêm NCC</th>
@@ -1275,6 +1388,7 @@ export default function WarehouseAccountingHub() {
                         {items.map((it, idx) => {
                           const code = normalizeItemCode(it);
                           const ing = ingredientsMap[code];
+                          const oldestBatch = oldestBatchInfoMap[code] || null;
                           const avail = ing
                             ? Math.max(
                                 0,
@@ -1311,6 +1425,11 @@ export default function WarehouseAccountingHub() {
                               </td>
                               <td className="px-3 py-2 text-right font-semibold text-slate-700">
                                 {ing ? formatNumber(avail) : '0'}
+                              </td>
+                              <td className="px-3 py-2 text-[11px] text-slate-500">
+                                {oldestBatch
+                                  ? `${oldestBatch.batch_code} • HSD ${oldestBatch.expiry_date || 'N/A'}`
+                                  : '-'}
                               </td>
                               <td className="px-3 py-2 text-right font-bold text-slate-900">
                                 {formatNumber(reqQty)}
