@@ -20,7 +20,9 @@ with wanted(name) as (
     'production_batches', 'products', 'sales_transactions', 'shifts', 'skills', 'stock_exports',
     'supplier_payments', 'timekeeping_logs', 'user_roles', 'violations', 'work_shifts',
     'zz_archived_purchase_order_items_20261116', 'zz_archived_purchase_orders_20261116',
-    'hnm_kitchen_staff_accounts', 'hnm_production_plans', 'system_settings'
+    'hnm_kitchen_staff_accounts', 'hnm_production_plans', 'system_settings',
+    'hnm_station_audit_logs', 'hnm_handover_slips', 'hnm_meal_samples', 'hnm_meal_adjustments',
+    'hnm_surveys', 'hnm_stock_issue_items'
   ])
 ),
 tbl as (

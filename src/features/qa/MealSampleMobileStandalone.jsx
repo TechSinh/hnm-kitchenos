@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 
 const MEAL_SESSION_OPTIONS = [
@@ -219,6 +220,13 @@ export default function MealSampleMobileStandalone({
 }) {
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
+  // Mã chống trùng hồ sơ mẫu: giữ nguyên khi gửi lại do lỗi mạng
+  const sampleRequestIdRef = useRef(crypto.randomUUID());
 
   const isSupervisor = Boolean(isSupervisorView || kioskSession?.is_supervisor);
 
@@ -236,7 +244,7 @@ export default function MealSampleMobileStandalone({
   }, [isSupervisor, kioskSession?.default_stage]);
 
   // State Chặng 1 (Bếp trưởng)
-  const [chefName, setChefName] = useState(() => kioskSession?.actor_name || 'Trần Thị Hoài');
+  const [chefName, setChefName] = useState(() => kioskSession?.actor_name || '');
   const [mealSession, setMealSession] = useState(() => detectNearestMealSession());
   const [mealTypeLabel, setMealTypeLabel] = useState(MEAL_TYPE_OPTIONS[0]);
   const [dishDetails, setDishDetails] = useState('');
@@ -291,7 +299,7 @@ export default function MealSampleMobileStandalone({
   const fetchRecordsByDate = useCallback(async () => {
     setLoadingRecords(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('hnm_meal_samples')
         .select('*')
         .eq('report_date', selectedDate)
@@ -303,7 +311,7 @@ export default function MealSampleMobileStandalone({
     } finally {
       setLoadingRecords(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, db]);
 
   useEffect(() => {
     fetchRecordsByDate();
@@ -481,8 +489,11 @@ export default function MealSampleMobileStandalone({
         chef_notes: chefNotes.trim(),
       };
 
-      const { error } = await supabase.from('hnm_meal_samples').insert([payload]);
+      let insertQuery = db.from('hnm_meal_samples').insert([payload]);
+      if (db.isKiosk) insertQuery = insertQuery.idempotent(sampleRequestIdRef.current);
+      const { error } = await insertQuery;
       if (error) throw error;
+      sampleRequestIdRef.current = crypto.randomUUID();
 
       const tgMsg =
         `*[SUẤT ĂN MẪU • CHẶNG 1 BẾP TRƯỞNG]*\n` +
@@ -753,7 +764,7 @@ export default function MealSampleMobileStandalone({
                   required
                   value={chefName}
                   onChange={(e) => setChefName(e.target.value)}
-                  placeholder="VD: Trần Thị Hoài"
+                  placeholder="VD: Bếp trưởng Ca 1"
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900"
                 />
               </label>

@@ -1,10 +1,10 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 10:46:25 30/11/2026
-- **Thời điểm ISO:** 2026-11-30T03:46:25.768Z
+- **Thời điểm đồng bộ (VN):** 18:55:46 30/11/2026
+- **Thời điểm ISO:** 2026-11-30T11:55:46.836Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** 0f76b2ea | 2026-11-30 10:46:25 +0700 | feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
-- **Tổng số tệp mã nguồn/tài liệu rà soát:** 583
+- **Commit mới nhất:** 2a23b4e0 | 2026-11-30 18:55:46 +0700 | fix(scanner): auto-start camera and support image scan fallback
+- **Tổng số tệp mã nguồn/tài liệu rà soát:** 591
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
 - Hệ thống HNM KitchenOS triển khai cho Công ty CP TM Hoàng Nhật Minh tại Bệnh viện Bạch Mai Cơ sở 2 – Ninh Bình.
@@ -13,22 +13,26 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- 2a23b4e0 (2026-11-30): fix(scanner): auto-start camera and support image scan fallback
+- d1ad823f (2026-11-30): feat(settings): sync StationPinManager with KIOSK stations and modules
+- bb1fec40 (2026-11-30): fix(kiosk): write valid UTF-8 TeamMealOrderKiosk component
+- 70744e7a (2026-11-30): fix(kiosk): rewrite TeamMealOrderKiosk in clean UTF-8 and fix syntax
+- 0bebb92a (2026-11-30): feat(kiosk): add TEAM_MEAL_ORDER kiosk for team leaders with Zalo summary
+- bc8a5646 (2026-11-30): fix(drinks): use hnm_dishes, hnm_bom_versions, and hnm_dish_bom on /drinks
+- bebdf54d (2026-11-30): Harden operations and route supplier payments through RPC
 - 0f76b2ea (2026-11-30): feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
 - 9334bd49 (2026-11-30): chore(kitchenos): purge remaining operational and batch data
 - 416eb79b (2026-11-30): chore(kitchenos): purge therapeutic orders and keep catalogs
-- 71131bb4 (2026-11-30): chore(kitchenos): sync warehouse, po, and requisition rls changes
-- 8c927a0c (2026-11-30): feat(warehouse): upgrade gemini-analyze to gemini-2.5-pro and streamline WarehouseAccountingHub
-- e45a49df (2026-11-30): chore(repo): merge nested folder changes to root src and remove duplicate subfolder
-- 57ace461 (2026-11-30): feat(kiosk): sync dept receipt confirmation, realtime tracking and migrations 20261130
-- 01c4ca48 (2026-11-30): feat(kiosk): add session expiry callback and update notebook sync script
-- 534e0390 (2026-11-30): chore(db): harden RBAC RLS across all 105 tables and sync migration 20261130000001
-- a432566e (2026-11-29): fix(clinical-meals): remove duplicate swap handler and harden meal adjustments
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text
-M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
+M .gitignore
+ M README.md
+ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
  M notebook-sync-out/latest-sync-manifest.json
- M src/features/mobile/StationKiosk.jsx
+?? scripts/production-readonly-check.mjs
+?? scripts/production-readonly-check.test.mjs
+?? supabase/migrations/20261130180000_team_meal_orders.sql
 ```
 
 ## 4. Danh mục tệp dự án hiện hành
@@ -129,6 +133,8 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `scripts/create-qa-user.js`
 - `scripts/harden-rbac.mjs`
 - `scripts/mock-stub-scan.mjs`
+- `scripts/production-readonly-check.mjs`
+- `scripts/production-readonly-check.test.mjs`
 - `scripts/smoke-check.mjs`
 - `scripts/summarize-uat.js`
 - `src/App.tsx`
@@ -227,6 +233,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `src/features/debt/DebtReconciliation.jsx`
 - `src/features/debt/debtExport.mjs`
 - `src/features/debt/debtExport.test.mjs`
+- `src/features/debt/supplierPaymentRpc.test.mjs`
 - `src/features/debt/useDebtData.js`
 - `src/features/debt/useDebtReconciliation.js`
 - `src/features/debt/useSupplierDebts.js`
@@ -255,7 +262,6 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `src/features/finance/FinanceControlSuite.jsx`
 - `src/features/finance/FoodCostMonitor.jsx`
 - `src/features/finance/HospitalInvoiceManager.jsx`
-- `src/features/finance/SupplierPayables.tsx`
 - `src/features/finance/foodCostRules.mjs`
 - `src/features/finance/foodCostRules.test.mjs`
 - `src/features/inventory/AutoPOManager.jsx`
@@ -264,14 +270,12 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `src/features/inventory/ExportManager.jsx`
 - `src/features/inventory/IngredientReceiptManager.jsx`
 - `src/features/inventory/InventoryDashboard.jsx`
-- `src/features/inventory/InventoryProcurementSuite.jsx`
 - `src/features/inventory/InventoryReport.jsx`
 - `src/features/inventory/KitchenCostReport.jsx`
 - `src/features/inventory/KitchenProduction.jsx`
 - `src/features/inventory/KitchenWIPManager.tsx`
 - `src/features/inventory/PricingAndPOAutomation.tsx`
 - `src/features/inventory/PurchaseOrderManager.jsx`
-- `src/features/inventory/PurchaseReceipts.tsx`
 - `src/features/inventory/StockLedger.jsx`
 - `src/features/inventory/StocktakeManager.tsx`
 - `src/features/inventory/StorageMonitor.jsx`
@@ -301,6 +305,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `src/features/kpi-bonus/KPIBonusDashboard.tsx`
 - `src/features/menu-plan/MenuOptimizationModule.jsx`
 - `src/features/mobile/StationKiosk.jsx`
+- `src/features/mobile/TeamMealOrderKiosk.jsx`
 - `src/features/payroll/KPIPayrollManager.jsx`
 - `src/features/payroll/PayrollManager.tsx`
 - `src/features/payroll/salaryScaleImport.mjs`
@@ -417,8 +422,12 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `src/utils/xlsxCompatibility.test.mjs`
 - `src/vite-env.d.ts`
 - `supabase/.temp/linked-project.json`
+- `supabase/admin/manual-purge/20261130000009_purge_operational_data_keep_accounts.sql`
+- `supabase/admin/manual-purge/20261130000010_purge_clinical_meal_orders.sql`
 - `supabase/admin/provision-admin.sql`
+- `supabase/archive/20261118000000_unified_conflict_remediation.truncated.sql`
 - `supabase/diagnostics/bom_schema_preflight.sql`
+- `supabase/diagnostics/forward_migration_baseline_export.sql`
 - `supabase/e2e_dry_run_production.sql`
 - `supabase/functions/evaluate-cv/deno.json`
 - `supabase/functions/evaluate-cv/index.ts`
@@ -521,8 +530,8 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `supabase/migrations/20261130000004_p0_material_code_compat.sql`
 - `supabase/migrations/20261130000005_kiosk_submit_requisition_rpc.sql`
 - `supabase/migrations/20261130000008_fix_hnm_ingredient_requisitions_rls.sql`
-- `supabase/migrations/20261130000009_purge_operational_data_keep_accounts.sql`
-- `supabase/migrations/20261130000010_purge_clinical_meal_orders.sql`
+- `supabase/migrations/20261130000011_supplier_payment_rpc.sql`
+- `supabase/migrations/20261130180000_team_meal_orders.sql`
 - `supabase/schema_dump.sql`
 - `supabase/seed_production_master_data.sql`
 - `supabase/tests/20261109051000_workflows-pglite.mjs`
@@ -530,6 +539,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `supabase/tests/bom-preflight-pglite.mjs`
 - `supabase/tests/bom-staging-prefix.sql`
 - `supabase/tests/bom-staging-suffix.sql`
+- `supabase/tests/build-production-baseline-fixture.mjs`
 - `supabase/tests/check-migration-readiness.mjs`
 - `supabase/tests/dish-bom-pglite.mjs`
 - `supabase/tests/fefo-catalog.test.mjs`
@@ -552,6 +562,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `supabase/tests/ingredient-uuid-pglite.mjs`
 - `supabase/tests/local-inventory-lock-fixture.sql`
 - `supabase/tests/local-migration-fixture.sql`
+- `supabase/tests/local-production-baseline-fixture.sql`
 - `supabase/tests/local-wip-fixture.sql`
 - `supabase/tests/management-reports-pglite.mjs`
 - `supabase/tests/master02-pglite.mjs`
@@ -561,6 +572,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `supabase/tests/provision-admin-pglite.mjs`
 - `supabase/tests/sabl-delivery-pglite.mjs`
 - `supabase/tests/staff-import-rls-pglite.mjs`
+- `supabase/tests/supplier-payment-rpc-pglite.mjs`
 - `supabase/tests/supplier-price-pos-sync-pglite.mjs`
 - `supabase/tests/therapeutic-batch-pglite.mjs`
 - `supabase/tests/therapeutic-bom-fefo-concurrent-first.sql`

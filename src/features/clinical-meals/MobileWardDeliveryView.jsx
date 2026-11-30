@@ -5,6 +5,8 @@ import {
   AlertTriangle, Zap, PenTool, RotateCcw, Layers, KeyRound, PhoneCall, Search, X
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 
 // Self-contained clinical meal sessions & diet code parser (replaces ./hospitalDietCatalog.mjs for single-file compilation)
 const CLINICAL_MEAL_SESSIONS = [
@@ -57,88 +59,6 @@ const decodeChangeRecord = (adj) => {
   return { isSwap, patientName, fromItem, toItem, shortLabel, pillClass };
 };
 
-// Self-contained Supabase client shim (uses global/injected client if available, otherwise safe mock for preview)
-const createPreviewSupabaseFallback = () => {
-  const today = new Date().toISOString().slice(0, 10);
-  const sampleOrders = [
-    {
-      id: 'demo-ord-1',
-      order_date: today,
-      department: 'Khoa Nội tiết (CSNB)',
-      patient_name: 'NGUYỄN VĂN AN',
-      room_bed: '3B - Buồng 302 - Giường 01',
-      quantity: 1,
-      status: 'Pending',
-      meal_session: 'SESSION_03',
-      hospital_diet_code: 'DD01-11',
-      diet_code: 'DD01',
-    },
-    {
-      id: 'demo-ord-2',
-      order_date: today,
-      department: 'Khoa Nội tiết (CSNB)',
-      patient_name: 'TRẦN THỊ BÌNH',
-      room_bed: '3B - Buồng 305 - Giường 02',
-      quantity: 1,
-      status: 'Pending',
-      meal_session: 'SESSION_03',
-      hospital_diet_code: 'BT01-11',
-      diet_code: 'BT01',
-    },
-    {
-      id: 'demo-ord-3',
-      order_date: today,
-      department: 'Khoa Tim mạch (CSNB)',
-      patient_name: 'LÊ MINH CƯỜNG',
-      room_bed: '4A - Buồng 401 - Giường 04',
-      quantity: 1,
-      status: 'Delivered',
-      meal_session: 'SESSION_03',
-      hospital_diet_code: 'TM01-11',
-      diet_code: 'TM01',
-    },
-  ];
-
-  const makeQuery = (rows = []) => {
-    const q = {
-      select: () => q,
-      eq: () => q,
-      order: () => q,
-      maybeSingle: async () => ({ data: rows[0] || null, error: null }),
-      upsert: async () => ({ data: null, error: null }),
-      update: () => q,
-      then: (resolve) => resolve({ data: rows, error: null }),
-    };
-    return q;
-  };
-
-  return {
-    from: (table) => {
-      if (table === 'hnm_therapeutic_orders') return makeQuery(sampleOrders);
-      return makeQuery([]);
-    },
-    rpc: async () => ({ data: 'GNBL01', error: null }),
-    channel: () => {
-      const ch = {
-        on: () => ch,
-        subscribe: () => ch,
-      };
-      return ch;
-    },
-    removeChannel: () => {},
-    storage: {
-      from: () => ({
-        upload: async () => ({ error: null }),
-        createSignedUrl: async () => ({ data: null }),
-        getPublicUrl: () => ({ data: { publicUrl: '' } }),
-      }),
-    },
-  };
-};
-
-const supabase =
-  (typeof window !== 'undefined' && window.__HNM_SUPABASE__) ||
-  createPreviewSupabaseFallback();
 
 export const ALLOWED_COURIER_CODES = Array.from(
   { length: 10 },
@@ -357,6 +277,11 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
 
   const kioskActor = String(kioskSession?.actor_name || '').trim();
   const isKioskMode = Boolean(kioskActor);
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
 
   const [currentCourier, setCurrentCourier] = useState(() => readCourierSession());
   const [kioskCourierName, setKioskCourierName] = useState(() => kioskActor);
@@ -517,15 +442,15 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     if (!silent) setLoading(true);
     try {
       const [ordRes, slipRes, adjRes] = await Promise.all([
-        supabase
+        db
           .from('hnm_therapeutic_orders')
           .select('id, order_date, department, patient_name, room_bed, quantity, status, meal_session, hospital_diet_code, diet_code')
           .eq('order_date', selectedDate),
-        supabase
+        db
           .from('hnm_handover_slips')
           .select('*')
           .eq('handover_date', selectedDate),
-        supabase
+        db
           .from('hnm_meal_adjustments')
           .select('*')
           .eq('adjustment_date', selectedDate)
@@ -556,7 +481,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, db]);
 
   useEffect(() => {
     loadDeliveryData(false);
@@ -580,10 +505,14 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
       )
       .subscribe();
 
+    // Trạm Kiosk (anon) không nhận realtime sau khi khóa RLS → tải lại định kỳ
+    const pollTimer = db.isKiosk ? window.setInterval(() => loadDeliveryData(true), 20000) : null;
+
     return () => {
+      if (pollTimer) window.clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
-  }, [selectedDate, loadDeliveryData]);
+  }, [selectedDate, loadDeliveryData, db]);
 
   const deptAlertsMap = useMemo(() => {
     const map = {};
@@ -1324,7 +1253,34 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
 
       const rpcCourierParam = isKioskMode ? 'GNBL01' : activeCode;
 
-      const { data: newRpcName, error: newRpcErr } = await supabase.rpc(
+      let kioskHandled = false;
+      if (isKioskMode && kioskSession?.station_code && kioskSession?.session_token) {
+        const { data: kioskRes, error: kioskErr } = await supabase.rpc('fn_kiosk_confirm_ward_handover', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+          p_payload: {
+            handover_date: selectedDate,
+            department_name: activeConfirmPayload.deptName,
+            meal_session: activeConfirmPayload.slotCode,
+            floor_label: floorLabel.trim() || 'Theo buồng/giường',
+            order_ids: activeConfirmPayload.orderIds || [],
+            total_reported: Number(activeConfirmPayload.totalMeals) || 0,
+            total_delivered: Number(activeConfirmPayload.totalMeals) || 0,
+            actual_time: actualTime,
+            delivery_temp: tempValue,
+            received_by: finalReceiver,
+            signature_url: uploadedSignatureUrl || null,
+            overdue_reason: isOverdue15Min ? overdueReason.trim() : null,
+          },
+        });
+        if (kioskErr) throw kioskErr;
+        confirmedByName = String(kioskRes?.confirmed_by || activeCode);
+        kioskHandled = true;
+      }
+
+      const { data: newRpcName, error: newRpcErr } = kioskHandled
+        ? { data: confirmedByName, error: null }
+        : await supabase.rpc(
         'fn_verify_and_confirm_ward_handover',
         {
           p_slip_id: currentSlipId,
@@ -1392,33 +1348,6 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
         }
       } else {
         confirmedByName = String(newRpcName || '');
-      }
-
-      if (isKioskMode) {
-        await supabase
-          .from('hnm_handover_slips')
-          .update({ delivered_by: activeCode })
-          .eq('handover_date', selectedDate)
-          .eq('department_name', activeConfirmPayload.deptName)
-          .eq('meal_session', activeConfirmPayload.slotCode);
-
-        if (kioskSession?.station_code && kioskSession?.session_token) {
-          supabase
-            .rpc('fn_station_submit_action', {
-              p_station_code: kioskSession.station_code,
-              p_session_token: kioskSession.session_token,
-              p_actor_name: activeCode,
-              p_action_type: 'WARD_HANDOVER',
-              p_reference_code: `${activeConfirmPayload.deptName} (${activeConfirmPayload.slotTitle})`,
-              p_payload: {
-                portions: Number(activeConfirmPayload.totalMeals) || 0,
-                received_by: finalReceiver,
-                actual_time: actualTime,
-                temp: tempValue,
-              },
-            })
-            .catch(() => {});
-        }
       }
 
       const resolvedName = isKioskMode ? activeCode : confirmedByName.trim();

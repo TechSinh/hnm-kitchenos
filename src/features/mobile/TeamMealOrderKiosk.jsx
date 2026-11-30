@@ -57,13 +57,19 @@ const isPastCutoffVn = (targetDateStr) => {
 
 export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExpired }) {
   const activeSession = kioskSession || session;
+  const sessionActor = String(activeSession?.actor_name || '').trim();
+  // Tổ trưởng chọn đúng tên mình khi nhập PIN → mặc định tổ của chính người đó, tránh ghi đè nhầm tổ khác
+  const ownTeam = useMemo(
+    () => DEFAULT_TEAM_LEADERS.find((t) => t.label === sessionActor) || null,
+    [sessionActor]
+  );
 
   const [targetDate, setTargetDate] = useState(getTomorrowVnDate);
-  const [selectedTeamCode, setSelectedTeamCode] = useState(DEFAULT_TEAM_LEADERS[0].code);
-  const [customTeamName, setCustomTeamName] = useState('');
-  const [actorName, setActorName] = useState(
-    activeSession?.actor_name || DEFAULT_TEAM_LEADERS[0].label
+  const [selectedTeamCode, setSelectedTeamCode] = useState(
+    () => ownTeam?.code || DEFAULT_TEAM_LEADERS[0].code
   );
+  const [customTeamName, setCustomTeamName] = useState('');
+  const actorName = sessionActor || ownTeam?.label || DEFAULT_TEAM_LEADERS[0].label;
   const [lunchCount, setLunchCount] = useState('');
   const [dinnerCount, setDinnerCount] = useState('');
   const [notes, setNotes] = useState('');
@@ -81,7 +87,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
   const [feedback, setFeedback] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  const isSupervisor = Boolean(activeSession?.is_supervisor);
+  const isSupervisor = Boolean(activeSession?.is_supervisor || activeSession?.is_master);
   const pastCutoff = useMemo(() => isPastCutoffVn(targetDate), [targetDate]);
   const anyRowLocked = useMemo(
     () => (ordersData.items || []).some((item) => item.status === 'LOCKED'),
@@ -170,6 +176,13 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
       return;
     }
 
+    if (!isSupervisor && (!ownTeam || ownTeam.code !== activeTeam.code)) {
+      const question = ownTeam
+        ? `Bạn đăng nhập là "${actorName}" nhưng đang báo cơm cho "${activeTeam.label}".\n\nXác nhận BÁO THAY cho tổ này? (Hệ thống ghi nhận người báo là ${actorName})`
+        : `Xác nhận báo cơm cho "${activeTeam.label}"?\nTrưa ${Math.round(parsedLunch)} • Tối ${Math.round(parsedDinner)} suất`;
+      if (!window.confirm(question)) return;
+    }
+
     setSubmitting(true);
     try {
       const { data, error } = await supabase.rpc('fn_kiosk_upsert_team_meal_order', {
@@ -180,7 +193,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
         p_team_name: activeTeam.label,
         p_lunch_count: Math.round(parsedLunch),
         p_dinner_count: Math.round(parsedDinner),
-        p_actor_name: actorName.trim() || activeTeam.label,
+        p_actor_name: actorName,
         p_notes: notes.trim() || null,
         p_device_info: navigator.userAgent || null,
         p_supervisor_override: Boolean(isSupervisor && supervisorOverride),
@@ -199,9 +212,14 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
         return;
       }
 
+      const hadPrevious =
+        data.previous_lunch_count !== null && data.previous_lunch_count !== undefined;
+      const changedText = hadPrevious
+        ? ` (trước đó: Trưa ${data.previous_lunch_count ?? 0} • Tối ${data.previous_dinner_count ?? 0})`
+        : '';
       setFeedback({
         type: 'success',
-        text: `Đã lưu báo cơm ${activeTeam.label} ngày ${targetDate}: Trưa ${data.lunch_count} suất • Tối ${data.dinner_count} suất.`,
+        text: `Đã lưu báo cơm ${activeTeam.label} ngày ${targetDate}: Trưa ${data.lunch_count} suất • Tối ${data.dinner_count} suất${changedText}. Người báo: ${data.recorded_by || actorName}.`,
       });
       await loadOrders();
     } catch (err) {
@@ -226,7 +244,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
         p_station_code: activeSession.station_code,
         p_session_token: activeSession.session_token,
         p_target_date: targetDate,
-        p_actor_name: actorName.trim() || activeSession.actor_name || 'Quản lý',
+        p_actor_name: actorName || 'Quản lý',
       });
       if (error) throw error;
       if (!data?.success) {
@@ -380,17 +398,13 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
             </label>
             <select
               value={selectedTeamCode}
-              onChange={(e) => {
-                const code = e.target.value;
-                setSelectedTeamCode(code);
-                const found = DEFAULT_TEAM_LEADERS.find((t) => t.code === code);
-                if (found) setActorName(found.label);
-              }}
+              onChange={(e) => setSelectedTeamCode(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
             >
               {DEFAULT_TEAM_LEADERS.map((t) => (
                 <option key={t.code} value={t.code}>
                   {t.label}
+                  {ownTeam?.code === t.code ? ' (tổ của bạn)' : ''}
                 </option>
               ))}
               <option value="OTHER">+ Tổ phát sinh khác...</option>
@@ -413,15 +427,20 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
           ) : (
             <div>
               <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                Người báo
+                Người báo (theo phiên PIN)
               </label>
               <input
                 type="text"
                 value={actorName}
-                onChange={(e) => setActorName(e.target.value)}
-                placeholder="Tên người thao tác"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                readOnly
+                title="Người báo được ghi theo phiên đăng nhập PIN, không sửa tay"
+                className="w-full px-3 py-2 border border-slate-200 bg-slate-50 rounded-lg text-sm text-slate-700"
               />
+              {ownTeam && activeTeam.code !== ownTeam.code && selectedTeamCode !== 'OTHER' && (
+                <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                  Đang báo THAY cho {activeTeam.label}
+                </p>
+              )}
             </div>
           )}
 
@@ -479,7 +498,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
               checked={supervisorOverride}
               onChange={(e) => setSupervisorOverride(e.target.checked)}
             />
-            Quyền Giám sát ({activeSession?.supervisor_role || 'Quản lý/Kế toán'}): Cho phép lưu điều chỉnh sau 16:00 / sau chốt sổ
+            Quyền Giám sát ({activeSession?.supervisor_role || activeSession?.master_role || 'Quản lý/Kế toán'}): Cho phép lưu điều chỉnh sau 16:00 / sau chốt sổ
           </label>
         )}
 

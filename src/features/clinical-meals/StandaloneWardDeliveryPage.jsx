@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { Cloud, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import MobileWardDeliveryView from './MobileWardDeliveryView';
 
 export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
@@ -13,7 +14,7 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
     if (syncing) return;
     setSyncing(true);
     try {
-      const { data: orders, error: fetchErr } = await supabase
+      const { data: orders, error: fetchErr } = await createKioskDb(kioskSession)
         .from('hnm_therapeutic_orders')
         .select(
           'id, order_date, meal_session, department, patient_name, room_bed, hospital_diet_code, diet_code, quantity, status, notes'

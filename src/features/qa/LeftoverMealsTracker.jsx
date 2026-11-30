@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminRole, normalizeRole, ROLES } from '../../lib/roles';
 
@@ -145,6 +146,11 @@ export default function LeftoverMealsTracker({ kioskSession = null }) {
 }
 
 function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApprove }) {
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
   const [fromDate, setFromDate] = useState(() => daysAgoIso(6));
   const [toDate, setToDate] = useState(() => todayIso());
   const [streamFilter, setStreamFilter] = useState('ALL');
@@ -160,7 +166,7 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
   const fetchRecords = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('hnm_leftover_meals')
         .select('*')
         .gte('report_date', fromDate)
@@ -175,7 +181,7 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate]);
+  }, [fromDate, toDate, db]);
 
   useEffect(() => {
     fetchRecords();

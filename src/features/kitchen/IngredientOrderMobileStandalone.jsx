@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 
 const DEPARTMENT_OPTIONS = [
@@ -587,6 +588,13 @@ export default function IngredientOrderMobileStandalone({
 }) {
   const sessionExpiredCallback = onSessionExpired || onSessionInvalid || null;
   const sessionExpiredFiredRef = useRef(false);
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
+  // Mã chống trùng phiếu: giữ nguyên khi bấm gửi lại do mạng lỗi, chỉ đổi sau khi gửi thành công
+  const submitRequestIdRef = useRef(crypto.randomUUID());
 
   const triggerSessionExpired = useCallback(
     (reasonMessage) => {
@@ -693,7 +701,7 @@ export default function IngredientOrderMobileStandalone({
     let active = true;
     (async () => {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('hnm_ingredients')
           .select(
             'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
@@ -723,7 +731,7 @@ export default function IngredientOrderMobileStandalone({
     return () => {
       active = false;
     };
-  }, [triggerSessionExpired]);
+  }, [triggerSessionExpired, db]);
 
   const currentDept = useMemo(
     () => DEPARTMENT_OPTIONS.find((d) => d.code === deptCode) || DEPARTMENT_OPTIONS[0],
@@ -756,7 +764,7 @@ export default function IngredientOrderMobileStandalone({
   const fetchRequisitions = useCallback(async () => {
     setLoadingList(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('hnm_ingredient_requisitions')
         .select('*')
         .eq('usage_date', usageDate)
@@ -780,7 +788,7 @@ export default function IngredientOrderMobileStandalone({
           filters.push(`id.in.(${linkedIssueIds.join(',')})`);
         }
 
-        const { data: issueRows, error: issueErr } = await supabase
+        const { data: issueRows, error: issueErr } = await db
           .from('hnm_stock_issues')
           .select('id, export_code, export_date, requisition_id, dept_code, confirmed_by_dept, confirmed_at, notes')
           .or(filters.join(','));
@@ -812,7 +820,7 @@ export default function IngredientOrderMobileStandalone({
     } finally {
       setLoadingList(false);
     }
-  }, [usageDate, triggerSessionExpired]);
+  }, [usageDate, triggerSessionExpired, db]);
 
   useEffect(() => {
     fetchRequisitions();
@@ -860,14 +868,18 @@ export default function IngredientOrderMobileStandalone({
       )
       .subscribe();
 
+    // Trạm Kiosk (anon) không nhận được realtime sau khi khóa RLS → tải lại định kỳ
+    const pollTimer = db.isKiosk ? window.setInterval(() => fetchRequisitions(), 30000) : null;
+
     return () => {
+      if (pollTimer) window.clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
-  }, [usageDate, deptCode, fetchRequisitions]);
+  }, [usageDate, deptCode, fetchRequisitions, db]);
 
   const fetchDeptHistory = useCallback(async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('hnm_ingredient_requisitions')
         .select('id, usage_date, created_at, menu_summary, items')
         .eq('dept_code', deptCode)
@@ -881,7 +893,7 @@ export default function IngredientOrderMobileStandalone({
       }
       setDeptHistoryRequisitions([]);
     }
-  }, [deptCode, triggerSessionExpired]);
+  }, [deptCode, triggerSessionExpired, db]);
 
   useEffect(() => {
     fetchDeptHistory();
@@ -1103,7 +1115,7 @@ export default function IngredientOrderMobileStandalone({
     setRefreshingReqId(req.id);
     try {
       let activeCatalogMap = catalogMap;
-      const { data: catalogRows, error: catalogErr } = await supabase
+      const { data: catalogRows, error: catalogErr } = await db
         .from('hnm_ingredients')
         .select(
           'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
@@ -1125,7 +1137,7 @@ export default function IngredientOrderMobileStandalone({
       }
 
       const nextItems = enrichItemsWithCatalog(req.items, activeCatalogMap, 'Chưa phân NCC');
-      const { error } = await supabase
+      const { error } = await db
         .from('hnm_ingredient_requisitions')
         .update({ items: nextItems })
         .eq('id', req.id);
@@ -1254,7 +1266,7 @@ export default function IngredientOrderMobileStandalone({
     try {
       let enrichedItems = [...selectedItemsPreview];
       try {
-        const { data: catalogRows } = await supabase
+        const { data: catalogRows } = await db
           .from('hnm_ingredients')
           .select(
             'ingredient_id, item_name, unit, stock_quantity, min_stock_level, standard_price, supplier_name, is_active'
@@ -1295,6 +1307,7 @@ export default function IngredientOrderMobileStandalone({
         status: 'SUBMITTED',
         fulfillment_status: 'SUBMITTED',
         general_notes: generalNotes.trim(),
+        client_request_id: submitRequestIdRef.current,
       };
 
       let insertedRow = null;
@@ -1314,6 +1327,10 @@ export default function IngredientOrderMobileStandalone({
           .single();
         if (directErr) throw directErr;
         insertedRow = directRow;
+      }
+      submitRequestIdRef.current = crypto.randomUUID();
+      if (insertedRow?.replayed) {
+        toast.info('Phiếu này đã được gửi trước đó — hệ thống không tạo phiếu trùng.');
       }
 
       const updatedList = [insertedRow, ...requisitions];

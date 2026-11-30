@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import {
   HOSPITAL_DEPARTMENTS,
   CLINICAL_MEAL_SESSIONS,
@@ -24,8 +25,14 @@ export default function ThreePartySwapAlertBridge({
   mode = 'QA_MANAGER', // 'QA_MANAGER' | 'KITCHEN_MOBILE' | 'WARD_DELIVERY'
   actorLabel = '',
   onDataChanged,
+  kioskSession = null,
 }) {
   const effectiveDate = selectedDate || new Date().toISOString().slice(0, 10);
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -80,7 +87,7 @@ export default function ThreePartySwapAlertBridge({
   const loadDayChanges = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('hnm_meal_adjustments')
         .select('*')
         .eq('adjustment_date', effectiveDate)
@@ -96,7 +103,7 @@ export default function ThreePartySwapAlertBridge({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [effectiveDate, mode]);
+  }, [effectiveDate, mode, db]);
 
   useEffect(() => {
     userToggledRef.current = false;
@@ -109,10 +116,12 @@ export default function ThreePartySwapAlertBridge({
         () => loadDayChanges(true)
       )
       .subscribe();
+    const pollTimer = db.isKiosk ? window.setInterval(() => loadDayChanges(true), 20000) : null;
     return () => {
+      if (pollTimer) window.clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
-  }, [effectiveDate, loadDayChanges]);
+  }, [effectiveDate, loadDayChanges, db]);
 
   const handleToggleCollapse = () => {
     userToggledRef.current = true;
@@ -210,7 +219,7 @@ export default function ThreePartySwapAlertBridge({
         reason: reasonText,
       };
 
-      const { error } = await supabase.from('hnm_meal_adjustments').insert([payload]);
+      const { error } = await db.from('hnm_meal_adjustments').insert([payload]);
       if (error) throw error;
 
       toast.success('Đã phát cảnh báo Đổi món / Biến động tới Bếp Bệnh lý & Giao nhận!');

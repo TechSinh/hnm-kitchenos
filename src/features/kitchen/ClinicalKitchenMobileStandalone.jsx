@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import {
   CLINICAL_MEAL_SESSIONS,
   DIET_PATHOLOGY_GROUPS,
@@ -217,19 +218,24 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
   const kioskActor = String(kioskSession?.actor_name || '').trim();
   const isKioskMode = Boolean(kioskActor);
   const staffCode = isKioskMode ? kioskActor : currentStaff?.code || '';
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
 
   const fetchKitchenData = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
         const [ordRes, batchRes] = await Promise.all([
-          supabase
+          db
             .from('hnm_therapeutic_orders')
             .select(
               'id, order_date, department, patient_name, room_bed, quantity, status, meal_session, hospital_diet_code, diet_code, production_batch_id, notes'
             )
             .eq('order_date', selectedDate),
-          supabase
+          db
             .from('production_batches')
             .select('batch_id, dish_name, status, target_qty, therapeutic_recipe_id')
             .eq('batch_date', selectedDate),
@@ -244,7 +250,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         if (!silent) setLoading(false);
       }
     },
-    [selectedDate]
+    [selectedDate, db]
   );
 
   useEffect(() => {
@@ -262,10 +268,13 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         () => fetchKitchenData(true)
       )
       .subscribe();
+    // Trạm Kiosk (anon) không nhận realtime sau khi khóa RLS → tải lại định kỳ
+    const pollTimer = db.isKiosk ? window.setInterval(() => fetchKitchenData(true), 20000) : null;
     return () => {
+      if (pollTimer) window.clearInterval(pollTimer);
       supabase.removeChannel(ch);
     };
-  }, [selectedDate, fetchKitchenData]);
+  }, [selectedDate, fetchKitchenData, db]);
 
   useEffect(() => {
     if (isKioskMode || !currentStaff?.code || !currentStaff?.sessionToken) return;
@@ -698,33 +707,28 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
 
     setBusyKey(card.key);
     try {
-      const { error } = await supabase.rpc('fn_mobile_set_therapeutic_order_status', {
-        p_order_ids: orderIds,
-        p_target_status: targetStatus,
-      });
-      if (error) throw error;
+      if (isKioskMode && kioskSession?.station_code && kioskSession?.session_token) {
+        // RPC trạm tự kiểm quyền module và ghi nhật ký bất biến (người thao tác lấy từ phiên PIN)
+        const { error } = await supabase.rpc('fn_kiosk_set_therapeutic_order_status', {
+          p_station_code: kioskSession.station_code,
+          p_session_token: kioskSession.session_token,
+          p_order_ids: orderIds,
+          p_target_status: targetStatus,
+          p_reference_code: `${card.baseCode} (${card.sessionLabel})`,
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.rpc('fn_mobile_set_therapeutic_order_status', {
+          p_order_ids: orderIds,
+          p_target_status: targetStatus,
+        });
+        if (error) throw error;
+      }
 
       const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       const stampNote = `[BẾP ${staffCode} ${nowTime} → ${STAGE_META[targetStatus].label}]`;
       writeActionLog(card.key, stampNote);
       setLocalNotes((prev) => ({ ...prev, [card.key]: stampNote }));
-
-      // Ghi nhận thêm vào nhật ký bất biến của Kiosk nếu đang chạy qua trạm PIN
-      if (isKioskMode && kioskSession?.station_code && kioskSession?.session_token) {
-        supabase
-          .rpc('fn_station_submit_action', {
-            p_station_code: kioskSession.station_code,
-            p_session_token: kioskSession.session_token,
-            p_actor_name: kioskActor,
-            p_action_type: `DIET_${targetStatus}`,
-            p_reference_code: `${card.baseCode} (${card.sessionLabel})`,
-            p_payload: {
-              portions: card.totalMeals,
-              stage: STAGE_META[targetStatus].label,
-            },
-          })
-          .catch(() => {});
-      }
 
       toast.success(
         `Đã cập nhật ${card.baseCode} (${card.sessionLabel}) → ${STAGE_META[targetStatus].label} [${staffCode}]`
@@ -1016,6 +1020,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
           selectedDate={selectedDate}
           defaultSession={selectedSession}
           mode="KITCHEN_MOBILE"
+          kioskSession={kioskSession}
           actorLabel={staffCode ? `Bếp B1 (${staffCode})` : 'Bếp B1'}
           onDataChanged={() => fetchKitchenData(true)}
         />

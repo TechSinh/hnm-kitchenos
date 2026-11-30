@@ -1,13 +1,17 @@
 {
-  "syncedAtVn": "10:46:25 30/11/2026",
-  "syncedAtIso": "2026-11-30T03:46:25.768Z",
+  "syncedAtVn": "18:55:46 30/11/2026",
+  "syncedAtIso": "2026-11-30T11:55:46.836Z",
   "bundleFile": "HNM_KitchenOS_Sync_2026_11_30.md",
   "branch": "main",
-  "lastCommit": "0f76b2ea | 2026-11-30 10:46:25 +0700 | feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub",
-  "totalTrackedFiles": 583,
+  "lastCommit": "2a23b4e0 | 2026-11-30 18:55:46 +0700 | fix(scanner): auto-start camera and support image scan fallback",
+  "totalTrackedFiles": 591,
   "gitStatusLines": [
-    "M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md",
+    "M .gitignore",
+    " M README.md",
+    " M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md",
     " M notebook-sync-out/latest-sync-manifest.json",
-    " M src/features/mobile/StationKiosk.jsx"
+    "?? scripts/production-readonly-check.mjs",
+    "?? scripts/production-readonly-check.test.mjs",
+    "?? supabase/migrations/20261130180000_team_meal_orders.sql"
   ]
 }

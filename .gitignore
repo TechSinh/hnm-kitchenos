@@ -46,3 +46,5 @@ _audit_summary.txt
 _duplicate_report.txt
 _duplicates_trash/
 _cleanup_audit.txt
+.vercel
+.env*

@@ -333,6 +333,73 @@ alter table public.hnm_documents_repository add column if not exists file_url te
 alter table public.hnm_documents_repository add column if not exists content_json jsonb;
 alter table public.hnm_documents_repository add column if not exists created_at timestamp with time zone;
 
+create table if not exists public.hnm_handover_slips (
+  id uuid not null,
+  handover_date date not null,
+  department_name text not null,
+  meal_session text not null,
+  floor_label text,
+  total_reported integer not null,
+  total_delivered integer not null,
+  actual_time text,
+  delivery_temp text,
+  delivered_by text,
+  received_by text,
+  status text,
+  created_at timestamp with time zone,
+  signature_data text,
+  slip_code text,
+  ward_code text,
+  meal_period text,
+  delivery_date date,
+  nurse_name text,
+  signature_url text,
+  signature_hash text,
+  device_token text,
+  total_portions integer,
+  overdue_reason text,
+  confirmed_at timestamp with time zone,
+  courier_id uuid,
+  updated_at timestamp with time zone,
+  delivery_temp_c numeric(5,2),
+  is_verified boolean,
+  verified_at timestamp with time zone,
+  notes text,
+  PRIMARY KEY (id),
+  UNIQUE (handover_date, department_name, meal_session)
+);
+alter table public.hnm_handover_slips add column if not exists id uuid;
+alter table public.hnm_handover_slips add column if not exists handover_date date;
+alter table public.hnm_handover_slips add column if not exists department_name text;
+alter table public.hnm_handover_slips add column if not exists meal_session text;
+alter table public.hnm_handover_slips add column if not exists floor_label text;
+alter table public.hnm_handover_slips add column if not exists total_reported integer;
+alter table public.hnm_handover_slips add column if not exists total_delivered integer;
+alter table public.hnm_handover_slips add column if not exists actual_time text;
+alter table public.hnm_handover_slips add column if not exists delivery_temp text;
+alter table public.hnm_handover_slips add column if not exists delivered_by text;
+alter table public.hnm_handover_slips add column if not exists received_by text;
+alter table public.hnm_handover_slips add column if not exists status text;
+alter table public.hnm_handover_slips add column if not exists created_at timestamp with time zone;
+alter table public.hnm_handover_slips add column if not exists signature_data text;
+alter table public.hnm_handover_slips add column if not exists slip_code text;
+alter table public.hnm_handover_slips add column if not exists ward_code text;
+alter table public.hnm_handover_slips add column if not exists meal_period text;
+alter table public.hnm_handover_slips add column if not exists delivery_date date;
+alter table public.hnm_handover_slips add column if not exists nurse_name text;
+alter table public.hnm_handover_slips add column if not exists signature_url text;
+alter table public.hnm_handover_slips add column if not exists signature_hash text;
+alter table public.hnm_handover_slips add column if not exists device_token text;
+alter table public.hnm_handover_slips add column if not exists total_portions integer;
+alter table public.hnm_handover_slips add column if not exists overdue_reason text;
+alter table public.hnm_handover_slips add column if not exists confirmed_at timestamp with time zone;
+alter table public.hnm_handover_slips add column if not exists courier_id uuid;
+alter table public.hnm_handover_slips add column if not exists updated_at timestamp with time zone;
+alter table public.hnm_handover_slips add column if not exists delivery_temp_c numeric(5,2);
+alter table public.hnm_handover_slips add column if not exists is_verified boolean;
+alter table public.hnm_handover_slips add column if not exists verified_at timestamp with time zone;
+alter table public.hnm_handover_slips add column if not exists notes text;
+
 create table if not exists public.hnm_hospital_invoices (
   id uuid not null,
   invoice_number text not null,
@@ -576,6 +643,82 @@ alter table public.hnm_leftover_meals add column if not exists sub_reason text;
 alter table public.hnm_leftover_meals add column if not exists drive_file_url text;
 alter table public.hnm_leftover_meals add column if not exists drive_file_path text;
 
+create table if not exists public.hnm_meal_adjustments (
+  id uuid not null,
+  adjustment_date date not null,
+  department_name character varying(100) not null,
+  meal_type character varying(50) not null,
+  quantity integer not null,
+  reason text,
+  created_at timestamp with time zone,
+  created_by uuid,
+  PRIMARY KEY (id)
+);
+alter table public.hnm_meal_adjustments add column if not exists id uuid;
+alter table public.hnm_meal_adjustments add column if not exists adjustment_date date;
+alter table public.hnm_meal_adjustments add column if not exists department_name character varying(100);
+alter table public.hnm_meal_adjustments add column if not exists meal_type character varying(50);
+alter table public.hnm_meal_adjustments add column if not exists quantity integer;
+alter table public.hnm_meal_adjustments add column if not exists reason text;
+alter table public.hnm_meal_adjustments add column if not exists created_at timestamp with time zone;
+alter table public.hnm_meal_adjustments add column if not exists created_by uuid;
+
+create table if not exists public.hnm_meal_samples (
+  id uuid not null,
+  report_date date not null,
+  meal_session text not null,
+  meal_type_label text not null,
+  dish_details text not null,
+  rice_gram numeric(10,1) not null,
+  main_dish_gram numeric(10,1) not null,
+  vegetable_gram numeric(10,1) not null,
+  soup_gram numeric(10,1) not null,
+  total_gram numeric(10,1) generated always as ((((COALESCE(rice_gram, (0)::numeric) + COALESCE(main_dish_gram, (0)::numeric)) + COALESCE(vegetable_gram, (0)::numeric)) + COALESCE(soup_gram, (0)::numeric))) stored,
+  evidence_url text not null,
+  extra_evidence_urls jsonb not null,
+  drive_personal_synced boolean not null,
+  drive_company_synced boolean not null,
+  stage_status text not null,
+  chef_name text not null,
+  chef_notes text,
+  chef_submitted_at timestamp with time zone not null,
+  cskh_name text,
+  cskh_notes text,
+  cskh_verified_at timestamp with time zone,
+  accounting_name text,
+  accounting_notes text,
+  accounting_locked_at timestamp with time zone,
+  created_at timestamp with time zone not null,
+  updated_at timestamp with time zone not null,
+  PRIMARY KEY (id)
+);
+alter table public.hnm_meal_samples add column if not exists id uuid;
+alter table public.hnm_meal_samples add column if not exists report_date date;
+alter table public.hnm_meal_samples add column if not exists meal_session text;
+alter table public.hnm_meal_samples add column if not exists meal_type_label text;
+alter table public.hnm_meal_samples add column if not exists dish_details text;
+alter table public.hnm_meal_samples add column if not exists rice_gram numeric(10,1);
+alter table public.hnm_meal_samples add column if not exists main_dish_gram numeric(10,1);
+alter table public.hnm_meal_samples add column if not exists vegetable_gram numeric(10,1);
+alter table public.hnm_meal_samples add column if not exists soup_gram numeric(10,1);
+alter table public.hnm_meal_samples add column if not exists total_gram numeric(10,1) generated always as ((((COALESCE(rice_gram, (0)::numeric) + COALESCE(main_dish_gram, (0)::numeric)) + COALESCE(vegetable_gram, (0)::numeric)) + COALESCE(soup_gram, (0)::numeric))) stored;
+alter table public.hnm_meal_samples add column if not exists evidence_url text;
+alter table public.hnm_meal_samples add column if not exists extra_evidence_urls jsonb;
+alter table public.hnm_meal_samples add column if not exists drive_personal_synced boolean;
+alter table public.hnm_meal_samples add column if not exists drive_company_synced boolean;
+alter table public.hnm_meal_samples add column if not exists stage_status text;
+alter table public.hnm_meal_samples add column if not exists chef_name text;
+alter table public.hnm_meal_samples add column if not exists chef_notes text;
+alter table public.hnm_meal_samples add column if not exists chef_submitted_at timestamp with time zone;
+alter table public.hnm_meal_samples add column if not exists cskh_name text;
+alter table public.hnm_meal_samples add column if not exists cskh_notes text;
+alter table public.hnm_meal_samples add column if not exists cskh_verified_at timestamp with time zone;
+alter table public.hnm_meal_samples add column if not exists accounting_name text;
+alter table public.hnm_meal_samples add column if not exists accounting_notes text;
+alter table public.hnm_meal_samples add column if not exists accounting_locked_at timestamp with time zone;
+alter table public.hnm_meal_samples add column if not exists created_at timestamp with time zone;
+alter table public.hnm_meal_samples add column if not exists updated_at timestamp with time zone;
+
 create table if not exists public.hnm_menu_items (
   id uuid not null,
   category text not null,
@@ -798,6 +941,46 @@ alter table public.hnm_salary_scales add column if not exists insurance_rate num
 alter table public.hnm_salary_scales add column if not exists updated_at timestamp with time zone;
 alter table public.hnm_salary_scales add column if not exists created_at timestamp with time zone;
 
+create table if not exists public.hnm_station_audit_logs (
+  id uuid not null,
+  station_code text not null,
+  actor_name text not null,
+  action_type text not null,
+  reference_code text,
+  payload jsonb not null,
+  device_info text,
+  created_at timestamp with time zone not null,
+  PRIMARY KEY (id)
+);
+alter table public.hnm_station_audit_logs add column if not exists id uuid;
+alter table public.hnm_station_audit_logs add column if not exists station_code text;
+alter table public.hnm_station_audit_logs add column if not exists actor_name text;
+alter table public.hnm_station_audit_logs add column if not exists action_type text;
+alter table public.hnm_station_audit_logs add column if not exists reference_code text;
+alter table public.hnm_station_audit_logs add column if not exists payload jsonb;
+alter table public.hnm_station_audit_logs add column if not exists device_info text;
+alter table public.hnm_station_audit_logs add column if not exists created_at timestamp with time zone;
+
+create table if not exists public.hnm_stock_issue_items (
+  id uuid not null,
+  issue_id uuid not null,
+  ingredient_id character varying(100) not null,
+  batch_id uuid not null,
+  quantity numeric(18,3) not null,
+  unit_cost numeric(18,2) not null,
+  total_cost numeric(18,2) not null,
+  created_at timestamp with time zone,
+  PRIMARY KEY (id)
+);
+alter table public.hnm_stock_issue_items add column if not exists id uuid;
+alter table public.hnm_stock_issue_items add column if not exists issue_id uuid;
+alter table public.hnm_stock_issue_items add column if not exists ingredient_id character varying(100);
+alter table public.hnm_stock_issue_items add column if not exists batch_id uuid;
+alter table public.hnm_stock_issue_items add column if not exists quantity numeric(18,3);
+alter table public.hnm_stock_issue_items add column if not exists unit_cost numeric(18,2);
+alter table public.hnm_stock_issue_items add column if not exists total_cost numeric(18,2);
+alter table public.hnm_stock_issue_items add column if not exists created_at timestamp with time zone;
+
 create table if not exists public.hnm_stock_issues (
   id uuid not null,
   export_code character varying(50) not null,
@@ -953,6 +1136,48 @@ alter table public.hnm_supplier_payments add column if not exists amount numeric
 alter table public.hnm_supplier_payments add column if not exists payment_date date;
 alter table public.hnm_supplier_payments add column if not exists notes text;
 alter table public.hnm_supplier_payments add column if not exists created_at timestamp with time zone;
+
+create table if not exists public.hnm_surveys (
+  id uuid not null,
+  created_at timestamp with time zone not null,
+  customer_name character varying(255),
+  customer_phone character varying(50),
+  food_rating integer,
+  service_rating integer,
+  hygiene_rating integer,
+  comments text,
+  status character varying(50),
+  cleanliness integer,
+  food_quality integer,
+  service_attitude integer,
+  room_number character varying(50),
+  patient_name character varying(255),
+  created_by uuid,
+  feedback text,
+  channel character varying(50),
+  room_bed character varying(50),
+  meal_quality integer,
+  PRIMARY KEY (id)
+);
+alter table public.hnm_surveys add column if not exists id uuid;
+alter table public.hnm_surveys add column if not exists created_at timestamp with time zone;
+alter table public.hnm_surveys add column if not exists customer_name character varying(255);
+alter table public.hnm_surveys add column if not exists customer_phone character varying(50);
+alter table public.hnm_surveys add column if not exists food_rating integer;
+alter table public.hnm_surveys add column if not exists service_rating integer;
+alter table public.hnm_surveys add column if not exists hygiene_rating integer;
+alter table public.hnm_surveys add column if not exists comments text;
+alter table public.hnm_surveys add column if not exists status character varying(50);
+alter table public.hnm_surveys add column if not exists cleanliness integer;
+alter table public.hnm_surveys add column if not exists food_quality integer;
+alter table public.hnm_surveys add column if not exists service_attitude integer;
+alter table public.hnm_surveys add column if not exists room_number character varying(50);
+alter table public.hnm_surveys add column if not exists patient_name character varying(255);
+alter table public.hnm_surveys add column if not exists created_by uuid;
+alter table public.hnm_surveys add column if not exists feedback text;
+alter table public.hnm_surveys add column if not exists channel character varying(50);
+alter table public.hnm_surveys add column if not exists room_bed character varying(50);
+alter table public.hnm_surveys add column if not exists meal_quality integer;
 
 create table if not exists public.hnm_therapeutic_orders (
   id uuid not null,

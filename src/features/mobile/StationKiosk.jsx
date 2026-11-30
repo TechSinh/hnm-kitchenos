@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   Smartphone,
   Lock,
@@ -32,6 +32,7 @@ import {
   PackagePlus,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { createKioskDb } from '../../lib/kioskDb';
 import { toast } from 'sonner';
 import { buildReadFefoStockStatus } from '../agent/readFefoStockStatus';
 
@@ -46,28 +47,21 @@ const IngredientOrderMobileStandalone = lazy(() =>
 );
 const TeamMealOrderKiosk = lazy(() => import('./TeamMealOrderKiosk'));
 
+const TEAM_LEAD_STAFF = [
+  'Tổ trưởng Bếp To',
+  'Tổ trưởng Bếp Phụ',
+  'Tổ trưởng Tổ Phở',
+  'Tổ trưởng Tổ Bún',
+  'Tổ trưởng Tổ Cháo',
+  'Tổ trưởng Tổ Chay',
+  'Tổ trưởng Quầy Nước',
+  'Tổ trưởng Bếp Bệnh lý',
+];
+
 const STATION_STAFF_DIRECTORY = {
   MGT_DOI_SOAT_THUC_AN_THUA: ['Kế toán Ca 1', 'Tổ Quản Lý Ca 1', 'Tổ Quản Lý Ca 2'],
-  OP_BAO_COM_TO_TRUONG: [
-    'Tổ trưởng Bếp To',
-    'Tổ trưởng Bếp Phụ',
-    'Tổ trưởng Tổ Phở',
-    'Tổ trưởng Tổ Bún',
-    'Tổ trưởng Tổ Cháo',
-    'Tổ trưởng Tổ Chay',
-    'Tổ trưởng Quầy Nước',
-    'Tổ trưởng Bếp Bệnh lý',
-  ],
-  OP_DAT_HANG_NVL: [
-    'Tổ trưởng Bếp To',
-    'Tổ trưởng Bếp Phụ',
-    'Tổ trưởng Tổ Phở',
-    'Tổ trưởng Tổ Bún',
-    'Tổ trưởng Tổ Cháo',
-    'Tổ trưởng Tổ Chay',
-    'Tổ trưởng Quầy Nước',
-    'Tổ trưởng Bếp Bệnh lý',
-  ],
+  OP_BAO_COM_TO_TRUONG: TEAM_LEAD_STAFF,
+  OP_DAT_HANG_NVL: TEAM_LEAD_STAFF,
   OP_THU_KHO: ['Thủ kho Ca 1', 'Thủ kho Ca 2', 'Nhân viên Kho'],
   OP_TRAM_CAN_QA: ['QA Trạm cân Ca 1', 'QA Trạm cân Ca 2'],
   OP_SUAT_AN_MAU: ['Nhân viên QA Mẫu Ca 1', 'Nhân viên QA Mẫu Ca 2'],
@@ -80,7 +74,7 @@ const MANAGEMENT_STATIONS = [
     cardKey: 'MGT_DOI_SOAT_THUC_AN_THUA',
     code: 'DOI_SOAT_THUC_AN_THUA',
     label: 'Kế toán / TQL • Điều phối & Kiểm soát',
-    desc: 'Dùng PIN cá nhân duyệt phiếu cân, xem tổng hợp đặt hàng & kiểm soát 6 phân hệ',
+    desc: 'Dùng PIN kiểm soát duyệt phiếu cân, xem tổng hợp đặt hàng & kiểm soát 6 phân hệ',
     badge: 'QUẢN LÝ & TQL',
     icon: Crown,
     color: 'bg-amber-500 text-slate-950',
@@ -153,6 +147,14 @@ const OPERATION_STATIONS = [
     idleTimeoutMs: 20 * 60 * 1000,
   },
 ];
+
+const TEAM_LEAD_STATION_CODES = new Set(['BAO_COM_TO_TRUONG', 'DAT_HANG_NVL']);
+const TEAM_LEAD_STATIONS = OPERATION_STATIONS.filter((st) =>
+  TEAM_LEAD_STATION_CODES.has(st.code)
+);
+const OTHER_OPERATION_STATIONS = OPERATION_STATIONS.filter(
+  (st) => !TEAM_LEAD_STATION_CODES.has(st.code)
+);
 
 const ALL_STATIONS = [...MANAGEMENT_STATIONS, ...OPERATION_STATIONS];
 
@@ -317,6 +319,14 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
   });
   const [aiLoading, setAiLoading] = useState(false);
   const [aiReport, setAiReport] = useState(null);
+  // Khóa chống trùng giữ nguyên qua các lần bấm lại khi mạng chập chờn; chỉ đổi khi nhập thành công
+  const receiveKeyRef = useRef(crypto.randomUUID());
+  const submittingReceiveRef = useRef(false);
+  const db = useMemo(
+    () => createKioskDb(kioskSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kioskSession?.station_code, kioskSession?.session_token]
+  );
 
   const loadWarehouseData = useCallback(async () => {
     setLoading(true);
@@ -472,7 +482,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
 
       setLoadingIssueId(issueId);
       try {
-        const { data: lines, error } = await supabase
+        const { data: lines, error } = await db
           .from('hnm_stock_issue_items')
           .select('id, ingredient_id, batch_id, quantity')
           .eq('issue_id', issueId);
@@ -491,7 +501,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
         setLoadingIssueId(null);
       }
     },
-    [expandedIssueId, issueItemsCache, ingredientMap, batchMap]
+    [expandedIssueId, issueItemsCache, ingredientMap, batchMap, db]
   );
 
   const handleScanSuccess = useCallback(
@@ -559,20 +569,33 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
       return;
     }
 
+    if (!kioskSession?.station_code || !kioskSession?.session_token) {
+      toast.error('Thiếu phiên trạm hợp lệ để nhập kho. Vui lòng nhập lại mã PIN.');
+      return;
+    }
+    if (submittingReceiveRef.current) return;
+    submittingReceiveRef.current = true;
+
     setSubmittingReceive(true);
     try {
-      const { error } = await supabase.rpc('fn_receive_ingredient_batch_v2', {
-        p_idempotency_key: crypto.randomUUID(),
+      const { data, error } = await supabase.rpc('fn_kiosk_warehouse_receive_batch', {
+        p_station_code: kioskSession.station_code,
+        p_session_token: kioskSession.session_token,
+        p_idempotency_key: receiveKeyRef.current,
         p_ingredient_id: receiveForm.ingredientId,
         p_batch_code: receiveForm.batchCode.trim() || null,
         p_quantity: qty,
         p_expiry_date: receiveForm.expiryDate,
         p_unit_cost: Number.isFinite(cost) && cost >= 0 ? cost : 0,
-        p_received_at: new Date().toISOString(),
       });
       if (error) throw error;
 
-      toast.success('Đã nhập nhanh lô hàng vào kho!');
+      receiveKeyRef.current = crypto.randomUUID();
+      toast.success(
+        data?.replayed
+          ? 'Lô hàng này đã được ghi nhận trước đó (không nhập trùng).'
+          : 'Đã nhập nhanh lô hàng vào kho!'
+      );
       setReceiveForm({
         ingredientId: '',
         batchCode: '',
@@ -582,8 +605,14 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
       });
       await loadWarehouseData();
     } catch (err) {
-      toast.error(`Lỗi nhập kho: ${err?.message || 'Không xác định'}`);
+      const msg = err?.message || 'Không xác định';
+      if (typeof onSessionExpired === 'function' && isSessionExpiredError(msg)) {
+        onSessionExpired(msg, kioskSession);
+      } else {
+        toast.error(`Lỗi nhập kho: ${msg}. Có thể bấm lại an toàn — hệ thống không nhập trùng.`);
+      }
     } finally {
+      submittingReceiveRef.current = false;
       setSubmittingReceive(false);
     }
   };
@@ -1259,6 +1288,20 @@ export default function StationKiosk() {
 
   const handleLockStation = useCallback((notify = true, reasonMessage = 'Đã khóa trạm làm việc') => {
     try {
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved?.station_code && saved?.session_token) {
+        // Thu hồi phiên tại server để token bị lộ trên máy dùng chung không còn dùng được
+        supabase
+          .rpc('fn_station_logout', {
+            p_station_code: saved.station_code,
+            p_session_token: saved.session_token,
+          })
+          .then(() => {}, () => {});
+      }
+    } catch {
+      // ignore
+    }
+    try {
       sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // ignore
@@ -1377,7 +1420,7 @@ export default function StationKiosk() {
       const isWarehouseAccountant =
         selectedCardKey === 'MGT_DAT_HANG_NVL' || selectedStation === 'KE_TOAN_KHO';
       const isFullSupervisor = selectedStation === 'DOI_SOAT_THUC_AN_THUA';
-      const verifiedActorName = (data.bound_actor_name || cleanActor).trim();
+      const verifiedActorName = (data.actor_name || data.bound_actor_name || cleanActor).trim();
 
       const resolvedModule = isFullSupervisor
         ? 'LEFTOVER_APPROVAL'
@@ -1405,6 +1448,9 @@ export default function StationKiosk() {
         drive_folder_name: data.drive_folder_name || activeStationMeta.label,
         allowed_module: resolvedModule,
         is_supervisor: isFullSupervisor,
+        // Đăng nhập bằng PIN kiểm soát (Kế toán / TQL) tại trạm bất kỳ: server cho phép mở điều chỉnh / chốt sổ
+        is_master: Boolean(data.is_supervisor),
+        master_role: data.supervisor_role || '',
         is_warehouse_accountant: isWarehouseAccountant,
         supervisor_role: isFullSupervisor
           ? data.supervisor_role || 'Kế toán / TQL'
@@ -1491,7 +1537,7 @@ export default function StationKiosk() {
               <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5" /> Khối Kế toán &amp; Tổ Quản lý (TQL)
               </span>
-              <span className="text-[10px] font-bold text-amber-200/90">PIN cá nhân</span>
+              <span className="text-[10px] font-bold text-amber-200/90">PIN kiểm soát</span>
             </div>
 
             {MANAGEMENT_STATIONS.map((st) => {
@@ -1531,7 +1577,40 @@ export default function StationKiosk() {
               Khối Tổ bếp &amp; Trạm vận hành trực tiếp
             </div>
             <div className="space-y-2">
-              {OPERATION_STATIONS.map((st) => {
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-emerald-600 p-2.5 text-white">
+                    <UserCheck className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs sm:text-sm text-white">
+                      Tổ trưởng các tổ
+                    </div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                      Một mục chung, chọn nghiệp vụ cần sử dụng
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {TEAM_LEAD_STATIONS.map((st) => {
+                    const Icon = st.icon;
+                    const actionLabel =
+                      st.code === 'BAO_COM_TO_TRUONG' ? 'Báo cơm tổ trưởng' : 'Đặt hàng NVL';
+                    return (
+                      <button
+                        key={st.cardKey}
+                        type="button"
+                        onClick={() => handleOpenStationModal(st)}
+                        className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-left text-xs font-bold text-slate-100 transition hover:border-emerald-400 active:scale-[0.99]"
+                      >
+                        <Icon className="h-4 w-4 shrink-0 text-emerald-300" />
+                        <span>{actionLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {OTHER_OPERATION_STATIONS.map((st) => {
                 const Icon = st.icon;
                 const active = selectedCardKey === st.cardKey;
                 return (
