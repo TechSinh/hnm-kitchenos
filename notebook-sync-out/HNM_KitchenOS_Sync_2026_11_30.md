@@ -1,10 +1,10 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 18:55:46 30/11/2026
-- **Thời điểm ISO:** 2026-11-30T11:55:46.836Z
+- **Thời điểm đồng bộ (VN):** 23:20:15 30/11/2026
+- **Thời điểm ISO:** 2026-11-30T16:20:15.597Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** 2a23b4e0 | 2026-11-30 18:55:46 +0700 | fix(scanner): auto-start camera and support image scan fallback
-- **Tổng số tệp mã nguồn/tài liệu rà soát:** 591
+- **Commit mới nhất:** b69088b1 | 2026-11-30 23:19:38 +0700 | feat(kiosk): harden station sessions, rpc, gateway, and anon lockdown
+- **Tổng số tệp mã nguồn/tài liệu rà soát:** 598
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
 - Hệ thống HNM KitchenOS triển khai cho Công ty CP TM Hoàng Nhật Minh tại Bệnh viện Bạch Mai Cơ sở 2 – Ninh Bình.
@@ -13,6 +13,7 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- b69088b1 (2026-11-30): feat(kiosk): harden station sessions, rpc, gateway, and anon lockdown
 - 2a23b4e0 (2026-11-30): fix(scanner): auto-start camera and support image scan fallback
 - d1ad823f (2026-11-30): feat(settings): sync StationPinManager with KIOSK stations and modules
 - bb1fec40 (2026-11-30): fix(kiosk): write valid UTF-8 TeamMealOrderKiosk component
@@ -22,17 +23,11 @@
 - bebdf54d (2026-11-30): Harden operations and route supplier payments through RPC
 - 0f76b2ea (2026-11-30): feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
 - 9334bd49 (2026-11-30): chore(kitchenos): purge remaining operational and batch data
-- 416eb79b (2026-11-30): chore(kitchenos): purge therapeutic orders and keep catalogs
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text
-M .gitignore
- M README.md
- M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
+M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
  M notebook-sync-out/latest-sync-manifest.json
-?? scripts/production-readonly-check.mjs
-?? scripts/production-readonly-check.test.mjs
-?? supabase/migrations/20261130180000_team_meal_orders.sql
 ```
 
 ## 4. Danh mục tệp dự án hiện hành
@@ -394,6 +389,8 @@ M .gitignore
 - `src/layouts/MainLayout.tsx`
 - `src/lib/access.ts`
 - `src/lib/idempotency.ts`
+- `src/lib/kioskDb.js`
+- `src/lib/kioskDb.test.js`
 - `src/lib/realtimeRetry.mjs`
 - `src/lib/roles.ts`
 - `src/lib/staffDirectory.ts`
@@ -532,6 +529,10 @@ M .gitignore
 - `supabase/migrations/20261130000008_fix_hnm_ingredient_requisitions_rls.sql`
 - `supabase/migrations/20261130000011_supplier_payment_rpc.sql`
 - `supabase/migrations/20261130180000_team_meal_orders.sql`
+- `supabase/migrations/20261201000001_kiosk_station_sessions.sql`
+- `supabase/migrations/20261201000002_kiosk_business_rpc_hardening.sql`
+- `supabase/migrations/20261201000003_kiosk_data_gateway.sql`
+- `supabase/migrations/20261201000004_anon_lockdown.sql`
 - `supabase/schema_dump.sql`
 - `supabase/seed_production_master_data.sql`
 - `supabase/tests/20261109051000_workflows-pglite.mjs`
@@ -560,6 +561,7 @@ M .gitignore
 - `supabase/tests/ingredient-receipt-v2-prefix.sql`
 - `supabase/tests/ingredient-receipt-v2-suffix.sql`
 - `supabase/tests/ingredient-uuid-pglite.mjs`
+- `supabase/tests/kiosk-security-pglite.mjs`
 - `supabase/tests/local-inventory-lock-fixture.sql`
 - `supabase/tests/local-migration-fixture.sql`
 - `supabase/tests/local-production-baseline-fixture.sql`
