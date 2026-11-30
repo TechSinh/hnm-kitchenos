@@ -1,12 +1,9 @@
 {
-  "syncedAtVn": "08:48:50 30/11/2026",
-  "syncedAtIso": "2026-11-30T01:48:50.567Z",
+  "syncedAtVn": "09:45:20 30/11/2026",
+  "syncedAtIso": "2026-11-30T02:45:20.353Z",
   "bundleFile": "HNM_KitchenOS_Sync_2026_11_30.md",
   "branch": "main",
-  "lastCommit": "71131bb4 | 2026-11-30 08:48:34 +0700 | chore(kitchenos): sync warehouse, po, and requisition rls changes",
-  "totalTrackedFiles": 581,
-  "gitStatusLines": [
-    "M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md",
-    " M notebook-sync-out/latest-sync-manifest.json"
-  ]
+  "lastCommit": "416eb79b | 2026-11-30 09:45:20 +0700 | chore(kitchenos): purge therapeutic orders and keep catalogs",
+  "totalTrackedFiles": 583,
+  "gitStatusLines": []
 }

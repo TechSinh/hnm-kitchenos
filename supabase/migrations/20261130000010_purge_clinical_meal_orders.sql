@@ -1,4 +1,5 @@
--- Dọn dữ liệu y lệnh suất ăn bệnh lý & các bảng giao dịch liên quan (giữ nguyên tài khoản & danh mục chế độ ăn).
+-- Dọn dữ liệu y lệnh suất ăn bệnh lý, giao nhận 6 khung giờ & các bảng giao dịch liên quan
+-- (giữ nguyên tài khoản & danh mục chế độ ăn / khoa phòng / tầng).
 BEGIN;
 
 DO $$
@@ -11,20 +12,20 @@ END $$;
 DO $$
 DECLARE
   v_tables text[] := ARRAY[
-    'hnm_therapeutic_orders',
-    'hnm_patient_allergies',
-    'hnm_pos_orders',
-    'hnm_sample_retention',
+    'hnm_delivery_batch_lines',
+    'hnm_delivery_batches',
+    'hnm_delivery_couriers',
+    'hnm_handover_slips',
     'hnm_distribution_history',
     'hnm_distribution_logs',
     'hnm_meal_distributions',
     'hnm_meal_adjustments',
     'hnm_meal_samples',
     'hnm_leftover_meals',
-    'hnm_delivery_batch_lines',
-    'hnm_delivery_batches',
-    'hnm_delivery_couriers',
-    'hnm_handover_slips'
+    'hnm_therapeutic_orders',
+    'hnm_patient_allergies',
+    'hnm_pos_orders',
+    'hnm_sample_retention'
   ];
   v_tbl text;
 BEGIN
