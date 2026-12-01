@@ -1,12 +1,21 @@
 {
-  "syncedAtVn": "06:44:07 01/12/2026",
-  "syncedAtIso": "2026-11-30T23:44:07.153Z",
-  "bundleFile": "HNM_KitchenOS_Sync_2026_11_30.md",
+  "syncedAtVn": "09:20:20 01/12/2026",
+  "syncedAtIso": "2026-12-01T02:20:20.619Z",
+  "bundleFile": "HNM_KitchenOS_Sync_2026_12_01.md",
   "branch": "main",
-  "lastCommit": "68efb888 | 2026-12-01 06:44:06 +0700 | chore: add master catalog seed.sql for local docker",
-  "totalTrackedFiles": 600,
+  "lastCommit": "7565c537 | 2026-12-01 09:20:20 +0700 | chore(sync): update notebook sync bundle and manifest",
+  "totalTrackedFiles": 699,
   "gitStatusLines": [
-    "M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md",
-    " M notebook-sync-out/latest-sync-manifest.json"
+    "D supabase/.temp/cli-latest",
+    " D supabase/.temp/gotrue-version",
+    " D supabase/.temp/linked-project.json",
+    " D supabase/.temp/pooler-url",
+    " D supabase/.temp/postgres-version",
+    " D supabase/.temp/project-ref",
+    " D supabase/.temp/rest-version",
+    " D supabase/.temp/storage-migration",
+    " D supabase/.temp/storage-version",
+    "?? supabase/.migrations_archive/",
+    "?? supabase/migrations/20261201000000_full_prod_schema.sql"
   ]
 }
