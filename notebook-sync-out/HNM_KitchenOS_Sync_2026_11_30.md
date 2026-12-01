@@ -1,10 +1,10 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 23:34:15 30/11/2026
-- **Thời điểm ISO:** 2026-11-30T16:34:15.464Z
+- **Thời điểm đồng bộ (VN):** 06:44:07 01/12/2026
+- **Thời điểm ISO:** 2026-11-30T23:44:07.153Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** 1ba1724e | 2026-11-30 23:34:11 +0700 | chore(ops): add docker verify setup and update sync manifest
-- **Tổng số tệp mã nguồn/tài liệu rà soát:** 599
+- **Commit mới nhất:** 68efb888 | 2026-12-01 06:44:06 +0700 | chore: add master catalog seed.sql for local docker
+- **Tổng số tệp mã nguồn/tài liệu rà soát:** 600
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
 - Hệ thống HNM KitchenOS triển khai cho Công ty CP TM Hoàng Nhật Minh tại Bệnh viện Bạch Mai Cơ sở 2 – Ninh Bình.
@@ -13,6 +13,8 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- 68efb888 (2026-12-01): chore: add master catalog seed.sql for local docker
+- fbd829bc (2026-11-30): chore(sync): update notebook bundle and manifest after 23:34:15 sync
 - 1ba1724e (2026-11-30): chore(ops): add docker verify setup and update sync manifest
 - b69088b1 (2026-11-30): feat(kiosk): harden station sessions, rpc, gateway, and anon lockdown
 - 2a23b4e0 (2026-11-30): fix(scanner): auto-start camera and support image scan fallback
@@ -21,8 +23,6 @@
 - 70744e7a (2026-11-30): fix(kiosk): rewrite TeamMealOrderKiosk in clean UTF-8 and fix syntax
 - 0bebb92a (2026-11-30): feat(kiosk): add TEAM_MEAL_ORDER kiosk for team leaders with Zalo summary
 - bc8a5646 (2026-11-30): fix(drinks): use hnm_dishes, hnm_bom_versions, and hnm_dish_bom on /drinks
-- bebdf54d (2026-11-30): Harden operations and route supplier payments through RPC
-- 0f76b2ea (2026-11-30): feat(inventory): gop phieu trung ma NVL va uu tien ton lau ngay FEFO tren WarehouseAccountingHub
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text
@@ -535,6 +535,7 @@ M notebook-sync-out/HNM_KitchenOS_Sync_2026_11_30.md
 - `supabase/migrations/20261201000003_kiosk_data_gateway.sql`
 - `supabase/migrations/20261201000004_anon_lockdown.sql`
 - `supabase/schema_dump.sql`
+- `supabase/seed.sql`
 - `supabase/seed_production_master_data.sql`
 - `supabase/tests/20261109051000_workflows-pglite.mjs`
 - `supabase/tests/aidet-visual-pglite.mjs`
