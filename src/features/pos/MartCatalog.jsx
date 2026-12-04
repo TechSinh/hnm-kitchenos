@@ -29,10 +29,13 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { usePosOutbox } from '../../hooks/usePosOutbox';
+import PosOutboxStatus from '../../components/PosOutboxStatus';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
 export default function MartCatalog() {
+  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [cart, setCart] = useState([]);
@@ -215,6 +218,17 @@ export default function MartCatalog() {
 
         {/* CỘT TRÁI: SẢN PHẨM */}
         <div className="flex-1 flex flex-col h-full bg-white shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10 min-w-0">
+          {pendingCount > 0 || syncError ? (
+            <div className="px-4 pt-3">
+              <PosOutboxStatus
+                pendingCount={pendingCount}
+                syncError={syncError}
+                syncing={syncing}
+                onSync={() => void flush()}
+              />
+            </div>
+          ) : null}
+
           <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-3 bg-white shrink-0">
             <div className="relative flex-1">
               <Search

@@ -20,8 +20,10 @@
 - [x] **1.5. In Bill Nhiệt 1 Chạm (Khổ 80mm & 58mm):**
   - Tối ưu chế bản in hóa đơn nhiệt tiêu chuẩn F&B cho cả 2 khổ giấy thông dụng 80mm và 58mm.
   - Tích hợp nút in nhanh trực tiếp trên giỏ hàng POS T2 và Mart T1, tự động tính tổng, tiền khách đưa, tiền thối lại và mã tra cứu.
-- [ ] **1.6. Chế độ Bán Hàng Offline & Sync Outbox Chống Trùng:**
-  - Cho phép quầy POS tiếp tục xuất món khi mất mạng Internet, tự động đồng bộ lên Supabase khi có mạng trở lại.
+- [x] **1.6. Chế độ Bán Hàng Offline & Sync Outbox Chống Trùng:**
+  - Tích hợp IndexedDB Outbox lưu trữ đơn hàng ngoại tuyến khi mất kết nối mạng.
+  - Tự động hiển thị thanh trạng thái `PosOutboxStatus` và nút "Thử đồng bộ" ngay khi mạng khôi phục.
+  - Đồng bộ toàn diện trên cả POS Căng tin T2/T4 và POS Siêu thị T1 MartCatalog.
 
 ---
 
