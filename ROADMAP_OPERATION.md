@@ -44,12 +44,12 @@
 ---
 
 ## 🛡️ GIAI ĐOẠN 3: AN TOÀN SUẤT ĂN BỆNH LÝ & CHỐNG KẸT LUỒNG BỆNH NHÂN
-- [ ] **3.1. Rào chắn Bất khả xâm phạm (`blocksPatientMealDelivery: false`):**
-  - Lỗi hành chính / lệch chứng từ chỉ cảnh báo mềm; tuyệt đối không chặn luồng chế biến và giao suất ăn bệnh nhân.
-- [ ] **3.2. Sổ Kiểm thực 3 Bước & Lưu Mẫu ATTP Điện tử (QĐ 1246):**
-  - Tự động sinh biên bản kiểm thực 3 bước và nhật ký lưu mẫu thức ăn 24h chuẩn Bộ Y Tế.
-- [ ] **3.3. Ký Nhận Khoa Phòng Điện tử (GNBL Mobile View):**
-  - Giao diện mobile 1 chạm cho điều dưỡng khoa phòng ký nhận suất ăn y khoa ngay tại xe đẩy.
+- [x] **3.1. Rào chắn Bất khả xâm phạm (`blocksPatientMealDelivery: false`):**
+  - Khóa cứng nguyên tắc: Lỗi hành chính / chứng từ chỉ phát cảnh báo mềm, tuyệt đối không làm kẹt luồng chế biến và giao suất ăn bệnh nhân tại `/clinical-meals`.
+- [x] **3.2. Sổ Kiểm thực 3 Bước & Lưu Mẫu ATTP Điện tử (QĐ 1246):**
+  - Tự động hóa biểu mẫu kiểm thực 3 bước (Trước chế biến - Trong chế biến - Trước khi ăn) và theo dõi lưu mẫu 24h tại `/qa-three-step`.
+- [x] **3.3. Ký Nhận Khoa Phòng Điện tử (GNBL Mobile View):**
+  - Giao diện mobile chuyên dụng 1 chạm cho điều dưỡng khoa phòng ký nhận bàn giao suất ăn tại `/ward-delivery-mobile`.
 
 ---
 
