@@ -671,10 +671,31 @@ export default function Floor2POSScreen({
                   paymentMethod,
                   amountReceived: Number(amountReceived) || totalAmount,
                   changeAmount,
+                  paperWidth: '80mm',
                 });
               }}
             >
-              <Printer size={16} className="mr-1" /> In bill
+              <Printer size={16} className="mr-1" /> In bill 80mm
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-2"
+              title="In bill khổ nhỏ 58mm"
+              disabled={cart.length === 0}
+              onClick={() => {
+                printReceipt({
+                  storeName: stationConfig.title,
+                  locationName: stationConfig.location,
+                  items: cart,
+                  totalAmount,
+                  paymentMethod,
+                  amountReceived: Number(amountReceived) || totalAmount,
+                  changeAmount,
+                  paperWidth: '58mm',
+                });
+              }}
+            >
+              58mm
             </Button>
           </div>
 

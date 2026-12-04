@@ -17,8 +17,9 @@
   - Tự động sinh mã VietQR theo chuẩn Napas247 tương thích mọi App ngân hàng (đã test thành công trên POS T2).
   - Tích hợp nút test loa "Thử loa Ting-ting" trực tiếp trên thanh công cụ POS để thu ngân chủ động kiểm tra âm lượng.
   - Bộ phát Web Audio đa tần + SpeechSynthesis Utterance đọc số tiền thu ngân rảnh tay.
-- [ ] **1.5. In Bill Nhiệt 1 Chạm (Khổ 80mm & 58mm):**
-  - Chế bản hóa đơn thanh toán chuẩn nhà hàng F&B, đầy đủ thông tin ca, số hóa đơn, QR tra cứu.
+- [x] **1.5. In Bill Nhiệt 1 Chạm (Khổ 80mm & 58mm):**
+  - Tối ưu chế bản in hóa đơn nhiệt tiêu chuẩn F&B cho cả 2 khổ giấy thông dụng 80mm và 58mm.
+  - Tích hợp nút in nhanh trực tiếp trên giỏ hàng POS T2 và Mart T1, tự động tính tổng, tiền khách đưa, tiền thối lại và mã tra cứu.
 - [ ] **1.6. Chế độ Bán Hàng Offline & Sync Outbox Chống Trùng:**
   - Cho phép quầy POS tiếp tục xuất món khi mất mạng Internet, tự động đồng bộ lên Supabase khi có mạng trở lại.
 
