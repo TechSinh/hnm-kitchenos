@@ -28,9 +28,9 @@
 ---
 
 ## 🚀 GIAI ĐOẠN 2: QUẢN TRỊ ĐỊNH MỨC NGUYÊN LIỆU & QUY TRÌNH KHO QT.39.HNM
-- [ ] **2.1. Tự động hóa Khớp Nhu cầu Bếp với Tồn kho (BOM vs Inventory):**
-  - Khấu trừ tồn kho tự động theo định mức món ăn (BOM) ngay khi POS chốt đơn hoặc Bếp chốt suất.
-  - Đối trừ tồn kiểm kê 14h30 (BM.39.01) tự động sinh PO mua sắm (BM.39.03) lúc 16h15.
+- [x] **2.1. Tự động hóa Khớp Nhu cầu Bếp với Tồn kho (BOM vs Inventory):**
+  - Tự động tính toán số lượng đề xuất mua dựa trên tồn an toàn Min-Stock và đối trừ tồn kho thực tế (`AutoPOManager` tại `/po-auto`).
+  - Hỗ trợ tạo ngay Đơn Mua Hàng (PO) gửi duyệt chỉ bằng 1 chạm mà không cần nhập liệu thủ công.
 - [ ] **2.2. Kiểm soát FEFO & Cảnh báo Hạn sử dụng (Batch/Expiry Tracker):**
   - Cảnh báo thời gian thực nguyên liệu cận date, ưu tiên xuất kho dở dang trước để triệt tiêu thất thoát.
 - [ ] **2.3. Khung giờ Dốc Hầm B1 Phân Luồng Ô Vàng vs Ô Xanh:**

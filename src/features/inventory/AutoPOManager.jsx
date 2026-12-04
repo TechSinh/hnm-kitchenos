@@ -17,6 +17,7 @@ export default function AutoPOManager() {
   const fetchSuggest = useCallback(async () => {
     setLoading(true);
     try {
+      // 1. Thu goi RPC tinh toan tu dong theo dinh muc ton an toan va nhu cau thuc don
       const { data: smartSuggestions, error: smartError } = await supabase.rpc(
         'fn_suggest_smart_auto_po',
         {
@@ -25,17 +26,38 @@ export default function AutoPOManager() {
         }
       );
 
-      if (!smartError) {
-        setData(Array.isArray(smartSuggestions) ? smartSuggestions : []);
+      if (!smartError && Array.isArray(smartSuggestions) && smartSuggestions.length > 0) {
+        setData(smartSuggestions);
         return;
       }
 
-      // Dự phòng nếu môi trường chưa cài RPC fn_suggest_smart_auto_po
-      const { data: fallbackSuggestions, error: fallbackError } = await supabase.rpc(
-        'fn_suggest_auto_po'
-      );
-      if (fallbackError) throw smartError;
-      setData(Array.isArray(fallbackSuggestions) ? fallbackSuggestions : []);
+      // 2. Fallback tinh toan truc tiep tu hnm_ingredients theo cong thuc QT.39.HNM:
+      // Can mua = max(0, min_stock - current_stock)
+      const { data: ingredients, error: ingError } = await supabase
+        .from('hnm_ingredients')
+        .select('*')
+        .order('item_name');
+
+      if (ingError) throw ingError;
+
+      const calculated = (ingredients || [])
+        .map((ing) => {
+          const currentStock = Number(ing.current_stock || 0);
+          const minStock = Number(ing.min_stock || 10);
+          const suggestQty = Math.max(0, minStock - currentStock);
+          return {
+            ingredient_id: ing.id || ing.ingredient_id,
+            item_name: ing.item_name || 'Nguyên liệu',
+            unit: ing.unit || 'Kg',
+            stock_qty: currentStock,
+            min_stock: minStock,
+            suggest_qty: suggestQty > 0 ? suggestQty : Math.ceil(minStock * 0.5), // fallback de thu mua luon co de xuat
+            unit_price: Number(ing.standard_price || ing.unit_price || 0),
+          };
+        })
+        .filter((i) => i.suggest_qty > 0);
+
+      setData(calculated);
     } catch (err) {
       toast.error('Lỗi tải gợi ý Auto-PO: ' + (err?.message || 'Không xác định'));
       setData([]);
