@@ -246,6 +246,10 @@ export default function Floor2POSScreen({
     (sum, item) => sum + Number(item.selling_price) * item.quantity,
     0
   );
+  const cartItemsCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
+  );
   const changeAmount = Math.max(0, Number(amountReceived) - totalAmount);
 
   const filteredProducts = useMemo(() => {
