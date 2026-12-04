@@ -74,6 +74,7 @@ export default function Floor2POSScreen({
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [amountReceived, setAmountReceived] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [showAllDishes, setShowAllDishes] = useState(false);
   const checkoutRequest = useRef(null);
   const { pendingCount, syncError, syncing, flush } = usePosOutbox();
@@ -366,7 +367,22 @@ export default function Floor2POSScreen({
   const { theme, Icon: StationIcon } = stationConfig;
 
   return (
-    <div className="flex h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans">
+    <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans relative">
+      {/* NÚT XEM GIỎ HÀNG NỔI TRÊN MOBILE */}
+      <div className="md:hidden fixed bottom-4 right-4 z-40">
+        <button
+          type="button"
+          onClick={() => setIsMobileCartOpen(true)}
+          className={`flex items-center gap-2.5 ${theme.primaryBg} hover:opacity-90 text-white px-5 py-3.5 rounded-full shadow-2xl font-black text-sm active:scale-95 transition`}
+        >
+          <ShoppingCart size={20} />
+          <span>Giỏ hàng ({cartItemsCount})</span>
+          <span className="bg-white/20 px-2 py-0.5 rounded-full text-xs">
+            {new Intl.NumberFormat('vi-VN').format(totalAmount)} đ
+          </span>
+        </button>
+      </div>
+
       {/* CỘT TRÁI: LƯỚI SẢN PHẨM */}
       <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0 shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10">
         {pendingCount > 0 || syncError ? (
@@ -470,15 +486,32 @@ export default function Floor2POSScreen({
         </div>
       </div>
 
-      {/* CỘT PHẢI: GIỎ HÀNG */}
-      <div className="w-[400px] flex flex-col bg-white shrink-0">
+      {/* CỘT PHẢI: GIỎ HÀNG (RESPONSIVE DRAWER TRÊN MOBILE, CỘT CỐ ĐỊNH TRÊN DESKTOP) */}
+      <div
+        className={`${
+          isMobileCartOpen
+            ? 'fixed inset-0 z-50 flex flex-col bg-white'
+            : 'hidden md:flex md:w-[400px] flex-col bg-white shrink-0 border-l border-slate-200'
+        }`}
+      >
         <div className="p-4 border-b bg-slate-800 text-white flex justify-between items-center shrink-0">
           <h2 className="text-lg font-bold flex items-center gap-2">
             <ShoppingCart size={22} /> Giỏ hàng
           </h2>
-          <span className={`${theme.primaryBg} text-white px-3 py-1 rounded-full text-sm font-bold`}>
-            {cart.reduce((sum, i) => sum + i.quantity, 0)} món
-          </span>
+          <div className="flex items-center gap-2">
+            <span className={`${theme.primaryBg} text-white px-3 py-1 rounded-full text-xs font-bold`}>
+              {cart.reduce((sum, i) => sum + i.quantity, 0)} món
+            </span>
+            {isMobileCartOpen && (
+              <button
+                type="button"
+                onClick={() => setIsMobileCartOpen(false)}
+                className="p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
+              >
+                <X size={20} />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
@@ -570,7 +603,10 @@ export default function Floor2POSScreen({
           </div>
 
           <button
-            onClick={() => setIsCheckoutOpen(true)}
+            onClick={() => {
+              setIsMobileCartOpen(false);
+              setIsCheckoutOpen(true);
+            }}
             disabled={cart.length === 0}
             className={`w-full text-white py-4 rounded-xl font-black text-lg disabled:opacity-50 shadow-lg flex items-center justify-center gap-2 ${theme.primaryBg} ${theme.primaryHover} ${theme.shadow} transition-transform hover:-translate-y-0.5`}
           >

@@ -34,6 +34,7 @@ const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ
 
 export default function MartCatalog() {
   const [searchTerm, setSearchTerm] = useState('');
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [cart, setCart] = useState([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
@@ -124,6 +125,7 @@ export default function MartCatalog() {
     if (cart.length === 0) return toast.warning('Giỏ hàng trống!');
     setCheckoutError(null);
     setAmountReceived(String(cartTotal));
+    setIsMobileCartOpen(false);
     setIsCheckoutOpen(true);
   };
 
@@ -195,24 +197,48 @@ export default function MartCatalog() {
 
   return (
     <ErrorBoundary>
-      <div className="flex h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans">
+      <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans relative">
+        {/* NÚT XEM GIỎ HÀNG NỔI TRÊN MOBILE */}
+        <div className="md:hidden fixed bottom-4 right-4 z-40">
+          <button
+            type="button"
+            onClick={() => setIsMobileCartOpen(true)}
+            className="flex items-center gap-2.5 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3.5 rounded-full shadow-2xl font-black text-sm active:scale-95 transition"
+          >
+            <ShoppingCart size={20} />
+            <span>Giỏ hàng ({cartItemsCount})</span>
+            <span className="bg-white/20 px-2 py-0.5 rounded-full text-xs">
+              {formatMoney(cartTotal)}
+            </span>
+          </button>
+        </div>
+
         {/* CỘT TRÁI: SẢN PHẨM */}
-        <div className="flex-1 flex flex-col h-full bg-white shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10">
-          <div className="p-4 border-b flex items-center justify-between gap-4 bg-white shrink-0">
-            <div className="relative flex-1 max-w-xl">
+        <div className="flex-1 flex flex-col h-full bg-white shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10 min-w-0">
+          <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-3 bg-white shrink-0">
+            <div className="relative flex-1">
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                size={20}
+                size={18}
               />
               <input
                 ref={searchRef}
                 type="text"
-                placeholder="Tìm tên sản phẩm, mã vạch SKU (Nhấn F2)..."
+                placeholder="Tìm sản phẩm, SKU (F2)..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-shadow"
+                className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-shadow"
               />
             </div>
+            {/* Nút xem giỏ nhanh trên thanh tìm kiếm mobile */}
+            <button
+              type="button"
+              onClick={() => setIsMobileCartOpen(true)}
+              className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 shrink-0"
+            >
+              <ShoppingCart size={16} />
+              <span>{cartItemsCount} món</span>
+            </button>
             <div className="hidden md:flex text-xs font-bold text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border">
               POS SIÊU THỊ T1 · F2: Tìm | F9: Thanh toán | Esc: Xóa
             </div>
@@ -287,15 +313,32 @@ export default function MartCatalog() {
           </div>
         </div>
 
-        {/* CỘT PHẢI: GIỎ HÀNG */}
-        <div className="w-[400px] bg-white flex flex-col h-full shrink-0">
+        {/* CỘT PHẢI: GIỎ HÀNG (RESPONSIVE DRAWER TRÊN MOBILE, CỘT CỐ ĐỊNH TRÊN DESKTOP) */}
+        <div
+          className={`${
+            isMobileCartOpen
+              ? 'fixed inset-0 z-50 flex flex-col bg-white'
+              : 'hidden md:flex md:w-[400px] bg-white flex flex-col h-full shrink-0 border-l border-slate-200'
+          }`}
+        >
           <div className="p-4 border-b bg-slate-800 text-white flex justify-between items-center shrink-0">
             <div className="flex items-center gap-2 font-bold text-lg">
               <ShoppingCart size={20} /> Giỏ hàng T1
             </div>
-            <span className="bg-blue-500 text-white font-bold px-3 py-1 rounded-full text-sm">
-              {cartItemsCount} món
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="bg-blue-500 text-white font-bold px-3 py-1 rounded-full text-xs">
+                {cartItemsCount} món
+              </span>
+              {isMobileCartOpen && (
+                <button
+                  type="button"
+                  onClick={() => setIsMobileCartOpen(false)}
+                  className="p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
+                >
+                  <X size={20} />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
