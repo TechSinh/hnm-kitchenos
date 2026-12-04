@@ -427,6 +427,18 @@ export default function Floor2POSScreen({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => {
+                posAudio.speakSuccess(50000);
+                toast.success('Đang phát âm thanh Ting Ting và giọng đọc trợ lý ảo!');
+              }}
+              title="Thử âm thanh loa thông báo thanh toán"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition active:scale-95"
+            >
+              <Volume2 size={15} />
+              <span className="hidden sm:inline">Thử loa Ting-ting</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowAllDishes((v) => !v)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                 showAllDishes

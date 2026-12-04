@@ -13,9 +13,10 @@
   - Thiết kế bảng chọn món trực quan, phân nhóm danh mục rõ ràng (Tab nhóm món động).
   - Nút bấm to (Big Touch Target) chống bấm nhầm giờ cao điểm, kèm badge đếm số lượng trực tiếp trên từng thẻ món.
   - Phím tính tiền nhanh (10k, 20k, 50k, 100k, 200k, 500k và nút "Vừa đủ tiền").
-- [ ] **1.4. Tối ưu VietQR Động & Loa Web Audio "Ting Ting" Realtime:**
-  - Tự động sinh mã VietQR theo chuẩn Napas247 tương thích mọi App ngân hàng.
-  - Tích hợp chuông Web Audio "Ting ting" + Giọng đọc trợ lý ảo đọc số tiền khi thanh toán thành công rảnh tay cho thu ngân.
+- [x] **1.4. Tối ưu VietQR Động & Loa Web Audio "Ting Ting" Realtime:**
+  - Tự động sinh mã VietQR theo chuẩn Napas247 tương thích mọi App ngân hàng (đã test thành công trên POS T2).
+  - Tích hợp nút test loa "Thử loa Ting-ting" trực tiếp trên thanh công cụ POS để thu ngân chủ động kiểm tra âm lượng.
+  - Bộ phát Web Audio đa tần + SpeechSynthesis Utterance đọc số tiền thu ngân rảnh tay.
 - [ ] **1.5. In Bill Nhiệt 1 Chạm (Khổ 80mm & 58mm):**
   - Chế bản hóa đơn thanh toán chuẩn nhà hàng F&B, đầy đủ thông tin ca, số hóa đơn, QR tra cứu.
 - [ ] **1.6. Chế độ Bán Hàng Offline & Sync Outbox Chống Trùng:**
