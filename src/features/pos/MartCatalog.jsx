@@ -277,33 +277,33 @@ export default function MartCatalog() {
                 />
               </div>
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4 pb-20 md:pb-4">
                 {filteredProducts.map((product) => (
                   <div
                     key={product.id}
                     onClick={() => addToCart(product)}
-                    className={`bg-white p-3 rounded-xl border transition-all cursor-pointer flex flex-col h-full hover:shadow-md ${
+                    className={`bg-white p-2.5 sm:p-3 rounded-2xl border transition-all cursor-pointer flex flex-col h-full hover:shadow-md active:scale-95 ${
                       product.stock_quantity <= 0
                         ? 'opacity-50 grayscale cursor-not-allowed border-slate-200'
-                        : 'border-slate-200 hover:border-blue-400'
+                        : 'border-slate-200 hover:border-blue-400 shadow-sm'
                     }`}
                   >
-                    <div className="aspect-square bg-slate-100 rounded-lg mb-3 flex items-center justify-center text-slate-300">
-                      <ShoppingCart size={32} />
+                    <div className="aspect-square bg-slate-100 rounded-xl mb-2 flex items-center justify-center text-slate-400">
+                      <ShoppingCart size={24} />
                     </div>
-                    <h3 className="font-bold text-slate-800 text-sm line-clamp-2 mb-1">
+                    <h3 className="font-bold text-slate-800 text-xs sm:text-sm line-clamp-2 mb-1 leading-tight">
                       {product.name}
                     </h3>
-                    <p className="text-xs text-slate-500 mb-2 font-mono">Mã: {product.sku}</p>
-                    <div className="mt-auto flex justify-between items-end">
-                      <div>
-                        <p className="text-blue-600 font-bold">{formatMoney(product.price)}</p>
-                        <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-[10px] sm:text-xs text-slate-400 mb-1.5 font-mono truncate">Mã: {product.sku}</p>
+                    <div className="mt-auto flex justify-between items-end gap-1">
+                      <div className="min-w-0">
+                        <p className="text-blue-600 font-black text-xs sm:text-sm truncate">{formatMoney(product.price)}</p>
+                        <p className="text-[10px] text-slate-400 truncate">
                           Tồn: {product.stock_quantity} {product.unit}
                         </p>
                       </div>
-                      <Button variant="primary" size="sm" className="rounded-lg p-2 h-auto">
-                        <Plus size={16} />
+                      <Button variant="primary" size="sm" className="rounded-xl p-1.5 sm:p-2 h-auto shrink-0 shadow-sm shadow-blue-200">
+                        <Plus size={14} />
                       </Button>
                     </div>
                   </div>
