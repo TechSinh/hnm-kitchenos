@@ -42,8 +42,8 @@ export default function AutoPOManager() {
 
       const calculated = (ingredients || [])
         .map((ing) => {
-          const currentStock = Number(ing.current_stock || 0);
-          const minStock = Number(ing.min_stock || 10);
+          const currentStock = Number(ing.stock_quantity ?? ing.current_stock ?? 0);
+          const minStock = Number(ing.min_stock_level ?? ing.min_stock ?? 10);
           const suggestQty = Math.max(0, minStock - currentStock);
           return {
             ingredient_id: ing.id || ing.ingredient_id,
@@ -51,7 +51,7 @@ export default function AutoPOManager() {
             unit: ing.unit || 'Kg',
             stock_qty: currentStock,
             min_stock: minStock,
-            suggest_qty: suggestQty > 0 ? suggestQty : Math.ceil(minStock * 0.5), // fallback de thu mua luon co de xuat
+            suggest_qty: suggestQty,
             unit_price: Number(ing.standard_price || ing.unit_price || 0),
           };
         })
