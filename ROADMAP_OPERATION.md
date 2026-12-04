@@ -40,6 +40,9 @@
     - **Ô Vàng (05h00 - 07h00):** Tiếp nhận thực phẩm tươi sống/đông lạnh (thịt, cá, rau củ), đo nhiệt độ tâm và kiểm thực Bước 1.
     - **Ô Xanh (07h30 - 08h30):** Tiếp nhận đồ khô, gia vị, gạo, bao bì tiêu hao và hóa chất tẩy rửa.
   - Tích hợp trực quan hóa phân luồng ngay trên Phiếu nhập kho nguyên liệu (`/import`).
+- [x] **2.4. Bảng Tra Cứu SKU Master V1.2 & Barem Hao Hụt Rã Đông Hầm B1:**
+  - Chuẩn hóa 15 mặt hàng đạm chủ lực (`RM-PR-001-KG` đến `RM-PR-015-KG`) neo cứng trong động cơ MCP đối soát.
+  - Ban hành Biểu mẫu Barem test hao hụt rã đông mẫu ngẫu nhiên cho TQL Loan và Lệnh điều hành hiện trường.
 
 ---
 
@@ -50,6 +53,8 @@
   - Tự động hóa biểu mẫu kiểm thực 3 bước (Trước chế biến - Trong chế biến - Trước khi ăn) và theo dõi lưu mẫu 24h tại `/qa-three-step`.
 - [x] **3.3. Ký Nhận Khoa Phòng Điện tử (GNBL Mobile View):**
   - Giao diện mobile chuyên dụng 1 chạm cho điều dưỡng khoa phòng ký nhận bàn giao suất ăn tại `/ward-delivery-mobile`.
+- [x] **3.4. Hệ Thống Kiểm Toán Hồ Sơ Suất Ăn Y Khoa HĐ 02 (82 mã SABL):**
+  - Động cơ MCP `hnm_clinical_audit_engine.py` (Tool 13 `audit_clinical_meals`) tự động quét đối soát phiếu giao nhận, phát hiện phiếu thiếu chữ ký điều dưỡng và tự động xuất bảng đối soát thanh quyết toán VAT 8% chuẩn thông tư Bộ Y tế.
 
 ---
 
