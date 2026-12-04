@@ -31,8 +31,10 @@
 - [x] **2.1. Tự động hóa Khớp Nhu cầu Bếp với Tồn kho (BOM vs Inventory):**
   - Tự động tính toán số lượng đề xuất mua dựa trên tồn an toàn Min-Stock và đối trừ tồn kho thực tế (`AutoPOManager` tại `/po-auto`).
   - Hỗ trợ tạo ngay Đơn Mua Hàng (PO) gửi duyệt chỉ bằng 1 chạm mà không cần nhập liệu thủ công.
-- [ ] **2.2. Kiểm soát FEFO & Cảnh báo Hạn sử dụng (Batch/Expiry Tracker):**
-  - Cảnh báo thời gian thực nguyên liệu cận date, ưu tiên xuất kho dở dang trước để triệt tiêu thất thoát.
+- [x] **2.2. Kiểm soát FEFO & Cảnh báo Hạn sử dụng (Batch/Expiry Tracker):**
+  - Giám sát lô hàng thực tế theo nguyên tắc FEFO (Hết hạn trước - Xuất trước).
+  - Tự động phân loại mức độ rủi ro (Đỏ: Cận date <= 3 ngày, Vàng: Cận date <= 7 ngày, Xanh: An toàn).
+  - Tính năng 1 chạm "Xả hàng / Hủy lô" bảo đảm an toàn thực phẩm tại `/expiry`.
 - [ ] **2.3. Khung giờ Dốc Hầm B1 Phân Luồng Ô Vàng vs Ô Xanh:**
   - Tự động phân tách PO NCC: Tươi sống 05h00-07h00 (Ô Vàng) và Đồ khô/Hóa chất 07h30-08h30 (Ô Xanh).
 
