@@ -46,7 +46,7 @@ export default function AutoPOManager() {
           const minStock = Number(ing.min_stock_level ?? ing.min_stock ?? 10);
           const suggestQty = Math.max(0, minStock - currentStock);
           return {
-            ingredient_id: ing.id || ing.ingredient_id,
+            ingredient_id: ing.ingredient_id || ing.id, // Bắt buộc dùng mã TEXT (e.g. BGV091) theo foreign key constraint hnm_po_items
             item_name: ing.item_name || 'Nguyên liệu',
             unit: ing.unit || 'Kg',
             stock_qty: currentStock,
