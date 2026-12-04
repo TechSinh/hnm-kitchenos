@@ -74,6 +74,7 @@ export default function Floor2POSScreen({
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [amountReceived, setAmountReceived] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [showAllDishes, setShowAllDishes] = useState(false);
   const checkoutRequest = useRef(null);
@@ -254,25 +255,41 @@ export default function Floor2POSScreen({
 
   const filteredProducts = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
-    const bySearch = products.filter((p) =>
+    let list = products.filter((p) =>
       p.product_name.toLowerCase().includes(keyword) ||
       p.category.toLowerCase().includes(keyword)
     );
 
-    if (showAllDishes) return bySearch;
+    if (!showAllDishes) {
+      const matchStation = list.filter((p) => {
+        const hay = `${p.product_name} ${p.category}`.toLowerCase();
+        if (isBeverage) return hasKeyword(hay, DRINK_KEYWORDS) || hay.includes('beverage');
+        if (isTeaBreak) return hasKeyword(hay, TEABREAK_KEYWORDS);
+        if (isVegan) return hasKeyword(hay, VEGAN_KEYWORDS);
+        if (isDoctorRoom) return hasKeyword(hay, DOCTOR_KEYWORDS) || !hasKeyword(hay, DRINK_KEYWORDS);
+        return !hasKeyword(hay, DRINK_KEYWORDS) && !hasKeyword(hay, VEGAN_KEYWORDS);
+      });
+      if (matchStation.length > 0 || keyword) {
+        list = matchStation;
+      }
+    }
 
-    const matchStation = bySearch.filter((p) => {
-      const hay = `${p.product_name} ${p.category}`.toLowerCase();
-      if (isBeverage) return hasKeyword(hay, DRINK_KEYWORDS) || hay.includes('beverage');
-      if (isTeaBreak) return hasKeyword(hay, TEABREAK_KEYWORDS);
-      if (isVegan) return hasKeyword(hay, VEGAN_KEYWORDS);
-      if (isDoctorRoom) return hasKeyword(hay, DOCTOR_KEYWORDS) || !hasKeyword(hay, DRINK_KEYWORDS);
-      return !hasKeyword(hay, DRINK_KEYWORDS) && !hasKeyword(hay, VEGAN_KEYWORDS);
+    if (selectedCategory !== 'ALL') {
+      list = list.filter((p) => (p.category || 'Món khác') === selectedCategory);
+    }
+
+    return list;
+  }, [products, searchTerm, showAllDishes, selectedCategory, isBeverage, isTeaBreak, isVegan, isDoctorRoom]);
+
+  const categories = useMemo(() => {
+    const cats = new Set();
+    products.forEach((p) => {
+      if (p.category && p.category.trim()) {
+        cats.add(p.category.trim());
+      }
     });
-
-    // Nếu danh mục DB chưa gắn tag riêng cho quầy TeaBreak/Chay/YB thì tự fallback hiển thị danh sách search để thu ngân không bị trắng màn hình
-    return matchStation.length > 0 || keyword ? matchStation : bySearch;
-  }, [products, searchTerm, showAllDishes, isBeverage, isTeaBreak, isVegan, isDoctorRoom]);
+    return Array.from(cats);
+  }, [products]);
 
   const handleCheckout = async () => {
     if (cart.length === 0) return toast.error('Giỏ hàng đang trống!');
@@ -425,11 +442,11 @@ export default function Floor2POSScreen({
           </div>
         </div>
 
-        <div className="p-4 border-b bg-white shrink-0">
+        <div className="p-3 border-b bg-white shrink-0 space-y-2.5">
           <div className="relative">
             <Search
               className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-              size={24}
+              size={22}
             />
             <input
               ref={searchRef}
@@ -437,9 +454,40 @@ export default function Floor2POSScreen({
               placeholder={stationConfig.searchPlaceholder}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full pl-12 pr-4 py-3 text-lg border-2 border-slate-300 rounded-xl focus:outline-none focus:${theme.borderLight} transition-shadow`}
+              className={`w-full pl-12 pr-4 py-2.5 text-base border-2 border-slate-200 rounded-xl focus:outline-none focus:${theme.borderLight} transition-shadow bg-slate-50/50`}
             />
           </div>
+
+          {/* Thanh phân nhóm danh mục trực quan chuẩn F&B Nahan */}
+          {categories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all ${
+                  selectedCategory === 'ALL'
+                    ? `${theme.primaryBg} text-white shadow-sm shadow-blue-200`
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Tất cả ({products.length})
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+                    selectedCategory === cat
+                      ? `${theme.primaryBg} text-white shadow-sm shadow-blue-200 font-black`
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
@@ -451,25 +499,44 @@ export default function Floor2POSScreen({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 pb-20 md:pb-4">
-              {filteredProducts.map((product) => (
-                <button
-                  key={product.product_id}
-                  onClick={() => addToCart(product)}
-                  className={`flex flex-col text-left bg-white border-2 border-slate-200 rounded-2xl p-4 ${theme.borderHover} hover:shadow-md transition-all h-32 justify-between`}
-                >
-                  <div>
-                    <h3 className="font-bold text-slate-800 text-base line-clamp-2 leading-tight">
-                      {product.product_name}
-                    </h3>
-                    {product.category && (
-                      <p className="text-[11px] text-slate-400 mt-1 truncate">{product.category}</p>
+              {filteredProducts.map((product) => {
+                const inCart = cart.find((i) => i.product_id === product.product_id);
+                return (
+                  <button
+                    key={product.product_id}
+                    onClick={() => addToCart(product)}
+                    className={`relative flex flex-col text-left bg-white border-2 rounded-2xl p-3.5 transition-all h-36 justify-between select-none active:scale-[0.98] ${
+                      inCart
+                        ? `${theme.borderLight} ring-2 ring-blue-100 shadow-md bg-blue-50/20`
+                        : `border-slate-200/90 ${theme.borderHover} hover:shadow-md hover:border-slate-300`
+                    }`}
+                  >
+                    {inCart && (
+                      <span className={`absolute -top-2 -right-2 ${theme.primaryBg} text-white font-black text-xs w-6 h-6 rounded-full flex items-center justify-center shadow-md animate-scaleIn`}>
+                        {inCart.quantity}
+                      </span>
                     )}
-                  </div>
-                  <p className={`font-black text-lg ${theme.textColor}`}>
-                    {new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ
-                  </p>
-                </button>
-              ))}
+                    <div>
+                      <h3 className="font-bold text-slate-800 text-sm sm:text-base line-clamp-2 leading-tight">
+                        {product.product_name}
+                      </h3>
+                      {product.category && (
+                        <span className="inline-block text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md mt-1.5 truncate max-w-full">
+                          {product.category}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-baseline justify-between pt-1 border-t border-slate-100/80">
+                      <p className={`font-black text-base sm:text-lg ${theme.textColor}`}>
+                        {new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ
+                      </p>
+                      <span className="text-[11px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200/60">
+                        + Chọn
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
               {filteredProducts.length === 0 && !isLoading && (
                 <div className="col-span-full flex flex-col items-center justify-center text-slate-400 py-10 h-full">
                   <Utensils size={48} className="mb-4 opacity-20" />

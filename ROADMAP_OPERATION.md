@@ -9,9 +9,9 @@
 ## 🎯 GIAI ĐOẠN 1: NÂNG CẤP GIAO DIỆN & TỐC ĐỘ POS BÁN LẺ (CHUẨN F&B NAHAN)
 - [x] **1.1. Sửa lỗi build & môi trường:** Khắc phục triệt để lỗi build production, xung đột xlsx, đóng gói mượt mà.
 - [x] **1.2. Khắc phục lỗi Crash POS Mobile:** Sửa lỗi biến `cartItemsCount` trên màn hình POS Tầng 2 khi xem giỏ hàng.
-- [ ] **1.3. Đồng bộ UI POS Căng tin T2/T4 theo chuẩn Nahan:**
-  - Thiết kế bảng chọn món trực quan, phân nhóm danh mục rõ ràng (Món chính, Món phụ, Canh, Nước...).
-  - Nút bấm to (Big Touch Target) chống bấm nhầm giờ cao điểm.
+- [x] **1.3. Đồng bộ UI POS Căng tin T2/T4 chuẩn Nahan:**
+  - Thiết kế bảng chọn món trực quan, phân nhóm danh mục rõ ràng (Tab nhóm món động).
+  - Nút bấm to (Big Touch Target) chống bấm nhầm giờ cao điểm, kèm badge đếm số lượng trực tiếp trên từng thẻ món.
   - Phím tính tiền nhanh (10k, 20k, 50k, 100k, 200k, 500k và nút "Vừa đủ tiền").
 - [ ] **1.4. Tối ưu VietQR Động & Loa Web Audio "Ting Ting" Realtime:**
   - Tự động sinh mã VietQR theo chuẩn Napas247 tương thích mọi App ngân hàng.
