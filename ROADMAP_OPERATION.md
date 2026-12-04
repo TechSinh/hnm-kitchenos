@@ -35,8 +35,11 @@
   - Giám sát lô hàng thực tế theo nguyên tắc FEFO (Hết hạn trước - Xuất trước).
   - Tự động phân loại mức độ rủi ro (Đỏ: Cận date <= 3 ngày, Vàng: Cận date <= 7 ngày, Xanh: An toàn).
   - Tính năng 1 chạm "Xả hàng / Hủy lô" bảo đảm an toàn thực phẩm tại `/expiry`.
-- [ ] **2.3. Khung giờ Dốc Hầm B1 Phân Luồng Ô Vàng vs Ô Xanh:**
-  - Tự động phân tách PO NCC: Tươi sống 05h00-07h00 (Ô Vàng) và Đồ khô/Hóa chất 07h30-08h30 (Ô Xanh).
+- [x] **2.3. Khung giờ Dốc Hầm B1 Phân Luồng Ô Vàng vs Ô Xanh:**
+  - Chuẩn hóa phân luồng tiếp nhận nguyên vật liệu theo quy trình `QT.39.HNM`:
+    - **Ô Vàng (05h00 - 07h00):** Tiếp nhận thực phẩm tươi sống/đông lạnh (thịt, cá, rau củ), đo nhiệt độ tâm và kiểm thực Bước 1.
+    - **Ô Xanh (07h30 - 08h30):** Tiếp nhận đồ khô, gia vị, gạo, bao bì tiêu hao và hóa chất tẩy rửa.
+  - Tích hợp trực quan hóa phân luồng ngay trên Phiếu nhập kho nguyên liệu (`/import`).
 
 ---
 

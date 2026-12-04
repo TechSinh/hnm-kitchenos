@@ -289,8 +289,19 @@ function IngredientReceiptPanel({ userId }) {
         </div>
       )}
       <form onSubmit={handleSubmit} className="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-2 rounded-t-xl bg-slate-800 px-6 py-4 font-bold text-white">
-          <ArrowDownToLine className="h-5 w-5" /> Phiếu nhập nguyên liệu
+        <div className="flex items-center justify-between rounded-t-xl bg-slate-800 px-6 py-4 font-bold text-white">
+          <div className="flex items-center gap-2">
+            <ArrowDownToLine className="h-5 w-5" /> Phiếu nhập nguyên liệu
+          </div>
+          {/* Badge phân luồng dốc hầm B1 theo SOP QT.39.HNM */}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400 text-amber-950 font-black">
+              🟡 Ô Vàng (05h-07h): Tươi sống
+            </span>
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-400 text-emerald-950 font-black">
+              🟢 Ô Xanh (07h30-08h30): Đồ khô/Bao bì
+            </span>
+          </div>
         </div>
         <fieldset disabled={Boolean(pending || storageError || (useSafeReceipt && (!storageKey || submitting)))} className="grid gap-5 p-6 md:grid-cols-2">
           <label className="md:col-span-2 text-sm font-bold text-slate-700">
