@@ -9,7 +9,10 @@ import {
   RefreshCw,
   Loader2,
   Smartphone,
+  CreditCard,
+  QrCode,
 } from 'lucide-react';
+import { getBankConfig, saveBankConfig } from '../../lib/vietqr';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -22,6 +25,7 @@ export default function SystemSettings() {
   const [loading, setLoading] = useState(false);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [passwordForm, setPasswordForm] = useState({ newPassword: '', confirmPassword: '' });
+  const [bankConfig, setBankConfig] = useState(getBankConfig());
 
   const [config, setConfig] = useState({
     facility_name: '',
@@ -173,6 +177,17 @@ export default function SystemSettings() {
             }`}
           >
             <Building2 size={18} /> Cấu hình chung
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('bank')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition ${
+              activeTab === 'bank'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+            }`}
+          >
+            <QrCode size={18} /> Tài khoản VietQR
           </button>
         </div>
 
@@ -428,6 +443,81 @@ export default function SystemSettings() {
                       )}
                       {loading ? 'Đang lưu...' : 'Lưu Cấu hình'}
                     </button>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'bank' && (
+                <div className="animate-fadeIn space-y-6">
+                  <h2 className="text-lg font-bold text-slate-800 border-b pb-2 flex items-center gap-2">
+                    <QrCode className="text-indigo-600" size={22} /> Cấu hình Tài khoản VietQR Thu Ngân
+                  </h2>
+
+                  <div className="p-5 bg-gradient-to-br from-indigo-50/50 to-slate-50 rounded-2xl border border-indigo-100 space-y-4">
+                    <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                      Thông tin này dùng để tự động sinh mã VietQR Napas247 khi khách quét thanh toán tại các quầy Siêu thị T1, Căng tin T2/T4, Quầy nước và TeaBreak.
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-bold text-slate-700 mb-1.5 block">
+                          Ngân hàng thụ hưởng (Bank BIN / Code)
+                        </label>
+                        <select
+                          value={bankConfig.bankId}
+                          onChange={(e) => setBankConfig({ ...bankConfig, bankId: e.target.value })}
+                          className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
+                        >
+                          <option value="MB">MBBank (Ngân hàng Quân Đội)</option>
+                          <option value="VCB">Vietcombank</option>
+                          <option value="TCB">Techcombank</option>
+                          <option value="BIDV">BIDV</option>
+                          <option value="CTG">VietinBank</option>
+                          <option value="ACB">ACB</option>
+                          <option value="VPB">VPBank</option>
+                          <option value="TPB">TPBank</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-xs font-bold text-slate-700 mb-1.5 block">
+                          Số tài khoản thụ hưởng
+                        </label>
+                        <input
+                          type="text"
+                          value={bankConfig.accountNo}
+                          onChange={(e) => setBankConfig({ ...bankConfig, accountNo: e.target.value.trim() })}
+                          className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-mono font-bold focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
+                          placeholder="Ví dụ: 0987654321..."
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label className="text-xs font-bold text-slate-700 mb-1.5 block">
+                          Tên chủ tài khoản (In hoa không dấu)
+                        </label>
+                        <input
+                          type="text"
+                          value={bankConfig.accountName}
+                          onChange={(e) => setBankConfig({ ...bankConfig, accountName: e.target.value.toUpperCase() })}
+                          className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
+                          placeholder="CONG TY CP TM HOANG NHAT MINH"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          saveBankConfig(bankConfig);
+                          toast.success('Đã lưu cấu hình tài khoản VietQR thành công!');
+                        }}
+                        className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center gap-2 shadow-md shadow-indigo-100 transition active:scale-95"
+                      >
+                        <Save className="w-4 h-4" /> Lưu cấu hình VietQR
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

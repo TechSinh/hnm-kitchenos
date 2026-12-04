@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { generateVietQrUrl, getBankConfig } from '../../lib/vietqr';
 import { posAudio } from '../../lib/posAudio';
+import { printReceipt } from '../../lib/receiptPrinter';
 
 const DRINK_KEYWORDS = [
   'nước',
@@ -544,7 +545,18 @@ export default function Floor2POSScreen({
             <Button
               variant="secondary"
               className="flex-1"
-              onClick={() => toast.info('Đang gửi lệnh in...')}
+              disabled={cart.length === 0}
+              onClick={() => {
+                printReceipt({
+                  storeName: stationConfig.title,
+                  locationName: stationConfig.location,
+                  items: cart,
+                  totalAmount,
+                  paymentMethod,
+                  amountReceived: Number(amountReceived) || totalAmount,
+                  changeAmount,
+                });
+              }}
             >
               <Printer size={16} className="mr-1" /> In bill
             </Button>

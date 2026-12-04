@@ -14,10 +14,10 @@ URL Production Vercel: https://hnm-kitchenos-mbis-pham-tuan-sinh.vercel.app/
 - [x] **1.3. Hệ thống Loa Web Báo "Ting Ting" (Audio Chime & Speech Engine)**
   - Tích hợp âm thanh chuông thanh toán thành công trực tiếp từ Web/App không cần mua loa ngoài.
   - Đọc thành tiếng: "Đã nhận thanh toán [X] đồng".
-- [ ] **1.4. Thiết kế In Bill Nhiệt 1 Chạm (80mm & 58mm)**
-  - Template hóa đơn chuẩn gồm logo HNM, thông tin Căng tin BV Bạch Mai CS2, chi tiết món, thuế, mã QR tra cứu.
-- [ ] **1.5. Cấu hình Tài khoản Ngân hàng Động trong Cài đặt Hệ thống**
-  - Quản lý ngân hàng, số TK, tên chủ TK ngay trong tab Cài đặt (SystemSettings) thay vì fix cứng trong code.
+- [x] **1.4. Thiết kế In Bill Nhiệt 1 Chạm (80mm & 58mm)**
+  - Tích hợp in hóa đơn nhiệt tiêu chuẩn F&B cho cả Siêu thị T1 và Căng tin/Quầy nước.
+- [x] **1.5. Cấu hình Tài khoản Ngân hàng Động trong Cài đặt Hệ thống**
+  - Thêm tab "Tài khoản VietQR" trong SystemSettings cho phép quản lý ngân hàng, số TK, tên chủ TK linh hoạt.
 
 ---
 

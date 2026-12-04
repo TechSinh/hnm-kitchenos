@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { generateVietQrUrl, getBankConfig } from '../../lib/vietqr';
 import { posAudio } from '../../lib/posAudio';
+import { printReceipt } from '../../lib/receiptPrinter';
 import { supabase } from '../../lib/supabase';
 import { newIdempotencyKey } from '../../lib/idempotency';
 import { toast } from 'sonner';
@@ -378,7 +379,18 @@ export default function MartCatalog() {
               <Button
                 variant="secondary"
                 className="flex-1"
-                onClick={() => toast.info('Đang gửi lệnh in...')}
+                disabled={cart.length === 0}
+                onClick={() => {
+                  printReceipt({
+                    storeName: 'SIÊU THỊ TIỆN ÍCH TẦNG 1',
+                    locationName: 'Tầng 1 - Bệnh viện Bạch Mai CS2',
+                    items: cart,
+                    totalAmount: cartTotal,
+                    paymentMethod,
+                    amountReceived: Number(amountReceived) || cartTotal,
+                    changeAmount,
+                  });
+                }}
               >
                 <Printer size={16} className="mr-1" /> In bill
               </Button>
