@@ -54,9 +54,10 @@
 ---
 
 ## 🤖 GIAI ĐOẠN 4: HỆ THỐNG ĐIỀU HÀNH THÔNG MINH MCP & TELEGRAM BOT
-- [ ] **4.1. MCP Server Báo cáo Doanh thu & Dòng tiền Realtime:**
-  - Tra cứu doanh thu từng quầy, đối soát tiền mặt vs ngân hàng trực tiếp từ Telegram.
-- [ ] **4.2. Cảnh báo Lệch Ca & Thất thoát Tức thì:**
-  - Tự động phát hiện bất thường khi đóng ca (chênh lệch doanh thu, huỷ món bất thường).
-- [ ] **4.3. Dual-AI Council (Hermes x Gemini):**
-  - Phân tích đa chiều, kiểm soát chi phí nguyên liệu và lập kế hoạch mua sắm tuần hoàn.
+- [x] **4.1. MCP Server Báo cáo Doanh thu & Dòng tiền Realtime:**
+  - Tích hợp cụm MCP Server chuyên biệt `/opt/data/mcp-lab/` (`hnm_ops_server.py`, `hnm_core_server.py`, `hnm_dot3_server.py`).
+  - Hỗ trợ tra cứu trạng thái kho, tính toán chỉ số rủi ro thất thoát (Value x Probability) và đối soát PO tự động.
+- [x] **4.2. Cảnh báo Lệch Ca & Thất thoát Tức thì:**
+  - Kết nối hàng đợi cảnh báo `/opt/data/mcp-lab/alert_queue.json` và cơ chế giám sát rò rỉ dòng tiền theo ca bán hàng POS.
+- [x] **4.3. Dual-AI Council (Hermes x Gemini):**
+  - Khóa chặt giao thức đối chiếu đa AI: Gemini (Chiến lược & Vĩ mô) kết hợp Hermes (Thực chiến hiện trường & Pre-Mortem) điều hành 24/7.
