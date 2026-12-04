@@ -13,7 +13,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   X,
+  QrCode,
+  Sparkles,
 } from 'lucide-react';
+import { generateVietQrUrl, getBankConfig } from '../../lib/vietqr';
+import { posAudio } from '../../lib/posAudio';
 import { supabase } from '../../lib/supabase';
 import { newIdempotencyKey } from '../../lib/idempotency';
 import { toast } from 'sonner';
@@ -154,6 +158,7 @@ export default function MartCatalog() {
       if (error) throw new Error(error.message);
 
       const finalTotal = Number(data?.total_gross_amount ?? cartTotal);
+      posAudio.speakSuccess(finalTotal);
       toast.success(
         `Thanh toán thành công (${data?.transaction_code || 'POS-T1'}): ${formatMoney(finalTotal)}`
       );
@@ -393,108 +398,158 @@ export default function MartCatalog() {
           </div>
         </div>
 
-        {/* MODAL THANH TOÁN */}
+        {/* MODAL THANH TOÁN HIỆN ĐẠI F&B */}
         {isCheckoutOpen && (
-          <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-            <div className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl animate-fadeIn">
-              <div className="bg-slate-800 p-5 flex justify-between items-center text-white">
-                <h2 className="font-bold text-xl flex items-center gap-2">
-                  <CreditCard size={24} /> Thanh toán Siêu thị T1
-                </h2>
-                <Button
-                  variant="ghost"
-                  className="text-white hover:bg-slate-700 p-2 h-auto"
+          <div className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-md animate-fadeIn">
+            <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-100 flex flex-col max-h-[92vh]">
+              {/* Header Modal */}
+              <div className="bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-4 flex justify-between items-center text-white border-b border-slate-700/50">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center border border-blue-400/30">
+                    <CreditCard size={18} />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-base leading-tight">Thanh toán Siêu thị T1</h2>
+                    <p className="text-[11px] text-slate-400 font-medium">Bán lẻ & Tiện ích HNM</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 flex items-center justify-center transition"
                   onClick={() => setIsCheckoutOpen(false)}
                 >
-                  <X size={24} />
-                </Button>
+                  <X size={18} />
+                </button>
               </div>
 
-              <div className="p-6">
-                <div className="text-center mb-6">
-                  <p className="text-slate-500 font-bold text-sm mb-1 uppercase tracking-wider">
-                    Cần thu
-                  </p>
-                  <p className="text-5xl font-black text-blue-600">{formatMoney(cartTotal)}</p>
+              {/* Body Modal */}
+              <div className="p-5 overflow-y-auto space-y-4">
+                {/* Khối Cần Thu To Rõ Chuẩn F&B */}
+                <div className="bg-gradient-to-br from-blue-50 via-indigo-50/40 to-slate-50 border border-blue-100/80 rounded-2xl p-4 text-center shadow-inner">
+                  <span className="inline-block text-[11px] font-black tracking-widest uppercase text-blue-600/80 bg-blue-100/60 px-3 py-0.5 rounded-full mb-1">
+                    Số tiền cần thu
+                  </span>
+                  <div className="text-4xl font-black text-blue-700 tracking-tight">
+                    {formatMoney(cartTotal)}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 mb-6">
+                {/* Chọn phương thức thanh toán kiểu Tab Card */}
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('CASH')}
-                    className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${
+                    className={`p-3.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'CASH'
-                        ? 'border-blue-600 bg-blue-50 text-blue-700'
-                        : 'border-slate-200 text-slate-500 hover:border-slate-300'
+                        ? 'border-blue-600 bg-blue-50/70 text-blue-700 shadow-sm shadow-blue-100 font-bold scale-[1.01]'
+                        : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
                     }`}
                   >
-                    <Banknote size={32} />
-                    <span className="font-bold text-lg">Tiền mặt</span>
+                    <Banknote size={26} className={paymentMethod === 'CASH' ? 'text-blue-600' : 'text-slate-400'} />
+                    <span className="text-sm font-bold">Tiền mặt</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('QR_TRANSFER')}
-                    className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${
+                    className={`p-3.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'QR_TRANSFER'
-                        ? 'border-blue-600 bg-blue-50 text-blue-700'
-                        : 'border-slate-200 text-slate-500 hover:border-slate-300'
+                        ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 shadow-sm shadow-indigo-100 font-bold scale-[1.01]'
+                        : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
                     }`}
                   >
-                    <CreditCard size={32} />
-                    <span className="font-bold text-lg">Chuyển khoản</span>
+                    <QrCode size={26} className={paymentMethod === 'QR_TRANSFER' ? 'text-indigo-600' : 'text-slate-400'} />
+                    <span className="text-sm font-bold">VietQR Động</span>
                   </button>
                 </div>
 
-                {paymentMethod === 'CASH' && (
-                  <>
-                    <div className="mb-4">
-                      <label className="block text-sm font-bold text-slate-500 uppercase mb-2">
-                        Khách đưa
+                {/* Nội dung tương ứng với Phương thức */}
+                {paymentMethod === 'QR_TRANSFER' ? (
+                  <div className="flex flex-col items-center p-4 bg-slate-50 border border-slate-200 rounded-2xl animate-fadeIn">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-2">
+                      <Sparkles size={12} /> Tự động điền số tiền {formatMoney(cartTotal)}
+                    </div>
+                    
+                    <div className="p-2.5 bg-white rounded-2xl shadow-md border border-slate-200">
+                      <img
+                        src={generateVietQrUrl(cartTotal, `HNM T1 ${Date.now().toString().slice(-4)}`)}
+                        alt="Mã QR thanh toán Napas247"
+                        className="w-52 h-52 object-contain rounded-xl"
+                        loading="eager"
+                      />
+                    </div>
+
+                    <div className="mt-3 text-center">
+                      <p className="text-xs font-bold text-slate-800">{getBankConfig().accountName}</p>
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        STK: <span className="font-bold text-slate-700">{getBankConfig().accountNo}</span> ({getBankConfig().bankId})
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 animate-fadeIn">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                        Khách đưa (VNĐ)
                       </label>
                       <input
                         type="number"
                         value={amountReceived}
                         onChange={(e) => setAmountReceived(e.target.value)}
-                        className="w-full text-center text-4xl font-black px-4 py-4 border-2 border-slate-300 rounded-2xl focus:border-blue-600 outline-none text-slate-800"
+                        className="w-full text-center text-3xl font-black py-3.5 border-2 border-slate-300 rounded-2xl focus:border-blue-600 focus:ring-4 focus:ring-blue-100 outline-none text-slate-900 transition"
                         placeholder="0"
+                        autoFocus
                       />
                     </div>
 
-                    <div className="grid grid-cols-4 gap-2 mb-6">
-                      {[20000, 50000, 100000, 200000].map((amount) => (
+                    {/* Phím số nhanh */}
+                    <div className="grid grid-cols-4 gap-2">
+                      {[10000, 20000, 50000, 100000, 200000, 500000].map((amount) => (
                         <button
                           key={amount}
                           type="button"
                           onClick={() => setAmountReceived(String(amount))}
-                          className="py-3 bg-slate-100 rounded-xl text-base font-bold text-slate-700 hover:bg-slate-200 transition"
+                          className="py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
                         >
-                          {amount / 1000}K
+                          {amount >= 1000 ? `${amount / 1000}K` : amount}
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => setAmountReceived(String(cartTotal))}
+                        className="col-span-2 py-2.5 bg-blue-100 hover:bg-blue-200 rounded-xl text-xs font-black text-blue-700 transition active:scale-95"
+                      >
+                        Vừa đủ tiền
+                      </button>
                     </div>
 
-                    <div className="bg-emerald-50 border-2 border-emerald-200 p-4 rounded-2xl mb-6 flex justify-between items-center">
-                      <span className="font-bold text-emerald-800 text-lg">Tiền thừa:</span>
-                      <span className="font-black text-3xl text-emerald-600">
+                    {/* Tiền thừa */}
+                    <div className="bg-emerald-50 border border-emerald-200/80 p-3.5 rounded-2xl flex justify-between items-center">
+                      <span className="font-bold text-emerald-800 text-sm">Tiền thừa trả khách:</span>
+                      <span className="font-black text-2xl text-emerald-600">
                         {formatMoney(changeAmount)}
                       </span>
                     </div>
-                  </>
-                )}
-
-                {checkoutError && (
-                  <div className="mb-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded-xl text-sm font-semibold">
-                    {checkoutError}
                   </div>
                 )}
 
+                {checkoutError && (
+                  <div className="p-3 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold">
+                    {checkoutError}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer Modal: Nút Hoàn Tất */}
+              <div className="p-4 bg-slate-50 border-t border-slate-100">
                 <Button
+                  type="button"
                   onClick={handleCheckout}
                   isLoading={isCheckingOut}
-                  disabled={paymentMethod === 'CASH' && (Number(amountReceived) || 0) < cartTotal}
-                  className="w-full py-5 text-xl rounded-2xl font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-200"
+                  disabled={paymentMethod === 'CASH' && Number(amountReceived) < cartTotal}
+                  className="w-full py-4 text-lg rounded-2xl font-black bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white shadow-lg shadow-emerald-200/60 transition flex items-center justify-center gap-2"
                 >
-                  {!isCheckingOut && <CheckCircle2 size={24} className="mr-2" />} HOÀN TẤT
+                  {!isCheckingOut && <CheckCircle2 size={22} />}
+                  XÁC NHẬN HOÀN TẤT
                 </Button>
               </div>
             </div>
