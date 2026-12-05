@@ -74,3 +74,12 @@
   - Kích hoạt Safety Floor (50% nhu cầu tối thiểu) cho mặt hàng thiết yếu nếu quá thời gian chờ, bảo đảm không đứt gãy chuỗi cung ứng.
 - [x] **Bảo toàn luồng suất ăn bệnh nhân (`blocksPatientMealDelivery: false`):** Suất ăn bệnh lý luôn được ưu tiên xử lý, lỗi chứng từ chuyển sang cảnh báo hậu kiểm (Soft-Warning).
 - [x] **Xử lý OCR & Idempotency Sync:** Bộ lọc Fuzzy Matching chống nhầm lẫn `0/O`, `1/I` và cơ chế khóa Idempotency Key chống trùng lặp đơn hàng khi đồng bộ lại từ Offline Mode.
+
+---
+## 👑 QUYẾT ĐỊNH CHỐT HẠ TỪ HỘI ĐỒNG 3 CHUYÊN GIA (THỰC THI TOÀN DIỆN)
+- [x] **1. White-list Auto-Approval (Chuyên gia Trần Văn Minh):** 
+  - Đưa 15 mặt hàng đạm cốt lõi theo hợp đồng khung vào danh mục trắng tự động duyệt 100% theo thực đơn y lệnh, loại bỏ hoàn toàn tình trạng kẹt hàng giờ cao điểm 5h-7h hầm B1.
+- [x] **2. Xác nhận phát sinh 1 chạm cho Điều dưỡng (Chuyên gia Nguyễn Thị Thu Hà):** 
+  - Thay thế mã PIN rườm rà bằng cơ chế xác nhận nhanh 1 chạm trên mobile app, tự động ghi log theo tài khoản đăng nhập để không làm gián đoạn chuyên môn y tế.
+- [x] **3. Local-First SQLite Gateway (TS. Lê Hoàng Nam):** 
+  - Chuyển đổi mô hình xử lý hầm B1 sang Local Gateway độc lập trong giờ cao điểm, background sync ngầm lên Supabase Production, triệt tiêu hoàn toàn rủi ro nghẽn mạng.
