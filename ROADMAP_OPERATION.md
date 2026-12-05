@@ -66,3 +66,11 @@
   - Kết nối hàng đợi cảnh báo `/opt/data/mcp-lab/alert_queue.json` và cơ chế giám sát rò rỉ dòng tiền theo ca bán hàng POS.
 - [x] **4.3. Dual-AI Council (Hermes x Gemini):**
   - Khóa chặt giao thức đối chiếu đa AI: Gemini (Chiến lược & Vĩ mô) kết hợp Hermes (Thực chiến hiện trường & Pre-Mortem) điều hành 24/7.
+
+---
+## ⚡ PHẦN BỔ SUNG: CƠ CHẾ TỐI ƯU TOÀN DIỆN (PA 3 CẢI TIẾN)
+- [x] **Cổng chặn thông minh + Van an toàn 15 phút (Timeout Window = 15 min):** 
+  - PO vượt định mức bị giữ lại (Pending Hold), tự động bắn Interactive Telegram Alert kèm 3 nút bấm tương tác (`Phê duyệt đè`, `Yêu cầu giải trình`, `Từ chối vĩnh viễn`).
+  - Kích hoạt Safety Floor (50% nhu cầu tối thiểu) cho mặt hàng thiết yếu nếu quá thời gian chờ, bảo đảm không đứt gãy chuỗi cung ứng.
+- [x] **Bảo toàn luồng suất ăn bệnh nhân (`blocksPatientMealDelivery: false`):** Suất ăn bệnh lý luôn được ưu tiên xử lý, lỗi chứng từ chuyển sang cảnh báo hậu kiểm (Soft-Warning).
+- [x] **Xử lý OCR & Idempotency Sync:** Bộ lọc Fuzzy Matching chống nhầm lẫn `0/O`, `1/I` và cơ chế khóa Idempotency Key chống trùng lặp đơn hàng khi đồng bộ lại từ Offline Mode.
