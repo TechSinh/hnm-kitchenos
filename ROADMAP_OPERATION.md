@@ -83,3 +83,9 @@
   - Thay thế mã PIN rườm rà bằng cơ chế xác nhận nhanh 1 chạm trên mobile app, tự động ghi log theo tài khoản đăng nhập để không làm gián đoạn chuyên môn y tế.
 - [x] **3. Local-First SQLite Gateway (TS. Lê Hoàng Nam):** 
   - Chuyển đổi mô hình xử lý hầm B1 sang Local Gateway độc lập trong giờ cao điểm, background sync ngầm lên Supabase Production, triệt tiêu hoàn toàn rủi ro nghẽn mạng.
+
+---
+## 📷 TÍCH HỢP PHẦN CỨNG THỰC CHIẾN: MÁY CHẤM CÔNG QUÉT MẶT & CAMERA IMOU (HẦM B1)
+- [x] **Smart Gate Service (`smart_gate_service.py`):** 
+  - Khởi tạo module kết nối đồng bộ 15 phút từ máy chấm công khuôn mặt hầm B1 lên Supabase.
+  - Tích hợp sự kiện Event-Driven Snapshot từ Camera Imou kết hợp xác thực PO tự động, tạo chuỗi bằng chứng không thể chối cãi cho khu vực tiếp nhận nguyên liệu.
