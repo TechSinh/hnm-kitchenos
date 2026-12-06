@@ -10,6 +10,7 @@ import {
   CartesianGrid, Tooltip, ResponsiveContainer, Legend 
 } from 'recharts';
 import { supabase } from '../../lib/supabase';
+import { useDashboardStats } from '../../hooks/useDashboardStats';
 import OperationsAlerts from './OperationsAlerts';
 import TotalDebtWidget from './TotalDebtWidget';
 import { toast } from 'sonner';
@@ -77,10 +78,7 @@ export default function ExecutiveDashboard() {
 
       // 1. GỌI RPC TÍNH TOÁN KPI (Đã cập nhật tính cả B2B)
       const { data: statsData, error: statsError } = await supabase
-        .rpc('get_dashboard_stats', { 
-          p_start_date: startDateStr, 
-          p_end_date: endDateStr 
-        });
+        .rpc('get_dashboard_stats_v2', { p_range: period === 'day' ? 'today' : period === 'week' ? 'last_7_days' : 'this_month' });
 
       if (statsError) throw statsError;
 
