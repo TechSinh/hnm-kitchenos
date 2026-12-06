@@ -1,9 +1,9 @@
 # CẬP NHẬT DIỄN BIẾN MỚI NHẤT — NGUỒN NOTEBOOK HNM KITCHENOS
 
-- **Thời điểm đồng bộ (VN):** 09:20:20 01/12/2026
-- **Thời điểm ISO:** 2026-12-01T02:20:20.619Z
+- **Thời điểm đồng bộ (VN):** 09:21:46 01/12/2026
+- **Thời điểm ISO:** 2026-12-01T02:21:46.206Z
 - **Nhánh Git hiện tại:** main
-- **Commit mới nhất:** 7565c537 | 2026-12-01 09:20:20 +0700 | chore(sync): update notebook sync bundle and manifest
+- **Commit mới nhất:** 3bd15efd | 2026-12-01 09:21:46 +0700 | chore(sync): update notebook sync bundle for 2026-12-01
 - **Tổng số tệp mã nguồn/tài liệu rà soát:** 699
 
 ## 1. Tóm tắt diễn biến & cập nhật trọng tâm
@@ -13,6 +13,7 @@
 - Kiểm thử & vận hành: check:migrations, typecheck, lint-critical, build, vitest, playwright và rà soát cấu trúc tệp.
 
 ## 2. Lịch sử 10 commit gần nhất
+- 3bd15efd (2026-12-01): chore(sync): update notebook sync bundle for 2026-12-01
 - 7565c537 (2026-12-01): chore(sync): update notebook sync bundle and manifest
 - 68efb888 (2026-12-01): chore: add master catalog seed.sql for local docker
 - fbd829bc (2026-11-30): chore(sync): update notebook bundle and manifest after 23:34:15 sync
@@ -22,7 +23,6 @@
 - d1ad823f (2026-11-30): feat(settings): sync StationPinManager with KIOSK stations and modules
 - bb1fec40 (2026-11-30): fix(kiosk): write valid UTF-8 TeamMealOrderKiosk component
 - 70744e7a (2026-11-30): fix(kiosk): rewrite TeamMealOrderKiosk in clean UTF-8 and fix syntax
-- 0bebb92a (2026-11-30): feat(kiosk): add TEAM_MEAL_ORDER kiosk for team leaders with Zalo summary
 
 ## 3. Trạng thái thay đổi tệp trên Git (`git status --short`)
 ```text

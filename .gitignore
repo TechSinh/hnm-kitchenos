@@ -48,3 +48,6 @@ _duplicates_trash/
 _cleanup_audit.txt
 .vercel
 .env*
+
+# Supabase CLI: thong tin project da link (sinh tu dong, khong commit)
+supabase/.temp/

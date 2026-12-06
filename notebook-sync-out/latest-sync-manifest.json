@@ -1,9 +1,9 @@
 {
-  "syncedAtVn": "09:20:20 01/12/2026",
-  "syncedAtIso": "2026-12-01T02:20:20.619Z",
+  "syncedAtVn": "09:21:46 01/12/2026",
+  "syncedAtIso": "2026-12-01T02:21:46.206Z",
   "bundleFile": "HNM_KitchenOS_Sync_2026_12_01.md",
   "branch": "main",
-  "lastCommit": "7565c537 | 2026-12-01 09:20:20 +0700 | chore(sync): update notebook sync bundle and manifest",
+  "lastCommit": "3bd15efd | 2026-12-01 09:21:46 +0700 | chore(sync): update notebook sync bundle for 2026-12-01",
   "totalTrackedFiles": 699,
   "gitStatusLines": [
     "D supabase/.temp/cli-latest",
