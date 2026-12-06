@@ -78,7 +78,10 @@ export default function ExecutiveDashboard() {
 
       // 1. GỌI RPC TÍNH TOÁN KPI (Đã cập nhật tính cả B2B)
       const { data: statsData, error: statsError } = await supabase
-        .rpc('get_dashboard_stats_v2', { p_range: period === 'day' ? 'today' : period === 'week' ? 'last_7_days' : 'this_month' });
+        .rpc('get_dashboard_stats', { 
+          p_start_date: startDateStr, 
+          p_end_date: endDateStr 
+        });
 
       if (statsError) throw statsError;
 
