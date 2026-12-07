@@ -167,6 +167,66 @@ const getBatchDateValue = (batch) => {
   return String(batch.batch_date || batch.order_date || '').slice(0, 10);
 };
 
+const matchActiveBatchesForPdfRecords = (
+  productionBatches = [],
+  records = [],
+  fallbackDate = ''
+) => {
+  return (productionBatches || []).filter((b) => {
+    const statusUpper = String(b.status || '').trim().toUpperCase();
+    if (statusUpper === 'CANCELLED') return false;
+
+    const bDate = getBatchDateValue(b);
+    const sameDate =
+      !bDate ||
+      records.some((r) => (r.order_date || fallbackDate) === bDate);
+    if (!sameDate) return false;
+
+    const bSess = String(b.therapeutic_meal_session || b.meal_session || '').trim();
+    const bDiet = String(b.therapeutic_diet_code || b.diet_code || '')
+      .trim()
+      .toLowerCase();
+
+    if (!bSess && !bDiet) return false;
+
+    const matchSess =
+      !bSess ||
+      records.some((r) => String(r.meal_session || '').trim() === bSess);
+
+    const matchDiet =
+      !bDiet ||
+      records.some((r) =>
+        [r.hospital_diet_code, r.diet_code]
+          .filter(Boolean)
+          .some((c) => String(c).trim().toLowerCase() === bDiet)
+      );
+
+    return matchSess && matchDiet;
+  });
+};
+
+const buildPdfBatchSoftAlert = (matchedBatches = []) => {
+  if (!matchedBatches.length) {
+    return {
+      blocksPatientMealDelivery: false,
+      matchedCount: 0,
+      message: '',
+    };
+  }
+
+  const labels = matchedBatches
+    .slice(0, 3)
+    .map((b) => b.batch_code || b.batch_id || b.dish_name)
+    .filter(Boolean)
+    .join(', ');
+
+  return {
+    blocksPatientMealDelivery: false,
+    matchedCount: matchedBatches.length,
+    message: `Cảnh báo mềm (blocksPatientMealDelivery: false): Khung ngày/bữa đã có ${matchedBatches.length} lô chế biến (${labels}) — cần rà soát bổ sung với Bếp trưởng, không chặn phát suất ăn.`,
+  };
+};
+
 export default function ClinicalMealsManager() {
   const [meals, setMeals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -196,6 +256,7 @@ export default function ClinicalMealsManager() {
   const [fetchError, setFetchError] = useState(null);
 
   const [qaTab, setQaTab] = useState('ORDERS');
+  const [planView, setPlanView] = useState('NONE'); // 'NONE' | 'BY_DEPT' | 'BY_DIET'
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('ALL');
@@ -643,6 +704,112 @@ export default function ClinicalMealsManager() {
       }),
     [meals, qcAdjustments, filterDate]
   );
+
+  const sessionMealTotals = useMemo(() => {
+    const map = {};
+    CLINICAL_MEAL_SESSIONS.forEach((s) => {
+      map[s.sessionCode] = { rows: 0, portions: 0, deliveredPortions: 0 };
+    });
+    dateMeals.forEach((m) => {
+      if (m.status === 'CANCELLED' || Number(m.quantity || 0) <= 0) return;
+      const code = m.meal_session;
+      if (!map[code]) map[code] = { rows: 0, portions: 0, deliveredPortions: 0 };
+      const q = Number(m.quantity) || 0;
+      map[code].rows += 1;
+      map[code].portions += q;
+      if (m.status === 'DELIVERED') map[code].deliveredPortions += q;
+    });
+    return map;
+  }, [dateMeals]);
+
+  const planByDeptRows = useMemo(() => {
+    const targetMeals = dateMeals.filter(
+      (m) =>
+        m.status !== 'CANCELLED' &&
+        Number(m.quantity || 0) > 0 &&
+        (filterDept === 'ALL' || m.dept === filterDept)
+    );
+    const deptMap = new Map();
+    DEPARTMENT_ORDER.forEach((d) => {
+      if (filterDept !== 'ALL' && d !== filterDept) return;
+      const sessions = {};
+      CLINICAL_MEAL_SESSIONS.forEach((s) => {
+        sessions[s.sessionCode] = 0;
+      });
+      deptMap.set(d, {
+        dept: d,
+        sessions,
+        totalPortions: 0,
+        deliveredPortions: 0,
+        pendingPortions: 0,
+      });
+    });
+
+    targetMeals.forEach((m) => {
+      const d = m.dept || 'Khoa lâm sàng';
+      if (!deptMap.has(d)) {
+        const sessions = {};
+        CLINICAL_MEAL_SESSIONS.forEach((s) => {
+          sessions[s.sessionCode] = 0;
+        });
+        deptMap.set(d, {
+          dept: d,
+          sessions,
+          totalPortions: 0,
+          deliveredPortions: 0,
+          pendingPortions: 0,
+        });
+      }
+      const row = deptMap.get(d);
+      const q = Number(m.quantity) || 0;
+      if (m.meal_session && row.sessions[m.meal_session] !== undefined) {
+        row.sessions[m.meal_session] += q;
+      }
+      row.totalPortions += q;
+      if (m.status === 'DELIVERED') row.deliveredPortions += q;
+      else row.pendingPortions += q;
+    });
+
+    return Array.from(deptMap.values()).filter(
+      (r) => filterDept !== 'ALL' || r.totalPortions > 0
+    );
+  }, [dateMeals, filterDept]);
+
+  const planByDietRows = useMemo(() => {
+    const targetMeals = dateMeals.filter(
+      (m) =>
+        m.status !== 'CANCELLED' &&
+        Number(m.quantity || 0) > 0 &&
+        (filterDept === 'ALL' || m.dept === filterDept)
+    );
+    const dietMap = new Map();
+
+    targetMeals.forEach((m) => {
+      const code = String(m.hospital_diet_code || m.diet_code || 'CHUA_MA').trim() || 'CHUA_MA';
+      const dietMeta = parseHospitalDietCode(code);
+      if (!dietMap.has(code)) {
+        const sessions = {};
+        CLINICAL_MEAL_SESSIONS.forEach((s) => {
+          sessions[s.sessionCode] = 0;
+        });
+        dietMap.set(code, {
+          code,
+          station: dietMeta.station || 'Bếp B1',
+          nutrition: m.notes || dietMeta.nutrition || '',
+          sessions,
+          totalPortions: 0,
+        });
+      }
+      const row = dietMap.get(code);
+      const q = Number(m.quantity) || 0;
+      if (m.meal_session && row.sessions[m.meal_session] !== undefined) {
+        row.sessions[m.meal_session] += q;
+      }
+      row.totalPortions += q;
+    });
+
+    return Array.from(dietMap.values()).sort((a, b) => b.totalPortions - a.totalPortions);
+  }, [dateMeals, filterDept]);
 
   // Khối tổng quan chỉ đọc: ghép y lệnh với lô (production_batches), cảnh báo mềm, không chặn phát suất ăn
   const clinicalReadOnlyOverview = useMemo(() => {
@@ -1647,11 +1814,19 @@ export default function ClinicalMealsManager() {
         toast.warning('Đã chèn Y lệnh nhưng chưa ghi được dòng biến động Bổ sung: ' + adjInsertErr.message);
       }
 
+      const matchedActiveBatches = matchActiveBatchesForPdfRecords(
+        productionBatches,
+        records,
+        filterDate
+      );
+      const batchSoftAlert = buildPdfBatchSoftAlert(matchedActiveBatches);
+
       setLastPdfBatch({
         batchId,
         ids: insertedIdList,
         label: `${modalPdfFiles.length} file PDF (${records.length} dòng / +${totalMeals} suất)`,
         fileDetails,
+        batchSoftAlert,
       });
 
       setPdfImportHistory((prev) => [
@@ -1661,9 +1836,14 @@ export default function ClinicalMealsManager() {
           rowCount: records.length,
           totalMeals,
           fileDetails,
+          batchSoftAlert,
         },
         ...prev,
       ]);
+
+      if (batchSoftAlert.message) {
+        toast.warning(batchSoftAlert.message);
+      }
 
       const sessionObj = CLINICAL_MEAL_SESSIONS.find((s) => s.sessionCode === first.meal_session);
       await sendTelegramOrderAlert({
@@ -1673,7 +1853,9 @@ export default function ClinicalMealsManager() {
         orderDate: first.order_date || filterDate,
         ticketNumber: first.ticket_number || `${modalPdfFiles.length} PDF`,
         totalMeals,
-        detailSummary: `${fileNamesSummary} (${records.length} dòng BN)`,
+        detailSummary: batchSoftAlert.message
+          ? `${fileNamesSummary} (${records.length} dòng BN) · ${batchSoftAlert.message}`
+          : `${fileNamesSummary} (${records.length} dòng BN)`,
       });
 
       if (duplicateCount > 0) {
@@ -2145,18 +2327,21 @@ export default function ClinicalMealsManager() {
           >
             Tất cả 6 bữa ({dateMeals.length} dòng · {remainingTableMeals} suất{qcDeltaQty !== 0 ? ` · Biến động: ${qcDeltaQty > 0 ? `+${qcDeltaQty}` : qcDeltaQty}` : ''})
           </button>
-          {CLINICAL_MEAL_SESSIONS.map((session) => (
-            <button
-              key={session.sessionCode}
-              type="button"
-              onClick={() => setFilterSession(session.sessionCode)}
-              className={`rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition ${
-                filterSession === session.sessionCode ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {session.label}
-            </button>
-          ))}
+          {CLINICAL_MEAL_SESSIONS.map((session) => {
+            const st = sessionMealTotals[session.sessionCode] || { portions: 0 };
+            return (
+              <button
+                key={session.sessionCode}
+                type="button"
+                onClick={() => setFilterSession(session.sessionCode)}
+                className={`rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+                  filterSession === session.sessionCode ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {session.label} <span className="font-mono opacity-90">({st.portions} suất)</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
@@ -2228,6 +2413,34 @@ export default function ClinicalMealsManager() {
               }`}
             >
               2. Dự trù NVL theo Định mức ({bomRequisition?.material_summary?.length || 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQaTab('ORDERS');
+                setPlanView((prev) => (prev === 'BY_DEPT' ? 'NONE' : 'BY_DEPT'));
+              }}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'ORDERS' && planView === 'BY_DEPT'
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'bg-teal-50 text-teal-900 border border-teal-200 hover:bg-teal-100'
+              }`}
+            >
+              Kế hoạch Theo khoa ({planByDeptRows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQaTab('ORDERS');
+                setPlanView((prev) => (prev === 'BY_DIET' ? 'NONE' : 'BY_DIET'));
+              }}
+              className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                qaTab === 'ORDERS' && planView === 'BY_DIET'
+                  ? 'bg-amber-700 text-white shadow-xs'
+                  : 'bg-amber-50 text-amber-950 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              Kế hoạch Theo chế độ ăn ({planByDietRows.length})
             </button>
 
             <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
@@ -2579,6 +2792,139 @@ export default function ClinicalMealsManager() {
 
         {qaTab === 'ORDERS' && (
           <>
+            {planView === 'BY_DEPT' && (
+              <div className="mb-4 rounded-2xl border border-teal-200 bg-white shadow-sm overflow-hidden">
+                <div className="bg-teal-50/80 px-4 py-2.5 border-b border-teal-200 flex items-center justify-between gap-2">
+                  <div className="text-xs font-black text-teal-950">
+                    Kế hoạch suất ăn theo Khoa lâm sàng · 6 khung giờ ({formatDate(filterDate)})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPlanView('NONE')}
+                    className="text-xs font-bold text-teal-800 hover:underline"
+                  >
+                    Đóng kế hoạch
+                  </button>
+                </div>
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full text-left text-xs whitespace-nowrap">
+                    <thead className="bg-slate-50 border-b text-slate-700">
+                      <tr>
+                        <th className="px-3 py-2.5 font-bold">Khoa lâm sàng</th>
+                        {CLINICAL_MEAL_SESSIONS.map((s) => (
+                          <th key={s.sessionCode} className="px-2.5 py-2.5 font-bold text-center">
+                            {s.hourCode}h
+                          </th>
+                        ))}
+                        <th className="px-3 py-2.5 font-bold text-center">Tổng suất</th>
+                        <th className="px-3 py-2.5 font-bold text-center">Đã giao / Chờ</th>
+                        <th className="px-3 py-2.5 font-bold text-right">Lọc khoa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {planByDeptRows.map((r) => (
+                        <tr key={r.dept} className="hover:bg-slate-50">
+                          <td className="px-3 py-2 font-bold text-slate-800">{r.dept}</td>
+                          {CLINICAL_MEAL_SESSIONS.map((s) => {
+                            const val = r.sessions[s.sessionCode] || 0;
+                            return (
+                              <td
+                                key={s.sessionCode}
+                                onClick={() => {
+                                  setFilterDept(r.dept);
+                                  setFilterSession(s.sessionCode);
+                                }}
+                                title={`Lọc ${r.dept} · ${s.label}`}
+                                className="px-2.5 py-2 text-center font-mono cursor-pointer hover:bg-sky-50"
+                              >
+                                {val > 0 ? <strong className="text-sky-800">{val}</strong> : <span className="text-slate-300">0</span>}
+                              </td>
+                            );
+                          })}
+                          <td className="px-3 py-2 text-center font-mono font-black text-blue-700">{r.totalPortions}</td>
+                          <td className="px-3 py-2 text-center font-mono text-[11px]">
+                            <span className="text-emerald-700 font-bold">{r.deliveredPortions}</span>
+                            {' / '}
+                            <span className="text-amber-700 font-bold">{r.pendingPortions}</span>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setFilterDept(r.dept)}
+                              className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold text-[11px]"
+                            >
+                              Chọn khoa
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {planView === 'BY_DIET' && (
+              <div className="mb-4 rounded-2xl border border-amber-200 bg-white shadow-sm overflow-hidden">
+                <div className="bg-amber-50/80 px-4 py-2.5 border-b border-amber-200 flex items-center justify-between gap-2">
+                  <div className="text-xs font-black text-amber-950">
+                    Kế hoạch suất ăn theo Chế độ ăn · 6 khung giờ ({formatDate(filterDate)})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPlanView('NONE')}
+                    className="text-xs font-bold text-amber-900 hover:underline"
+                  >
+                    Đóng kế hoạch
+                  </button>
+                </div>
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full text-left text-xs whitespace-nowrap">
+                    <thead className="bg-slate-50 border-b text-slate-700">
+                      <tr>
+                        <th className="px-3 py-2.5 font-bold">Mã chế độ</th>
+                        <th className="px-3 py-2.5 font-bold">Tổ bếp / Định mức</th>
+                        {CLINICAL_MEAL_SESSIONS.map((s) => (
+                          <th key={s.sessionCode} className="px-2.5 py-2.5 font-bold text-center">
+                            {s.hourCode}h
+                          </th>
+                        ))}
+                        <th className="px-3 py-2.5 font-bold text-center">Tổng suất</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {planByDietRows.map((r) => (
+                        <tr key={r.code} className="hover:bg-slate-50">
+                          <td className="px-3 py-2 font-mono font-black text-amber-900">{r.code}</td>
+                          <td className="px-3 py-2 text-slate-700 max-w-[340px] truncate">
+                            <span className="font-bold text-sky-700 mr-1.5">[{r.station}]</span>
+                            {r.nutrition}
+                          </td>
+                          {CLINICAL_MEAL_SESSIONS.map((s) => {
+                            const val = r.sessions[s.sessionCode] || 0;
+                            return (
+                              <td
+                                key={s.sessionCode}
+                                onClick={() => {
+                                  setFilterSession(s.sessionCode);
+                                  setSearchTerm(r.code);
+                                }}
+                                title={`Lọc mã ${r.code} · ${s.label}`}
+                                className="px-2.5 py-2 text-center font-mono cursor-pointer hover:bg-amber-50"
+                              >
+                                {val > 0 ? <strong className="text-amber-900">{val}</strong> : <span className="text-slate-300">0</span>}
+                              </td>
+                            );
+                          })}
+                          <td className="px-3 py-2 text-center font-mono font-black text-blue-700">{r.totalPortions}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             <div className="mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
