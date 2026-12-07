@@ -5,6 +5,9 @@ const DEPARTMENT_ORDER = HOSPITAL_DEPARTMENTS.map((d) => d.name);
 const PATIENT_TAIL_STOP_PATTERN =
   /\b(học|do|vì|bởi|ra viện|xuất viện|nhập viện|chuyển khoa|chuyển viện|mổ|phẫu thuật|nhịn|cắt ăn|báo hủy|hủy|bổ sung|thêm|đổi|sang|thành|từ|ngày|bữa|sáng|trưa|chiều|tối|phụ|khoa|giường|buồng)\b/i;
 
+const DEPT_PREFIX_PATTERN =
+  /^(?:khoa\s+)?(?:hstc|hscc|hồi sức(?:\s*tích cực)?|cấp cứu|chống độc|tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt|rhm)\s*[:.-]?\s*/i;
+
 export const stripDiacritics = (str) =>
   String(str || '')
     .normalize('NFD')
@@ -53,6 +56,17 @@ export const inferSessionsFromText = (str, fallback = 'SESSION_05') => {
 
   if (/\bca\s*ngay\b|\btat\s*ca\s*cac\s*bua\b|\btoan\s*bo\b/i.test(low)) {
     return CLINICAL_MEAL_SESSIONS.map((s) => s.sessionCode);
+  }
+
+  // Bắt chuỗi mốc giờ liệt kê như "12,15,18,21h" hoặc từng mốc giờ riêng lẻ "15h", "17h", "21h"
+  const multiHourRe = /\b(\d{1,2}(?:\s*(?:,|\/|-|và)\s*\d{1,2})+)\s*(?:h|giờ|gio)\b/gi;
+  let mhr;
+  while ((mhr = multiHourRe.exec(low)) !== null) {
+    const nums = mhr[1].match(/\d{1,2}/g) || [];
+    for (const n of nums) {
+      const sc = hourToSessionCode(n);
+      if (sc) pushHit(sc, mhr.index);
+    }
   }
 
   // Bắt tất cả mốc giờ cụ thể trong câu (VD: 15h, 17h, 21h hoặc 6h, 11h30...)
@@ -190,16 +204,18 @@ export const findMatchingOrderForPatient = (
 
   if (!exactNameRows.length) return { order: null, matchCount: 0, totalPatientRows: 0 };
 
-  const cleanDietPrefix = String(dietPrefix || '').toUpperCase().replace(/-.*/, '');
+  const rawDietPrefix = String(dietPrefix || '').toUpperCase().replace(/-.*/, '').trim();
+  const normalizedDietPrefix = rawDietPrefix.replace(/^([A-Z]{2})(\d)$/, '$10$2');
+  const matchesDietCode = (codeVal) => {
+    if (!rawDietPrefix) return true;
+    const upper = String(codeVal || '').toUpperCase();
+    return upper.startsWith(rawDietPrefix) || upper.startsWith(normalizedDietPrefix);
+  };
 
   const matchedCandidates = exactNameRows.filter((m) => {
     if (Number(m.quantity || 0) <= 0) return false;
     const sessOk = !sessionCode || m.meal_session === sessionCode;
-    const dietOk =
-      !cleanDietPrefix ||
-      String(m.hospital_diet_code || m.diet_code || '')
-        .toUpperCase()
-        .startsWith(cleanDietPrefix);
+    const dietOk = matchesDietCode(m.hospital_diet_code || m.diet_code || '');
     const deptOk = !hintDept || !m.dept || m.dept === hintDept;
     const dobOk = !hintBirthYear || extractBirthYearFromOrder(m) === String(hintBirthYear);
     return sessOk && dietOk && deptOk && dobOk;
@@ -213,7 +229,7 @@ export const findMatchingOrderForPatient = (
     const score = (m) => {
       let s = 0;
       if (sessionCode && m.meal_session === sessionCode) s += 25;
-      if (cleanDietPrefix && String(m.hospital_diet_code || '').toUpperCase().startsWith(cleanDietPrefix)) s += 20;
+      if (matchesDietCode(m.hospital_diet_code || '')) s += 20;
       if (hintDept && m.dept === hintDept) s += 15;
       if (hintBirthYear && extractBirthYearFromOrder(m) === String(hintBirthYear)) s += 10;
       return s;
@@ -249,7 +265,7 @@ export const parseNutritionMessageRows = ({
 
   let body = raw;
   const colonIdx = raw.indexOf(':');
-  if (colonIdx !== -1 && /khoa|hủy|bổ sung|bữa/i.test(raw.slice(0, colonIdx))) {
+  if (colonIdx !== -1 && (DEPT_PREFIX_PATTERN.test(raw.slice(0, colonIdx + 1)) || /khoa|hủy|bổ sung|bữa/i.test(raw.slice(0, colonIdx)))) {
     body = raw.slice(colonIdx + 1).trim();
   }
 
@@ -257,14 +273,14 @@ export const parseNutritionMessageRows = ({
   const rawParts = rawLines.flatMap((ln) => ln.split(/[,;]+/).map((p) => p.trim()).filter(Boolean));
   const clauses = [];
 
-  const hasExplicitCodeRe = /(?:^|[^A-Za-z0-9])0?\d*\s*[A-Za-z]{2}\d{2}/i;
-  const hasShortBtRe = /(?:^|[^A-Za-z0-9])0?\d*\s*BT(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ])/i;
+  const hasExplicitCodeRe = /(?:^|[^A-Za-z0-9])[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{1,2}/i;
+  const hasShortBtRe = /(?:^|[^A-Za-z0-9])[-+]?\s*0?\d*\s*BT(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ])/i;
   const hasPatientMarkerRe = /(?:^|\s)(?:nb|bn|bệnh nhân|người bệnh)\s*[:.-]?\s*[A-Za-zÀ-Ỹa-zà-ỹ]/i;
 
   const stripNonNameTokens = (str) =>
     String(str || '')
-      .replace(/^(?:khoa\s+)?(?:hstc|hscc|hồi sức(?:\s*tích cực)?|cấp cứu|chống độc|tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt|rhm)\s+/i, '')
-      .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/gi, ' ')
+      .replace(DEPT_PREFIX_PATTERN, '')
+      .replace(/[-+]?\s*0?\d*\s*[A-Za-z]{2}\d{1,2}[A-Za-z]?(?:-\d{2})?/gi, ' ')
       .replace(/[-+]?\s*0?\d*\s*BT\b/gi, ' ')
       .replace(/\b\d+\s*bữa\b/gi, ' ')
       .replace(/\b\d{1,2}\s*(?:h|giờ|gio)(?:\d{1,2})?\b/gi, ' ')
@@ -301,9 +317,7 @@ export const parseNutritionMessageRows = ({
 
   for (const cl of clauses) {
     const segDeptHint = inferDepartmentFromText(cl, globalDeptHint);
-    const work = cl
-      .replace(/^(?:khoa\s+)?(?:hstc|hscc|hồi sức(?:\s*tích cực)?|cấp cứu|chống độc|tiêu hóa|tiêu hoá|nội tiết(?:\s*và\s*đtđ)?|nhiệt đới|bệnh nhiệt đới|tim mạch|thần kinh|mắt|rhm)\s+/i, '')
-      .trim();
+    const work = cl.replace(DEPT_PREFIX_PATTERN, '').trim();
 
     let birthYear = '';
     const dobMatch = work.match(/(?:\b|ns\s*|sinh\s*)(19\d{2}|20\d{2})(?:\b|\))/i);
@@ -318,13 +332,19 @@ export const parseNutritionMessageRows = ({
     const prefix = bnMatch ? work.slice(0, bnMatch.index) : work;
     let suffixAfterBn = bnMatch ? bnMatch[1] : '';
 
+    const mealCountMatch = work.match(/(?:\bx\s*)?(\d+)\s*bữa\b/i);
+    const explicitMealCount = mealCountMatch ? Math.max(1, parseInt(mealCountMatch[1], 10) || 1) : 1;
+
     const codePairs = [];
     let lastMatchEnd = 0;
-    const fullRe = /(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
+    const fullRe = /(?:^|[^A-Za-z0-9])[-+]?\s*0?(\d+)?\s*([A-Za-z]{2}\d{1,2})([A-Za-z](?=[\s\d-]|$))?/gi;
     let mPair;
     while ((mPair = fullRe.exec(prefix)) !== null) {
+      const baseUnitQty = mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1;
       codePairs.push({
-        qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
+        qty: baseUnitQty,
+        unitQty: baseUnitQty,
+        mealCount: explicitMealCount,
         code: `${mPair[2]}${mPair[3] || ''}`.toUpperCase(),
       });
       lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
@@ -332,38 +352,56 @@ export const parseNutritionMessageRows = ({
 
     const shortRe = /(?:0?(\d+)\s*)?(?:^|[^A-Za-z])(BT)(?!\d)(?=\s*0?\d|\s+[A-Za-zÀ-Ỹa-zà-ỹ]|$)/gi;
     while ((mPair = shortRe.exec(prefix)) !== null) {
+      const baseUnitQty = mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1;
       codePairs.push({
-        qty: mPair[1] ? Math.max(1, parseInt(mPair[1], 10) || 1) : 1,
+        qty: baseUnitQty,
+        unitQty: baseUnitQty,
+        mealCount: explicitMealCount,
         code: 'BT01',
       });
       lastMatchEnd = Math.max(lastMatchEnd, mPair.index + mPair[0].length);
     }
 
     if (suffixAfterBn) {
-      const suffixRe = /[-+]?\s*(?:0?(\d+)\s*)?([A-Za-z]{2}\d{2})([A-Za-z](?=[\s\d-]|$))?/g;
+      const suffixRe = /(?:^|[^A-Za-z0-9])[-+]?\s*0?(\d+)?\s*([A-Za-z]{2}\d{1,2})([A-Za-z](?=[\s\d-]|$))?/gi;
       let mSuf;
       while ((mSuf = suffixRe.exec(suffixAfterBn)) !== null) {
+        const baseUnitQty = mSuf[1] ? Math.max(1, parseInt(mSuf[1], 10) || 1) : 1;
         codePairs.push({
-          qty: mSuf[1] ? Math.max(1, parseInt(mSuf[1], 10) || 1) : 1,
+          qty: baseUnitQty,
+          unitQty: baseUnitQty,
+          mealCount: explicitMealCount,
           code: `${mSuf[2]}${mSuf[3] || ''}`.toUpperCase(),
         });
       }
       suffixAfterBn = suffixAfterBn
-        .replace(/[-+]?\s*(?:0?\d+\s*)?[A-Za-z]{2}\d{2}[A-Za-z]?(?:-\d{2})?/g, '')
+        .replace(/[-+]?\s*(?:0?\d+\s*)?[A-Za-z]{2}\d{1,2}[A-Za-z]?(?:-\d{2})?/gi, '')
         .trim();
     }
 
-    if (codePairs.length === 0) codePairs.push({ qty: 1, code: 'BT01' });
+    if (codePairs.length === 0) {
+      codePairs.push({
+        qty: explicitMealCount,
+        unitQty: 1,
+        mealCount: explicitMealCount,
+        code: 'BT01',
+      });
+    }
 
-    const rawPatientSegment = bnMatch ? suffixAfterBn : prefix.slice(lastMatchEnd);
+    const rawPatientSegment = bnMatch
+      ? suffixAfterBn
+      : prefix.slice(lastMatchEnd).replace(/\b(?:các\s+)?bữa\b.*$/i, '');
     const splitNames = String(rawPatientSegment || '')
-      .split(/\s+(?:và|cùng|&)\s+(?=(?:nb|bn|bệnh nhân|người bệnh)\b|[A-ZÀ-Ỹ])/i)
+      .split(/\s+(?:và|cùng|&)\s+(?=(?:nb|bn|bệnh nhân|người bệnh)\b|[A-ZÀ-Ỹa-zà-ỹ])/i)
       .map((part) => cleanNutritionPatientName(part))
-      .filter(Boolean);
-    const patientList = splitNames.length > 0 ? splitNames : [cleanNutritionPatientName(rawPatientSegment)].filter(Boolean);
+      .filter((name) => name && name !== 'CÁC');
+    const patientList = splitNames.length > 0 ? splitNames : [];
     if (!patientList.length) continue;
 
-    const targetSessions = inferSessionsFromText(work, defaultSession);
+    const hasExplicitSession = inferSessionsFromText(work, '').length > 0;
+    const baseTargetSessions = hasExplicitSession
+      ? inferSessionsFromText(work, defaultSession)
+      : [defaultSession];
 
     for (const pair of codePairs) {
       const dietMeta = parseHospitalDietCode(pair.code);
@@ -373,7 +411,33 @@ export const parseNutritionMessageRows = ({
           : pair.qty;
 
       for (const pName of patientList) {
-        const matchedSessionsForPatient = targetSessions
+        const normPName = normalizeVietnameseName(pName);
+        const rawDietPrefix = String(pair.code || '').toUpperCase().replace(/-.*/, '').trim();
+        const normalizedDietPrefix = rawDietPrefix.replace(/^([A-Z]{2})(\d)$/, '$10$2');
+        const patientOrderSessions =
+          !hasExplicitSession && explicitMealCount > 1
+            ? Array.from(
+                new Set(
+                  (dateMeals || [])
+                    .filter((m) => {
+                      if (m.isAggregated) return false;
+                      if (orderDate && m.order_date && m.order_date !== orderDate) return false;
+                      if (Number(m.quantity || 0) <= 0) return false;
+                      if (normalizeVietnameseName(m.patient_name) !== normPName) return false;
+                      if (!rawDietPrefix) return true;
+                      const orderCode = String(m.hospital_diet_code || m.diet_code || '').toUpperCase();
+                      return orderCode.startsWith(rawDietPrefix) || orderCode.startsWith(normalizedDietPrefix);
+                    })
+                    .map((m) => m.meal_session)
+                    .filter(Boolean)
+                )
+              ).slice(0, explicitMealCount)
+            : [];
+
+        const candidateSessions =
+          patientOrderSessions.length > 0 ? patientOrderSessions : baseTargetSessions;
+
+        const matchedSessionsForPatient = candidateSessions
           .map((sessItem) => ({
             sessItem,
             matchResult: findMatchingOrderForPatient(
@@ -391,7 +455,7 @@ export const parseNutritionMessageRows = ({
         const activeSessionEntries =
           matchedSessionsForPatient.length > 0
             ? matchedSessionsForPatient
-            : targetSessions.map((sessItem) => ({
+            : candidateSessions.map((sessItem) => ({
                 sessItem,
                 matchResult: findMatchingOrderForPatient(
                   dateMeals,

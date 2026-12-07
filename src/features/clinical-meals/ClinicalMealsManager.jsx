@@ -964,6 +964,13 @@ export default function ClinicalMealsManager() {
         detectedOrderDate = recordsToInsert[0]?.order_date || filterDate;
         sourceLabel = 'ZIP';
         fileCount = parsed.processedPdfCount || 1;
+        if (parsed.skippedFiles?.length > 0) {
+          toast.warning(
+            `Bỏ qua ${parsed.skippedFiles.length} file PDF lỗi/rỗng: ${parsed.skippedFiles
+              .map((s) => `${s.fileName} (${s.reason})`)
+              .join(', ')} — cần đối chiếu bổ sung, không chặn suất ăn các khoa khác.`
+          );
+        }
       } else if (lowerName.endsWith('.pdf')) {
         throw new Error('File PDF lẻ vui lòng nhập qua nút "+ Thêm Y lệnh" -> tab "2. Nhập PDF phiếu thêm".');
       } else {
@@ -1448,17 +1455,26 @@ export default function ClinicalMealsManager() {
             .eq('id', m.matchedOrderId)
             .single();
 
-          const wasDeleted = m.actionType === 'DECREASE' || nextQty <= 0;
+          const hasBatchLink = Boolean(fullRowData?.production_batch_id);
+          const shouldZeroOrder = nextQty <= 0;
+          const wasDeleted = shouldZeroOrder && !hasBatchLink;
           orderBackups.push({
             id: m.matchedOrderId,
             quantity: prevQty,
             notes: m.matchedOrderNotes || '',
+            status: fullRowData?.status || 'Pending',
             fullRow: fullRowData || null,
             wasDeleted,
           });
 
           if (wasDeleted) {
             const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', m.matchedOrderId);
+            if (error) throw error;
+          } else if (shouldZeroOrder && hasBatchLink) {
+            const { error } = await supabase
+              .from('hnm_therapeutic_orders')
+              .update({ quantity: 0, notes: updatedNotes })
+              .eq('id', m.matchedOrderId);
             if (error) throw error;
           } else {
             const { error } = await supabase
@@ -1541,9 +1557,11 @@ export default function ClinicalMealsManager() {
           const { error } = await supabase.from('hnm_therapeutic_orders').insert([item.fullRow]);
           if (error) throw error;
         } else {
+          const restoreUpdate = { quantity: item.quantity, notes: item.notes };
+          if (item.status) restoreUpdate.status = item.status;
           const { error } = await supabase
             .from('hnm_therapeutic_orders')
-            .update({ quantity: item.quantity, notes: item.notes })
+            .update(restoreUpdate)
             .eq('id', item.id);
           if (error) throw error;
         }

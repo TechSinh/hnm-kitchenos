@@ -51,3 +51,4 @@ _cleanup_audit.txt
 
 # Supabase CLI: thong tin project da link (sinh tu dong, khong commit)
 supabase/.temp/
+env (1).local
