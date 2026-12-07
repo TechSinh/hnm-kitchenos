@@ -16,6 +16,9 @@ async function getPdfjs() {
 }
 
 async function extractTextFromArrayBuffer(arrayBuffer) {
+  if (!arrayBuffer || arrayBuffer.byteLength === 0) {
+    throw new Error('Tệp PDF rỗng (0 bytes).');
+  }
   const pdfjsLib = await getPdfjs();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   let fullText = '';
@@ -28,6 +31,9 @@ async function extractTextFromArrayBuffer(arrayBuffer) {
 }
 
 export async function extractTextFromPDF(file) {
+  if (!file || file.size === 0) {
+    throw new Error('Tệp PDF rỗng (0 bytes).');
+  }
   const arrayBuffer = await file.arrayBuffer();
   return extractTextFromArrayBuffer(arrayBuffer);
 }
@@ -183,7 +189,7 @@ export function parseSingleClinicalPdfText(rawText, filePathHint = '', metaColle
 
 /**
  * Đọc nhiều file PDF cùng lúc hoặc giải nén trực tiếp file .ZIP
- * Trả về cả fileDetails và auditMeta (cảnh báo khi phiếu có số suất bóc tách ít hơn "Tổng suất" trên PDF)
+ * Trả về cả fileDetails, auditMeta và skippedFiles (bỏ qua file PDF rỗng/lỗi để không làm gãy cả lô)
  */
 export async function parseClinicalPdfOrZipFiles(fileList) {
   const files = Array.from(fileList || []);
@@ -192,6 +198,7 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
   const allRecords = [];
   const fileDetails = [];
   const auditMeta = [];
+  const skippedFiles = [];
   let processedPdfCount = 0;
 
   for (const file of files) {
@@ -210,7 +217,25 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
 
       for (const entryName of pdfEntries) {
         const buffer = await zip.files[entryName].async('arraybuffer');
-        const text = await extractTextFromArrayBuffer(buffer);
+        if (!buffer || buffer.byteLength === 0) {
+          skippedFiles.push({
+            fileName: entryName,
+            reason: 'File PDF rỗng (0 bytes)',
+          });
+          continue;
+        }
+
+        let text = '';
+        try {
+          text = await extractTextFromArrayBuffer(buffer);
+        } catch (pdfErr) {
+          skippedFiles.push({
+            fileName: entryName,
+            reason: pdfErr?.message || 'Không đọc được nội dung PDF',
+          });
+          continue;
+        }
+
         const entryAudit = [];
         const records = parseSingleClinicalPdfText(text, entryName, entryAudit);
         const mealsCount = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
@@ -229,7 +254,25 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
         processedPdfCount++;
       }
     } else if (lowerName.endsWith('.pdf')) {
-      const text = await extractTextFromPDF(file);
+      if (!file.size || file.size === 0) {
+        skippedFiles.push({
+          fileName: file.name,
+          reason: 'File PDF rỗng (0 bytes)',
+        });
+        continue;
+      }
+
+      let text = '';
+      try {
+        text = await extractTextFromPDF(file);
+      } catch (pdfErr) {
+        skippedFiles.push({
+          fileName: file.name,
+          reason: pdfErr?.message || 'Không đọc được nội dung PDF',
+        });
+        continue;
+      }
+
       const entryAudit = [];
       const records = parseSingleClinicalPdfText(text, file.name, entryAudit);
       const mealsCount = records.reduce((s, r) => s + (Number(r.quantity) || 1), 0);
@@ -250,13 +293,17 @@ export async function parseClinicalPdfOrZipFiles(fileList) {
   }
 
   if (allRecords.length === 0) {
-    throw new Error('Không đọc được dòng y lệnh bệnh nhân nào từ các tệp PDF/ZIP đã chọn.');
+    const skippedDetail = skippedFiles.length
+      ? ` (Bỏ qua ${skippedFiles.length} file lỗi: ${skippedFiles.map((s) => `${s.fileName} [${s.reason}]`).join('; ')})`
+      : '';
+    throw new Error(`Không đọc được dòng y lệnh bệnh nhân nào từ các tệp PDF/ZIP đã chọn.${skippedDetail}`);
   }
 
   const shortfallItems = auditMeta.filter((x) => x.isShortfall);
 
   return {
     processedPdfCount,
+    skippedFiles,
     totalMeals: allRecords.reduce((sum, r) => sum + r.quantity, 0),
     records: allRecords,
     fileDetails,
