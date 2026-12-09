@@ -33,15 +33,34 @@ export const matchHospitalDepartment = (rawDept, fallbackDept) => {
   return partial ? partial.name : String(rawDept).trim();
 };
 
+const HIS_SESSION_HOURS = [
+  { hour: 6, sessionCode: 'SESSION_01' },
+  { hour: 9, sessionCode: 'SESSION_02' },
+  { hour: 11, sessionCode: 'SESSION_03' },
+  { hour: 15, sessionCode: 'SESSION_04' },
+  { hour: 17, sessionCode: 'SESSION_05' },
+  { hour: 21, sessionCode: 'SESSION_06' },
+];
+
 const hourToSessionCode = (hRaw) => {
   const h = parseInt(hRaw, 10);
-  if (Number.isNaN(h)) return null;
-  if (h <= 7) return 'SESSION_01';
-  if (h <= 10) return 'SESSION_02';
-  if (h <= 13) return 'SESSION_03';
-  if (h <= 16) return 'SESSION_04';
-  if (h <= 19) return 'SESSION_05';
-  return 'SESSION_06';
+  if (Number.isNaN(h) || h < 0 || h > 23) return null;
+
+  // Khớp trực tiếp 6 khung giờ chuẩn HIS: 6h, 9h, 11h, 15h, 17h, 21h
+  const exact = HIS_SESSION_HOURS.find((item) => item.hour === h);
+  if (exact) return exact.sessionCode;
+
+  // Quy đổi các giờ HIS lệch chuẩn (VD: 12h -> khung 11h SESSION_03, 18h -> khung 17h SESSION_05) về mốc gần nhất
+  let nearest = HIS_SESSION_HOURS[0];
+  let minDiff = Math.abs(h - nearest.hour);
+  for (let i = 1; i < HIS_SESSION_HOURS.length; i += 1) {
+    const diff = Math.abs(h - HIS_SESSION_HOURS[i].hour);
+    if (diff < minDiff) {
+      minDiff = diff;
+      nearest = HIS_SESSION_HOURS[i];
+    }
+  }
+  return nearest.sessionCode;
 };
 
 export const inferSessionsFromText = (str, fallback = 'SESSION_05') => {
@@ -418,12 +437,14 @@ export const parseNutritionMessageRows = ({
           ? Math.max(1, Math.floor(pair.qty / patientList.length))
           : pair.qty;
 
+      const defaultMultiMealOrder = ['SESSION_01', 'SESSION_03', 'SESSION_05', 'SESSION_02', 'SESSION_04', 'SESSION_06'];
+
       for (const pName of patientList) {
         const normPName = normalizeVietnameseName(pName);
         const rawDietPrefix = String(pair.code || '').toUpperCase().replace(/-.*/, '').trim();
         const normalizedDietPrefix = rawDietPrefix.replace(/^([A-Z]{2})(\d)$/, '$10$2');
         const patientOrderSessions =
-          !hasExplicitSession && explicitMealCount > 1
+          explicitMealCount > 1
             ? Array.from(
                 new Set(
                   (dateMeals || [])
@@ -442,9 +463,18 @@ export const parseNutritionMessageRows = ({
               ).slice(0, explicitMealCount)
             : [];
 
-        const candidateSessions =
-          patientOrderSessions.length > 0 ? patientOrderSessions : baseTargetSessions;
+        const fallbackMultiSessions =
+          explicitMealCount > 1
+            ? Array.from(
+                new Set([
+                  ...baseTargetSessions,
+                  ...defaultMultiMealOrder.filter((s) => !baseTargetSessions.includes(s)),
+                ])
+              ).slice(0, explicitMealCount)
+            : baseTargetSessions;
 
+        const candidateSessions =
+          patientOrderSessions.length > 0 ? patientOrderSessions : fallbackMultiSessions;
         const matchedSessionsForPatient = candidateSessions
           .map((sessItem) => ({
             sessItem,
@@ -476,12 +506,7 @@ export const parseNutritionMessageRows = ({
                 ),
               }));
 
-        const perSessionQty =
-          activeSessionEntries.length > 1 &&
-          perPatientTotalQty >= activeSessionEntries.length &&
-          perPatientTotalQty % activeSessionEntries.length === 0
-            ? Math.max(1, Math.floor(perPatientTotalQty / activeSessionEntries.length))
-            : perPatientTotalQty;
+        const perSessionQty = perPatientTotalQty;
 
         for (const { sessItem, matchResult } of activeSessionEntries) {
           const matchedOrder = matchResult.order;

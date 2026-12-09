@@ -2,6 +2,15 @@
 // src/App.tsx
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
+
+// Redirect map duy nhất — thay 5 Navigate rải rác
+const REDIRECT_MAP: { from: string; to: string }[] = [
+  { from: '/pos-remote', to: '/pos-sync-hub' },
+  { from: '/dishes', to: '/dishes-bom' },
+  { from: '/purchase-receipts', to: '/import?tab=history' },
+  { from: '/supplier-payables', to: '/debt?tab=payables' },
+  { from: '/attendance', to: '/hr/attendance' },
+];
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ERPProvider } from './contexts/ERPContext';
 import { AuthProvider } from './contexts/AuthProvider';
@@ -170,7 +179,6 @@ export default function App() {
                       </Route>
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'CASHIER', 'WAREHOUSE']} />}>
                         <Route path="/pos-mart" element={<MartCatalog />} />
-                        <Route path="/pos-remote" element={<Navigate to="/pos-sync-hub" replace />} />
                         <Route path="/pos-sync-hub" element={<PosAndKitchenHub />} />
                       </Route>
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'CASHIER']} />}>
@@ -190,7 +198,6 @@ export default function App() {
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'CHEF', 'QA', 'COURIER', 'FINANCE']} />}>
                         <Route path="/kitchen-production" element={<KitchenProduction />} />
                         <Route path="/dishes-bom" element={<DishBomManager />} />
-                        <Route path="/dishes" element={<Navigate to="/dishes-bom" replace />} />
                         <Route path="/waste" element={<WasteManager />} />
                         <Route path="/b1-routing" element={<ProductionCommandCenter />} />
                         <Route path="/food-preparation" element={<FoodPreparationLog />} />
@@ -210,7 +217,6 @@ export default function App() {
                         <Route path="/inventory" element={<InventoryDashboard />} />
                         <Route path="/export" element={<ExportManager />} />
                         <Route path="/import" element={<IngredientReceiptManager />} />
-                        <Route path="/purchase-receipts" element={<Navigate to="/import?tab=history" replace />} />
                         <Route path="/transfer" element={<WarehouseTransfer />} />
                         <Route path="/stocktake" element={<StocktakeManager />} />
                         <Route path="/stock-ledger" element={<StockLedger />} />
@@ -235,7 +241,6 @@ export default function App() {
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
                         <Route path="/finance" element={<FinanceControlSuite />} />
                         <Route path="/debt" element={<DebtReconciliation />} />
-                        <Route path="/supplier-payables" element={<Navigate to="/debt?tab=payables" replace />} />
                         <Route path="/kitchen-cost-report" element={<KernelCostReport />} />
                         <Route path="/food-cost" element={<FoodCostMonitor />} />
                         <Route path="/hospital-invoices" element={<HospitalInvoiceManager />} />
@@ -251,7 +256,6 @@ export default function App() {
                         <Route path="/departments" element={<DepartmentsPage />} />
                         <Route path="/approvals" element={<ApprovalManager />} />
                         <Route path="/recruitment" element={<RecruitmentManager />} />
-                        <Route path="/attendance" element={<Navigate to="/hr/attendance" replace />} />
                       </Route>
 
                       {/* MODULE 01 & MODULE 02 */}
@@ -304,6 +308,10 @@ export default function App() {
                       </Route>
                     </Route>
                   </Route>
+
+                  {REDIRECT_MAP.map((r) => (
+                    <Route key={r.from} path={r.from} element={<Navigate to={r.to} replace />} />
+                  ))}
 
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
