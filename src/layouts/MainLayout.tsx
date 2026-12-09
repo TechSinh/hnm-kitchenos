@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
@@ -159,9 +159,11 @@ export default function MainLayout() {
           )}
 
           <main className="flex-1 overflow-y-auto px-3 py-4 md:px-7 md:py-6">
-            {/* 🛡️ Nội dung route — chỉ nội dung chết, Sidebar/Topbar sống */}
+            {/* Suspense bọc Outlet để giữ sidebar/topbar sống khi chunk load */}
             <ErrorBoundary key={location.pathname}>
-              <Outlet />
+              <Suspense fallback={<div className="p-6 text-center text-slate-500">Đang tải phân hệ...</div>}>
+                <Outlet />
+              </Suspense>
             </ErrorBoundary>
           </main>
         </div>
