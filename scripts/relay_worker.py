@@ -85,18 +85,29 @@ def build_prompt(p: Path) -> str:
 
 
 
+def _wrap(exe: str) -> list:
+    """Windows: .cmd/.bat phai chay qua cmd /c, .ps1 qua powershell.
+    Linux/macOS: chay thang."""
+    low = exe.lower()
+    if low.startswith("node "):
+        return exe.split(" ", 1)
+    if low.endswith((".cmd", ".bat")):
+        return ["cmd", "/c", exe]
+    if low.endswith(".ps1"):
+        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", exe]
+    return [exe]
+
+
 def find_claude():
     """Tim binary claude tren Windows/macOS/Linux. Tra ve (path, cach_tim)."""
     override = os.environ.get("RW_CLAUDE_BIN") or os.environ.get("ATC_CLAUDE_BIN")
     if override:
         return override, "bien moi truong"
-    # PATH truoc
     from shutil import which
     for name in ("claude", "claude.cmd", "claude.exe", "claude.ps1"):
         hit = which(name)
         if hit:
             return hit, "PATH"
-    # cac duong cai dat quen thuoc
     home = Path.home()
     cands = [
         home / "AppData" / "Roaming" / "npm" / "claude.cmd",
@@ -114,11 +125,48 @@ def find_claude():
     for c in cands:
         if c.exists():
             return str(c), "duong cai dat chuan"
-    # quet sau: node_modules global
     for c in home.glob("AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/cli.js"):
         if c.exists():
-            return f"node {c}", "npm package"
+            return f"node {c}", "npm package cli.js"
     return None, None
+
+
+def native_binary_ok() -> tuple:
+    """Kiem tra bin/claude trong goi npm da duoc cai chua (Windows hay bi thieu
+    khi npm bo qua postinstall). Tra ve (ok, duong_dan_package, duong_bin)."""
+    home = Path.home()
+    pkg = home / "AppData" / "Roaming" / "npm" / "node_modules" / "@anthropic-ai" / "claude-code"
+    if not pkg.is_dir():
+        return True, None, None          # khong phai ban npm -> bo qua
+    bindir = pkg / "bin"
+    exe = bindir / "claude.exe"
+    if exe.exists():
+        return True, pkg, exe
+    return False, pkg, exe
+
+
+def selfheal_native() -> bool:
+    """Chay install.cjs de tai native binary. Dung cho --doctor."""
+    ok, pkg, exe = native_binary_ok()
+    if ok or pkg is None:
+        return ok
+    log(f"thieu native binary: {exe}")
+    log("chay: node install.cjs  (trong goi npm) ...")
+    inst = pkg / "install.cjs"
+    if not inst.exists():
+        log("khong thay install.cjs -> cai lai: npm i -g @anthropic-ai/claude-code --allow-scripts=@anthropic-ai/claude-code")
+        return False
+    try:
+        r = subprocess.run(["node", str(inst)], cwd=str(pkg), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=600)
+        ok2, _, exe2 = native_binary_ok()
+        log(f"ket qua: {'OK' if ok2 else 'VAN THIEU'} | rc={r.returncode}")
+        if not ok2:
+            log("stderr: " + (r.stderr or "")[-300:])
+        return ok2
+    except Exception as e:
+        log(f"selfheal loi: {type(e).__name__}: {e}")
+        return False
 
 
 def call_claude(prompt: str, timeout: int, model: str | None):
@@ -130,9 +178,8 @@ def call_claude(prompt: str, timeout: int, model: str | None):
         log("  -> Kiem tra nhanh: where claude   (PowerShell: Get-Command claude)")
         return None
     log(f"   dung claude: {exe}  ({how})")
-    base = exe.split(" ", 1) if exe.startswith("node ") else [exe]
     # Prompt di qua stdin, KHONG qua argv: tranh loi quote/newline tren Windows .cmd
-    cmd = base + ["-p", "--output-format", "json"]
+    cmd = _wrap(exe) + ["-p", "--output-format", "json"]
     if model:
         cmd += ["--model", model]
     try:
@@ -141,6 +188,10 @@ def call_claude(prompt: str, timeout: int, model: str | None):
                            shell=False)
     except FileNotFoundError:
         log("KHONG TIM THAY lenh 'claude'. Cai: npm i -g @anthropic-ai/claude-code")
+        return None
+    except OSError as e:
+        log(f"OSError khi chay claude: {e}")
+        log("  -> Tren Windows, .cmd phai chay qua cmd /c. Thu dat RW_CLAUDE_BIN tro toi claude.exe")
         return None
     except subprocess.TimeoutExpired:
         log(f"claude qua {timeout}s -> huy")
@@ -216,13 +267,25 @@ def main():
         print(f"repo        : {ROOT}")
         print(f"relay       : {TICKETS}  (ton tai: {TICKETS.is_dir()})")
         print(f"claude      : {exe or 'KHONG TIM THAY'}" + (f"   [{how}]" if exe else ""))
+        ok_native, pkg, exe_native = native_binary_ok()
+        if pkg is not None:
+            print(f"npm package : {pkg}")
+            print(f"native bin  : {'CO' if ok_native else 'THIEU -> ' + str(exe_native)}")
+            if not ok_native:
+                print("dang tu va: node install.cjs ...")
+                ok_native = selfheal_native()
+                print(f"sau khi va  : {'OK' if ok_native else 'VAN THIEU'}")
         if exe:
             try:
-                v = subprocess.run(exe.split(" ") + ["--version"], capture_output=True,
-                                   text=True, timeout=60)
-                print(f"claude ver  : {(v.stdout or v.stderr).strip()[:80]}")
+                v = subprocess.run(_wrap(exe) + ["--version"], capture_output=True,
+                                   text=True, timeout=90, encoding="utf-8",
+                                   errors="replace")
+                out = (v.stdout or v.stderr).strip().splitlines()
+                print(f"claude ver  : {out[0][:90] if out else '(rong)'}  rc={v.returncode}")
+                if v.returncode != 0:
+                    print(f"stderr      : {(v.stderr or '')[-200:]}")
             except Exception as e:
-                print(f"claude ver  : loi {type(e).__name__}")
+                print(f"claude ver  : loi {type(e).__name__}: {e}")
         todo = find_open_tickets()
         print(f"ticket cho  : {', '.join(x[0] for x in todo) or '(khong co)'}")
         return
