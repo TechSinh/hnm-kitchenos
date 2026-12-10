@@ -5,9 +5,13 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   test: {
-    // Chỉ quét các file test mới (.test.js, .test.ts, ...)
-    include: ['src/**/*.test.{js,jsx,ts,tsx}'],
-    // Bỏ qua các file .mjs cũ dùng thư viện khác
-    exclude: ['node_modules', 'dist', '**/*.test.mjs', 'supabase/tests/**'],
+    // Test viết cho Vitest: .test.js/.ts/.tsx + 2 file .mjs dùng vitest
+    include: [
+      'src/**/*.test.{js,jsx,ts,tsx}',
+      'src/features/clinical-meals/clinicalMealsExcel.test.mjs',
+      'src/features/clinical-meals/bomRequisitionExportXlsx.test.mjs',
+    ],
+    // Các file .test.mjs còn lại dùng node:test -> chạy bằng npm run test:legacy
+    exclude: ['node_modules', 'dist', 'supabase/tests/**'],
   },
 });

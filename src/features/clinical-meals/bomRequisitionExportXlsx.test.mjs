@@ -55,15 +55,20 @@ describe('exportBomRequisitionXLSX', () => {
 
     expect(capturedWb).not.toBeNull();
     expect(capturedWb.SheetNames).toEqual([
-      'Dinh_Muc_Chi_Tiet',
-      'Tong_Hop_Xuat_Kho',
+      'Tong_Hop_Dat_Hang',
+      'Chi_Tiet_6_Bua',
       'Canh_Bao_Thieu_DM',
     ]);
 
-    const wsDetail = capturedWb.Sheets['Dinh_Muc_Chi_Tiet'];
-    // Hàng 5 là dòng dữ liệu đầu tiên; cột G (G5) phải là công thức chia 1000
-    expect(wsDetail['G5']?.f).toBe('ROUND((E5*F5)/1000,3)');
-    // Chỉ có 1 dòng dữ liệu thực sự (hàng 5), hàng 6 là dòng TỔNG CỘNG
-    expect(wsDetail['A6']?.v).toBe('TỔNG CỘNG KHỐI LƯỢNG NGUYÊN LIỆU');
+    const wsByMeal = capturedWb.Sheets['Chi_Tiet_6_Bua'];
+    // Hàng dữ liệu đầu tiên của bảng 6 bữa: cột F = số suất, cột G = khối lượng (kg)
+    const dataRows = wsByMeal['!ref']
+      ? XLSX.utils.sheet_to_json(wsByMeal, { header: 1, defval: '' }).filter(
+          (r) => String(r[0] || '').trim() === 'BT01-06'
+        )
+      : [];
+    // Dòng trùng (BT01-06 / BB006 / 20 suất) phải bị gộp còn đúng 1 dòng
+    expect(dataRows.length).toBe(1);
+    expect(Number(dataRows[0][6])).toBeCloseTo(3.6, 3);
   });
 });

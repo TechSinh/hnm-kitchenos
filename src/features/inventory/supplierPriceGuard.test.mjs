@@ -11,13 +11,15 @@ test('kiểm tra quyền đơn giá từ máy chủ và chặn thiếu quyền',
   });
   await assert.rejects(assertSupplierPriceWriteAvailable({ rpc: async () => ({ data: null, error: { message: 'lỗi máy chủ' } }) }), /lỗi máy chủ/);
 });
-test('các thao tác ghi giá hiện có đều kiểm tra khóa trước khi gọi Supabase', async () => {
-    const history = await readFile(new URL('./PriceHistoryManager.jsx', import.meta.url), 'utf8');
-    const contracts = await readFile(new URL('../po/PurchaseOrderManager.jsx', import.meta.url), 'utf8');
-    const historySave = history.slice(history.indexOf('const handleSave ='), history.indexOf('const COLORS ='));
-    const contractSave = contracts.slice(contracts.indexOf('const handleSaveContract ='), contracts.indexOf('const handleSaveContract =') + 4000);
-    assert.ok(historySave.indexOf('assertSupplierPriceWriteAvailable(supabase)') >= 0);
-    assert.ok(historySave.indexOf('assertSupplierPriceWriteAvailable(supabase)') < historySave.indexOf(".from('supplier_prices').insert"));
-    assert.ok(contractSave.indexOf('assertSupplierPriceWriteAvailable(supabase)') >= 0);
-    assert.ok(contractSave.indexOf('assertSupplierPriceWriteAvailable(supabase)') < contractSave.indexOf("supabase.rpc('fn_create_supplier_contract'"));
+
+// PriceHistoryManager.jsx đã bị xóa khỏi repo — chỉ còn PurchaseOrderManager.jsx là nơi ghi giá NCC thực tế.
+test('màn hình ghi giá NCC kiểm tra khóa trước khi gọi Supabase', async () => {
+  const contracts = await readFile(new URL('./PurchaseOrderManager.jsx', import.meta.url), 'utf8');
+  const start = contracts.indexOf('const handleSaveContract =');
+  assert.ok(start >= 0, 'Không tìm thấy handleSaveContract trong PurchaseOrderManager.jsx');
+  const contractSave = contracts.slice(start, start + 4000);
+  const guardIdx = contractSave.indexOf('assertSupplierPriceWriteAvailable(supabase)');
+  const writeIdx = contractSave.indexOf("supabase.rpc('fn_create_supplier_contract'");
+  assert.ok(guardIdx >= 0, 'handleSaveContract phải gọi assertSupplierPriceWriteAvailable(supabase)');
+  assert.ok(guardIdx < writeIdx, 'Kiểm tra khóa giá phải đứng trước lệnh ghi hợp đồng NCC');
 });

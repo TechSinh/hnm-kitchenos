@@ -47,19 +47,16 @@ begin
     scale.allowance,
     scale.base_salary * scale.insurance_rate / 100,
     0,
-    coalesce(att.late_count, 0) * 50000,
     greatest(
       scale.base_salary / 26 * coalesce(att.work_days, 0)
       + scale.allowance
       - scale.base_salary * scale.insurance_rate / 100
-      - coalesce(att.late_count, 0) * 50000,
       0
     ),
     greatest(
       scale.base_salary / 26 * coalesce(att.work_days, 0)
       + scale.allowance
       - scale.base_salary * scale.insurance_rate / 100
-      - coalesce(att.late_count, 0) * 50000,
       0
     ),
     'DRAFT'

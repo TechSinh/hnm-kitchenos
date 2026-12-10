@@ -237,10 +237,23 @@ export function resolveDepartmentName(rawDept) {
   );
   if (exact) return exact.name;
 
-  const matched = HOSPITAL_DEPARTMENTS.find((d) =>
-    d.aliases.some((alias) => lower.includes(alias))
-  );
-  return matched ? matched.name : clean;
+  // Khớp alias nhưng KHÔNG đoán khi tên gốc là tên ghép của nhiều khoa.
+  // VD "Khoa Hồi sức – Cấp cứu – Chống độc" khớp 3 khoa khác nhau
+  // (Hồi sức tích cực / Cấp cứu / Chống độc) => giữ nguyên tên gốc để người
+  // dùng đối soát, tuyệt đối không tự chọn 1 khoa.
+  const hits = new Set();
+  const byName = new Map();
+  for (const d of HOSPITAL_DEPARTMENTS) {
+    for (const alias of d.aliases) {
+      const a = String(alias || '').toLowerCase().trim();
+      if (a && lower.includes(a)) {
+        hits.add(d.hisCode);
+        byName.set(d.hisCode, d);
+      }
+    }
+  }
+  if (hits.size === 1) return byName.values().next().value.name;
+  return clean;
 }
 
 export function parseHospitalDietCode(rawCode) {

@@ -132,7 +132,7 @@ begin
       (item->>'cleanNormPerServing')::numeric,(item->>'estimatedServings')::numeric,(item->>'recoveryRate')::numeric,(item->>'approvedBufferRate')::numeric,(item->>'packageSize')::numeric
     from public.ingredients i where i.ingredient_id::text = item->>'ingredient_id';
   end loop;
-  update public.purchase_orders set status='SENT' where po_id=header.po_id;
+  update public.purchase_orders set status='DRAFT' where po_id=header.po_id;
   return header.po_id;
 end $$;
 
