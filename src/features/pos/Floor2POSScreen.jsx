@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { newIdempotencyKey } from '../../lib/idempotency';
@@ -252,6 +252,12 @@ export default function Floor2POSScreen({
     [cart]
   );
   const changeAmount = Math.max(0, Number(amountReceived) - totalAmount);
+
+  // QR động: sinh 1 lần khi giỏ đổi (không gọi Date.now trong render -> tránh đổi mã liên tục)
+  const [qrTransferUrl, setQrTransferUrl] = useState('');
+  useEffect(() => {
+    setQrTransferUrl(generateVietQrUrl(totalAmount, `HNM T${floor} ${Date.now().toString().slice(-4)}`));
+  }, [totalAmount, floor]);
 
   const filteredProducts = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
@@ -792,7 +798,7 @@ export default function Floor2POSScreen({
 
                   <div className="p-2.5 bg-white rounded-2xl shadow-md border border-slate-200">
                     <img
-                      src={generateVietQrUrl(totalAmount, `HNM T${floor} ${Date.now().toString().slice(-4)}`)}
+                      src={qrTransferUrl || undefined}
                       alt="VietQR Chuyển khoản"
                       className="w-52 h-52 object-contain rounded-xl"
                       loading="eager"

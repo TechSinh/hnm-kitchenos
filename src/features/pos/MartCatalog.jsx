@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Search,
@@ -123,6 +123,12 @@ export default function MartCatalog() {
     [cart]
   );
   const changeAmount = Math.max(0, (Number(amountReceived) || 0) - cartTotal);
+
+  // QR động: sinh 1 lần khi giỏ đổi (không gọi Date.now trong render -> tránh đổi mã liên tục)
+  const [qrTransferUrl, setQrTransferUrl] = useState('');
+  useEffect(() => {
+    setQrTransferUrl(generateVietQrUrl(cartTotal, `HNM T1 ${Date.now().toString().slice(-4)}`));
+  }, [cartTotal]);
 
   const openCheckout = () => {
     if (cart.length === 0) return toast.warning('Giỏ hàng trống!');
@@ -540,7 +546,7 @@ export default function MartCatalog() {
                     
                     <div className="p-2.5 bg-white rounded-2xl shadow-md border border-slate-200">
                       <img
-                        src={generateVietQrUrl(cartTotal, `HNM T1 ${Date.now().toString().slice(-4)}`)}
+                        src={qrTransferUrl || undefined}
                         alt="Mã QR thanh toán Napas247"
                         className="w-52 h-52 object-contain rounded-xl"
                         loading="eager"
