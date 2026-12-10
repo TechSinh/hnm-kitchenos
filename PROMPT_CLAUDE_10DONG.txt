@@ -1,0 +1,21 @@
+Thiết kế cơ chế trừ tồn kho nguyên liệu cho Supabase/Postgres, dựa ĐÚNG schema sau, không bịa thêm bảng/cột:
+
+- ingredients(ingredient_id TEXT PK, item_name, unit, stock_quantity numeric(14,3))
+- inventory_batches(id uuid PK, batch_code, ingredient_id TEXT FK, qty numeric(14,3) CHECK>=0, expiry_date, unit_cost)
+- stock_exports(export_code, export_date, export_type, items jsonb)
+- sales_transactions(transaction_code, items_json, method, total_gross_amount)
+- dish_bom_versions(status DRAFT/APPROVED/SUPERSEDED) + dish_bom_items(quantity_per_serving, waste_percent)
+
+KHÔNG tồn tại: inventory_ledger, branch_inventory, branches, stock_movements.
+ĐÃ có sẵn, đừng viết lại: fn_process_export_fefo_v2(p_idempotency_key uuid, p_export_code, p_export_date, p_export_type, p_notes, p_items jsonb, p_warehouses text[]).
+
+Ràng buộc: POS offline-first nên request trùng là bình thường → phải idempotent cả khi ĐỒNG THỜI, không chỉ retry tuần tự. Migration idempotent. Hàm security definer phải SET search_path và REVOKE ALL FROM public, anon TRƯỚC khi GRANT TO authenticated. Không được chặn suất ăn bệnh nhân vì lỗi hành chính.
+
+Trả về:
+1) Có cần bảng inventory_ledger không? Nếu có: cột tối thiểu + SQL chứng minh SUM(delta_qty) khớp tồn. Nếu không: vì sao đủ.
+2) RPC trừ kho FEFO: chữ ký đầy đủ, thứ tự khóa chống deadlock, cách chống trùng đồng thời, xử lý khi 1 lô không đủ (có cộng dồn nhiều lô?), waste_percent có nhân không.
+3) SQL đối soát 3 chiều ledger ↔ stock_quantity ↔ SUM(batches.qty).
+4) Bảng rủi ro: rủi ro / cách phát hiện / cách khôi phục.
+5) Chỗ nào thiếu dữ liệu nghiệp vụ → ghi [CẦN XÁC NHẬN], không tự chọn.
+
+SQL đầy đủ, không cắt. Kết thúc bằng bảng tự kiểm toán: chắc / mỏng / dễ vỡ ở production. Không nịnh, sai thì nói thẳng.
