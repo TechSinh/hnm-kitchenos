@@ -131,12 +131,14 @@ def call_claude(prompt: str, timeout: int, model: str | None):
         return None
     log(f"   dung claude: {exe}  ({how})")
     base = exe.split(" ", 1) if exe.startswith("node ") else [exe]
-    cmd = base + ["-p", prompt, "--output-format", "json"]
+    # Prompt di qua stdin, KHONG qua argv: tranh loi quote/newline tren Windows .cmd
+    cmd = base + ["-p", "--output-format", "json"]
     if model:
         cmd += ["--model", model]
     try:
-        p = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout)
+        p = subprocess.run(cmd, cwd=str(ROOT), input=prompt, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                           shell=False)
     except FileNotFoundError:
         log("KHONG TIM THAY lenh 'claude'. Cai: npm i -g @anthropic-ai/claude-code")
         return None
