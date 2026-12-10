@@ -84,8 +84,54 @@ def build_prompt(p: Path) -> str:
     )
 
 
+
+def find_claude():
+    """Tim binary claude tren Windows/macOS/Linux. Tra ve (path, cach_tim)."""
+    override = os.environ.get("RW_CLAUDE_BIN") or os.environ.get("ATC_CLAUDE_BIN")
+    if override:
+        return override, "bien moi truong"
+    # PATH truoc
+    from shutil import which
+    for name in ("claude", "claude.cmd", "claude.exe", "claude.ps1"):
+        hit = which(name)
+        if hit:
+            return hit, "PATH"
+    # cac duong cai dat quen thuoc
+    home = Path.home()
+    cands = [
+        home / "AppData" / "Roaming" / "npm" / "claude.cmd",
+        home / "AppData" / "Roaming" / "npm" / "claude.ps1",
+        home / ".local" / "bin" / "claude.exe",
+        home / ".local" / "bin" / "claude",
+        home / "AppData" / "Local" / "Programs" / "claude" / "claude.exe",
+        home / "AppData" / "Local" / "claude" / "claude.exe",
+        home / "AppData" / "Local" / "Programs" / "Claude" / "claude.exe",
+        home / "AppData" / "Local" / "Microsoft" / "WindowsApps" / "claude.exe",
+        Path("/usr/local/bin/claude"),
+        Path("/opt/homebrew/bin/claude"),
+        Path("/opt/data/.local/bin/claude"),
+    ]
+    for c in cands:
+        if c.exists():
+            return str(c), "duong cai dat chuan"
+    # quet sau: node_modules global
+    for c in home.glob("AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/cli.js"):
+        if c.exists():
+            return f"node {c}", "npm package"
+    return None, None
+
+
 def call_claude(prompt: str, timeout: int, model: str | None):
-    cmd = ["claude", "-p", prompt, "--output-format", "json"]
+    exe, how = find_claude()
+    if not exe:
+        log("KHONG TIM THAY lenh 'claude'.")
+        log("  -> Cai: npm i -g @anthropic-ai/claude-code")
+        log("  -> Hoac tro tay: set RW_CLAUDE_BIN=C:\\duong\\dan\\claude.cmd")
+        log("  -> Kiem tra nhanh: where claude   (PowerShell: Get-Command claude)")
+        return None
+    log(f"   dung claude: {exe}  ({how})")
+    base = exe.split(" ", 1) if exe.startswith("node ") else [exe]
+    cmd = base + ["-p", prompt, "--output-format", "json"]
     if model:
         cmd += ["--model", model]
     try:
@@ -157,10 +203,27 @@ def main():
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--model", default=os.environ.get("RW_MODEL") or None)
     ap.add_argument("--no-push", action="store_true")
+    ap.add_argument("--doctor", action="store_true", help="chi kiem tra moi truong, khong xu ly ticket")
     args = ap.parse_args()
 
     log(f"worker tai {ROOT} | model={args.model or 'mac dinh'} | "
         f"interval={args.interval}s | push={'khong' if args.no_push else 'co'}")
+    if args.doctor:
+        exe, how = find_claude()
+        print(f"python      : {sys.version.split()[0]}  ({sys.executable})")
+        print(f"repo        : {ROOT}")
+        print(f"relay       : {TICKETS}  (ton tai: {TICKETS.is_dir()})")
+        print(f"claude      : {exe or 'KHONG TIM THAY'}" + (f"   [{how}]" if exe else ""))
+        if exe:
+            try:
+                v = subprocess.run(exe.split(" ") + ["--version"], capture_output=True,
+                                   text=True, timeout=60)
+                print(f"claude ver  : {(v.stdout or v.stderr).strip()[:80]}")
+            except Exception as e:
+                print(f"claude ver  : loi {type(e).__name__}")
+        todo = find_open_tickets()
+        print(f"ticket cho  : {', '.join(x[0] for x in todo) or '(khong co)'}")
+        return
     if args.once:
         n = one_round(args)
         log(f"xong 1 vong, xu ly {n} ticket")
