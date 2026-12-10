@@ -44,6 +44,7 @@ import {
   Mail,
   Monitor,
   LayoutGrid,
+  Compass,
 } from 'lucide-react';
 import { ROLES } from '../lib/roles';
 
@@ -91,7 +92,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   {
     group: '1. ĐIỀU HÀNH',
     items: [
-      { name: 'Trung tâm điều hành', path: '/command-center', icon: LayoutGrid },
+      { name: 'Trung tâm điều hành', path: '/command-center', icon: Compass },
       { name: 'Bảng điều khiển', path: '/', icon: LayoutDashboard },
       { name: 'Dashboard Chủ tịch', path: '/dashboard-chairman', icon: Landmark, allowedRoles: R_EXEC },
       { name: 'Duyệt yêu cầu', path: '/approvals', icon: ClipboardList, allowedRoles: R_EXEC },

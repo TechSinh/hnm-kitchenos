@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Compass } from 'lucide-react';
 import { MENU_GROUPS, type MenuLeafItem } from '../../config/menuConfig';
 import { canAccessMenuItem } from '../../lib/access';
 import { useAuth } from '../../contexts/AuthContext';
@@ -39,7 +40,7 @@ export default function CommandCenter() {
     <div className="mx-auto max-w-7xl">
       <header className="mb-6">
         <h1 className="text-xl font-bold text-slate-900">Trung tâm điều hành</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-600">
           {total} phân hệ khả dụng cho vai trò hiện tại. Chọn thẻ để vào thẳng nghiệp vụ.
         </p>
       </header>
@@ -47,10 +48,11 @@ export default function CommandCenter() {
       <div className="space-y-8">
         {groups.map((g) => (
           <section key={g.group}>
-            <h2 className="mb-3 border-l-4 border-blue-500 pl-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+            <h2 className="mb-3 border-l-4 border-blue-500 pl-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600">
               {g.group}
             </h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {/* Container-based, KHÔNG dùng breakpoint viewport: sidebar ăn 270px nên sm/lg sẽ bóp thẻ */}
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(190px,1fr))]">
               {g.tiles.map((t) => {
                 const Icon = t.icon;
                 return (
@@ -60,8 +62,8 @@ export default function CommandCenter() {
                     onClick={() => navigate(t.path)}
                     className="group flex min-h-[104px] flex-col items-start gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
-                      <Icon className="h-4.5 w-4.5" size={18} />
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
+                      <Icon size={18} />
                     </span>
                     <span className="text-[13px] font-semibold leading-snug text-slate-700 group-hover:text-slate-900">
                       {t.name}
