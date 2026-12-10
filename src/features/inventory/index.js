@@ -18,7 +18,6 @@ export { default as InventoryProcurementSuite } from './InventoryProcurementSuit
 export { default as POAutoCalculator } from './POAutoCalculator';
 
 // 3. Nhóm Quản lý Giá cả & Kiểm soát giá (Đã gom từ pricing/)
-export { default as PriceHistoryManager } from './PriceHistoryManager';
 export { default as PricingAndPOAutomation } from './PricingAndPOAutomation';
 
 // 4. Nhóm Kho điểm bán lẻ & Kho siêu thị (Đã gom từ warehouse/)

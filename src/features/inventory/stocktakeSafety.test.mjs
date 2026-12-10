@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 test('batch count drafts save observations but keep inventory adjustments locked', async () => {
-  const source = await readFile(new URL('./StocktakeManager.jsx', import.meta.url), 'utf8');
+  const source = await readFile(new URL('./StocktakeManager.tsx', import.meta.url), 'utf8');
   assert.match(source, /<button onClick=\{openNewStocktake\} disabled/);
   assert.match(source, /Chốt điều chỉnh đang khóa/);
   assert.match(source, /fn_create_stocktake_draft/);
@@ -19,15 +19,31 @@ test('batch count drafts save observations but keep inventory adjustments locked
 });
 
 test('tồn lô chỉ để xem và không thay thế kiểm kê thực tế', async () => {
-  const source = await readFile(new URL('./StocktakeManager.jsx', import.meta.url), 'utf8');
+  const source = await readFile(new URL('./StocktakeManager.tsx', import.meta.url), 'utf8');
   assert.match(source, /loadCompletePages/);
   assert.match(source, /inventory_batches/);
   assert.match(source, /không phải kết quả kiểm kê thực tế hoặc điều chỉnh kho/);
   assert.doesNotMatch(source, /\.from\('inventory_batches'\)\s*\.(?:insert|update|upsert|delete)/);
 });
 
+test('gửi duyệt và duyệt phiếu đi qua RPC, có phân quyền và chặn bấm đúp', async () => {
+  const source = await readFile(new URL('./StocktakeManager.tsx', import.meta.url), 'utf8');
+  // Đi qua RPC, không ghi bảng trực tiếp
+  assert.match(source, /rpc\('fn_submit_stocktake'/);
+  assert.match(source, /rpc\('fn_approve_stocktake'/);
+  // Phân quyền trên UI khớp rào chắn DB
+  assert.match(source, /role === 'ADMIN' \|\| role === 'WAREHOUSE'/);
+  assert.match(source, /role === 'ADMIN' \|\| role === 'TQL_DU_AN'/);
+  // Chặn bấm đúp
+  assert.match(source, /if \(submitting \|\| approving\) return/);
+  // Chỉ duyệt khi phiếu đã ở trạng thái SUBMITTED
+  assert.match(source, /session\.status !== 'SUBMITTED'/);
+  // Không tự điều chỉnh tồn kho ở client
+  assert.doesNotMatch(source, /\.rpc\('fn_adjust_inventory'/);
+});
+
 test('chuyển WIP cũ bị khóa ở cả nút và hàm xử lý', async () => {
-  const source = await readFile(new URL('../warehouse/KitchenWIPManager.tsx', import.meta.url), 'utf8');
+  const source = await readFile(new URL('./KitchenWIPManager.tsx', import.meta.url), 'utf8');
   assert.match(source, /const WIP_TRANSFER_AVAILABLE = false/);
   assert.match(source, /if \(!WIP_TRANSFER_AVAILABLE\)/);
   assert.match(source, /disabled=\{!WIP_TRANSFER_AVAILABLE \|\| isTransferring\}/);
