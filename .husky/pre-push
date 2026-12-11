@@ -1,0 +1,3 @@
+#!/bin/sh
+# Chặn push khi cổng QA 5 lớp đỏ. Bỏ qua bằng: git push --no-verify (chỉ khi đã rõ tác động).
+node qa/gate.mjs --fast

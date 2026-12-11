@@ -50,7 +50,7 @@ export default function Topbar() {
   return <header className="relative z-20 flex h-[4.5rem] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/90 px-6 shadow-sm shadow-slate-900/[0.03] backdrop-blur-xl">
     <div className="min-w-0">
       <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">HNM KitchenOS · Vận hành nội bộ</p>
-      <h1 className="truncate text-sm font-bold text-slate-900">{title}</h1>
+      <h1 className="truncate text-sm font-bold text-ink-primary">{title}</h1>
     </div>
     <div className="flex items-center gap-3 md:gap-5">
       <div className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold sm:flex ${online ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-rose-100 bg-rose-50 text-rose-700'}`}>
@@ -66,7 +66,7 @@ export default function Topbar() {
           <p className="max-w-48 truncate text-xs font-bold text-slate-800">{displayName}</p>
           <p className="text-[10px] font-semibold text-slate-500">{roleLabel}</p>
         </div>
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-brand-700 text-white shadow-sm">
           <Activity size={17} />
         </div>
       </div>

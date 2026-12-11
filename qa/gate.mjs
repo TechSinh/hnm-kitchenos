@@ -145,7 +145,7 @@ async function main() {
   const results = [];
   for (const layer of LAYERS) {
     if (onlySet && !onlySet.has(layer.id)) continue;
-    if (FAST && layer.id === 'integration') continue;
+    if (FAST && layer.id === 'build') continue;
 
     process.stdout.write(`${C.bold}▸ ${layer.name}${C.reset} ${C.dim}— ${layer.why}${C.reset}\n`);
     const r = await run(layer.cmd, layer.args, { timeoutMs: layer.timeout });
@@ -199,7 +199,7 @@ async function main() {
   const md = `# BÁO CÁO KIỂM TRA TỰ ĐỘNG — HNM KITCHENOS
 
 **Thời điểm:** ${d}
-**Chế độ:** ${FAST ? 'Nhanh (bỏ tích hợp DB)' : 'Đầy đủ'}
+**Chế độ:** ${FAST ? 'Nhanh (bỏ build)' : 'Đầy đủ'}
 **Kết luận:** ${failed.length === 0 ? '✅ TẤT CẢ XANH — được phép deploy' : `❌ ${failed.length}/${total} LỚP ĐỎ — CHẶN DEPLOY`}
 **Tổng thời gian:** ${fmtMs(totalMs)}
 **File test trên đĩa:** ${testFiles.length}

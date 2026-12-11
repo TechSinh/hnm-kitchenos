@@ -12,7 +12,7 @@ import { Menu, AlertTriangle, RefreshCw } from 'lucide-react';
 // Fallback nhỏ — không giết toàn app
 function SectionFallback({ label }: { label: string }) {
   return (
-    <div className="m-2 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+    <div className="m-2 flex items-center gap-2 rounded-lg border border-rose-200 bg-status-danger-bg px-3 py-2 text-xs text-status-danger">
       <AlertTriangle size={14} className="shrink-0" />
       <span className="font-medium">{label} không tải được</span>
       <button
@@ -81,11 +81,11 @@ export default function MainLayout() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f4f7fb] font-sans text-slate-900">
+    <div className="flex h-screen overflow-hidden bg-surface-app font-sans text-ink-primary">
       {/* 🛡️ Sidebar: nếu crash, phần còn lại vẫn sống */}
       <ErrorBoundary
         fallback={
-          <div className="hidden w-72 shrink-0 border-r border-slate-800 bg-slate-950 p-3 md:block">
+          <div className="hidden w-72 shrink-0 border-r border-nav-border bg-nav-bg p-3 md:block">
             <SectionFallback label="Menu điều hướng" />
           </div>
         }
@@ -98,9 +98,9 @@ export default function MainLayout() {
         <ErrorBoundary
           fallback={<SectionFallback label="Thanh tiêu đề" />}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-slate-950 px-4 py-3 text-white shadow-lg md:hidden">
+          <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-nav-bg px-4 py-3 text-white shadow-lg md:hidden">
             <div className="flex items-center gap-2 font-bold">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 text-xs font-black">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-400 text-xs font-black">
                 H
               </div>
               HNM KITCHENOS
@@ -127,7 +127,7 @@ export default function MainLayout() {
         <div className="flex-1 flex flex-col min-h-0 relative" onClickCapture={handleGlobalClick}>
           {/* Banner lỗi phân quyền — luôn hiện */}
           {roleError && (
-            <div role="alert" className="bg-red-100 p-3 text-sm text-red-800">
+            <div role="alert" className="bg-status-danger-bg p-3 text-sm text-status-danger">
               {roleError}{' '}
               <button
                 type="button"
@@ -152,7 +152,7 @@ export default function MainLayout() {
           {!isOnline && (
             <div
               role="alert"
-              className="mx-3 mt-3 rounded-lg border border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-sm font-bold text-[#DC2626]"
+              className="mx-3 mt-3 rounded-lg border border-status-danger bg-status-danger-bg px-4 py-3 text-sm font-bold text-status-danger"
             >
               Mất kết nối mạng. Dữ liệu chưa được đồng bộ với máy chủ.
             </div>

@@ -44,11 +44,17 @@ describe('menuConfig v2 — cấu trúc tinh gọn', () => {
     expect(MENU_BY_PATH['/hr/khp-bonus']).toBeUndefined();
   });
 
-  it('Trung tâm điều hành nằm trong nhóm Điều hành', () => {
+  it('Trung tâm điều hành nằm trong nhóm Điều hành (mục cha Điều hành, P2)', () => {
     expect(MENU_BY_PATH['/command-center']).toBeDefined();
     const g = MENU_GROUPS[0];
     expect(g.group).toContain('ĐIỀU HÀNH');
-    expect(g.items.some((e) => 'path' in e && e.path === '/command-center')).toBe(true);
+    const chaDieuHanh = g.items.find((e) => !('path' in e) && e.name === 'Điều hành');
+    expect(chaDieuHanh, 'thiếu mục cha Điều hành').toBeDefined();
+    expect(
+      chaDieuHanh && 'children' in chaDieuHanh
+        ? chaDieuHanh.children.some((c) => c.path === '/command-center')
+        : false
+    ).toBe(true);
   });
 });
 

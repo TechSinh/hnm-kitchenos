@@ -4,7 +4,7 @@
 
 @layer base {
   html {
-    @apply bg-[#f4f7fb] antialiased;
+    @apply bg-surface-app antialiased;
     font-size: 16px;
   }
 
@@ -15,14 +15,14 @@
   }
 
   body {
-    @apply min-h-screen bg-[#f4f7fb] text-slate-900;
+    @apply min-h-screen bg-surface-app text-ink-primary;
   }
 
   button,
   input,
   select,
   textarea {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
   }
 
   button:not(:disabled) {
@@ -43,4 +43,15 @@
 }
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
   background: #475569;
+}
+
+/* Lớp tiện ích token dùng chung cho P2+ (không đổi logic hiện tại) */
+@layer components {
+  .panel-card {
+    @apply rounded-card border border-slate-200 bg-surface-panel p-5 shadow-card;
+  }
+  .badge-success { @apply bg-status-success-bg text-status-success; }
+  .badge-warning { @apply bg-status-warning-bg text-status-warning; }
+  .badge-danger { @apply bg-status-danger-bg text-status-danger; }
+  .badge-info { @apply bg-status-info-bg text-status-info; }
 }

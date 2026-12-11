@@ -1,5 +1,6 @@
 ﻿// src/features/staff-management/pages/StaffPage.jsx
 import { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Plus,
   Edit,
@@ -15,6 +16,7 @@ import {
   Loader2,
   ShieldAlert,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { isAdminRole } from '../../../lib/roles';
@@ -278,13 +280,27 @@ export default function StaffPage() {
             <Download size={16} /> Xuất Excel
           </button>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={openCreate}
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
-            >
-              <Plus size={18} /> Thêm Nhân Sự
-            </button>
+            <>
+              <Link
+                to="/staff/import"
+                className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                <Upload size={16} /> Nhập Excel
+              </Link>
+              <Link
+                to="/staff/sync"
+                className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                <RefreshCw size={16} /> Đồng bộ dữ liệu
+              </Link>
+              <button
+                type="button"
+                onClick={openCreate}
+                className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
+              >
+                <Plus size={18} /> Thêm Nhân Sự
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -489,8 +505,11 @@ export default function StaffPage() {
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-4 border-b bg-slate-900 text-white">
               <h3 className="text-lg font-bold">
-                {editingStaff ? `Sửa Nhân Sự (${editingStaff.employee_id})` : 'Thêm Nhân Sự Mới'}
+                {editingStaff ? `Sửa nhân sự · ${editingStaff.employee_id}` : 'Thêm nhân sự mới'}
               </h3>
+              <p className="text-xs text-slate-300">
+                {editingStaff ? 'Mã nhân viên không đổi khi sửa. Kiểm tra kỹ trước khi lưu.' : 'Điền thông tin đợt đầu, có thể sửa sau.'}
+              </p>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
