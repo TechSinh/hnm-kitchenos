@@ -116,10 +116,10 @@ export default function ChairmanDashboard() {
 
         {/* HÀNG 1: 4 THẺ SỐ LIỆU — 235px/thẻ để số tiền 13 chữ số không tràn */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 break-inside-avoid">
-          <StatCard icon={TrendingUp} label="Doanh thu" value={stats.revenue} color="emerald" />
+          <StatCard icon={TrendingUp} label="Doanh thu" value={stats.revenue} sub="Bán hàng trong kỳ" color="emerald" />
           <StatCard icon={Coins} label="Thực thu" value={stats.collected} sub="Sau giảm giá" color="sky" />
           <StatCard icon={Building2} label="Bệnh viện nợ" value={stats.b2b_outstanding} sub="Cần thu hồi" color="amber" />
-          <StatCard icon={Wallet} label="Đã thu B2B" value={stats.b2b_paid} color="violet" />
+          <StatCard icon={Wallet} label="Đã thu B2B" value={stats.b2b_paid} sub="Đã quyết toán" color="violet" />
         </div>
 
         {/* HÀNG 2: GAUGE 1/3 + TOP MÓN 2/3 — gauge đủ rộng để nhãn trạng thái không tràn */}
