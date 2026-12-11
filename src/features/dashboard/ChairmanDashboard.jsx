@@ -22,15 +22,24 @@ function StatCard({ icon: Icon, label, value, sub, color = 'sky' }) {
   };
   const c = colors[color];
 
+  // 0đ không phải là thành tích — hạ tông màu và bỏ phụ đề mời chào khi chưa phát sinh
+  const zero = !Number(value || 0);
+
   return (
     <div className={`rounded-2xl border ${c.border} ${c.bg} p-5`}>
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-600">{label}</p>
-          <p className={`mt-2 text-3xl font-black ${c.text} whitespace-nowrap`}>
-            {formatMoney(value)} <span className="text-lg">đ</span>
+          <p className={`mt-2 text-2xl font-black tabular-nums whitespace-nowrap ${
+            zero ? 'text-slate-400' : c.text
+          }`}>
+            {formatMoney(value)} <span className="text-base font-bold">đ</span>
           </p>
-          {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
+          {sub && (
+            <p className={`mt-1 text-xs ${zero ? 'text-slate-400' : 'text-slate-500'}`}>
+              {zero ? 'Chưa phát sinh' : sub}
+            </p>
+          )}
         </div>
         <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${c.iconBg}`}>
           <Icon size={22} className={c.text} />
@@ -105,21 +114,21 @@ export default function ChairmanDashboard() {
           <p className="text-center text-sm">Thời gian: {RANGE_LABELS[range]} - Ngày xuất: {new Date().toLocaleDateString('vi-VN')}</p>
         </div>
 
-        {/* HÀNG 1: 4 THẺ SỐ LIỆU + GAUGE */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5 break-inside-avoid">
-          <StatCard icon={TrendingUp} label="Doanh thu" value={stats.revenue} color="emerald" />
-          <StatCard icon={Coins} label="Thực thu" value={stats.collected} sub="Sau giảm giá" color="sky" />
-          <StatCard icon={Building2} label="Bệnh viện nợ" value={stats.b2b_outstanding} sub="Cần thu hồi" color="amber" />
-          <StatCard icon={Wallet} label="Đã thu B2B" value={stats.b2b_paid} color="violet" />
-          <div className="md:col-span-2 xl:col-span-1">
+        {/* HÀNG 1: 4 THẺ SỐ LIỆU + GAUGE (gauge rộng gấp đôi để số 36px không bị bóp) */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6 break-inside-avoid">
+          <div className="xl:col-span-1"><StatCard icon={TrendingUp} label="Doanh thu" value={stats.revenue} color="emerald" /></div>
+          <div className="xl:col-span-1"><StatCard icon={Coins} label="Thực thu" value={stats.collected} sub="Sau giảm giá" color="sky" /></div>
+          <div className="xl:col-span-1"><StatCard icon={Building2} label="Bệnh viện nợ" value={stats.b2b_outstanding} sub="Cần thu hồi" color="amber" /></div>
+          <div className="xl:col-span-1"><StatCard icon={Wallet} label="Đã thu B2B" value={stats.b2b_paid} color="violet" /></div>
+          <div className="md:col-span-2 xl:col-span-2">
              <FoodCostGauge ratio={stats.food_cost_ratio || 0} />
           </div>
         </div>
 
         {/* HÀNG 2: BIỂU ĐỒ + BẢNG NHÂN VIÊN */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 break-inside-avoid">
-          <TopDishesChart data={stats.top_dishes || []} />
-          <StaffPerformanceTable data={stats.staff_performance || []} />
+          <TopDishesChart data={stats.top_dishes || []} rangeLabel={RANGE_LABELS[range]} />
+          <StaffPerformanceTable data={stats.staff_performance || []} rangeLabel={RANGE_LABELS[range]} />
         </div>
       </div>
       

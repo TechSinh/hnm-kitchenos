@@ -15,21 +15,32 @@ const RankIcon = ({ rank }) => {
   return <span className="text-slate-400 font-bold text-sm">{rank}</span>;
 };
 
-export default function StaffPerformanceTable({ data = [] }) {
+export default function StaffPerformanceTable({ data = [], rangeLabel = 'Tháng này' }) {
+  const SHELL = 'rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col h-full min-h-[320px]';
+
   if (!data || data.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-full flex flex-col items-center justify-center text-slate-400 min-h-[300px]">
-        <Trophy size={32} className="mb-2 opacity-50" />
-        <p className="text-sm font-medium">Chưa có dữ liệu hiệu suất</p>
+      <div className={SHELL}>
+        <div className="p-5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
+          <Trophy size={18} className="text-slate-400" />
+          <h3 className="text-sm font-bold uppercase text-slate-700">
+            Hiệu suất Nhân viên ({rangeLabel})
+          </h3>
+        </div>
+        <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+          <Trophy size={32} className="mb-2 opacity-40" />
+          <p className="text-sm font-medium">Chưa có dữ liệu hiệu suất</p>
+          <p className="mt-1 text-xs text-slate-400">({rangeLabel.toLowerCase()})</p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col h-full min-h-[300px]">
+    <div className={SHELL}>
       <div className="p-5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
         <Trophy size={18} className="text-amber-500" />
-        <h3 className="text-sm font-bold uppercase text-slate-700">Hiệu suất Nhân viên (Tháng này)</h3>
+        <h3 className="text-sm font-bold uppercase text-slate-700">Hiệu suất Nhân viên ({rangeLabel})</h3>
       </div>
       
       <div className="flex-1 overflow-auto">

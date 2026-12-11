@@ -25,23 +25,36 @@ const CustomTooltip = ({ active, payload }) => {
   }
   return null;
 };
-export default function TopDishesChart({ data = [] }) {
-  // Nếu không có dữ liệu
+export default function TopDishesChart({ data = [], rangeLabel = 'Tháng này' }) {
+  // Khung cố định để layout không nhảy khi có/không có dữ liệu
+  const SHELL = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-[320px] flex flex-col';
+
   if (!data || data.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-full flex flex-col items-center justify-center text-slate-400">
-        <Award size={32} className="mb-2 opacity-50" />
-        <p className="text-sm font-medium">Chưa có dữ liệu bán hàng</p>
+      <div className={SHELL}>
+        <div className="flex items-center gap-2 mb-4">
+          <div className="bg-slate-100 p-1.5 rounded-lg text-slate-400">
+            <Award size={16} />
+          </div>
+          <h3 className="text-sm font-bold uppercase text-slate-700">
+            Top 5 Món Lãi Gộp Cao Nhất ({rangeLabel})
+          </h3>
+        </div>
+        <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+          <Award size={32} className="mb-2 opacity-40" />
+          <p className="text-sm font-medium">Chưa có dữ liệu bán hàng</p>
+          <p className="mt-1 text-xs text-slate-400">({rangeLabel.toLowerCase()})</p>
+        </div>
       </div>
     );
   }
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-[320px] flex flex-col">
+    <div className={SHELL}>
       <div className="flex items-center gap-2 mb-4">
         <div className="bg-emerald-100 p-1.5 rounded-lg text-emerald-600">
           <Award size={16} />
         </div>
-        <h3 className="text-sm font-bold uppercase text-slate-700">Top 5 Món Lãi Gộp Cao Nhất (Tháng này)</h3>
+        <h3 className="text-sm font-bold uppercase text-slate-700">Top 5 Món Lãi Gộp Cao Nhất ({rangeLabel})</h3>
       </div>
 
       <div className="flex-1 min-h-0">

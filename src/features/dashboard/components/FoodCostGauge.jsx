@@ -5,11 +5,16 @@ import { Target } from 'lucide-react';
 export default function FoodCostGauge({ ratio = 0 }) {
   // Chuyển 0.325 -> 32.5
   const percent = Number((ratio * 100).toFixed(1));
-  
-  // Phân loại màu sắc
+
+  // 0% nghĩa là CHƯA CÓ DỮ LIỆU, không phải "đạt chuẩn" — không được khen khi chưa biết
+  const noData = !ratio || percent === 0;
+
   let color = '#10b981'; // Xanh lá (Tốt)
   let label = 'Đạt chuẩn';
-  if (percent > 40) {
+  if (noData) {
+    color = '#94a3b8'; // Xám trung tính
+    label = 'Chưa có dữ liệu';
+  } else if (percent > 40) {
     color = '#ef4444'; // Đỏ (Xấu)
     label = 'Cảnh báo';
   } else if (percent > 35) {
@@ -17,7 +22,7 @@ export default function FoodCostGauge({ ratio = 0 }) {
     label = 'Cần chú ý';
   }
 
-  const data = [{ name: 'Food Cost', value: percent, fill: color }];
+  const data = [{ name: 'Food Cost', value: noData ? 0 : percent, fill: color }];
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col h-full relative">
