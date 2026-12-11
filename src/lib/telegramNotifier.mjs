@@ -1,9 +1,41 @@
 // src/lib/telegramNotifier.mjs
 import { supabase } from './supabase';
 
+/** Đọc biến môi trường của Vite; an toàn khi chạy ngoài Vite (Node thuần). */
+function readEnv() {
+  try {
+    return (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Đọc cấu hình Telegram từ object env (mặc định là import.meta.env).
+ * Hỗ trợ 2 tên biến chat id: VITE_TELEGRAM_CHAT_ID và VITE_TELEGRAM_KITCHEN_CHAT_ID.
+ * Cờ VITE_ENABLE_TELEGRAM_NOTIFY: chỉ khi bằng 'false' mới tắt; không khai báo = bật.
+ */
+export function getTelegramConfig(env = readEnv()) {
+  const token = String((env && env.VITE_TELEGRAM_BOT_TOKEN) || '').trim();
+  const chatId = String(
+    (env && (env.VITE_TELEGRAM_CHAT_ID || env.VITE_TELEGRAM_KITCHEN_CHAT_ID)) || '',
+  ).trim();
+  const flag = env && env.VITE_ENABLE_TELEGRAM_NOTIFY;
+  const enabled = flag === undefined ? true : String(flag).toLowerCase() !== 'false';
+
+  return { token, chatId, enabled, isConfigured: Boolean(token && chatId) };
+}
+
 export async function sendTelegramMessage(text, options = {}) {
   const cleanText = String(text || '').trim();
   if (!cleanText) return { ok: false, skipped: true, reason: 'EMPTY_TEXT' };
+
+  // Cờ tắt thông báo: chỉ chặn khi được khai báo rõ ràng là 'false'.
+  const env = options.env || readEnv();
+  const flag = env && env.VITE_ENABLE_TELEGRAM_NOTIFY;
+  if (flag !== undefined && String(flag).toLowerCase() === 'false') {
+    return { ok: false, skipped: true, reason: 'DISABLED_BY_FLAG' };
+  }
 
   try {
     const { data, error } = await supabase.functions.invoke('send-telegram', {
