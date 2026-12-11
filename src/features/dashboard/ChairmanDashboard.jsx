@@ -114,20 +114,26 @@ export default function ChairmanDashboard() {
           <p className="text-center text-sm">Thời gian: {RANGE_LABELS[range]} - Ngày xuất: {new Date().toLocaleDateString('vi-VN')}</p>
         </div>
 
-        {/* HÀNG 1: 4 THẺ SỐ LIỆU + GAUGE (gauge rộng gấp đôi để số 36px không bị bóp) */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6 break-inside-avoid">
-          <div className="xl:col-span-1"><StatCard icon={TrendingUp} label="Doanh thu" value={stats.revenue} color="emerald" /></div>
-          <div className="xl:col-span-1"><StatCard icon={Coins} label="Thực thu" value={stats.collected} sub="Sau giảm giá" color="sky" /></div>
-          <div className="xl:col-span-1"><StatCard icon={Building2} label="Bệnh viện nợ" value={stats.b2b_outstanding} sub="Cần thu hồi" color="amber" /></div>
-          <div className="xl:col-span-1"><StatCard icon={Wallet} label="Đã thu B2B" value={stats.b2b_paid} color="violet" /></div>
-          <div className="md:col-span-2 xl:col-span-2">
-             <FoodCostGauge ratio={stats.food_cost_ratio || 0} />
+        {/* HÀNG 1: 4 THẺ SỐ LIỆU — 235px/thẻ để số tiền 13 chữ số không tràn */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 break-inside-avoid">
+          <StatCard icon={TrendingUp} label="Doanh thu" value={stats.revenue} color="emerald" />
+          <StatCard icon={Coins} label="Thực thu" value={stats.collected} sub="Sau giảm giá" color="sky" />
+          <StatCard icon={Building2} label="Bệnh viện nợ" value={stats.b2b_outstanding} sub="Cần thu hồi" color="amber" />
+          <StatCard icon={Wallet} label="Đã thu B2B" value={stats.b2b_paid} color="violet" />
+        </div>
+
+        {/* HÀNG 2: GAUGE 1/3 + TOP MÓN 2/3 — gauge đủ rộng để nhãn trạng thái không tràn */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 break-inside-avoid">
+          <div className="lg:col-span-1">
+            <FoodCostGauge ratio={stats.food_cost_ratio || 0} />
+          </div>
+          <div className="lg:col-span-2">
+            <TopDishesChart data={stats.top_dishes || []} rangeLabel={RANGE_LABELS[range]} />
           </div>
         </div>
 
-        {/* HÀNG 2: BIỂU ĐỒ + BẢNG NHÂN VIÊN */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 break-inside-avoid">
-          <TopDishesChart data={stats.top_dishes || []} rangeLabel={RANGE_LABELS[range]} />
+        {/* HÀNG 3: BẢNG NHÂN VIÊN full width — 4 cột số liệu cần chỗ */}
+        <div className="break-inside-avoid">
           <StaffPerformanceTable data={stats.staff_performance || []} rangeLabel={RANGE_LABELS[range]} />
         </div>
       </div>
