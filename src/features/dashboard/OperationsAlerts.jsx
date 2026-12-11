@@ -45,21 +45,31 @@ export default function OperationsAlerts() {
   }, [canSeeIncidents, canSeeChecks]);
 
   const today = vietnamDate();
+  // ISO (2026-12-11) -> Việt Nam (11/12/2026) để hiển thị cho người vận hành
+  const todayVN = today ? today.split('-').reverse().join('/') : '';
   const locations = [...new Set(checks.map(item => item.location))];
 
   if (!canSeeIncidents && !canSeeChecks) return null;
 
   return (
     <section className="mb-6 space-y-3 rounded-xl border bg-white p-5">
-      <h2 className="font-bold">Sự cố ATTP & nhắc ca kho</h2>
-      <p className="text-sm text-slate-600">Chỉ cập nhật khi mở Dashboard; không gửi nhắc nền.</p>
+      <h2 className="font-bold text-slate-800">Sự cố an toàn thực phẩm &amp; ca kho</h2>
+      <p className="text-sm text-slate-500">Số liệu cập nhật mỗi lần mở trang.</p>
       
       {!loaded && <p role="status">Đang tải dữ liệu vận hành…</p>}
       {errors.map(error => <p role="alert" key={error} className="text-red-700">{error}</p>)}
       
       {loaded && canSeeIncidents && !errors.some(error => error.startsWith('Sự cố:')) && (
         <div>
-          <h3 className="font-semibold">Sự cố khẩn cấp <Link className="text-blue-700" to="/qa-incidents">Xem sổ</Link></h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold">Sự cố khẩn cấp</h3>
+            <Link
+              className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              to="/qa-incidents"
+            >
+              Xem sổ
+            </Link>
+          </div>
           {incidents.filter(item => item.status === 'EMERGENCY_ACTIVE').map(item => {
             const latest = updates.filter(entry => entry.incident_id === item.id).sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
             const overdue = now - Date.parse(latest?.created_at || item.reported_at) > 15 * 60000;
@@ -71,8 +81,15 @@ export default function OperationsAlerts() {
       
       {loaded && canSeeChecks && !errors.some(error => error.startsWith('Nhật ký kho:')) && (
         <div>
-          <h3 className="font-semibold">Nhật ký kho ngày {today} <Link className="text-blue-700" to="/storage-monitor">Ghi nhật ký</Link></h3>
-          <p className="text-sm text-slate-600">Chỉ đối chiếu kho/tủ xuất hiện trong 200 nhật ký gần nhất; không phải danh mục đầy đủ và không có giờ chốt ca.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold">Nhật ký kho ngày {todayVN}</h3>
+            <Link
+              className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              to="/storage-monitor"
+            >
+              Ghi nhật ký
+            </Link>
+          </div>
           {locations.map(location => (
             <p key={location}>{location}: {['SHIFT_MORNING','SHIFT_AFTERNOON'].filter(shift => !checks.some(item => item.location === location && item.check_date === today && item.shift === shift)).map(shift => shift === 'SHIFT_MORNING' ? 'chưa thấy ca sáng' : 'chưa thấy ca chiều').join(', ') || 'đã thấy cả hai ca'}</p>
           ))}

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   DollarSign, TrendingUp, ClipboardList, 
   RefreshCw, Search, Filter, Activity, ArrowUpRight,
-  Landmark
+  Landmark, Wallet, UtensilsCrossed
 } from 'lucide-react';
 import { 
   PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, 
@@ -248,16 +248,16 @@ export default function ExecutiveDashboard() {
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 space-y-6">
           <OperationsAlerts />
 
-          {/* Cập nhật grid-cols thành 6 để chứa thêm 1 thẻ */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          {/* 4 thẻ/hàng: 154px -> 235px, nhãn không wrap, số thẳng baseline */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-3 opacity-10"><DollarSign size={64} /></div>
-              <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Doanh thu ({periodLabel})</div>
-                <div className="text-2xl font-black text-slate-800">{formatVND(stats.revenueToday)}</div>
+              <div className="pointer-events-none select-none absolute -bottom-2 -right-2 text-slate-400 opacity-[0.07]"><DollarSign size={56} /></div>
+              <div className="relative pr-12">
+                <div className="text-sm font-semibold text-slate-500 mb-1 leading-tight">Doanh thu ({periodLabel})</div>
+                <div className="text-2xl font-black text-slate-800 tabular-nums">{formatVND(stats.revenueToday)}</div>
               </div>
-              <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-emerald-600">
-                <ArrowUpRight size={16} /> POS & B2B
+              <div className="mt-4 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                <Wallet size={14} /> POS &amp; B2B
               </div>
             </div>
 
@@ -266,10 +266,10 @@ export default function ExecutiveDashboard() {
               stats.foodCostPercent >= 68 ? 'bg-amber-50 border-amber-200' :
               'bg-white border-slate-200'
             }`}>
-              <div className="absolute top-0 right-0 p-3 opacity-10"><TrendingUp size={64} /></div>
-              <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Tỷ lệ Food Cost</div>
-                <div className={`text-2xl font-black ${
+              <div className="pointer-events-none select-none absolute -bottom-2 -right-2 text-slate-400 opacity-[0.07]"><TrendingUp size={56} /></div>
+              <div className="relative pr-12">
+                <div className="text-sm font-semibold text-slate-500 mb-1 leading-tight">Tỷ lệ Food Cost</div>
+                <div className={`text-2xl font-black tabular-nums ${
                   stats.foodCostPercent >= 73 ? 'text-rose-600' :
                   stats.foodCostPercent >= 68 ? 'text-amber-600' : 'text-emerald-600'
                 }`}>
@@ -288,23 +288,23 @@ export default function ExecutiveDashboard() {
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-3 opacity-10"><Activity size={64} /></div>
-              <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Lợi nhuận ròng</div>
-                <div className={`text-2xl font-black ${stats.netProfitToday >= 0 ? 'text-blue-600' : 'text-rose-600'}`}>
+              <div className="pointer-events-none select-none absolute -bottom-2 -right-2 text-slate-400 opacity-[0.07]"><Activity size={56} /></div>
+              <div className="relative pr-12">
+                <div className="text-sm font-semibold text-slate-500 mb-1 leading-tight">Lợi nhuận ròng</div>
+                <div className={`text-2xl font-black tabular-nums ${stats.netProfitToday >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                   {formatVND(stats.netProfitToday)}
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs text-slate-500">
-                <span>Đã trừ chi phí & lương</span>
+                <span>Đã trừ chi phí &amp; lương</span>
               </div>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-3 opacity-10"><ClipboardList size={64} /></div>
-              <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Suất ăn bệnh lý</div>
-                <div className="text-2xl font-black text-slate-800">{stats.mealsToday} <span className="text-sm text-slate-400 font-medium">suất</span></div>
+              <div className="pointer-events-none select-none absolute -bottom-2 -right-2 text-slate-400 opacity-[0.07]"><UtensilsCrossed size={56} /></div>
+              <div className="relative pr-12">
+                <div className="text-sm font-semibold text-slate-500 mb-1 leading-tight">Suất ăn bệnh lý</div>
+                <div className="text-2xl font-black text-slate-800 tabular-nums">{stats.mealsToday} <span className="text-sm text-slate-400 font-medium">suất</span></div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs text-slate-500">
                 <span>Y lệnh hoàn thành</span>
@@ -315,10 +315,11 @@ export default function ExecutiveDashboard() {
 
             {/* 🟢 THẺ MỚI: CÔNG NỢ BỆNH VIỆN */}
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-3 opacity-10 text-rose-500"><Landmark size={64} /></div>
-              <div>
-                <div className="text-sm font-semibold text-slate-500 mb-1">Bệnh viện nợ (B2B)</div>
-                <div className="text-2xl font-black text-rose-600">
+              <div className="pointer-events-none select-none absolute -bottom-2 -right-2 text-slate-400 opacity-[0.07]"><Landmark size={56} /></div>
+              <div className="relative pr-12">
+                <div className="text-sm font-semibold text-slate-500 mb-1 leading-tight">Bệnh viện nợ (B2B)</div>
+                {/* Phải thu là tài sản: chỉ đỏ khi quá hạn, 0đ và dương bình thường dùng màu trung tính */}
+                <div className={`text-2xl font-black tabular-nums ${stats.hospitalDebt > 0 ? 'text-slate-800' : 'text-slate-400'}`}>
                   {formatVND(stats.hospitalDebt)}
                 </div>
               </div>
