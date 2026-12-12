@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
-import { createKioskDb } from '../../lib/kioskDb';
+import { createKioskDb, hasKioskToken } from '../../lib/kioskDb';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminRole, normalizeRole, ROLES } from '../../lib/roles';
 
@@ -257,12 +257,20 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
 
     setApprovingPin(true);
     try {
-      const { data, error } = await supabase.rpc('fn_approve_leftover_meal_with_pin', {
+      // Trạm kiosk (anon): bắt buộc đi qua RPC có session token. Người dùng đăng nhập: RPC gốc.
+      const approveArgs = {
         p_record_id: approveModalItem.id,
         p_approver_role: approverRole,
         p_approver_name: approverName.trim(),
         p_pin: approverPin.trim(),
-      });
+      };
+      const { data, error } = hasKioskToken(kioskSession)
+        ? await supabase.rpc('fn_kiosk_approve_leftover_meal', {
+            p_station_code: kioskSession.station_code,
+            p_session_token: kioskSession.session_token,
+            ...approveArgs,
+          })
+        : await supabase.rpc('fn_approve_leftover_meal_with_pin', approveArgs);
       if (error) throw error;
       if (!data?.success) {
         toast.error(data?.error || 'Mã PIN không chính xác!');

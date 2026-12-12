@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
-import { createKioskDb } from '../../lib/kioskDb';
+import { createKioskDb, hasKioskToken } from '../../lib/kioskDb';
 import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 
 const MEAL_SESSION_OPTIONS = [
@@ -562,13 +562,21 @@ export default function MealSampleMobileStandalone({
 
     setVerifyingStage(true);
     try {
-      const { data, error } = await supabase.rpc('fn_verify_meal_sample_stage', {
+      // Trạm kiosk (anon): bắt buộc đi qua RPC có session token. Người dùng đăng nhập: RPC gốc.
+      const verifyArgs = {
         p_sample_id: authModal.record.id,
         p_target_stage: authModal.targetStage,
         p_actor_name: cleanName,
         p_pin: verifierPin.trim(),
         p_notes: verifierNotes.trim(),
-      });
+      };
+      const { data, error } = hasKioskToken(kioskSession)
+        ? await supabase.rpc('fn_kiosk_verify_meal_sample_stage', {
+            p_station_code: kioskSession.station_code,
+            p_session_token: kioskSession.session_token,
+            ...verifyArgs,
+          })
+        : await supabase.rpc('fn_verify_meal_sample_stage', verifyArgs);
 
       if (error) throw error;
       if (!data?.success) {
