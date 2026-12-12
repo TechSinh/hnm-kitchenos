@@ -12,18 +12,19 @@ function readEnv() {
 
 /**
  * Đọc cấu hình Telegram từ object env (mặc định là import.meta.env).
+ * KHÔNG đọc bot token ở trình duyệt: token chỉ nằm ở secret của edge function `send-telegram`
+ * (biến VITE_* bị nhúng vào bundle nên ai cũng lấy được).
  * Hỗ trợ 2 tên biến chat id: VITE_TELEGRAM_CHAT_ID và VITE_TELEGRAM_KITCHEN_CHAT_ID.
  * Cờ VITE_ENABLE_TELEGRAM_NOTIFY: chỉ khi bằng 'false' mới tắt; không khai báo = bật.
  */
 export function getTelegramConfig(env = readEnv()) {
-  const token = String((env && env.VITE_TELEGRAM_BOT_TOKEN) || '').trim();
   const chatId = String(
     (env && (env.VITE_TELEGRAM_CHAT_ID || env.VITE_TELEGRAM_KITCHEN_CHAT_ID)) || '',
   ).trim();
   const flag = env && env.VITE_ENABLE_TELEGRAM_NOTIFY;
   const enabled = flag === undefined ? true : String(flag).toLowerCase() !== 'false';
 
-  return { token, chatId, enabled, isConfigured: Boolean(token && chatId) };
+  return { chatId, enabled, isConfigured: Boolean(chatId) };
 }
 
 export async function sendTelegramMessage(text, options = {}) {

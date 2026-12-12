@@ -2,7 +2,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  // Đặt secret ALLOWED_ORIGIN (ví dụ https://<ten-mien>.vercel.app) để thu hẹp; chưa đặt thì giữ "*".
+  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
@@ -502,6 +503,17 @@ serve(async (req) => {
   try {
     body = await req.json();
     const action = body?.action;
+
+    // Chặn payload quá lớn (giới hạn chi phí Gemini): ảnh tối đa ~8 triệu ký tự base64, snapshot tối đa 200 KB.
+    if (
+      (typeof body?.image_base64 === "string" && body.image_base64.length > 8_000_000) ||
+      JSON.stringify(body?.warehouse_snapshot ?? {}).length > 200_000
+    ) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Dữ liệu gửi lên quá lớn." }),
+        { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     if (
       action !== "ANALYZE_LEFTOVER_VISION" &&

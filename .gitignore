@@ -64,3 +64,11 @@ full_project_dump.txt
 .aider*
 _export_clean/
 tests/.auth/
+
+# Bản sao lưu/dữ liệu thật ở gốc repo, file env tải về, payload tạm (gỡ khỏi git 2026-12-13)
+HNM_Backup_*.json
+HNM_Backup_*.sql
+HNM_Schema_Backup_*.sql
+env.development.download
+payload.json
+notebook-sync-out/
