@@ -1,5 +1,6 @@
 // src/features/finance/HospitalInvoiceManager.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 import { Landmark, Plus, Search, CheckCircle, Clock, FileText, X, Save, Receipt, FileSpreadsheet } from 'lucide-react';
 // Sửa đường dẫn lùi 3 cấp
 import { supabase } from '../../lib/supabase';
@@ -30,6 +31,7 @@ export default function HospitalInvoiceManager() {
 
   const [invoiceForm, setInvoiceForm] = useState({ invoice_number: '', billing_period: '', total_amount: '' });
   const [paymentForm, setPaymentForm] = useState({ amount: '', reference_number: '' });
+  const paymentRequest = useRef(null);
 
   const fetchInvoices = useCallback(async () => {
     setLoading(true);
@@ -120,16 +122,23 @@ export default function HospitalInvoiceManager() {
 
   const handlePayment = async (e) => {
     e.preventDefault();
-    const { error } = await supabase.rpc('record_hospital_payment', {
+    // Khoá ổn định theo nội dung: bấm lại/thử lại -> cùng khoá, server không ghi lần hai.
+    const key = getIdempotencyKey(
+      paymentRequest,
+      `${selectedInvoice.id}|${Number(paymentForm.amount)}|${paymentForm.reference_number || ''}`
+    );
+    const { error } = await supabase.rpc('record_hospital_payment_v2', {
       p_invoice_id: selectedInvoice.id,
       p_amount: Number(paymentForm.amount),
       p_payment_date: new Date().toISOString().split('T')[0],
       p_method: 'TRANSFER',
       p_reference: paymentForm.reference_number,
+      p_idempotency_key: key,
     });
 
     if (error) toast.error(error.message);
     else {
+      clearIdempotencyKey(paymentRequest);
       toast.success('Đã ghi nhận thanh toán!');
       setShowPaymentModal(false);
       setPaymentForm({ amount: '', reference_number: '' });
