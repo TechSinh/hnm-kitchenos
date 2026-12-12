@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 import {
   Utensils,
   Plus,
@@ -47,6 +48,7 @@ const MEAL_TYPE_TO_SESSIONS: Record<string, string[]> = {
 const getDishKey = (dish: any) => dish?.id || dish?.dish_id || '';
 
 export default function MenuManager() {
+  const poRequest = useRef<{ key: string; fingerprint: string } | null>(null);
   const [activeModule, setActiveModule] = useState<'THERAPEUTIC' | 'CANTEEN'>('THERAPEUTIC');
   const [activeTab, setActiveTab] = useState<'CALENDAR' | 'BOM_MATRIX' | 'LIST'>('CALENDAR');
 
@@ -450,11 +452,15 @@ export default function MenuManager() {
     if (poPayload.length === 0) return toast.warning('Chưa có nguyên liệu nào cần đặt hàng!');
 
     try {
-      const { data, error } = await supabase.rpc('fn_create_po_from_requisition', {
+      // Khoá ổn định theo nội dung: bấm lại/mạng chập chờn -> cùng khoá, server không tạo PO thứ hai.
+      const key = getIdempotencyKey(poRequest, JSON.stringify(poPayload));
+      const { data, error } = await supabase.rpc('fn_create_po_from_requisition_v2', {
         p_items: poPayload,
+        p_idempotency_key: key,
       });
       if (error) throw error;
       if (data && data.success) {
+        clearIdempotencyKey(poRequest);
         toast.success(`Đã tạo Đơn mua hàng nháp thành công! Mã PO: ${data.po_code}`);
       } else {
         throw new Error('Lỗi không xác định từ Database');
