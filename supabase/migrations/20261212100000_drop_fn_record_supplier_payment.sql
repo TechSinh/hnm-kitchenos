@@ -1,0 +1,21 @@
+-- T-0008: xoá hẳn fn_record_supplier_payment(uuid, numeric, text, text) theo yêu cầu người dùng 2026-12-12.
+-- Căn cứ: quyền execute đã thu hồi (20261212080000); không còn mã gọi (3 hook chết đã xoá, commit c1a6ce6d);
+-- không hàm public nào tham chiếu (pg_proc.prosrc). Giao diện dùng fn_record_hnm_supplier_payment / fn_record_po_supplier_payment.
+-- DROP không CASCADE: nếu còn đối tượng phụ thuộc thì lệnh lỗi và không xoá gì.
+--
+-- ROLLBACK (định nghĩa production trước khi xoá, đo 2026-12-12):
+--   create or replace function public.fn_record_supplier_payment(p_debt_id uuid, p_amount numeric, p_method text, p_note text)
+--   returns jsonb language plpgsql security definer as $f$
+--   declare v_debt public.supplier_debts%rowtype; v_remaining numeric;
+--   begin
+--     select * into v_debt from public.supplier_debts where id = p_debt_id for update;
+--     if not found then raise exception 'Không tìm thấy công nợ'; end if;
+--     v_remaining := v_debt.amount - v_debt.paid_amount;
+--     if p_amount > v_remaining then raise exception 'Số tiền thanh toán (%) vượt quá số nợ còn lại (%)', p_amount, v_remaining; end if;
+--     insert into public.supplier_debt_payments (debt_id, amount, payment_method, note, created_by) values (p_debt_id, p_amount, p_method, p_note, auth.uid());
+--     update public.supplier_debts set paid_amount = paid_amount + p_amount,
+--       status = case when paid_amount + p_amount >= amount then 'PAID' else 'PARTIAL' end where id = p_debt_id;
+--     return jsonb_build_object('success', true, 'message', 'Thanh toán thành công');
+--   end; $f$;
+--   (kèm alter function ... set search_path = public, pg_temp như 20261212030000; hàm cũ không có kiểm role, không idempotent.)
+drop function if exists public.fn_record_supplier_payment(uuid, numeric, text, text);
