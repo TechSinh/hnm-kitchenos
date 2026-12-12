@@ -1,0 +1,21 @@
+{
+  "model": "sonnet",
+  "permissions": {
+    "deny": [
+      "Read(./dist/**)",
+      "Read(./_export_clean/**)",
+      "Read(./HNM_Database_Backup/**)",
+      "Read(./evidence/**)",
+      "Read(./full_project_dump.txt)",
+      "Read(./repomix-output.*)",
+      "Read(./HNM_Backup_PreGoLive_*)",
+      "Read(./HNM_Schema_Backup_*)",
+      "Read(./*.log)",
+      "Read(./.aider*)",
+      "Read(./.aider*/**)",
+      "Read(./tests/.auth/**)",
+      "Read(./.env*)",
+      "Read(./node_modules/**)"
+    ]
+  }
+}
