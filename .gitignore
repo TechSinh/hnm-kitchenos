@@ -54,3 +54,13 @@ supabase/.temp/
 
 # Báo cáo QA sinh tự động
 qa/out/
+
+# Dữ liệu thật, bản sao lưu, log, bằng chứng (không phải code) - T-0009
+HNM_Database_Backup/
+evidence/
+repomix-output.*
+full_project_dump.txt
+*.log
+.aider*
+_export_clean/
+tests/.auth/
