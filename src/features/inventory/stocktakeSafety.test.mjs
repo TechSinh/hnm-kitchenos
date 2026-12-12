@@ -32,8 +32,8 @@ test('gửi duyệt và duyệt phiếu đi qua RPC, có phân quyền và chặ
   assert.match(source, /rpc\('fn_submit_stocktake'/);
   assert.match(source, /rpc\('fn_approve_stocktake'/);
   // Phân quyền trên UI khớp rào chắn DB
-  assert.match(source, /role === 'ADMIN' \|\| role === 'WAREHOUSE'/);
-  assert.match(source, /role === 'ADMIN' \|\| role === 'TQL_DU_AN'/);
+  assert.match(source, /role === 'KHO' \|\| role === 'ADMIN' \|\| role === 'MANAGER'/);
+  assert.match(source, /role === 'ADMIN' \|\| role === 'MANAGER' \|\| role === 'FINANCE' \|\| role === 'KETOAN'/);
   // Chặn bấm đúp
   assert.match(source, /if \(submitting \|\| approving\) return/);
   // Chỉ duyệt khi phiếu đã ở trạng thái SUBMITTED

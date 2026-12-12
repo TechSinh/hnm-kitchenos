@@ -67,8 +67,8 @@ export default function StocktakeManager() {
   const [submitting, setSubmitting] = useState(false);
   const [approving, setApproving] = useState(false);
 
-  const canSubmit = role === 'ADMIN' || role === 'WAREHOUSE';
-  const canApprove = role === 'ADMIN' || role === 'TQL_DU_AN';
+  const canSubmit = role === 'KHO' || role === 'ADMIN' || role === 'MANAGER';
+  const canApprove = role === 'ADMIN' || role === 'MANAGER' || role === 'FINANCE' || role === 'KETOAN';
 
   const fetchBatches = async () => {
     setLoading(true);
@@ -255,7 +255,7 @@ export default function StocktakeManager() {
   const submitStocktake = async () => {
     if (!session) return toast.warning('Chưa có phiếu kiểm kê nháp.');
     if (submitting || approving) return; // chặn bấm đúp trên UI
-    if (!canSubmit) return toast.error('Chỉ ADMIN hoặc PHỤ TRÁCH KHO được gửi duyệt.');
+    if (!canSubmit) return toast.error('Chỉ KHO, ADMIN hoặc MANAGER được gửi duyệt.');
 
     setSubmitting(true);
     try {
@@ -281,7 +281,7 @@ export default function StocktakeManager() {
   const approveStocktake = async () => {
     if (!session) return toast.warning('Chưa có phiếu kiểm kê.');
     if (submitting || approving) return; // chặn bấm đúp trên UI
-    if (!canApprove) return toast.error('Chỉ ADMIN hoặc TQL_DU_AN được duyệt phiếu kiểm kê.');
+    if (!canApprove) return toast.error('Chỉ ADMIN, MANAGER, FINANCE hoặc KETOAN được duyệt phiếu kiểm kê.');
 
     setApproving(true);
     try {
