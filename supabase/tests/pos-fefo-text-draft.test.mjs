@@ -82,7 +82,7 @@ test('B1 text: DISH tru FEFO theo ingredient_code; replay khong tru doi; MENU kh
         ('${MENU_ITEM}','Ca phe sua','Nuoc','Quay 1',12000,'ly',true);
     `);
 
-    await db.exec(await readFile('supabase/migrations/20261211140000_pos_fefo_text_b1_draft.sql', 'utf8'));
+    await db.exec(await readFile('docs/drafts-migration-hermes/20261211140000_pos_fefo_text_b1_draft.sql', 'utf8'));
 
     // kiem tra PK moi + cot text
     const pk = await db.query(`

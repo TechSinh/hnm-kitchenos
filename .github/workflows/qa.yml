@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   gate:
-    name: Cổng kiểm định 5 lớp
+    name: Cổng kiểm định 6 lớp
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

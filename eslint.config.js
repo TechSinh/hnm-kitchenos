@@ -94,7 +94,8 @@ export default [
           ignoreRestSiblings: true,
         },
       ],
-      '@typescript-eslint/no-explicit-any': 'off',
+      // Warn (khong chan gate) de theo doi giam dan; nang len error sau khi sach.
+      '@typescript-eslint/no-explicit-any': 'warn',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },

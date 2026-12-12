@@ -96,7 +96,7 @@ test('POS DISH trừ kho FEFO theo BOM; replay không trừ đôi; MENU không t
         ('${MENU_ITEM}','Ca phe sua','Nuoc','Quay 1',12000,'ly',true);
     `);
 
-    await db.exec(await readFile('supabase/migrations/20261211130000_pos_fefo_deduction.sql', 'utf8'));
+    await db.exec(await readFile('docs/drafts-migration-hermes/20261211130000_pos_fefo_deduction.sql', 'utf8'));
     await db.exec(`
       grant usage on schema public to authenticated;
       grant usage on schema auth to authenticated;

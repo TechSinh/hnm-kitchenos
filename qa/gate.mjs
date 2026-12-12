@@ -2,8 +2,8 @@
 /**
  * HNM KitchenOS — Cổng kiểm tra tự động toàn dự án
  *
- * Chạy:  node qa/gate.mjs            (đủ 5 lớp)
- *        node qa/gate.mjs --fast     (bỏ E2E, ~30s)
+ * Chạy:  node qa/gate.mjs            (đủ 6 lớp, gồm PGlite DB)
+ *        node qa/gate.mjs --fast     (bỏ build, ~30s)
  *        node qa/gate.mjs --only=lint,types
  *
  * Sinh báo cáo: qa/out/BAO_CAO_QA.md  +  qa/out/ket-qua.json
@@ -122,6 +122,13 @@ const LAYERS = [
     why: 'Chắc chắn deploy được, không trắng trang',
     cmd: 'npx', args: ['vite', 'build'],
     timeout: 420_000,
+  },
+  {
+    id: 'pglite',
+    name: '6. DB giả lập PGlite + migration',
+    why: 'Chạy mọi *-pglite.mjs (RLS/FEFO/kiosk) và chuỗi migration — lớp này từng bị bỏ sót khỏi gate',
+    cmd: 'node', args: ['supabase/tests/check-migration-readiness.mjs'],
+    timeout: 600_000,
   },
 ];
 
