@@ -12,11 +12,51 @@ export interface PosTransactionRequest {
   p_device_secret: string;
 }
 
+export type QueuedPosStatus = 'PENDING' | 'NEEDS_REVIEW';
+
 interface QueuedPosTransaction {
   idempotencyKey: string;
   originUserId: string;
   request: PosTransactionRequest;
   createdAt: number;
+  /** Số lần máy chủ trả lời từ chối (không tính lỗi mạng/xác thực). Bản ghi cũ không có field này. */
+  attempts?: number;
+  lastError?: string;
+  status?: QueuedPosStatus;
+}
+
+/** Sau chừng này lần máy chủ từ chối, đơn chuyển sang "cần đối soát" và không chặn các đơn sau. */
+export const MAX_SERVER_REJECTIONS = 3;
+
+export interface PosOutboxFlushResult {
+  processed: number;
+  /** Tổng số đơn còn trong hàng đợi (gồm cả đơn cần đối soát) — tiền chưa lên máy chủ. */
+  remaining: number;
+  needsReview: number;
+  error: string | null;
+}
+
+export interface PosOutboxSummary {
+  total: number;
+  needsReview: number;
+}
+
+/**
+ * Phân loại lỗi RPC:
+ * - TRANSIENT: mạng, quá tải, hết phiên đăng nhập... Thử lại sau được; DỪNG hàng đợi để giữ thứ tự, không tính lần thử.
+ * - REJECTED: máy chủ đã nhận và trả lỗi nghiệp vụ/dữ liệu. Tính lần thử; quá ngưỡng thì cần đối soát tay.
+ */
+export function classifyRpcFailure(
+  status: number | undefined,
+  error: { message?: string; code?: string } | null | undefined,
+): 'TRANSIENT' | 'REJECTED' {
+  if (status === 0 || status === 408 || status === 429 || status === 401 || status === 403) return 'TRANSIENT';
+  if (typeof status === 'number' && status >= 500) return 'TRANSIENT';
+  const message = String(error?.message || '');
+  if (/failed to fetch|network|timeout|timed out|load failed|jwt|token|expired|not authenticated/i.test(message)) {
+    return 'TRANSIENT';
+  }
+  return 'REJECTED';
 }
 
 const DATABASE_NAME = 'hnm-kitchenos-pos';
@@ -24,7 +64,7 @@ const STORE_NAME = 'pending-transactions';
 const CHANGE_EVENT = 'hnm-pos-outbox-change';
 
 let databasePromise: Promise<IDBDatabase> | null = null;
-let flushPromise: Promise<{ processed: number; remaining: number; error: string | null }> | null = null;
+let flushPromise: Promise<PosOutboxFlushResult> | null = null;
 
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') {
@@ -141,42 +181,106 @@ async function removeQueuedPosTransaction(idempotencyKey: string): Promise<void>
   await transactionComplete(transaction);
 }
 
-export function flushPosTransactionOutbox(): Promise<{ processed: number; remaining: number; error: string | null }> {
-  if (flushPromise) return flushPromise;
-  flushPromise = (async () => {
-    let processed = 0;
-    try {
-      const records = await getQueuedPosTransactions();
-      for (const record of records) {
-        if (!navigator.onLine) break;
-        if (!record.request.p_device_id || !record.request.p_device_secret) {
-          return {
-            processed,
-            remaining: await getQueuedPosTransactionCount(),
-            error: 'Giao dịch ngoại tuyến cũ chưa gắn thiết bị. Giữ nguyên hàng đợi và liên hệ quản trị viên để đối soát.',
-          };
-        }
-        const { error } = await supabase.rpc('fn_create_pos_transaction_device', {
-          ...record.request,
-          p_origin_user_id: record.originUserId,
-          p_idempotency_key: record.idempotencyKey,
-        });
-        if (error) {
-          return {
-            processed,
-            remaining: await getQueuedPosTransactionCount(),
-            error: error.message,
-          };
-        }
-        await removeQueuedPosTransaction(record.idempotencyKey);
-        processed += 1;
-      }
-      return { processed, remaining: await getQueuedPosTransactionCount(), error: null };
-    } finally {
-      flushPromise = null;
-      notifyOutboxChanged();
+async function updateQueuedPosTransaction(record: QueuedPosTransaction): Promise<void> {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_NAME, 'readwrite');
+  transaction.objectStore(STORE_NAME).put(record);
+  await transactionComplete(transaction);
+}
+
+export async function getPosOutboxSummary(): Promise<PosOutboxSummary> {
+  const records = await getQueuedPosTransactions();
+  return { total: records.length, needsReview: records.filter((r) => r.status === 'NEEDS_REVIEW').length };
+}
+
+/** Đưa các đơn "cần đối soát" về hàng chờ thường (sau khi quản trị đã xử lý nguyên nhân). Không xóa đơn nào. */
+export async function requeuePosReviewTransactions(): Promise<number> {
+  const records = await getQueuedPosTransactions();
+  let changed = 0;
+  for (const record of records) {
+    if (record.status !== 'NEEDS_REVIEW') continue;
+    await updateQueuedPosTransaction({ ...record, status: 'PENDING', attempts: 0 });
+    changed += 1;
+  }
+  if (changed > 0) notifyOutboxChanged();
+  return changed;
+}
+
+/** Chỉ một tab/cửa sổ được đồng bộ tại một thời điểm (nếu trình duyệt hỗ trợ Web Locks). Server vẫn idempotent. */
+function withFlushLock(run: () => Promise<PosOutboxFlushResult>): Promise<PosOutboxFlushResult> {
+  const locks = typeof navigator !== 'undefined'
+    ? (navigator as unknown as { locks?: { request: (name: string, options: object, cb: (lock: unknown) => Promise<PosOutboxFlushResult>) => Promise<PosOutboxFlushResult> } }).locks
+    : undefined;
+  if (!locks?.request) return run();
+  return locks.request('hnm-pos-outbox-flush', { ifAvailable: true }, async (lock) => {
+    if (lock) return run();
+    const summary = await getPosOutboxSummary();
+    return { processed: 0, remaining: summary.total, needsReview: summary.needsReview, error: null };
+  });
+}
+
+async function flushOnce(): Promise<PosOutboxFlushResult> {
+  let processed = 0;
+  let lastRejection: string | null = null;
+  const stop = async (error: string): Promise<PosOutboxFlushResult> => {
+    const summary = await getPosOutboxSummary();
+    return { processed, remaining: summary.total, needsReview: summary.needsReview, error };
+  };
+
+  const records = await getQueuedPosTransactions();
+  for (const record of records) {
+    if (record.status === 'NEEDS_REVIEW') continue;
+    if (!navigator.onLine) break;
+    if (!record.request.p_device_id || !record.request.p_device_secret) {
+      return stop('Giao dịch ngoại tuyến cũ chưa gắn thiết bị. Giữ nguyên hàng đợi và liên hệ quản trị viên để đối soát.');
     }
-  })();
+
+    let response: { error: { message?: string; code?: string } | null; status?: number };
+    try {
+      response = await supabase.rpc('fn_create_pos_transaction_device', {
+        ...record.request,
+        p_origin_user_id: record.originUserId,
+        p_idempotency_key: record.idempotencyKey,
+      });
+    } catch (thrown) {
+      return stop(thrown instanceof Error ? thrown.message : 'Mất kết nối khi đồng bộ hàng đợi POS.');
+    }
+
+    if (response.error) {
+      if (classifyRpcFailure(response.status, response.error) === 'TRANSIENT') {
+        return stop(response.error.message || 'Không thể đồng bộ hàng đợi POS.');
+      }
+      const attempts = (record.attempts ?? 0) + 1;
+      const message = response.error.message || 'Máy chủ từ chối giao dịch.';
+      await updateQueuedPosTransaction({
+        ...record,
+        attempts,
+        lastError: message,
+        status: attempts >= MAX_SERVER_REJECTIONS ? 'NEEDS_REVIEW' : 'PENDING',
+      });
+      lastRejection = message;
+      continue; // một đơn bị từ chối không được chặn các đơn phía sau
+    }
+
+    await removeQueuedPosTransaction(record.idempotencyKey);
+    processed += 1;
+  }
+
+  const summary = await getPosOutboxSummary();
+  return {
+    processed,
+    remaining: summary.total,
+    needsReview: summary.needsReview,
+    error: lastRejection ? `Máy chủ từ chối một số giao dịch: ${lastRejection}` : null,
+  };
+}
+
+export function flushPosTransactionOutbox(): Promise<PosOutboxFlushResult> {
+  if (flushPromise) return flushPromise;
+  flushPromise = withFlushLock(flushOnce).finally(() => {
+    flushPromise = null;
+    notifyOutboxChanged();
+  });
   return flushPromise;
 }
 

@@ -3,6 +3,7 @@ import { Clock, Play, Square, AlertTriangle, CheckCircle, ReceiptText, X } from 
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePosOutbox } from '../../hooks/usePosOutbox';
 
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
@@ -14,6 +15,8 @@ const formatMoney = (val) => `${Math.round(Number(val) || 0).toLocaleString('vi-
 export default function CanteenShift() {
   const { user } = useAuth();
   const userId = user?.id;
+  // Đơn tiền mặt còn nằm trong hàng đợi của máy này chưa có trong sổ: đóng ca bây giờ sẽ chốt thiếu doanh thu.
+  const { pendingCount: outboxPending, needsReviewCount: outboxNeedsReview } = usePosOutbox();
   const [currentShift, setCurrentShift] = useState(null);
   const [pastShifts, setPastShifts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -100,6 +103,14 @@ export default function CanteenShift() {
   const handleCloseShift = async (e) => {
     e.preventDefault();
     if (processing || !currentShift?.id || !user?.id) return;
+    if (outboxPending > 0) {
+      toast.error(
+        outboxNeedsReview > 0
+          ? `Còn ${outboxPending} giao dịch chưa lên máy chủ (${outboxNeedsReview} bị từ chối). Báo quản lý đối soát trước khi đóng ca.`
+          : `Còn ${outboxPending} giao dịch tiền mặt chưa đồng bộ. Kết nối mạng và đồng bộ xong rồi mới đóng ca.`,
+      );
+      return;
+    }
     setProcessing(true);
     try {
       const { data: shiftSales, error: salesError } = await supabase

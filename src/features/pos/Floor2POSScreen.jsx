@@ -5,6 +5,7 @@ import { newIdempotencyKey } from '../../lib/idempotency';
 import { requirePosDevice } from './posDevice.mjs';
 import { enqueuePosTransaction } from '../../services/posOutbox';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { usePOSShortcuts } from '../../hooks/usePOSShortcuts';
 import { Button } from '../../components/ui/Button';
@@ -78,7 +79,11 @@ export default function Floor2POSScreen({
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [showAllDishes, setShowAllDishes] = useState(false);
   const checkoutRequest = useRef(null);
-  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
+  const { pendingCount, needsReviewCount, syncError, syncing, flush, requeueReview } = usePosOutbox();
+  const online = useOnlineStatus();
+  useEffect(() => {
+    if (!online) setPaymentMethod('CASH');
+  }, [online]);
 
   // Xác định cấu hình quầy
   const stationConfig = useMemo(() => {
@@ -412,16 +417,16 @@ export default function Floor2POSScreen({
 
       {/* CỘT TRÁI: LƯỚI SẢN PHẨM */}
       <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0 shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10">
-        {pendingCount > 0 || syncError ? (
-          <div className="px-4 pt-3">
+        <div className="px-4 pt-3">
             <PosOutboxStatus
               pendingCount={pendingCount}
+              needsReviewCount={needsReviewCount}
               syncError={syncError}
               syncing={syncing}
               onSync={() => void flush()}
+              onRequeueReview={() => void requeueReview()}
             />
           </div>
-        ) : null}
 
         <div
           className={`px-4 py-3 border-b-2 ${theme.headerBorder} ${theme.headerBg} flex justify-between items-center shrink-0 gap-2`}
@@ -778,6 +783,9 @@ export default function Floor2POSScreen({
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('QR_TRANSFER')}
+                  disabled={!online}
+                  title={online ? undefined : 'Chuyển khoản cần kết nối mạng. Đang offline chỉ nhận tiền mặt.'}
+                  style={online ? undefined : { opacity: 0.4, cursor: 'not-allowed' }}
                   className={`p-3.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all ${
                     paymentMethod === 'QR_TRANSFER'
                       ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 shadow-sm shadow-indigo-100 font-bold scale-[1.01]'

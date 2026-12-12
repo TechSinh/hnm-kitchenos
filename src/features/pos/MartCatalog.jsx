@@ -30,17 +30,22 @@ import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
 export default function MartCatalog() {
-  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
+  const { pendingCount, needsReviewCount, syncError, syncing, flush, requeueReview } = usePosOutbox();
+  const online = useOnlineStatus();
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [cart, setCart] = useState([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
+  useEffect(() => {
+    if (!online) setPaymentMethod('CASH');
+  }, [online]);
   const [amountReceived, setAmountReceived] = useState('');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState(null);
@@ -224,16 +229,16 @@ export default function MartCatalog() {
 
         {/* CỘT TRÁI: SẢN PHẨM */}
         <div className="flex-1 flex flex-col h-full bg-white shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10 min-w-0">
-          {pendingCount > 0 || syncError ? (
-            <div className="px-4 pt-3">
-              <PosOutboxStatus
-                pendingCount={pendingCount}
-                syncError={syncError}
-                syncing={syncing}
-                onSync={() => void flush()}
-              />
-            </div>
-          ) : null}
+          <div className="px-4 pt-3">
+            <PosOutboxStatus
+              pendingCount={pendingCount}
+              needsReviewCount={needsReviewCount}
+              syncError={syncError}
+              syncing={syncing}
+              onSync={() => void flush()}
+              onRequeueReview={() => void requeueReview()}
+            />
+          </div>
 
           <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-3 bg-white shrink-0">
             <div className="relative flex-1">
@@ -526,6 +531,9 @@ export default function MartCatalog() {
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('QR_TRANSFER')}
+                  disabled={!online}
+                  title={online ? undefined : 'Chuyển khoản cần kết nối mạng. Đang offline chỉ nhận tiền mặt.'}
+                  style={online ? undefined : { opacity: 0.4, cursor: 'not-allowed' }}
                     className={`p-3.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'QR_TRANSFER'
                         ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 shadow-sm shadow-indigo-100 font-bold scale-[1.01]'

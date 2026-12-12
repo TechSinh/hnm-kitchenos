@@ -4,6 +4,7 @@ import { newIdempotencyKey } from '../../lib/idempotency';
 import { requirePosDevice } from './posDevice.mjs';
 import { enqueuePosTransaction, type PosTransactionRequest } from '../../services/posOutbox';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/errorMessage';
@@ -24,7 +25,9 @@ export default function PosTerminal() {
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
   const [customerCash, setCustomerCash] = useState<string>('');
   const checkoutRequest = useRef<{ signature: string; key: string } | null>(null);
-  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
+  const { pendingCount, needsReviewCount, syncError, syncing, flush, requeueReview } = usePosOutbox();
+  const online = useOnlineStatus();
+  useEffect(() => { if (!online) setPaymentMethod('CASH'); }, [online]);
 
   const fetchMenu = async () => {
     setLoading(true);
@@ -128,7 +131,7 @@ export default function PosTerminal() {
     <div className="flex h-[calc(100vh-120px)] bg-slate-100 rounded-2xl overflow-hidden shadow-sm border border-slate-200 font-sans">
       {/* CỘT TRÁI: MENU */}
       <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0">
-        {pendingCount > 0 || syncError ? <div className="px-4 pt-3"><PosOutboxStatus pendingCount={pendingCount} syncError={syncError} syncing={syncing} onSync={() => void flush()} /></div> : null}
+        <div className="px-4 pt-3"><PosOutboxStatus pendingCount={pendingCount} needsReviewCount={needsReviewCount} syncError={syncError} syncing={syncing} onSync={() => void flush()} onRequeueReview={() => void requeueReview()} /></div>
         
         <div className="p-4 border-b bg-white space-y-4">
           <div className="relative">
@@ -210,7 +213,7 @@ export default function PosTerminal() {
 
               <div className="grid grid-cols-2 gap-3 mb-6">
                 <button onClick={() => setPaymentMethod('CASH')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'CASH' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-500'}`}><Banknote size={32} /><span className="font-bold text-lg">Tiền mặt</span></button>
-                <button onClick={() => setPaymentMethod('TRANSFER')} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition ${paymentMethod === 'TRANSFER' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-500'}`}><CreditCard size={32} /><span className="font-bold text-lg">Chuyển khoản</span></button>
+                <button onClick={() => setPaymentMethod('TRANSFER')} disabled={!online} title={online ? undefined : 'Chuyển khoản cần kết nối mạng. Đang offline chỉ nhận tiền mặt.'} className={`p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed ${paymentMethod === 'TRANSFER' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-500'}`}><CreditCard size={32} /><span className="font-bold text-lg">Chuyển khoản</span></button>
               </div>
 
               {paymentMethod === 'CASH' && (

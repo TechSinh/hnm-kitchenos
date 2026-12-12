@@ -34,9 +34,22 @@ jobs:
           nohup npm run dev > /tmp/vite.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:5173 >/dev/null && break || sleep 2; done
           curl -sf http://localhost:5173 >/dev/null && echo "dev server san sang" || (cat /tmp/vite.log; exit 1)
-      - name: Chay smoke (chi cac spec khong can dang nhap that neu co cau hinh)
-        run: npx playwright test --project=chromium 2>&1 | tail -40
-        continue-on-error: true
+      - name: Kiem tra cau hinh that
+        id: cfg
+        env:
+          SUPABASE_URL_SECRET: ${{ secrets.VITE_SUPABASE_URL }}
+        run: |
+          if [ -z "$SUPABASE_URL_SECRET" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Thieu secret VITE_SUPABASE_URL: E2E KHONG CHAY (khong gia lap xanh)."
+            echo "### E2E KHONG CHAY: thieu secret VITE_SUPABASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Chay smoke
+        if: steps.cfg.outputs.ready == 'true'
+        # Khong dung continue-on-error va khong pipe qua tail: spec do thi job do.
+        run: npx playwright test --project=chromium
       - name: Luu bao cao
         if: always()
         uses: actions/upload-artifact@v4

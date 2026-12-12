@@ -2,9 +2,11 @@ name: QA Gate
 
 on:
   push:
-    branches: [main, master, 'ci/**']
+    # ci-qa-gate-verify là nhánh làm việc hiện tại; không liệt kê thì push lên đó không chạy cổng.
+    branches: [main, master, 'ci/**', ci-qa-gate-verify]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
 # Huỷ lần chạy cũ khi có commit mới trên cùng nhánh — tiết kiệm phút CI
 concurrency:
