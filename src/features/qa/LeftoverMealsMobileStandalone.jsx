@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 import { useAuth } from '../../contexts/AuthContext';
 
 const KIOSK_SESSION_STORAGE_KEY = 'hnm_kiosk_session_v2';
@@ -316,6 +317,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const user = auth?.user || null;
   const signOut = auth?.signOut;
 
+  const submitKeyRef = useRef(null);
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const formOpenedAtRef = useRef(0);
@@ -790,6 +792,11 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
       const hasKioskToken = Boolean(kioskSession?.session_token && kioskSession?.station_code);
       if (hasKioskToken) {
+        // Cùng báo cáo gửi lại (mạng lỗi, bấm lại) -> cùng khoá; sửa cân/khu vực/người báo cáo -> khoá mới.
+        const clientRequestId = getIdempotencyKey(
+          submitKeyRef,
+          JSON.stringify([reportDate, floorCode, mealSession, safeCategory, fixedNet, finalReporter, streamType])
+        );
         const { data: rpcRes, error } = await supabase.rpc('fn_kiosk_create_leftover_meal', {
           p_station_code: kioskSession.station_code,
           p_session_token: kioskSession.session_token,
@@ -805,6 +812,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           p_sub_reason: subReasonLabel || null,
           p_drive_file_url: null,
           p_drive_file_path: null,
+          p_client_request_id: clientRequestId,
         });
         if (error) {
           if (isSessionExpiredMessage(error.message)) {
@@ -820,6 +828,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           }
           throw new Error(rpcRes.error || 'Không lưu được báo cáo thức ăn thừa');
         }
+        clearIdempotencyKey(submitKeyRef);
       } else {
         const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
         if (error) throw error;

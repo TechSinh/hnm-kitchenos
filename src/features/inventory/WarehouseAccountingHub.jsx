@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 
 const STATUS_META = {
   SUBMITTED: {
@@ -120,6 +121,7 @@ export default function WarehouseAccountingHub() {
   const [selectedReqIds, setSelectedReqIds] = useState({});
   const [draftAllocations, setDraftAllocations] = useState({});
   const [busyAction, setBusyAction] = useState('');
+  const createPoKeyRef = useRef(null);
 
   // Gemini AI Agent state (thu gọn 1 dòng, chỉ mở khi bấm)
   const [aiQuestion, setAiQuestion] = useState('');
@@ -640,13 +642,22 @@ export default function WarehouseAccountingHub() {
 
     setBusyAction('CREATE_PO');
     try {
+      const deliveryDate = poDeliveryDate || getTomorrowIso();
+      const notes = `PO tổng hợp tự động từ Kế toán Kho (${allocatedIds.length} phiếu tổ bếp)`;
+      // Cùng bộ phiếu + ngày + ghi chú -> cùng khoá: bấm lại/mạng lỗi không sinh PO trùng.
+      const idempotencyKey = getIdempotencyKey(
+        createPoKeyRef,
+        JSON.stringify([[...allocatedIds].sort(), deliveryDate, notes])
+      );
       const { data, error } = await supabase.rpc('fn_create_po_from_deficit', {
         p_requisition_ids: allocatedIds,
-        p_target_delivery_date: poDeliveryDate || getTomorrowIso(),
-        p_notes: `PO tổng hợp tự động từ Kế toán Kho (${allocatedIds.length} phiếu tổ bếp)`,
+        p_target_delivery_date: deliveryDate,
+        p_notes: notes,
+        p_idempotency_key: idempotencyKey,
       });
 
       if (error) throw error;
+      clearIdempotencyKey(createPoKeyRef);
       const poCodes = Array.isArray(data?.po_codes) ? data.po_codes.join(', ') : '';
       toast.success(
         `Đã sinh ${data?.po_count || 0} Đơn mua hàng (PO) theo nhà cung cấp${poCodes ? `: ${poCodes}` : ''}!`
