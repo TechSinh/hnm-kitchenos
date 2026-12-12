@@ -1,15 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   CheckCircle, XCircle, FileText, Search, Plus, 
   Clock, RefreshCw, Eye, ShieldCheck, X, Send, Filter
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
+
+// Khớp fn_decide_approval trên DB: ADMIN, MANAGER, FINANCE, KETOAN được duyệt.
+const APPROVER_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'KETOAN'];
 
 export default function ApprovalManager() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canDecide, setCanDecide] = useState(false);
+  const createKeyRef = useRef(null);
   
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
@@ -37,7 +43,9 @@ export default function ApprovalManager() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
-        setIsAdmin(roleData?.role === 'ADMIN');
+        const role = String(roleData?.role || '').trim().toUpperCase();
+        setIsAdmin(role === 'ADMIN');
+        setCanDecide(APPROVER_ROLES.includes(role));
       }
 
       // 2. Lấy danh sách đề xuất
@@ -70,24 +78,19 @@ export default function ApprovalManager() {
 
     setIsSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      // Sinh mã đề xuất tự động: DX-YYYY-XXXX (Random 4 số)
-      const dateStr = new Date().getFullYear();
-      const randomStr = Math.floor(1000 + Math.random() * 9000);
-      const requestCode = `DX-${dateStr}-${randomStr}`;
-
-      const { error } = await supabase.from('hnm_approval_requests').insert([{
-        request_code: requestCode,
-        title: formData.title,
-        request_type: formData.request_type,
-        amount: Number(formData.amount),
-        description: formData.description,
-        status: 'Pending',
-        created_by: user?.id
-      }]);
-
+      // Mã đề xuất do server sinh (DX-YYYY-NNNN); khoá idempotency chống tạo trùng khi bấm lại/mạng chập chờn.
+      const amount = Number(formData.amount);
+      const key = getIdempotencyKey(createKeyRef, JSON.stringify([formData.title, formData.request_type, amount, formData.description]));
+      const { data, error } = await supabase.rpc('fn_create_approval_request', {
+        p_title: formData.title,
+        p_request_type: formData.request_type,
+        p_amount: amount,
+        p_description: formData.description,
+        p_idempotency_key: key,
+      });
+      const requestCode = data?.request_code;
       if (error) throw error;
+      clearIdempotencyKey(createKeyRef);
 
       toast.success(`Đã tạo đề xuất ${requestCode} thành công!`);
       setIsCreateModalOpen(false);
@@ -105,29 +108,19 @@ export default function ApprovalManager() {
   // ==========================================
   const handleProcessAction = async (e) => {
     e.preventDefault();
-    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền duyệt!");
+    if (!canDecide) return toast.error("Bạn không có quyền duyệt đề xuất!");
     if (actionType === 'REJECT' && !feedbackNote.trim()) {
       return toast.error("Vui lòng nhập lý do từ chối!");
     }
 
     setIsSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       const newStatus = actionType === 'APPROVE' ? 'Approved' : 'Rejected';
-      
-      // Gộp ý kiến phản hồi vào cột description để lưu trữ
-      const updatedDescription = selectedReq.description 
-        ? `${selectedReq.description}\n\n[Phản hồi Admin]: ${feedbackNote || 'Đã duyệt'}` 
-        : `[Phản hồi Admin]: ${feedbackNote || 'Đã duyệt'}`;
-
-      const { error } = await supabase
-        .from('hnm_approval_requests')
-        .update({ 
-          status: newStatus, 
-          description: updatedDescription,
-          approved_by: user?.id 
-        })
-        .eq('id', selectedReq.id);
+      const { error } = await supabase.rpc('fn_decide_approval', {
+        p_id: selectedReq.id,
+        p_decision: newStatus,
+        p_note: feedbackNote || (actionType === 'APPROVE' ? 'Đã duyệt' : null),
+      });
 
       if (error) throw error;
 
@@ -286,7 +279,7 @@ export default function ApprovalManager() {
                         </button>
                         
                         {/* CHỈ ADMIN MỚI THẤY NÚT DUYỆT/TỪ CHỐI */}
-                        {isAdmin && req.status === 'Pending' && (
+                        {canDecide && req.status === 'Pending' && (
                           <>
                             <button 
                               onClick={() => { setSelectedReq(req); setActionType('APPROVE'); setFeedbackNote(''); setIsActionModalOpen(true); }} 
@@ -399,6 +392,14 @@ export default function ApprovalManager() {
                     {selectedReq.description || 'Không có mô tả chi tiết.'}
                   </div>
                 </div>
+                {selectedReq.decision_note && (
+                  <div className="col-span-2">
+                    <div className="text-xs text-slate-500 uppercase font-semibold mb-1">Phản hồi người duyệt</div>
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700 whitespace-pre-wrap">
+                      {selectedReq.decision_note}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Vùng nhập phản hồi (Chỉ hiện khi Duyệt/Từ chối) */}
