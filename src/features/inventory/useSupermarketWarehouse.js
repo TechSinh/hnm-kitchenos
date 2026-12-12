@@ -69,12 +69,13 @@ export function useSupermarketWarehouse() {
 
   const mutation = useMutation({
     mutationFn: async (formData) => {
-      const { data, error } = await supabase.rpc('fn_supermarket_transaction', {
+      const { data, error } = await supabase.rpc('fn_supermarket_transaction_v2', {
         p_product_id: formData.product_id,
         p_supplier_id: formData.transaction_type === 'IN' ? formData.supplier_id : null,
         p_transaction_type: formData.transaction_type,
         p_quantity: Number(formData.quantity),
-        p_note: formData.note
+        p_note: formData.note,
+        p_idempotency_key: formData.idempotency_key
       });
       if (error) throw error;
       return data;

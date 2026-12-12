@@ -1,5 +1,6 @@
 // src/features/warehouse/SupermarketWarehouse.jsx
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 import { 
   PackagePlus, History, Search, RefreshCw, 
   ArrowDownToLine, ArrowUpFromLine, FileText, ShieldAlert, Truck
@@ -21,6 +22,7 @@ export default function SupermarketWarehouse() {
   const [activeTab, setActiveTab] = useState('transactions'); 
   const [searchTerm, setSearchTerm] = useState('');
 
+  const txRequest = useRef(null);
   const [form, setForm] = useState({
     product_id: '', transaction_type: 'IN', quantity: 1, note: '', supplier_id: ''
   });
@@ -28,7 +30,13 @@ export default function SupermarketWarehouse() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await submitTransaction(form);
+      // Khoá ổn định theo nội dung phiếu: bấm lại/thử lại -> cùng khoá, server không ghi lần hai.
+      const key = getIdempotencyKey(
+        txRequest,
+        `${form.transaction_type}|${form.product_id}|${form.supplier_id}|${form.quantity}|${form.note}`
+      );
+      await submitTransaction({ ...form, idempotency_key: key });
+      clearIdempotencyKey(txRequest);
       setForm({ ...form, product_id: '', quantity: 1, note: '', supplier_id: '' });
     } catch (error) {
       // Lỗi đã được Hook xử lý
