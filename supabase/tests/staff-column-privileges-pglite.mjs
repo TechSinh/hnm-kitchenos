@@ -21,7 +21,7 @@ try {
       created_at timestamptz default now(), updated_at timestamptz default now(),
       base_salary numeric default 0, net_income numeric default 0, agree_income numeric default 0, allowances numeric default 0,
       ot_total_amount numeric default 0, ot_hour_1 numeric, work_days numeric, payment_status text,
-      bank_account varchar, bank_owner_name text, bhxh_amount numeric, bhyt_amount numeric, bhtn_amount numeric,
+      bank_account varchar, bank_owner_name text, bhxh_amount numeric, bhyt_amount numeric, bhtn_amount numeric, insurance numeric,
       tax_code text, id_number text, phone varchar, email varchar, hire_date date);
     create table public.hnm_staff_profiles (id uuid primary key default gen_random_uuid(), employee_code varchar, full_name varchar,
       department varchar, job_title varchar, base_salary numeric, status varchar, created_at timestamptz default now(),
@@ -45,6 +45,10 @@ try {
   const sql = await readFile('supabase/migrations/20261213150000_staff_sensitive_column_privileges.sql', 'utf8');
   await db.exec(sql);
   await db.exec(sql); // chạy lặp không lỗi
+  // Migration 20261213160000 thêm cột `insurance` vào danh sách cho phép của fn_upsert_staff.
+  const sql2 = await readFile('supabase/migrations/20261213160000_fn_upsert_staff_allow_insurance.sql', 'utf8');
+  await db.exec(sql2);
+  await db.exec(sql2);
 
   // 1. Cột an toàn vẫn đọc được
   await as('authenticated');
@@ -85,6 +89,11 @@ try {
   await as('authenticated', 'CASHIER');
   await assert.rejects(() => db.query(rows(batch)), /Không đủ quyền/);
   await as('authenticated', 'ADMIN');
+  await db.query(rows([{ staff_code: 'S1', bhxh_amount: 1, bhyt_amount: 2, bhtn_amount: 3, insurance: 6 }]));
+  await as('service_role');
+  assert.equal(Number((await db.query(`select insurance i from public.staff where staff_code = 'S1'`)).rows[0].i), 6);
+  await as('authenticated', 'ADMIN');
+  await denied(`select insurance from public.staff`);
   await assert.rejects(() => db.query(rows([{ staff_code: 'S9', insurance_amount: 1 }])), /Cột không được phép: insurance_amount/);
   await assert.rejects(() => db.query(rows([{ full_name: 'thiếu mã' }])), /staff_code/);
   await assert.rejects(() => db.query(`select public.fn_upsert_staff('{"a":1}'::jsonb)`), /mảng JSON/);

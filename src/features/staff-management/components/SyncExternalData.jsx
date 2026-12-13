@@ -171,7 +171,7 @@ export default function SyncExternalData() {
           current.bhxh_amount = d.bhxh;
           current.bhyt_amount = d.bhyt;
           current.bhtn_amount = d.bhtn;
-          current.insurance_amount = d.bhxh + d.bhyt + d.bhtn;
+          current.insurance =d.bhxh + d.bhyt + d.bhtn;
         }
       });
 
