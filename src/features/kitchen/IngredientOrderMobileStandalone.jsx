@@ -521,6 +521,7 @@ const syncExcelWorkbookToTwoDrives = async ({
   usageDate,
   reporterName,
   driveFolderName,
+  kioskSession,
 }) => {
   try {
     const base64Body = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
@@ -529,6 +530,8 @@ const syncExcelWorkbookToTwoDrives = async ({
     const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
       body: {
         fileName,
+        station_code: kioskSession?.station_code || null,
+        session_token: kioskSession?.session_token || null,
         driveFolderName: driveFolderName || 'Đặt hàng Nguyên vật liệu các tổ',
         reportDate: usageDate,
         submitTime: new Date().toLocaleTimeString('vi-VN', {
@@ -1347,6 +1350,7 @@ export default function IngredientOrderMobileStandalone({
         fileName: driveFileName,
         usageDate,
         reporterName: `${cleanRequester} (${currentDept.label})`,
+        kioskSession,
         driveFolderName:
           kioskSession?.drive_folder_name ||
           kioskSession?.station_name ||
@@ -1497,6 +1501,7 @@ export default function IngredientOrderMobileStandalone({
           fileName,
           usageDate,
           reporterName: kioskSession?.actor_name || 'Bộ phận Thu mua',
+          kioskSession,
           driveFolderName:
             kioskSession?.drive_folder_name ||
             kioskSession?.station_name ||

@@ -77,6 +77,8 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
             kioskSession?.drive_folder_name ||
             kioskSession?.station_name ||
             'Tổ giao nhận khoa',
+          station_code: kioskSession?.station_code || null,
+          session_token: kioskSession?.session_token || null,
           streamType: 'DELIVERY_HANDOVER',
           streamLabel: 'Biên bản Tổ giao nhận khoa',
           reportDate: exportDate,

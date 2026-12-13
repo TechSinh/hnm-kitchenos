@@ -807,6 +807,8 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
             kioskSession?.drive_folder_name ||
             kioskSession?.station_name ||
             'Bếp nấu bệnh lý',
+          station_code: kioskSession?.station_code || null,
+          session_token: kioskSession?.session_token || null,
           streamType: 'KITCHEN_DIET',
           streamLabel: 'Nhật ký Bếp nấu bệnh lý',
           reportDate: selectedDate,

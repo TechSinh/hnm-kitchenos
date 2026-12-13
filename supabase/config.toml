@@ -39,3 +39,9 @@ entrypoint = "./functions/gemini-analyze/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/send-telegram/index.ts"
+
+# Xac thuc nam trong code: user dang nhap hoac phien PIN kiosk (apikey bat ky khong du).
+[functions.upload-drive-evidence]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/upload-drive-evidence/index.ts"

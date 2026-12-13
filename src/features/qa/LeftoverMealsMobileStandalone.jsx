@@ -643,6 +643,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       if (finalUrl) uploadedUrls.push(finalUrl);
 
       const driveRes = await uploadToGoogleDriveEdge({
+        station_code: kioskSession?.station_code || null,
+        session_token: kioskSession?.session_token || null,
         file: uploadFile,
         fileName: driveFileName,
         driveFolderName:
