@@ -72,3 +72,7 @@ HNM_Schema_Backup_*.sql
 env.development.download
 payload.json
 notebook-sync-out/
+
+
+# Khóa phụ thuộc Deno sinh ra khi chạy deno check cho edge function (không commit)
+deno.lock
