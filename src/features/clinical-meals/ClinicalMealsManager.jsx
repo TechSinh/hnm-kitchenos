@@ -2480,7 +2480,7 @@ export default function ClinicalMealsManager() {
             <a
               href="/qa-traceability"
               className="max-md:min-h-11 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 transition"
-              title="Mở Truy xuất Nguồn gốc trong menu An toàn thực phẩm (QA)"
+              title="Mở trang tra cứu Truy xuất Nguồn gốc 3 bước (QA)"
             >
               Truy xuất nguồn gốc <ExternalLink className="w-3 h-3" />
             </a>

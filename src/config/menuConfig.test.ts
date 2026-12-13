@@ -82,6 +82,20 @@ describe('phân quyền menu — lọc theo vai trò', () => {
     expect(canAccessMenuItem(MENU_BY_PATH['/audit-logs'], ROLES.CASHIER)).toBe(false);
   });
 
+  it('COURIER không thấy sản xuất/BOM/thực đơn, vẫn thấy giao nhận và y lệnh', () => {
+    for (const p of ['/kitchen-production', '/waste', '/menu-manager', '/dishes-bom', '/drinks', '/menu-plan', '/food-preparation']) {
+      expect(canAccessMenuItem(MENU_BY_PATH[p], ROLES.COURIER), p).toBe(false);
+    }
+    for (const p of ['/ward-delivery', '/meal-distribution', '/clinical-meals']) {
+      expect(canAccessMenuItem(MENU_BY_PATH[p], ROLES.COURIER), p).toBe(true);
+    }
+  });
+
+  it('/qa-traceability không còn trong menu (route giữ nguyên, còn link từ Y lệnh)', () => {
+    expect(MENU_BY_PATH['/qa-traceability']).toBeUndefined();
+    expect(MENU_BY_PATH['/traceability']).toBeDefined();
+  });
+
   it('mỗi vai trò đều thấy ít hơn ADMIN (trừ chính ADMIN)', () => {
     const admin = countVisible(ROLES.ADMIN);
     for (const r of [ROLES.CASHIER, ROLES.WAREHOUSE, ROLES.CHEF, ROLES.QA, ROLES.COURIER]) {
