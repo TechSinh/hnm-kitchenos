@@ -23,8 +23,11 @@ interface GeminiRequest {
     | "CHECK_CCP_SAFETY"
     | "GENERATE_RCA_CAPA"
     | "AGENT_OPERATIONAL_ADVISORY"
-    | "AGENT_WAREHOUSE_REQUISITION_AUDIT";
+    | "AGENT_WAREHOUSE_REQUISITION_AUDIT"
+    | "ANALYZE_DOCUMENT";
   image_base64?: string;
+  file_url?: string;
+  file_name?: string;
   file_type?: string;
   claimed_weight_kg?: number;
   dish_name?: string;
@@ -479,6 +482,111 @@ async function callGeminiJson(
   return { lastError: errors.join(" | ") || "Không thể kết nối tới Gemini API" };
 }
 
+const DOC_ALLOWED_MIME = /^(application\/pdf|image\/(jpeg|jpg|png|webp|gif))$/i;
+const DOC_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Chỉ cho tải file từ Storage của chính dự án này (chống SSRF vào địa chỉ nội bộ/bên ngoài). */
+function isOwnStorageUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    const own = new URL(Deno.env.get("SUPABASE_URL") ?? "");
+    return u.protocol === "https:" && u.host === own.host && u.pathname.startsWith("/storage/v1/object/");
+  } catch {
+    return false;
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+async function callGeminiText(apiKey: string, parts: Array<Record<string, unknown>>): Promise<string | { lastError: string }> {
+  const errors: string[] = [];
+  for (const modelName of ["gemini-2.5-pro", "gemini-flash-latest"]) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 2000 },
+        }),
+      });
+      clearTimeout(timeoutId);
+      if (!res.ok) {
+        errors.push(`${modelName} -> HTTP ${res.status}`);
+        if (res.status === 429 || res.status >= 500) await sleep(400);
+        continue;
+      }
+      const j = await res.json();
+      const text = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (typeof text === "string" && text.trim()) return text.trim();
+      errors.push(`${modelName} -> không có nội dung trả về`);
+    } catch (err) {
+      errors.push(`${modelName} -> ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return { lastError: errors.join(" | ") || "Không thể kết nối tới Gemini API" };
+}
+
+/** Phân tích một văn bản/ảnh trong kho tài liệu, trả về văn bản thuần để hiển thị. */
+async function handleAnalyzeDocument(body: GeminiRequest): Promise<Response> {
+  const fileUrl = String(body.file_url ?? "").trim();
+  const mime = String(body.file_type ?? "").trim().toLowerCase();
+  const fileName = String(body.file_name ?? "document").replace(/[\u0000-\u001f]/g, " ").slice(0, 200);
+
+  if (!fileUrl || !isOwnStorageUrl(fileUrl)) {
+    return jsonResponse({ success: false, error: "file_url không hợp lệ (chỉ nhận file trong Storage của hệ thống)." }, 400);
+  }
+  if (!DOC_ALLOWED_MIME.test(mime)) {
+    return jsonResponse({ success: false, error: "AI chỉ phân tích được PDF hoặc ảnh (png, jpg, webp, gif)." }, 415);
+  }
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) {
+    return jsonResponse({ success: false, error: "Chưa cấu hình GEMINI_API_KEY." }, 503);
+  }
+
+  let bytes: Uint8Array;
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    const fileRes = await fetch(fileUrl, { redirect: "error", signal: controller.signal });
+    clearTimeout(timeoutId);
+    if (!fileRes.ok) {
+      return jsonResponse({ success: false, error: `Không tải được file (HTTP ${fileRes.status}).` }, 502);
+    }
+    const declared = Number(fileRes.headers.get("content-length") ?? 0);
+    if (declared > DOC_MAX_BYTES) {
+      return jsonResponse({ success: false, error: "File quá lớn để phân tích (tối đa 10MB)." }, 413);
+    }
+    bytes = new Uint8Array(await fileRes.arrayBuffer());
+    if (bytes.length > DOC_MAX_BYTES) {
+      return jsonResponse({ success: false, error: "File quá lớn để phân tích (tối đa 10MB)." }, 413);
+    }
+  } catch (err) {
+    return jsonResponse({ success: false, error: `Không tải được file: ${err instanceof Error ? err.message : String(err)}` }, 502);
+  }
+
+  const prompt = `Bạn là trợ lý QA/hành chính cho bếp ăn bệnh viện (HNM KitchenOS). Đọc tài liệu đính kèm "${fileName}" và trả lời bằng tiếng Việt, văn bản thuần (không dùng markdown): 1) Tóm tắt nội dung chính; 2) Các mốc ngày, số liệu, quy định quan trọng; 3) Điểm cần lưu ý hoặc thiếu sót (chữ ký, ngày tháng, nội dung mâu thuẫn). Không bịa thông tin không có trong tài liệu.`;
+  const out = await callGeminiText(apiKey, [
+    { text: prompt },
+    { inline_data: { mime_type: mime, data: bytesToBase64(bytes) } },
+  ]);
+  if (typeof out !== "string") {
+    return jsonResponse({ success: false, error: `AI không phản hồi: ${out.lastError}` }, 502);
+  }
+  return jsonResponse({ success: true, result: out });
+}
+
 async function fetchReadOnlyOperationalContext(req: Request, body: GeminiRequest) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -571,6 +679,11 @@ serve(async (req) => {
     // Giới hạn độ dài câu hỏi tự do để hạn chế lạm dụng prompt/chi phí.
     if (body && typeof body.question === "string" && body.question.length > MAX_QUESTION_CHARS) {
       body.question = body.question.slice(0, MAX_QUESTION_CHARS);
+    }
+
+    // Phân tích tài liệu (DocumentManager): chỉ user đăng nhập (kiosk đã bị chặn ở trên vì không có trong danh sách).
+    if (action === "ANALYZE_DOCUMENT") {
+      return await handleAnalyzeDocument(body as GeminiRequest);
     }
 
     // Chặn payload quá lớn (giới hạn chi phí Gemini): ảnh tối đa ~8 triệu ký tự base64, snapshot tối đa 200 KB.

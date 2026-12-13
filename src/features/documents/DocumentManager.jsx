@@ -204,6 +204,7 @@ export default function DocumentManager() {
 
       const { data, error } = await supabase.functions.invoke('gemini-analyze', {
         body: {
+          action: 'ANALYZE_DOCUMENT',
           file_url: resolvedUrl,
           file_type: resolvedType,
           file_name: file?.name || 'document'
