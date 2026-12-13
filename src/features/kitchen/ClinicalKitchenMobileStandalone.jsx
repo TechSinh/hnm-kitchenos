@@ -200,6 +200,9 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState('');
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+  const [fetchFailed, setFetchFailed] = useState(false);
+  const [realtimeDown, setRealtimeDown] = useState(false);
 
   const [currentStaff, setCurrentStaff] = useState(() => readSessionUser());
   const [authModalMode, setAuthModalMode] = useState(null);
@@ -244,8 +247,12 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         if (batchRes.error) throw batchRes.error;
         setOrders((ordRes.data || []).filter((o) => !['Cancelled', 'CANCELLED'].includes(o.status)));
         setBatches(batchRes.data || []);
+        setLastUpdatedAt(Date.now());
+        setFetchFailed(false);
       } catch (err) {
-        toast.error('Lỗi tải danh sách nấu Bệnh lý: ' + (err?.message || 'Không xác định'));
+        setFetchFailed(true);
+        // Tải ngầm (silent) lỗi liên tục sẽ spam toast; chỉ báo toast khi người dùng chủ động tải.
+        if (!silent) toast.error('Lỗi tải danh sách nấu Bệnh lý: ' + (err?.message || 'Không xác định'));
       } finally {
         if (!silent) setLoading(false);
       }
@@ -267,7 +274,10 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         { event: '*', schema: 'public', table: 'production_batches' },
         () => fetchKitchenData(true)
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') setRealtimeDown(false);
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setRealtimeDown(true);
+      });
     // Trạm Kiosk (anon) không nhận realtime sau khi khóa RLS → tải lại định kỳ
     const pollTimer = db.isKiosk ? window.setInterval(() => fetchKitchenData(true), 20000) : null;
     return () => {
@@ -906,6 +916,16 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
             </button>
           </div>
         </div>
+
+        {(fetchFailed || (realtimeDown && !db.isKiosk)) && (
+          <div role="alert" className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+            {fetchFailed ? 'Không tải được dữ liệu mới' : 'Mất kết nối cập nhật tự động'}
+            {lastUpdatedAt ? `, dữ liệu cập nhật lần cuối lúc ${new Date(lastUpdatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.` : '.'} Bấm nút làm mới để tải lại.
+          </div>
+        )}
+        {lastUpdatedAt && !fetchFailed && !(realtimeDown && !db.isKiosk) && (
+          <p className="text-xs text-slate-400">Cập nhật lúc {new Date(lastUpdatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
+        )}
 
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
           <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-xs border border-slate-700 shrink-0">
