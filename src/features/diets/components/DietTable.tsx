@@ -117,16 +117,18 @@ export default function DietTable({ data, departments, onEdit, onDelete }: Props
                     <button
                       type="button"
                       onClick={() => onEdit({ ...item, unit_price: unitPrice, kitchen_station: station })}
-                      className="rounded-lg border border-slate-200 p-1.5 text-blue-600 hover:bg-blue-50 transition"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg sm:h-9 sm:w-9 border border-slate-200 text-blue-600 hover:bg-blue-50 transition"
                       title="Sửa chế độ ăn"
+                      aria-label="Sửa chế độ ăn"
                     >
                       <Edit size={15} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onDelete(item)}
-                      className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg sm:h-9 sm:w-9 border border-rose-200 text-rose-600 hover:bg-rose-50 transition"
                       title="Xóa chế độ ăn"
+                      aria-label="Xóa chế độ ăn"
                     >
                       <Trash2 size={15} />
                     </button>

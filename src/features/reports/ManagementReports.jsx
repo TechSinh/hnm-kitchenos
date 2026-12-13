@@ -10,7 +10,7 @@ import { aiCriteria, scoreAi, otChange, portionVariance, advice } from './manage
 import { checklistReview } from './checklistReview.mjs';
 import { weeklyPeriod, validateWeeklySources } from './weeklySources.mjs';
 
-const fieldClass = 'block w-full rounded-xl border border-slate-300 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow';
+const fieldClass = 'block min-h-11 w-full rounded-xl border border-slate-300 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow';
 const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
 const endDate = (start, days) => {
   if (!validDate(start)) throw new Error('Chọn ngày bắt đầu hợp lệ.');
@@ -218,26 +218,29 @@ export default function ManagementReports() {
         )}
 
         {/* TABS */}
-        <div className="flex border-b border-slate-200 bg-white rounded-t-xl px-2 pt-2 shadow-sm">
+        <div role="tablist" className="flex overflow-x-auto border-b border-slate-200 bg-white rounded-t-xl px-2 pt-2 shadow-sm">
           <button
+            role="tab" aria-selected={activeTab === 'input'}
             onClick={() => setActiveTab('input')}
-            className={`px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 rounded-t-lg ${
+            className={`min-h-11 shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 rounded-t-lg ${
               activeTab === 'input' ? 'border-blue-600 text-blue-600 bg-blue-50/50' : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
             }`}
           >
             <PlusCircle size={18} /> Ghi nhận Báo cáo
           </button>
           <button
+            role="tab" aria-selected={activeTab === 'history'}
             onClick={() => setActiveTab('history')}
-            className={`px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 rounded-t-lg ${
+            className={`min-h-11 shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 rounded-t-lg ${
               activeTab === 'history' ? 'border-blue-600 text-blue-600 bg-blue-50/50' : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
             }`}
           >
             <History size={18} /> Lịch sử & Điều chỉnh
           </button>
           <button
+            role="tab" aria-selected={activeTab === 'checklist'}
             onClick={() => setActiveTab('checklist')}
-            className={`px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 rounded-t-lg ${
+            className={`min-h-11 shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 font-semibold text-sm transition-colors border-b-2 flex items-center gap-2 rounded-t-lg ${
               activeTab === 'checklist' ? 'border-blue-600 text-blue-600 bg-blue-50/50' : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -260,8 +263,8 @@ export default function ManagementReports() {
 
               <fieldset disabled={busy || (change?.kind === 'WEEKLY' && change.locked)} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Ngày đầu tuần</label>
-                  <input type="date" className={fieldClass} value={weekly.start} onChange={event => updateWeekly({ start: event.target.value })} />
+                  <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f1">Ngày đầu tuần</label>
+                  <input id="mr-f1" type="date" className={fieldClass} value={weekly.start} onChange={event => updateWeekly({ start: event.target.value })} />
                 </div>
 
                 {weeklySources.loading && <p className="text-sm text-blue-600 animate-pulse">Đang tải nguồn dữ liệu tuần...</p>}
@@ -276,42 +279,42 @@ export default function ManagementReports() {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">OT tuần này (giờ)</label>
-                    <input type="number" min="0" step="any" className={fieldClass} value={weekly.otCurrent} onChange={event => updateWeekly({ otCurrent: event.target.value })} />
+                    <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f2">OT tuần này (giờ)</label>
+                    <input id="mr-f2" type="number" min="0" step="any" className={fieldClass} value={weekly.otCurrent} onChange={event => updateWeekly({ otCurrent: event.target.value })} />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">OT tuần trước (giờ)</label>
-                    <input type="number" min="0" step="any" className={fieldClass} value={weekly.otPrevious} onChange={event => updateWeekly({ otPrevious: event.target.value })} />
+                    <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f3">OT tuần trước (giờ)</label>
+                    <input id="mr-f3" type="number" min="0" step="any" className={fieldClass} value={weekly.otPrevious} onChange={event => updateWeekly({ otPrevious: event.target.value })} />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">Suất kế hoạch</label>
-                    <input type="number" min="0" step="1" className={fieldClass} value={weekly.planned} onChange={event => updateWeekly({ planned: event.target.value })} />
+                    <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f4">Suất kế hoạch</label>
+                    <input id="mr-f4" type="number" min="0" step="1" className={fieldClass} value={weekly.planned} onChange={event => updateWeekly({ planned: event.target.value })} />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">Suất thực tế</label>
-                    <input type="number" min="0" step="1" className={fieldClass} value={weekly.actual} onChange={event => updateWeekly({ actual: event.target.value })} />
+                    <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f5">Suất thực tế</label>
+                    <input id="mr-f5" type="number" min="0" step="1" className={fieldClass} value={weekly.actual} onChange={event => updateWeekly({ actual: event.target.value })} />
                   </div>
                   <div className="col-span-2">
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">Thức ăn dư sau ca (kg)</label>
-                    <input type="number" min="0" step="any" className={fieldClass} value={weekly.leftoverKg} onChange={event => updateWeekly({ leftoverKg: event.target.value })} />
+                    <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f6">Thức ăn dư sau ca (kg)</label>
+                    <input id="mr-f6" type="number" min="0" step="any" className={fieldClass} value={weekly.leftoverKg} onChange={event => updateWeekly({ leftoverKg: event.target.value })} />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Nguyên nhân OT</label>
-                  <textarea maxLength={4000} rows="2" className={fieldClass} value={weekly.rootCause} onChange={event => updateWeekly({ rootCause: event.target.value })} />
+                  <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f7">Nguyên nhân OT</label>
+                  <textarea id="mr-f7" maxLength={4000} rows="2" className={fieldClass} value={weekly.rootCause} onChange={event => updateWeekly({ rootCause: event.target.value })} />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Đề xuất xin chỉ đạo</label>
-                  <textarea maxLength={4000} rows="2" className={fieldClass} value={weekly.proposal} onChange={event => updateWeekly({ proposal: event.target.value })} />
+                  <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f8">Đề xuất xin chỉ đạo</label>
+                  <textarea id="mr-f8" maxLength={4000} rows="2" className={fieldClass} value={weekly.proposal} onChange={event => updateWeekly({ proposal: event.target.value })} />
                 </div>
               </fieldset>
 
               <div className="pt-4 border-t border-slate-100 flex justify-end gap-2">
                 {change?.kind === 'WEEKLY' && (
-                  <button type="button" onClick={() => { setChange(null); setWeekly(emptyWeekly); }} className="px-4 py-2 text-slate-600 font-semibold hover:bg-slate-100 rounded-xl transition">Hủy sửa</button>
+                  <button type="button" onClick={() => { setChange(null); setWeekly(emptyWeekly); }} className="min-h-11 px-4 py-2 text-slate-600 font-semibold hover:bg-slate-100 rounded-xl transition">Hủy sửa</button>
                 )}
-                <button disabled={busy || (change && (change.action !== 'REVISE' || change.kind !== 'WEEKLY'))} className="rounded-xl bg-blue-600 px-6 py-2 font-bold text-white hover:bg-blue-700 transition disabled:opacity-50">
+                <button disabled={busy || (change && (change.action !== 'REVISE' || change.kind !== 'WEEKLY'))} className="min-h-11 rounded-xl bg-blue-600 px-6 py-2 font-bold text-white hover:bg-blue-700 transition disabled:opacity-50">
                   {change?.kind === 'WEEKLY' && change.action === 'REVISE' ? 'Lưu phiên bản mới' : 'Gửi Báo cáo Tuần'}
                 </button>
               </div>
@@ -328,12 +331,12 @@ export default function ManagementReports() {
 
               <fieldset disabled={busy || (change?.kind === 'AI' && change.locked)} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Ngày bắt đầu đánh giá</label>
-                  <input type="date" className={fieldClass} value={ai.start} onChange={event => updateAi({ start: event.target.value })} />
+                  <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f9">Ngày bắt đầu đánh giá</label>
+                  <input id="mr-f9" type="date" className={fieldClass} value={ai.start} onChange={event => updateAi({ start: event.target.value })} />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Nhân sự hoặc Bộ phận</label>
-                  <input maxLength={200} className={fieldClass} value={ai.subject} onChange={event => updateAi({ subject: event.target.value })} placeholder="VD: Bộ phận Bếp hoặc Nguyễn Văn A" />
+                  <label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f10">Nhân sự hoặc Bộ phận</label>
+                  <input id="mr-f10" maxLength={200} className={fieldClass} value={ai.subject} onChange={event => updateAi({ subject: event.target.value })} placeholder="VD: Bộ phận Bếp hoặc Nguyễn Văn A" />
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
@@ -342,6 +345,7 @@ export default function ManagementReports() {
                       <label className="text-sm font-medium text-slate-700 w-2/3">{label}</label>
                       <div className="flex items-center gap-2 w-1/3">
                         <input
+                          aria-label={label}
                           type="number" min="0" max={max} step="any"
                           className="w-full rounded-lg border border-slate-300 p-1.5 text-sm text-center font-bold focus:ring-blue-500"
                           value={ai.scores[index]}
@@ -356,9 +360,9 @@ export default function ManagementReports() {
 
               <div className="pt-4 border-t border-slate-100 flex justify-end gap-2">
                 {change?.kind === 'AI' && (
-                  <button type="button" onClick={() => { setChange(null); setAi(emptyAi); }} className="px-4 py-2 text-slate-600 font-semibold hover:bg-slate-100 rounded-xl transition">Hủy sửa</button>
+                  <button type="button" onClick={() => { setChange(null); setAi(emptyAi); }} className="min-h-11 px-4 py-2 text-slate-600 font-semibold hover:bg-slate-100 rounded-xl transition">Hủy sửa</button>
                 )}
-                <button disabled={busy || (change && (change.action !== 'REVISE' || change.kind !== 'AI'))} className="rounded-xl bg-blue-600 px-6 py-2 font-bold text-white hover:bg-blue-700 transition disabled:opacity-50">
+                <button disabled={busy || (change && (change.action !== 'REVISE' || change.kind !== 'AI'))} className="min-h-11 rounded-xl bg-blue-600 px-6 py-2 font-bold text-white hover:bg-blue-700 transition disabled:opacity-50">
                   {change?.kind === 'AI' && change.action === 'REVISE' ? 'Lưu phiên bản mới' : 'Gửi Đánh giá AI'}
                 </button>
               </div>
@@ -404,7 +408,7 @@ export default function ManagementReports() {
                           )}
                         </td>
                         <td className="px-6 py-3 text-right">
-                          <button onClick={() => inspect(item)} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-200 transition">Xem chi tiết</button>
+                          <button onClick={() => inspect(item)} className="min-h-11 px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-200 transition">Xem chi tiết</button>
                         </td>
                       </tr>
                     ))}
@@ -420,14 +424,14 @@ export default function ManagementReports() {
                   <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                     <FileText className="text-blue-600"/> Chi tiết Báo cáo: {selected.payload.start} — {selected.payload.end}
                   </h2>
-                  <button onClick={() => setSelected(null)} className="text-slate-400 hover:text-rose-500 p-1 rounded-lg"><X size={20}/></button>
+                  <button onClick={() => setSelected(null)} aria-label="Đóng" className="inline-flex h-11 w-11 items-center justify-center text-slate-400 hover:text-rose-500 rounded-lg"><X size={20}/></button>
                 </div>
 
                 {/* Các nút hành động đối với báo cáo */}
                 {!selected.archived_at && (
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => startRevision(selected)} className="px-4 py-2 bg-amber-100 text-amber-700 font-semibold rounded-xl hover:bg-amber-200 transition text-sm">Điều chỉnh</button>
-                    <button type="button" onClick={() => setChange({ id: selected.id, kind: selected.kind, action: 'ARCHIVE', key: crypto.randomUUID(), reason: '', locked: false })} className="px-4 py-2 bg-rose-100 text-rose-700 font-semibold rounded-xl hover:bg-rose-200 transition text-sm">Lưu trữ</button>
+                    <button type="button" onClick={() => startRevision(selected)} className="min-h-11 px-4 py-2 bg-amber-100 text-amber-700 font-semibold rounded-xl hover:bg-amber-200 transition text-sm">Điều chỉnh</button>
+                    <button type="button" onClick={() => setChange({ id: selected.id, kind: selected.kind, action: 'ARCHIVE', key: crypto.randomUUID(), reason: '', locked: false })} className="min-h-11 px-4 py-2 bg-rose-100 text-rose-700 font-semibold rounded-xl hover:bg-rose-200 transition text-sm">Lưu trữ</button>
                   </div>
                 )}
 
@@ -495,7 +499,7 @@ export default function ManagementReports() {
                 {selected.kind === 'WEEKLY' && (
                   <div className="border-t border-slate-200 pt-4 mt-4 space-y-3">
                     {!sourceMatches ? (
-                      <button type="button" onClick={() => inspect(selected)} disabled={busy} className="w-full py-2 bg-blue-50 text-blue-600 font-semibold rounded-xl hover:bg-blue-100 transition">Tải dữ liệu NCR & Sự cố kỳ này</button>
+                      <button type="button" onClick={() => inspect(selected)} disabled={busy} className="w-full min-h-11 py-2 bg-blue-50 text-blue-600 font-semibold rounded-xl hover:bg-blue-100 transition">Tải dữ liệu NCR & Sự cố kỳ này</button>
                     ) : (
                       <div className="bg-white rounded-xl border border-slate-200 p-4 text-sm space-y-4">
                         <div>
@@ -523,12 +527,12 @@ export default function ManagementReports() {
             <form onSubmit={searchSources} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
               <h2 className="text-lg font-bold text-slate-800 border-b border-slate-100 pb-3">Tra cứu NCR & Sự cố (Tối đa 31 ngày)</h2>
               <div className="flex gap-4">
-                <div className="flex-1"><label className="block text-sm font-semibold text-slate-700 mb-1">Từ ngày</label><input type="date" className={fieldClass} value={queryStart} onChange={event => setQueryStart(event.target.value)} /></div>
-                <div className="flex-1"><label className="block text-sm font-semibold text-slate-700 mb-1">Đến ngày</label><input type="date" className={fieldClass} value={queryEnd} onChange={event => setQueryEnd(event.target.value)} /></div>
+                <div className="flex-1"><label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f11">Từ ngày</label><input id="mr-f11" type="date" className={fieldClass} value={queryStart} onChange={event => setQueryStart(event.target.value)} /></div>
+                <div className="flex-1"><label className="block text-sm font-semibold text-slate-700 mb-1" htmlFor="mr-f12">Đến ngày</label><input id="mr-f12" type="date" className={fieldClass} value={queryEnd} onChange={event => setQueryEnd(event.target.value)} /></div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" disabled={busy} onClick={loadWaste} className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-xl hover:bg-slate-200">Tổng hợp Hao hụt (kg)</button>
-                <button disabled={busy} className="px-4 py-2 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700">Tra cứu Nguồn</button>
+                <button type="button" disabled={busy} onClick={loadWaste} className="min-h-11 px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-xl hover:bg-slate-200">Tổng hợp Hao hụt (kg)</button>
+                <button disabled={busy} className="min-h-11 px-4 py-2 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700">Tra cứu Nguồn</button>
               </div>
 
               {wasteSummary && (

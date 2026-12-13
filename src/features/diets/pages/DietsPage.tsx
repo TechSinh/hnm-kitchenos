@@ -516,7 +516,7 @@ export default function DietsPage() {
               type="button"
               onClick={handleSeedFromExcel}
               disabled={seedingSamples || isCreating}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-800 transition disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 min-h-11 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-800 transition disabled:opacity-50"
             >
               <Sparkles size={16} />
               {seedingSamples ? 'Đang lưu...' : `Lưu đủ ${EXCEL_19_11_DIETS.length} mã 19/11`}
@@ -524,7 +524,7 @@ export default function DietsPage() {
             <button
               type="button"
               onClick={() => handleOpenModal()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 min-h-11 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
             >
               <Plus size={18} />
               Thêm Chế Độ Ăn
@@ -578,7 +578,7 @@ export default function DietsPage() {
               placeholder="Tìm mã (BT01, DD01, HP01A, TN02...), tên chế độ..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="block w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-10 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+              className="block min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-10 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -586,7 +586,7 @@ export default function DietsPage() {
             <button
               type="button"
               onClick={() => setStatusFilter('ALL')}
-              className={`px-3.5 py-2 transition ${
+              className={`min-h-11 px-3.5 py-2 transition ${
                 statusFilter === 'ALL'
                   ? 'bg-slate-900 text-white'
                   : 'bg-white text-slate-600 hover:bg-slate-50'
@@ -597,7 +597,7 @@ export default function DietsPage() {
             <button
               type="button"
               onClick={() => setStatusFilter('Active')}
-              className={`px-3.5 py-2 border-l transition ${
+              className={`min-h-11 px-3.5 py-2 border-l transition ${
                 statusFilter === 'Active'
                   ? 'bg-emerald-600 text-white'
                   : 'bg-white text-emerald-700 hover:bg-emerald-50'
@@ -608,7 +608,7 @@ export default function DietsPage() {
             <button
               type="button"
               onClick={() => setStatusFilter('Inactive')}
-              className={`px-3.5 py-2 border-l transition ${
+              className={`min-h-11 px-3.5 py-2 border-l transition ${
                 statusFilter === 'Inactive'
                   ? 'bg-slate-700 text-white'
                   : 'bg-white text-slate-600 hover:bg-slate-50'
@@ -624,7 +624,7 @@ export default function DietsPage() {
           <button
             type="button"
             onClick={() => setStationFilter('ALL')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+            className={`min-h-11 px-3 py-1 rounded-lg text-xs font-bold transition sm:min-h-8 ${
               stationFilter === 'ALL'
                 ? 'bg-sky-600 text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -637,7 +637,7 @@ export default function DietsPage() {
               key={st}
               type="button"
               onClick={() => setStationFilter(st)}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+              className={`min-h-11 px-3 py-1 rounded-lg text-xs font-bold transition sm:min-h-8 ${
                 stationFilter === st
                   ? 'bg-sky-600 text-white'
                   : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'

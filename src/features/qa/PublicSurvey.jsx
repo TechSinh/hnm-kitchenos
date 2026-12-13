@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 const StarInput = ({ value, onChange }) => (
   <div className="flex gap-2 justify-center">
     {[1, 2, 3, 4, 5].map(star => (
-      <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none transition-transform hover:scale-110 active:scale-95">
+      <button key={star} type="button" onClick={() => onChange(star)} aria-label={`${star} sao`} aria-pressed={star <= value} className="inline-flex h-11 w-11 items-center justify-center focus:outline-none transition-transform hover:scale-110 active:scale-95">
         <Star size={36} className={star <= value ? 'fill-amber-400 text-amber-400 drop-shadow-md' : 'text-slate-300'} />
       </button>
     ))}
@@ -181,11 +181,14 @@ export default function PublicSurvey() {
             
             <div 
               onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
               className="border-2 border-dashed border-slate-300 rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition"
             >
               <UploadCloud size={24} className="text-slate-400 mb-2" />
               <p className="text-sm font-semibold text-slate-600">Chọn ảnh hoặc video</p>
-              <p className="text-[10px] text-slate-400 mt-1">Tối đa 3 ảnh hoặc 1 video ngắn</p>
+              <p className="text-xs text-slate-500 mt-1">Tối đa 3 ảnh hoặc 1 video ngắn</p>
             </div>
 
             {/* Hiển thị danh sách file đã chọn */}
@@ -198,8 +201,8 @@ export default function PublicSurvey() {
                     ) : (
                       <Video size={24} className="text-blue-500" />
                     )}
-                    <button onClick={() => removeFile(idx)} className="absolute top-0.5 right-0.5 bg-black/50 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition">
-                      <X size={12} />
+                    <button type="button" onClick={() => removeFile(idx)} aria-label="Bỏ tệp này" className="absolute top-0 right-0 inline-flex h-11 w-11 items-center justify-center text-white sm:h-7 sm:w-7 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition"><span className="inline-flex rounded-full bg-black/60 p-1">
+                      <X size={12} /></span>
                     </button>
                   </div>
                 ))}
