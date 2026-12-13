@@ -504,7 +504,7 @@ export default function MealSampleMobileStandalone({
         `• *Người lập:* ${finalChef} (${submitTimeStr}) · *${evidenceFiles.length} ảnh*\n` +
         `• *Chuyển tiếp:* Chờ Chặng 2 (CSKH) & Chặng 3 (Kế toán)`;
 
-      await sendTelegramMessage(tgMsg);
+      await sendTelegramMessage(tgMsg, { kioskSession });
 
       if (syncedPersonal && syncedCompany) {
         toast.success('Đã lưu suất ăn mẫu & đồng bộ cả 2 Google Drive!');
@@ -603,7 +603,7 @@ export default function MealSampleMobileStandalone({
           `• *Suất mẫu:* ${authModal.record.meal_type_label} (${authModal.record.total_gram}g)\n` +
           `• *Kế toán chốt:* ${cleanName}${verifierNotes.trim() ? ` — ${verifierNotes.trim()}` : ''}`;
 
-      await sendTelegramMessage(tgMsg);
+      await sendTelegramMessage(tgMsg, { kioskSession });
 
       setAuthModal(null);
       setVerifierPin('');

@@ -690,7 +690,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       `👤 *Người gửi:* ${payload.reported_by} · *Lúc:* ${submitTimeStr} · *Nơi nhận:* ${recInfo.label}\n` +
       `📝 *Món / Ghi chú:* ${metaInfo.cleanDishNote}`;
 
-    await sendTelegramMessage(msg);
+    await sendTelegramMessage(msg, { kioskSession });
   };
 
   const handleSubmit = async (e) => {

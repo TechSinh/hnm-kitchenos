@@ -1197,7 +1197,8 @@ export default function IngredientOrderMobileStandalone({
           `• *Thời điểm nhận:* ${new Date().toLocaleTimeString('vi-VN', {
             hour: '2-digit',
             minute: '2-digit',
-          })}`
+          })}`,
+        { kioskSession }
       );
 
       await fetchRequisitions();
@@ -1395,7 +1396,7 @@ export default function IngredientOrderMobileStandalone({
         `• *Người lập phiếu:* ${cleanRequester} · *Tổng:* ${selectedItemsPreview.length} mặt hàng\n` +
         `${previewLines}${moreLine}`;
 
-      await sendTelegramMessage(tgMsg);
+      await sendTelegramMessage(tgMsg, { kioskSession });
 
       if (syncedPersonal && syncedCompany) {
         toast.success('Đã gửi phiếu đặt hàng & đồng bộ file Excel lên cả 2 Google Drive!');
