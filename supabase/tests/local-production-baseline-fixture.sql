@@ -1710,3 +1710,27 @@ create table if not exists public.hnm_approval_requests (
   status character varying(50) default 'PENDING',
   created_at timestamp with time zone not null default timezone('utc', now())
 );
+
+-- Bảng staff và hnm_staff_profiles (production đo 2026-12-13: staff 0 dòng, 5 cột lương, hnm_staff_profiles 10 dòng);
+-- phục vụ migration 20261213140000. Chỉ giữ các cột migration dùng; production còn nhiều cột khác.
+create table if not exists public.staff (
+  id uuid primary key default gen_random_uuid(),
+  staff_code text,
+  full_name text,
+  position text,
+  status text,
+  base_salary numeric default 0,
+  net_income numeric default 0,
+  agree_income numeric default 0,
+  allowances numeric default 0,
+  ot_total_amount numeric default 0
+);
+create table if not exists public.hnm_staff_profiles (
+  id uuid primary key default gen_random_uuid(),
+  employee_code text,
+  full_name text,
+  department text,
+  job_title text,
+  base_salary numeric,
+  status text
+);
