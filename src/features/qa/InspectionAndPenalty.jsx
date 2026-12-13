@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function InspectionAndPenalty() {
   const [violations, setViolations] = useState([]);
@@ -110,7 +111,7 @@ export default function InspectionAndPenalty() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc muốn xóa biên bản này?')) return;
+    if (!(await confirmAction('Bạn có chắc muốn xóa biên bản này?'))) return;
     try {
       const { error: deleteErr } = await supabase.from('violations').delete().eq('id', id);
       if (deleteErr) throw deleteErr;

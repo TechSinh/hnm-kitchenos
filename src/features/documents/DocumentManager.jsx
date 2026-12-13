@@ -8,6 +8,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const DEPARTMENTS = ['Ban Giám Đốc', 'Bộ phận Bếp', 'Bộ phận Kho', 'Phòng Kế Toán', 'Quầy Thu Ngân', 'Toàn Công Ty'];
 const DOC_TYPES = ['QT (Quy trình)', 'HD (Hướng dẫn)', 'QC (Quy chuẩn)', 'BM (Biểu mẫu)', 'Khác'];
@@ -335,7 +336,7 @@ export default function DocumentManager() {
 
   const handleDeleteFolder = async (folderId) => {
     if (!isAdmin) return toast.error('Chỉ Admin mới có quyền xóa thư mục!');
-    if (!window.confirm('XÓA THƯ MỤC NÀY? Toàn bộ file bên trong cũng sẽ bị xóa!')) return;
+    if (!(await confirmAction('XÓA THƯ MỤC NÀY? Toàn bộ file bên trong cũng sẽ bị xóa!'))) return;
     try {
       const { error } = await supabase.from('document_folders').delete().eq('id', folderId);
       if (error) throw error;
@@ -393,7 +394,7 @@ export default function DocumentManager() {
 
   const handleDeleteFile = async (fileId, fileUrl) => {
     if (!isAdmin) return toast.error('Chỉ Admin mới có quyền xóa file!');
-    if (!window.confirm('Xóa file này?')) return;
+    if (!(await confirmAction('Xóa file này?'))) return;
     try {
       const objectPath = extractStorageObjectPath(fileUrl, STORAGE_BUCKET);
       if (objectPath) {
@@ -593,7 +594,7 @@ export default function DocumentManager() {
                             <button
                               type="button"
                               onClick={async () => {
-                                if (window.confirm('Xóa văn bản này?')) {
+                                if ((await confirmAction('Xóa văn bản này?'))) {
                                   try {
                                     const objectPath = extractStorageObjectPath(doc.file_url, STORAGE_BUCKET);
                                     if (objectPath) {

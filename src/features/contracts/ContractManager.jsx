@@ -7,6 +7,7 @@ import {
   AlertTriangle, CheckCircle2, Clock, 
   Trash2, Edit2, FileText, TrendingUp, DollarSign
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const INITIAL_FORM_DATA = {
   contract_code: '',
@@ -205,7 +206,7 @@ export default function ContractManager() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error('Bạn không có quyền xóa!');
-    if (!window.confirm('Bạn có chắc chắn muốn xóa hợp đồng này?')) return;
+    if (!(await confirmAction('Bạn có chắc chắn muốn xóa hợp đồng này?'))) return;
     try {
       const { error } = await supabase.from('hnm_contracts').delete().eq('id', id);
       if (error) throw error;

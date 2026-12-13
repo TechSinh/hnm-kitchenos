@@ -4,6 +4,7 @@ import { useDepartments } from '../hooks/useDepartments';
 import DepartmentTable from '../components/DepartmentTable';
 import DepartmentFormModal from '../components/DepartmentFormModal';
 import { Department } from '../types';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 // 🟢 DÙNG EXPORT DEFAULT
 export default function DepartmentsPage() {
@@ -45,7 +46,7 @@ export default function DepartmentsPage() {
   };
 
   const handleDelete = async (item: Department) => {
-    if (window.confirm(`Bạn có chắc chắn muốn xóa ${item.department_name || 'khoa phòng này'}?`)) {
+    if ((await confirmAction(`Bạn có chắc chắn muốn xóa ${item.department_name || 'khoa phòng này'}?`))) {
       await deleteDepartment(item.id);
     }
   };

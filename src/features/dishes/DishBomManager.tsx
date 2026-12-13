@@ -8,6 +8,7 @@ import {
   Utensils, Coffee, Plus, Save, Trash2, Search, 
   Layers, FileText, ChevronRight, Loader2, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 type Dish = { dish_id: string; dish_name: string | null; name: string | null };
 type Ingredient = { ingredient_id: string; item_name: string; unit: string };
@@ -253,8 +254,8 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
             <button 
               type="button" 
               disabled={working}
-              onClick={() => {
-                if (window.confirm('Bạn có chắc muốn hủy yêu cầu này? Dữ liệu chưa lưu sẽ bị mất.')) {
+              onClick={async () => {
+                if ((await confirmAction('Bạn có chắc muốn hủy yêu cầu này? Dữ liệu chưa lưu sẽ bị mất.'))) {
                   sessionStorage.removeItem(storageKey);
                   setPending(null);
                   toast.info('Đã hủy yêu cầu đang chờ.');
@@ -395,8 +396,8 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                             </span>
                           </div>
                           {version.status === 'DRAFT' && canWrite && (
-                            <button type="button" disabled={disabled} onClick={() => {
-                              if (window.confirm(`Duyệt phiên bản ${version.version}? Bản được duyệt trước đó sẽ được thay thế.`)) 
+                            <button type="button" disabled={disabled} onClick={async () => {
+                              if ((await confirmAction(`Duyệt phiên bản ${version.version}? Bản được duyệt trước đó sẽ được thay thế.`))) 
                                 void execute({ kind: 'approve', key: crypto.randomUUID(), bomId: version.id });
                             }} className="px-3 py-1.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50 transition-colors shadow-sm">
                               Duyệt BOM này

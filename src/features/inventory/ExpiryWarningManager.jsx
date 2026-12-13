@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 const formatDate = (dateStr) => {
@@ -61,7 +62,7 @@ export default function ExpiryWarningManager() {
 
   const handleDeleteBatch = async (batch) => {
     const itemName = batch.hnm_ingredients?.item_name || batch.ingredient_id;
-    if (!window.confirm(`Bạn có chắc chắn muốn xả/hủy lô hàng "${itemName}" (Mã: ${batch.batch_code})?\nThao tác này sẽ xóa vĩnh viễn lô hàng khỏi kho.`)) return;
+    if (!(await confirmAction(`Bạn có chắc chắn muốn xả/hủy lô hàng "${itemName}" (Mã: ${batch.batch_code})?\nThao tác này sẽ xóa vĩnh viễn lô hàng khỏi kho.`))) return;
     
     setDeletingId(batch.id);
     try {

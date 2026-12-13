@@ -6,6 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 // 🟢 Sửa: lùi 3 cấp
 import { vietnamDate } from '../../../utils/vietnamDate.mjs';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 const SHIFT_TYPES = [
   { code: 'CA_SANG', label: 'Ca Sáng (05h30 - 14h00)' },
@@ -69,7 +70,7 @@ export default function ShiftPlanner() {
   };
 
   const handleRemoveShift = async (scheduleId) => {
-    if (!window.confirm('Bạn có chắc muốn hủy phân ca này?')) return;
+    if (!(await confirmAction('Bạn có chắc muốn hủy phân ca này?'))) return;
     try {
       const { error } = await supabase.from('hnm_shift_schedules').delete().eq('schedule_id', scheduleId);
       if (error) throw error;

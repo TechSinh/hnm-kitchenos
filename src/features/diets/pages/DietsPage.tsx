@@ -13,6 +13,7 @@ import { useDiets } from '../hooks/useDiets';
 import DietTable, { DietWithRouting } from '../components/DietTable';
 import DietFormModal, { KITCHEN_STATIONS } from '../components/DietFormModal';
 import { Diet } from '../types';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 export const EXCEL_19_11_DIETS: Array<{
   diet_code: string;
@@ -484,7 +485,7 @@ export default function DietsPage() {
   };
 
   const handleDelete = async (item: Diet) => {
-    if (window.confirm(`Bạn có chắc chắn muốn xóa ${item.diet_name || 'chế độ ăn này'}?`)) {
+    if ((await confirmAction(`Bạn có chắc chắn muốn xóa ${item.diet_name || 'chế độ ăn này'}?`))) {
       if (!String(item.id).startsWith('excel-1911-')) {
         await deleteDiet(item.id);
       } else {

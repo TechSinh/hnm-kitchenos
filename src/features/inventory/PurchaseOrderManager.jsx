@@ -10,6 +10,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { vi } from 'date-fns/locale';
 import { registerLocale } from 'react-datepicker';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 registerLocale('vi', vi);
 
@@ -185,7 +186,7 @@ export default function PurchaseOrderManager() {
   };
 
   const handleUpdateStatus = async (po_id, status) => {
-    if (status === 'REJECTED' && !window.confirm("Bạn có chắc muốn từ chối đơn hàng này?")) return;
+    if (status === 'REJECTED' && !(await confirmAction("Bạn có chắc muốn từ chối đơn hàng này?"))) return;
     try {
       const { error } = await supabase.from('hnm_purchase_orders').update({ status }).eq('id', po_id);
       if (error) throw error;
@@ -368,7 +369,7 @@ export default function PurchaseOrderManager() {
 
   // --- XỬ LÝ XÓA ĐƠN HÀNG ---
   const handleDeletePO = async (po_id, po_code) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa đơn hàng ${po_code}? Thao tác này không thể hoàn tác.`)) return;
+    if (!(await confirmAction(`Bạn có chắc muốn xóa đơn hàng ${po_code}? Thao tác này không thể hoàn tác.`))) return;
     try {
       const { error } = await supabase.from('hnm_purchase_orders').delete().eq('id', po_id);
       if (error) throw error;

@@ -15,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ERPProvider } from './contexts/ERPContext';
 import { AuthProvider } from './contexts/AuthProvider';
 import { Toaster, toast } from 'sonner';
+import { ConfirmHost } from './components/ui/ConfirmDialog';
 
 import ErrorBoundary from './components/ErrorBoundary';
 import MainLayout from './layouts/MainLayout';
@@ -142,6 +143,7 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <Toaster position="top-right" richColors closeButton duration={4000} />
+        <ConfirmHost />
         <AuthProvider>
           <ERPProvider>
             <BrowserRouter>

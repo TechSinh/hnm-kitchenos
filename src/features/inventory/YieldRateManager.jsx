@@ -7,6 +7,7 @@ import {
   AlertTriangle, CheckCircle2, 
   Trash2, Edit2, Scale
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Ngưỡng cảnh báo: Nếu Yield Rate < 75% thì hiển thị cảnh báo đỏ
 const WARNING_THRESHOLD = 75; 
@@ -143,7 +144,7 @@ export default function YieldRateManager() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error('Bạn không có quyền xóa!');
-    if (!window.confirm('Bạn có chắc chắn muốn xóa định mức này?')) return;
+    if (!(await confirmAction('Bạn có chắc chắn muốn xóa định mức này?'))) return;
     try {
       const { error } = await supabase.from('hnm_dish_boms').delete().eq('id', id);
       if (error) throw error;

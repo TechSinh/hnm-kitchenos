@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { parseSalaryScaleRows, salaryScaleHeaders } from './salaryScaleImport.mjs';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function PayrollManager() {
   const navigate = useNavigate();
@@ -91,7 +92,7 @@ export default function PayrollManager() {
   useEffect(() => { fetchData(); }, [selectedMonth]);
 
   const handleAutoCalculate = async () => {
-    if (!window.confirm(`Hệ thống sẽ quét Chấm công và Phiếu OT để tính lương tháng ${selectedMonth}. Tiếp tục?`)) return;
+    if (!(await confirmAction(`Hệ thống sẽ quét Chấm công và Phiếu OT để tính lương tháng ${selectedMonth}. Tiếp tục?`))) return;
     
     setIsCalculating(true);
     try {
@@ -125,7 +126,7 @@ export default function PayrollManager() {
   };
 
   const handleDeleteScale = async (id: string) => {
-    if (!window.confirm("Xóa bậc lương này?")) return;
+    if (!(await confirmAction("Xóa bậc lương này?"))) return;
     try { await supabase.from('hnm_salary_scales').delete().eq('id', id); toast.success("Đã xóa!"); fetchData(); }
     catch (err: any) { toast.error("Lỗi xóa: " + err.message); }
   };
@@ -158,7 +159,7 @@ export default function PayrollManager() {
           const worksheet = workbook.Sheets[sheetName];
           const newScales = parseSalaryScaleRows(XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true }));
           if (newScales.length > 0) {
-            if (!window.confirm(`Tệp có ${newScales.length} bậc lương. Dữ liệu trùng chức danh sẽ bị cập nhật.`)) return;
+            if (!(await confirmAction(`Tệp có ${newScales.length} bậc lương. Dữ liệu trùng chức danh sẽ bị cập nhật.`))) return;
             const { error } = await supabase.from('hnm_salary_scales').upsert(newScales, { onConflict: 'job_title' });
             if (error) throw error;
             toast.success(`Import thành công ${newScales.length} bậc lương!`);

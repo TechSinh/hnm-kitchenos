@@ -13,6 +13,7 @@ import {
   listScores, calculateEmployeeScore, listIncidents, createIncident,
   getFundSummary, createPayout, formatVND,
 } from '../../services/kpiBonusService';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 type Tab = 'periods' | 'scores' | 'incidents';
 
@@ -170,7 +171,7 @@ export default function KPIBonusDashboard() {
   };
 
   const handleSettle = async (p: KPIPeriod) => {
-    if (!confirm(`Chốt kỳ ${p.period_code}? Sau khi chốt KHÔNG thể giải ngân cho đến khi ADMIN mở khóa.`)) return;
+    if (!(await confirmAction(`Chốt kỳ ${p.period_code}? Sau khi chốt KHÔNG thể giải ngân cho đến khi ADMIN mở khóa.`))) return;
     setB(`settle-${p.period_id}`, true);
     try {
       await settlePeriod(p.period_id);

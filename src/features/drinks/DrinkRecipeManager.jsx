@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useERP } from '../../contexts/erpContextValue';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const formatMoney = (val) => Math.round(Number(val) || 0).toLocaleString('vi-VN') + ' đ';
 
@@ -257,7 +258,7 @@ export default function DrinkRecipeManager() {
   };
 
   const handleDeleteRecipe = async (recipeId) => {
-    if (!window.confirm('Xóa nguyên liệu này khỏi công thức?')) return;
+    if (!(await confirmAction('Xóa nguyên liệu này khỏi công thức?'))) return;
     const { error } = await supabase.from('hnm_dish_bom').delete().eq('id', recipeId);
     if (error) {
       return alert('Lỗi xóa nguyên liệu: ' + error.message);
@@ -360,7 +361,7 @@ export default function DrinkRecipeManager() {
                     </button>
                     <button
                       onClick={async () => {
-                        if (!window.confirm('Xóa đồ uống?')) return;
+                        if (!(await confirmAction('Xóa đồ uống?'))) return;
                         const { error } = await supabase.from('hnm_dishes').delete().eq('id', drink.id);
                         if (error) return alert('Lỗi xóa đồ uống: ' + error.message);
                         await fetchData();

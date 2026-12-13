@@ -5,6 +5,7 @@ import {
   Send, Inbox, Plus, Search, Loader2, X,
   CheckCircle2, Clock, Trash2, FileText
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const INITIAL_FORM_DATA = {
   doc_type: 'IN',
@@ -112,7 +113,7 @@ export default function CorrespondenceManager() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return alert('Bạn không có quyền xóa!');
-    if (!window.confirm('Xóa công văn này?')) return;
+    if (!(await confirmAction('Xóa công văn này?'))) return;
     try {
       const { error } = await supabase.from('hnm_correspondences').delete().eq('id', id);
       if (error) throw error;

@@ -7,6 +7,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { createKioskDb } from '../../lib/kioskDb';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Self-contained clinical meal sessions & diet code parser (replaces ./hospitalDietCatalog.mjs for single-file compilation)
 const CLINICAL_MEAL_SESSIONS = [
@@ -1166,7 +1167,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     const prevSlip = activeConfirmPayload.existingSlip;
     if (prevSlip && prevSlip.status === 'COMPLETED') {
       const warnMsg = `Khung giờ này đã được chốt giao lúc ${prevSlip.actual_time || '--:--'} bởi ${prevSlip.delivered_by || 'NV giao'}, người nhận ${prevSlip.received_by || '---'}. Bạn có chắc muốn ghi đè cập nhật mới không?`;
-      if (!window.confirm(warnMsg)) {
+      if (!(await confirmAction(warnMsg))) {
         return;
       }
     }

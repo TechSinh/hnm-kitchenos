@@ -23,6 +23,7 @@ import { supabase } from '../../lib/supabase';
 import { assertOk } from '../../lib/assertOk';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const THERAPEUTIC_CATEGORIES = ['Bệnh lý'];
 const CANTEEN_CATEGORIES = [
@@ -378,7 +379,7 @@ export default function MenuManager() {
   };
 
   const handleRemoveFromCalendar = async (id: any) => {
-    if (!window.confirm('Bỏ món này khỏi thực đơn?')) return;
+    if (!(await confirmAction('Bỏ món này khỏi thực đơn?'))) return;
     try {
       assertOk(await supabase.from('hnm_daily_menus').delete().eq('id', id));
       toast.success('Đã xóa khỏi lịch!');
@@ -409,7 +410,7 @@ export default function MenuManager() {
   };
 
   const handleHardDelete = async (id: any) => {
-    if (!window.confirm('Xóa vĩnh viễn món này?')) return;
+    if (!(await confirmAction('Xóa vĩnh viễn món này?'))) return;
     try {
       assertOk(await supabase.from('hnm_dishes').delete().eq('id', id));
       toast.success('Đã xóa món ăn!');

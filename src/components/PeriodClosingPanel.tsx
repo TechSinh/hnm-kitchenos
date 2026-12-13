@@ -1,6 +1,7 @@
 // src/components/PeriodClosingPanel.tsx
 import { useState } from 'react';
 import { closePeriod } from '../services/documentLifecycle'; // 🛑 ĐÃ SỬA THÀNH ../
+import { confirmAction } from './ui/ConfirmDialog';
 
 interface Props {
   branchId: string;
@@ -15,7 +16,7 @@ export default function PeriodClosingPanel({ branchId, userId }: Props) {
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
   const handleClose = async () => {
-    if (!confirm(`Bạn có chắc chắn muốn KHÓA SỔ kỳ Tháng ${month}/${year}? Mọi thao tác ghi sổ trong kỳ này sẽ bị chặn.`)) return;
+    if (!(await confirmAction(`Bạn có chắc chắn muốn KHÓA SỔ kỳ Tháng ${month}/${year}? Mọi thao tác ghi sổ trong kỳ này sẽ bị chặn.`))) return;
     
     setLoading(true); setMessage(null);
     try {

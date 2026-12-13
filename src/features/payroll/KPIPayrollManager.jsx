@@ -7,6 +7,7 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
@@ -36,7 +37,7 @@ export default function KPIPayrollManager() {
   };
 
   const handleSavePayroll = async (staff) => {
-    if (!window.confirm(`Chốt lương tháng ${month} cho ${staff.full_name}?`)) return;
+    if (!(await confirmAction(`Chốt lương tháng ${month} cho ${staff.full_name}?`))) return;
     
     setIsSaving(true);
     try {

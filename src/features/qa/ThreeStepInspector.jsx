@@ -6,6 +6,7 @@ import {
   Clock, FileSignature, Box, Printer,
   UploadCloud
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const INITIAL_FORM_DATA = {
   step_type: 1,
@@ -222,7 +223,7 @@ export default function ThreeStepInspector() {
   };
 
   const handleDisposeSample = async (id) => {
-    if (!window.confirm('Xác nhận hủy mẫu lưu sau ít nhất 24 giờ?')) return;
+    if (!(await confirmAction('Xác nhận hủy mẫu lưu sau ít nhất 24 giờ?'))) return;
     const disposalKey = disposalKeys[id] || crypto.randomUUID();
     if (!disposalKeys[id]) setDisposalKeys((keys) => ({ ...keys, [id]: disposalKey }));
     try {

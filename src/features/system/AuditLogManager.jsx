@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // HÀM TRÍCH XUẤT CHI TIẾT THAY ĐỔI
 const getChangeDetails = (log) => {
@@ -106,15 +107,15 @@ export default function AuditLogManager() {
     onError: (err) => toast.error('Lỗi xóa nhật ký: ' + err.message),
   });
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (!selectedIds.length) return;
-    if (window.confirm(`Bạn có chắc chắn muốn xóa ${selectedIds.length} bản ghi nhật ký này?\nThao tác này không thể hoàn tác!`)) {
+    if ((await confirmAction(`Bạn có chắc chắn muốn xóa ${selectedIds.length} bản ghi nhật ký này?\nThao tác này không thể hoàn tác!`))) {
       deleteMutation.mutate(selectedIds);
     }
   };
 
-  const handleDeleteOne = (id) => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa bản ghi nhật ký này?')) {
+  const handleDeleteOne = async (id) => {
+    if ((await confirmAction('Bạn có chắc chắn muốn xóa bản ghi nhật ký này?'))) {
       deleteMutation.mutate([id]);
     }
   };

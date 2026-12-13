@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export interface ConfirmOptions {
   title: string;
@@ -6,7 +6,7 @@ export interface ConfirmOptions {
   description?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
-  /** danger: thao tác không hoàn tác (xóa/hủy). */
+  /** danger: thao tác không hoàn tác (xóa/hủy/chốt). */
   tone?: 'danger' | 'default';
 }
 
@@ -16,7 +16,7 @@ interface ConfirmDialogProps extends ConfirmOptions {
   onCancel: () => void;
 }
 
-/** Hộp xác nhận dùng chung: vùng bấm >= 44px, đóng bằng Esc, focus vào nút an toàn (Hủy). */
+/** Hộp xác nhận: vùng bấm >= 44px, đóng bằng Esc, focus vào nút an toàn (Hủy). */
 export function ConfirmDialog({
   open, title, description, confirmLabel = 'Xác nhận', cancelLabel = 'Hủy', tone = 'default', onConfirm, onCancel,
 }: ConfirmDialogProps) {
@@ -44,8 +44,8 @@ export function ConfirmDialog({
         className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="confirm-dialog-title" className="text-lg font-black text-slate-900">{title}</h2>
-        {description && <div className="mt-2 text-sm text-slate-600">{description}</div>}
+        <h2 id="confirm-dialog-title" className="whitespace-pre-line text-lg font-black text-slate-900">{title}</h2>
+        {description && <div className="mt-2 whitespace-pre-line text-sm text-slate-600">{description}</div>}
         <div className="mt-6 flex justify-end gap-3">
           <button
             ref={cancelRef}
@@ -68,40 +68,78 @@ export function ConfirmDialog({
   );
 }
 
-/**
- * Thay `window.confirm`:
- *   const { confirm, confirmDialog } = useConfirm();
- *   if (!(await confirm({ title: 'Hủy phiếu xuất?', tone: 'danger' }))) return;
- *   ... render {confirmDialog} một lần trong JSX.
- */
-export function useConfirm() {
-  const [options, setOptions] = useState<ConfirmOptions | null>(null);
-  const resolver = useRef<((value: boolean) => void) | null>(null);
+// ---- Cơ chế toàn cục: một ConfirmHost ở gốc ứng dụng, mọi nơi gọi `await confirmAction(...)` ----
 
-  const settle = useCallback((value: boolean) => {
-    resolver.current?.(value);
-    resolver.current = null;
-    setOptions(null);
+interface PendingConfirm { options: ConfirmOptions; resolve: (value: boolean) => void }
+
+let pending: PendingConfirm | null = null;
+let notifyHost: (() => void) | null = null;
+
+/** Tự nhận diện thao tác nguy hiểm từ câu hỏi dạng chuỗi (xóa, hủy, chốt, khóa, không hoàn tác...). */
+const DANGER_PATTERN = /xóa|hủy|xả|khóa|chốt|vĩnh viễn|không thể hoàn tác|từ chối/i;
+
+function normalize(input: ConfirmOptions | string): ConfirmOptions {
+  if (typeof input !== 'string') return input;
+  const text = input.trim();
+  const [first, ...rest] = text.split('\n');
+  const tone = DANGER_PATTERN.test(text) ? 'danger' : 'default';
+  return rest.length > 0
+    ? { title: first, description: rest.join('\n').trim(), tone }
+    : { title: text, tone };
+}
+
+/**
+ * Thay `window.confirm`. Trả Promise<boolean>.
+ * Nếu ConfirmHost chưa được gắn (vd. trang đứng riêng ngoài App), quay về `window.confirm` để không bao giờ im lặng.
+ */
+export function confirmAction(input: ConfirmOptions | string): Promise<boolean> {
+  const options = normalize(input);
+  if (!notifyHost) {
+    const text = typeof input === 'string' ? input : [options.title, options.description].filter((v) => typeof v === 'string').join('\n');
+    return Promise.resolve(window.confirm(text));
+  }
+  pending?.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    pending = { options, resolve };
+    notifyHost?.();
+  });
+}
+
+/** Gắn MỘT lần ở gốc ứng dụng (cạnh Toaster). */
+export function ConfirmHost() {
+  const [current, setCurrent] = useState<ConfirmOptions | null>(null);
+
+  useEffect(() => {
+    notifyHost = () => setCurrent(pending ? pending.options : null);
+    return () => { notifyHost = null; pending?.resolve(false); pending = null; };
   }, []);
 
-  const confirm = useCallback((next: ConfirmOptions) => new Promise<boolean>((resolve) => {
-    resolver.current?.(false);
-    resolver.current = resolve;
-    setOptions(next);
-  }), []);
+  const settle = (value: boolean) => {
+    const done = pending;
+    pending = null;
+    setCurrent(null);
+    done?.resolve(value);
+  };
 
-  const confirmDialog = (
+  return (
     <ConfirmDialog
-      open={options !== null}
-      title={options?.title ?? ''}
-      description={options?.description}
-      confirmLabel={options?.confirmLabel}
-      cancelLabel={options?.cancelLabel}
-      tone={options?.tone}
+      open={current !== null}
+      title={current?.title ?? ''}
+      description={current?.description}
+      confirmLabel={current?.confirmLabel}
+      cancelLabel={current?.cancelLabel}
+      tone={current?.tone}
       onConfirm={() => settle(true)}
       onCancel={() => settle(false)}
     />
   );
+}
 
-  return { confirm, confirmDialog };
+/**
+ * Giữ tương thích với các file đã dùng:
+ *   const { confirm, confirmDialog } = useConfirm();
+ * `confirmDialog` luôn null vì hộp xác nhận do ConfirmHost ở gốc ứng dụng vẽ.
+ */
+export function useConfirm() {
+  return { confirm: confirmAction, confirmDialog: null as ReactNode };
 }

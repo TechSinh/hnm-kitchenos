@@ -8,6 +8,7 @@ import {
   BarChart3, AlertTriangle, QrCode, Printer, Video
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const INITIAL_FORM_DATA = {
   patient_name: 'Ẩn danh',
@@ -107,7 +108,7 @@ export default function SatisfactionSurvey() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error('Bạn không có quyền xóa!');
-    if (!window.confirm('Xóa phiếu khảo sát này?')) return;
+    if (!(await confirmAction('Xóa phiếu khảo sát này?'))) return;
     try { await supabase.from('hnm_surveys').delete().eq('id', id); toast.success('Đã xóa'); fetchSurveys(); } catch (err) { console.error('Lỗi khi xóa khảo sát:', err); toast.error('Lỗi khi xóa'); }
   };
 

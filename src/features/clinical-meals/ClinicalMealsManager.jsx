@@ -43,6 +43,7 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const DEPARTMENT_ORDER = HOSPITAL_DEPARTMENTS.map((d) => d.name);
 
@@ -993,7 +994,7 @@ export default function ClinicalMealsManager() {
       ? `Xóa ${deletableIds.length} y lệnh chưa giao của ngày ${formatDate(filterDate)} (giữ lại ${deliveredCount} y lệnh đã giao)?`
       : `Xóa ${deletableIds.length} y lệnh đã chọn${deliveredInSelection.length > 0 ? ` (bỏ qua ${deliveredInSelection.length} y lệnh đã giao)` : ''}?`;
 
-    if (!window.confirm(msg)) return;
+    if (!(await confirmAction(msg))) return;
 
     setIsDeleting(true);
     try {
@@ -1020,7 +1021,7 @@ export default function ClinicalMealsManager() {
     if (meal.status === 'DELIVERED') {
       toast.warning('Y lệnh này đã giao. Vui lòng kiểm tra kỹ trước khi thao tác.');
     }
-    if (!window.confirm('Xóa y lệnh này và đồng bộ biến động liên quan ở Bếp B1 / Điều chỉnh?')) return;
+    if (!(await confirmAction('Xóa y lệnh này và đồng bộ biến động liên quan ở Bếp B1 / Điều chỉnh?'))) return;
     try {
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', meal.id);
       if (error) throw error;

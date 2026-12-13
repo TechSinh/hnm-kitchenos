@@ -28,6 +28,7 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 /* eslint-disable react-hooks/refs -- đọc ref.current trong event handler (onClick), không phải render */
 
@@ -431,7 +432,7 @@ function ProductionCommandCenterPanel({ userId }) {
     const idsToCancel = group.orders.map((o) => o.id);
     if (idsToCancel.length === 0) return;
 
-    if (!window.confirm(`Bạn có chắc muốn báo hủy toàn bộ ${idsToCancel.length} suất của món "${group.diet}" này không?`)) return;
+    if (!(await confirmAction(`Bạn có chắc muốn báo hủy toàn bộ ${idsToCancel.length} suất của món "${group.diet}" này không?`))) return;
 
     setUpdatingKey(group.key);
     try {
@@ -450,7 +451,7 @@ function ProductionCommandCenterPanel({ userId }) {
   };
 
   const handleClearAllAdjustments = async () => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử điều chỉnh trong ngày để đưa số liệu về mức gốc HIS không?')) return;
+    if (!(await confirmAction('Bạn có chắc chắn muốn xóa toàn bộ lịch sử điều chỉnh trong ngày để đưa số liệu về mức gốc HIS không?'))) return;
     try {
       const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', selectedDate);
       if (error) throw error;

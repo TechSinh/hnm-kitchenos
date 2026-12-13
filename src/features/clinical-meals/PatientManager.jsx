@@ -8,6 +8,7 @@ import { subscribeWithRetry } from '../../lib/realtimeRetry';import {
   CheckCircle2, Clock, Truck, XCircle, FileText, 
   Utensils, UploadCloud, Download, RefreshCw, Trash2, CheckSquare
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Đã xóa Interface vì đây là file JSX (JavaScript thuần)
 
@@ -159,7 +160,7 @@ export default function PatientManager() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa suất ăn này?')) return;
+    if (!(await confirmAction('Bạn có chắc chắn muốn xóa suất ăn này?'))) return;
     try {
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', id);
       if (error) throw error;
@@ -237,7 +238,7 @@ export default function PatientManager() {
           rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
         }
         const uniqueRows = normalizePatientImport(rows);
-        if (!window.confirm(`Đã kiểm tra ${uniqueRows.length} y lệnh. Việc ghi có thể cập nhật y lệnh hiện có và không thực hiện trong một giao dịch. Tiếp tục?`)) return;
+        if (!(await confirmAction(`Đã kiểm tra ${uniqueRows.length} y lệnh. Việc ghi có thể cập nhật y lệnh hiện có và không thực hiện trong một giao dịch. Tiếp tục?`))) return;
         const { data: existingRows, error: fetchError } = await supabase
           .from('hnm_therapeutic_orders')
           .select('id,patient_pid,order_date,meal_session,diet_code');
@@ -302,7 +303,7 @@ export default function PatientManager() {
       const workbook = XLSX.read(new Uint8Array(await response.arrayBuffer()), { type: 'array' });
       const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
       const normalizedRows = normalizePatientImport(rows);
-      if (!window.confirm(`Đã kiểm tra ${normalizedRows.length} y lệnh. Việc ghi không thực hiện trong một giao dịch. Tiếp tục?`)) return;
+      if (!(await confirmAction(`Đã kiểm tra ${normalizedRows.length} y lệnh. Việc ghi không thực hiện trong một giao dịch. Tiếp tục?`))) return;
 
       const { data: existingRows, error: fetchError } = await supabase
         .from('hnm_therapeutic_orders')
@@ -370,7 +371,7 @@ export default function PatientManager() {
 
   const handleBulkDelete = async () => {
     if (!isAdmin || selectedIds.length === 0) return;
-    if (!window.confirm(`Xóa ${selectedIds.length} suất ăn đã chọn? Thao tác không thể hoàn tác.`)) return;
+    if (!(await confirmAction(`Xóa ${selectedIds.length} suất ăn đã chọn? Thao tác không thể hoàn tác.`))) return;
     setDeleting(true);
     try {
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', selectedIds);

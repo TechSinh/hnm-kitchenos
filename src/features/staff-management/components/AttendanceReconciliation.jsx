@@ -3,6 +3,7 @@ import { ClipboardList, Lock, Unlock, Loader2, Calendar, AlertTriangle } from 'l
 // Sửa đường dẫn lùi 3 cấp
 import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 export default function AttendanceReconciliation() {
   const [monthYear, setMonthYear] = useState(() => {
@@ -42,7 +43,7 @@ export default function AttendanceReconciliation() {
   useEffect(() => { fetchData(); }, [monthYear]);
 
   const handleLockData = async () => {
-    if (!window.confirm(`Chốt sổ công tháng ${monthYear}? Dữ liệu sẽ khóa vĩnh viễn.`)) return;
+    if (!(await confirmAction(`Chốt sổ công tháng ${monthYear}? Dữ liệu sẽ khóa vĩnh viễn.`))) return;
     setLocking(true);
     try {
       const { error } = await supabase.from('hnm_attendance_locks').insert({ month_year: monthYear, locked_by: 'Admin' });

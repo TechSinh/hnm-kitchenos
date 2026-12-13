@@ -12,6 +12,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const DEFAULT_TEAM_LEADERS = [
   { code: 'BEP_TO', label: 'Tổ trưởng Bếp To' },
@@ -180,7 +181,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
       const question = ownTeam
         ? `Bạn đăng nhập là "${actorName}" nhưng đang báo cơm cho "${activeTeam.label}".\n\nXác nhận BÁO THAY cho tổ này? (Hệ thống ghi nhận người báo là ${actorName})`
         : `Xác nhận báo cơm cho "${activeTeam.label}"?\nTrưa ${Math.round(parsedLunch)} • Tối ${Math.round(parsedDinner)} suất`;
-      if (!window.confirm(question)) return;
+      if (!(await confirmAction(question))) return;
     }
 
     setSubmitting(true);
@@ -231,9 +232,9 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
 
   const handleLockOrders = async () => {
     if (
-      !window.confirm(
+      !(await confirmAction(
         `Chốt sổ báo cơm ngày ${targetDate}? Sau khi khóa, tổ trưởng thường sẽ không tự sửa được.`
-      )
+      ))
     ) {
       return;
     }

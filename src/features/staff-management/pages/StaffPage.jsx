@@ -23,6 +23,7 @@ import { isAdminRole } from '../../../lib/roles';
 import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 import { useStaff } from '../hooks/useStaff';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 const oneYearLaterIso = () => {
   const d = new Date();
@@ -227,7 +228,7 @@ export default function StaffPage() {
 
   const deleteStaff = async (employeeId, fullName) => {
     if (!isAdmin) return toast.error('Chỉ Admin mới có quyền xóa nhân sự!');
-    if (!window.confirm(`Bạn có chắc muốn xóa nhân sự "${fullName}" (${employeeId})?`)) return;
+    if (!(await confirmAction(`Bạn có chắc muốn xóa nhân sự "${fullName}" (${employeeId})?`))) return;
     try {
       const { error } = await supabase
         .from('hnm_employees')

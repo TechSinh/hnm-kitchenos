@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function ProductManager() {
   const fileInputRef = useRef(null);
@@ -190,7 +191,7 @@ export default function ProductManager() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền xóa!");
-    if (!window.confirm("Bạn có chắc muốn xóa sản phẩm này?")) return;
+    if (!(await confirmAction("Bạn có chắc muốn xóa sản phẩm này?"))) return;
 
     try {
       const { error } = await supabase.from('hnm_products').delete().eq('id', id);

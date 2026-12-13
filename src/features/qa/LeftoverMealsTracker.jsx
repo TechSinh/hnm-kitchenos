@@ -20,6 +20,7 @@ import { supabase } from '../../lib/supabase';
 import { createKioskDb, hasKioskToken } from '../../lib/kioskDb';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminRole, normalizeRole, ROLES } from '../../lib/roles';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const daysAgoIso = (days) => {
@@ -294,9 +295,9 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
   const handleDelete = async (item) => {
     if (!canDelete || busyId) return;
     if (
-      !window.confirm(
+      !(await confirmAction(
         `Xóa phiếu cân ${Number(item.weight_kg || 0).toFixed(1)} kg của ${item.reported_by} và xóa ảnh minh chứng trên máy chủ?`
-      )
+      ))
     ) {
       return;
     }

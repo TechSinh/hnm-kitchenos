@@ -7,6 +7,7 @@ import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import ErrorBoundary from '../../components/ErrorBoundary';
 import { Button } from '../../components/ui/Button';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function HaccpSampleManager() {
   const [samples, setSamples] = useState([]);
@@ -82,7 +83,7 @@ export default function HaccpSampleManager() {
   };
 
   const handleDestroySample = async (id, dishName) => {
-    if (!window.confirm(`Xác nhận HỦY MẪU và dọn dẹp hộp lưu trữ của món "${dishName}"?`)) return;
+    if (!(await confirmAction(`Xác nhận HỦY MẪU và dọn dẹp hộp lưu trữ của món "${dishName}"?`))) return;
     
     try {
       // 🟢 ĐÃ SỬA: Dùng lệnh XÓA vĩnh viễn (DELETE) thay vì cập nhật trạng thái để tránh lỗi CHECK constraint

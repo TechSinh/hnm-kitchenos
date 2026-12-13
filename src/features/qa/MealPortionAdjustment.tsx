@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { HOSPITAL_DEPARTMENTS } from '../clinical-meals/hospitalDietCatalog.mjs';
 import ThreePartySwapAlertBridge from '../kitchen/ThreePartySwapAlertBridge';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 interface MealAdjustmentRow {
   id: string;
@@ -231,7 +232,7 @@ export default function MealPortionAdjustment() {
   };
 
   const handleDeleteSingleAdjustment = async (id: string) => {
-    if (!window.confirm('Bạn có chắc muốn xóa phiếu điều chỉnh này không?')) return;
+    if (!(await confirmAction('Bạn có chắc muốn xóa phiếu điều chỉnh này không?'))) return;
     try {
       const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('id', id);
       if (error) throw error;
@@ -243,7 +244,7 @@ export default function MealPortionAdjustment() {
   };
 
   const handleClearAllAdjustments = async () => {
-    if (!window.confirm('Xóa toàn bộ lịch sử biến động trong ngày để đưa số liệu về mức gốc y lệnh?')) return;
+    if (!(await confirmAction('Xóa toàn bộ lịch sử biến động trong ngày để đưa số liệu về mức gốc y lệnh?'))) return;
     try {
       const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', selectedDate);
       if (error) throw error;

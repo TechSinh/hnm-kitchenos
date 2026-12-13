@@ -6,6 +6,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const SHIFTS = [
   { code: 'SANG', name: 'Ca Sáng', time: '06:00 - 14:00', icon: Sun, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200', start: '06:00', end: '14:00' },
@@ -175,7 +176,7 @@ export default function ScheduleManager() {
 
   const handleDeleteShift = async (scheduleId, e) => {
     e.stopPropagation();
-    if (!window.confirm("Bạn có chắc muốn hủy ca trực này?")) return;
+    if (!(await confirmAction("Bạn có chắc muốn hủy ca trực này?"))) return;
 
     try {
       const { error } = await supabase.from('monthly_schedules').delete().eq('id', scheduleId);

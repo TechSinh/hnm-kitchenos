@@ -3,6 +3,7 @@ import { Upload, Download, FileSpreadsheet, Printer, FileUp, Calendar, Trash2 } 
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import ErrorBoundary from '../../components/ErrorBoundary';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const STORAGE_KEY = 'hnm_daily_meal_report_cache';
 
@@ -44,8 +45,8 @@ export default function DailyMealReport() {
     }
   }, [reportData, fileName, selectedDate]);
 
-  const handleClearData = () => {
-    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ dữ liệu báo cáo đang lưu?')) return;
+  const handleClearData = async () => {
+    if (!(await confirmAction('Bạn có chắc muốn xóa toàn bộ dữ liệu báo cáo đang lưu?'))) return;
     localStorage.removeItem(STORAGE_KEY);
     setReportData(null);
     setFileName('');
