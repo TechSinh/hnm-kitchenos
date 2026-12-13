@@ -9,28 +9,18 @@ import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/errorMessage';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { readMenuCache, writeMenuCache } from './posMenuCache';
 import { ShoppingCart, Plus, Minus, Trash2, Search, CreditCard, Banknote, X, Loader2, Coffee, Utensils, Soup, CheckCircle2, WifiOff, RefreshCw } from 'lucide-react';
 
 interface MenuItem { id: string; category: string; station_name: string; item_name: string; price: number; unit: string; }
 interface CartItem extends MenuItem { quantity: number; }
 
-// Thực đơn lưu trên máy để POS vẫn mở được khi mất mạng (bán offline-first).
-const MENU_CACHE_KEY = 'hnm_pos_menu_cache_v1';
-function readMenuCache(): { savedAt: number; items: MenuItem[] } | null {
-  try {
-    const raw = localStorage.getItem(MENU_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.items) && typeof parsed?.savedAt === 'number' ? parsed : null;
-  } catch { return null; }
-}
-function writeMenuCache(items: MenuItem[]) {
-  try { localStorage.setItem(MENU_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items })); } catch { /* hết dung lượng: bỏ qua */ }
-}
-
 export default function PosTerminal() {
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Thực đơn đã lưu hiện NGAY khi mở (không chờ mạng); bản mới tải ở nền rồi thay vào.
+  const [initialCache] = useState(() => readMenuCache<MenuItem>());
+  const hasMenu = useRef(initialCache !== null);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(initialCache?.items ?? []);
+  const [loading, setLoading] = useState(initialCache === null);
   const [submitting, setSubmitting] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -45,34 +35,45 @@ export default function PosTerminal() {
   const { confirm, confirmDialog } = useConfirm();
   const submittingRef = useRef(false);
   const [menuError, setMenuError] = useState('');
-  const [menuCachedAt, setMenuCachedAt] = useState<number | null>(null);
+  // menuCachedAt: đang hiển thị bản đã lưu (chưa làm mới được). refreshFailed: lần làm mới gần nhất thất bại.
+  const [menuCachedAt, setMenuCachedAt] = useState<number | null>(initialCache?.savedAt ?? null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { if (!online) setPaymentMethod('CASH'); }, [online]);
 
   const fetchMenu = async () => {
-    setLoading(true);
+    // Chỉ hiện vòng xoay khi chưa có gì để cho xem; còn bản đã lưu thì giữ nguyên màn hình.
+    if (!hasMenu.current) setLoading(true);
+    setRefreshing(true);
     try {
+      // Offline thì không gọi mạng: thư viện sẽ tự thử lại nhiều lần và làm thu ngân chờ ~7 giây.
+      if (!navigator.onLine) throw new Error('Không có kết nối mạng');
       const { data, error } = await supabase.from('hnm_menu_items').select('*').eq('is_active', true).order('station_name').order('item_name');
       if (error) throw error;
       const items = (data || []) as MenuItem[];
+      hasMenu.current = true;
       setMenuItems(items);
       setMenuError('');
       setMenuCachedAt(null);
+      setRefreshFailed(false);
       writeMenuCache(items);
     } catch (err: unknown) {
-      const cached = readMenuCache();
+      const cached = readMenuCache<MenuItem>();
       if (cached) {
+        hasMenu.current = true;
         setMenuItems(cached.items);
         setMenuCachedAt(cached.savedAt);
         setMenuError('');
+        setRefreshFailed(true);
       } else {
         setMenuError(errorMessage(err));
       }
-    } finally { setLoading(false); }
+    } finally { setLoading(false); setRefreshing(false); }
   };
 
-  useEffect(() => { fetchMenu(); }, []);
-  // Có mạng trở lại: tự tải thực đơn mới thay cho bản đã lưu / màn lỗi.
-  useEffect(() => { if (online && (menuCachedAt !== null || menuError)) void fetchMenu(); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void fetchMenu(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Có mạng trở lại: tự tải thực đơn mới nếu lần trước làm mới thất bại hoặc đang ở màn lỗi.
+  useEffect(() => { if (online && (refreshFailed || menuError)) void fetchMenu(); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stations = useMemo(() => ['Tất cả', ...Array.from(new Set(menuItems.map(item => item.station_name)))], [menuItems]);
 
@@ -207,10 +208,10 @@ export default function PosTerminal() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
-          {menuCachedAt !== null && (
+          {menuCachedAt !== null && (refreshFailed || !online) && (
             <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
               <span className="flex items-center gap-2 font-semibold"><WifiOff size={16} /> Đang dùng thực đơn đã lưu lúc {new Date(menuCachedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}. Giá có thể chưa mới nhất.</span>
-              <button type="button" onClick={() => void fetchMenu()} className="flex min-h-11 items-center gap-2 rounded-lg border border-amber-500 bg-white px-4 font-bold"><RefreshCw size={16} /> Tải lại</button>
+              <button type="button" disabled={refreshing} onClick={() => void fetchMenu()} className="flex min-h-11 items-center gap-2 rounded-lg border border-amber-500 bg-white px-4 font-bold disabled:opacity-50"><RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} /> Tải lại</button>
             </div>
           )}
           {loading ? <div className="flex justify-center items-center h-full"><Loader2 className="animate-spin text-blue-500" size={40} /></div>
@@ -218,7 +219,7 @@ export default function PosTerminal() {
             <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 text-center">
               <p className="text-lg font-black text-red-700">Không tải được thực đơn</p>
               <p className="max-w-md text-sm text-slate-600">{menuError}. Máy này chưa có thực đơn đã lưu; cần có mạng ít nhất một lần để bán.</p>
-              <button type="button" onClick={() => void fetchMenu()} className="flex min-h-12 items-center gap-2 rounded-xl bg-blue-600 px-6 font-bold text-white"><RefreshCw size={18} /> Tải lại thực đơn</button>
+              <button type="button" disabled={refreshing} onClick={() => void fetchMenu()} className="flex min-h-12 items-center gap-2 rounded-xl bg-blue-600 px-6 font-bold text-white disabled:opacity-50"><RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} /> Tải lại thực đơn</button>
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="flex h-full items-center justify-center text-center text-slate-500">
