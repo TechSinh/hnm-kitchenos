@@ -19,7 +19,7 @@ async function collect(dir, acc = []) {
   return acc;
 }
 
-test('không còn window.confirm / confirm() gốc ngoài ConfirmDialog', async () => {
+test('không còn window.confirm / confirm() / prompt() gốc ngoài ConfirmDialog', async () => {
   const offenders = [];
   for (const file of await collect(SRC)) {
     const rel = path.relative(SRC, file);
@@ -30,6 +30,7 @@ test('không còn window.confirm / confirm() gốc ngoài ConfirmDialog', async 
       if (/(^|[^.\w])(window\.)?confirm\(/.test(line) && !/await\s+confirm\(/.test(line) && !/\(await confirmAction\(/.test(line)) {
         offenders.push(`${rel}:${index + 1}`);
       }
+      if (/(^|[^.\w])(window\.)?prompt\(/.test(line)) offenders.push(`${rel}:${index + 1} (prompt)`);
     });
   }
   assert.deepEqual(offenders, [], `Còn xác nhận gốc của trình duyệt: ${offenders.join(', ')}`);

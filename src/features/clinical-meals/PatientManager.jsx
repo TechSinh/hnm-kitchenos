@@ -8,7 +8,7 @@ import { subscribeWithRetry } from '../../lib/realtimeRetry';import {
   CheckCircle2, Clock, Truck, XCircle, FileText, 
   Utensils, UploadCloud, Download, RefreshCw, Trash2, CheckSquare
 } from 'lucide-react';
-import { confirmAction } from '../../components/ui/ConfirmDialog';
+import { confirmAction, promptAction } from '../../components/ui/ConfirmDialog';
 
 // Đã xóa Interface vì đây là file JSX (JavaScript thuần)
 
@@ -388,7 +388,15 @@ export default function PatientManager() {
 
   const handleDeleteAll = async () => {
     if (!isAdmin) return toast.error('Chức năng này chỉ dành cho quản trị viên');
-    const confirmation = window.prompt('Nhập XOA TAT CA để xác nhận xóa toàn bộ suất ăn:');
+    const confirmation = await promptAction({
+      title: 'Xóa TOÀN BỘ suất ăn bệnh lý?',
+      description: 'Thao tác này xóa mọi y lệnh trong hệ thống và không thể hoàn tác.',
+      label: 'Gõ XOA TAT CA để xác nhận',
+      placeholder: 'XOA TAT CA',
+      confirmLabel: 'Xóa toàn bộ',
+      tone: 'danger',
+      validate: (value) => (value === 'XOA TAT CA' ? null : 'Phải gõ đúng: XOA TAT CA'),
+    });
     if (confirmation !== 'XOA TAT CA') return;
     setDeleting(true);
     try {

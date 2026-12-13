@@ -7,7 +7,7 @@ import { vietnamDate } from '../../utils/vietnamDate.mjs';
 import { resolveScannedBatch } from './batchScan.mjs';
 import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
 import BarcodeScanner from '../../components/BarcodeScanner'; // 🟢 Import Camera Scanner
-import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { promptAction } from '../../components/ui/ConfirmDialog';
 
 // 🔁 Đổi sang hnm_inventory_batches. Nếu DB thật là inventory_batches → bỏ prefix.
 const loadBatches = () => loadCompletePages(
@@ -163,25 +163,17 @@ function ExportPanel({ userId }) {
   };
 
   // 🔴 GỌI RPC HỦY PHIẾU: fn_cancel_stock_issue
-  const { confirm, confirmDialog } = useConfirm();
   const handleCancel = async (id) => {
-    const reason = window.prompt("Nhập lý do hủy phiếu (bắt buộc):");
-    if (reason === null) return;
-    if (!reason.trim()) return toast.warning("Vui lòng nhập lý do hủy!");
-
-    const confirmed = await confirm({
+    const reasonInput = await promptAction({
       title: 'Hủy phiếu xuất kho?',
-      description: (
-        <>
-          <p>Tồn kho sẽ được hoàn lại theo phiếu này. Không hoàn tác được.</p>
-          <p className="mt-2"><b>Lý do:</b> {reason.trim()}</p>
-        </>
-      ),
+      description: 'Tồn kho sẽ được hoàn lại theo phiếu này. Không hoàn tác được.',
+      label: 'Lý do hủy phiếu (bắt buộc)',
       confirmLabel: 'Hủy phiếu',
       cancelLabel: 'Giữ phiếu',
       tone: 'danger',
     });
-    if (!confirmed) return;
+    if (reasonInput === null) return;
+    const reason = reasonInput;
 
     setCancellingId(id);
     try {
@@ -250,7 +242,6 @@ function ExportPanel({ userId }) {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
-      {confirmDialog}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><ArrowRightLeft className="w-7 h-7 text-blue-600" /> Quản lý Xuất Kho</h1>

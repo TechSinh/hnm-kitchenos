@@ -1,5 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { confirmAction } from './ConfirmDialog';
+import { confirmAction, promptAction } from './ConfirmDialog';
+
+describe('promptAction khi chưa gắn ConfirmHost', () => {
+  it('trả chuỗi đã cắt khoảng trắng', async () => {
+    vi.stubGlobal('window', { prompt: vi.fn().mockReturnValue('  Hàng hỏng  ') });
+    await expect(promptAction({ title: 'Lý do?', label: 'Lý do' })).resolves.toBe('Hàng hỏng');
+  });
+
+  it('trả null khi hủy, hoặc khi bắt buộc mà để trống', async () => {
+    vi.stubGlobal('window', { prompt: vi.fn().mockReturnValue(null) });
+    await expect(promptAction({ title: 'Lý do?', label: 'Lý do' })).resolves.toBeNull();
+    vi.stubGlobal('window', { prompt: vi.fn().mockReturnValue('   ') });
+    await expect(promptAction({ title: 'Lý do?', label: 'Lý do' })).resolves.toBeNull();
+  });
+
+  it('trả null khi giá trị không qua validate', async () => {
+    vi.stubGlobal('window', { prompt: vi.fn().mockReturnValue('abc') });
+    await expect(promptAction({ title: 'Gõ XOA TAT CA', label: 'x', validate: (v) => (v === 'XOA TAT CA' ? null : 'sai') })).resolves.toBeNull();
+  });
+});
 
 afterEach(() => vi.unstubAllGlobals());
 

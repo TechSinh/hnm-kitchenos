@@ -13,7 +13,7 @@ import {
   listScores, calculateEmployeeScore, listIncidents, createIncident,
   getFundSummary, createPayout, formatVND,
 } from '../../services/kpiBonusService';
-import { confirmAction } from '../../components/ui/ConfirmDialog';
+import { confirmAction, promptAction } from '../../components/ui/ConfirmDialog';
 
 type Tab = 'periods' | 'scores' | 'incidents';
 
@@ -186,8 +186,14 @@ export default function KPIBonusDashboard() {
   };
 
   const handleUnlock = async (p: KPIPeriod) => {
-    const reason = prompt(`Nhập LÝ DO mở khóa kỳ ${p.period_code} (bắt buộc):`);
-    if (!reason || !reason.trim()) return;
+    const reason = await promptAction({
+      title: `Mở khóa kỳ ${p.period_code}?`,
+      description: 'Lý do mở khóa được ghi lại để đối soát.',
+      label: 'Lý do mở khóa (bắt buộc)',
+      confirmLabel: 'Mở khóa',
+      tone: 'danger',
+    });
+    if (!reason) return;
     setB(`unlock-${p.period_id}`, true);
     try {
       await unlockPeriod(p.period_id, reason.trim());
@@ -265,13 +271,16 @@ export default function KPIBonusDashboard() {
       toast.warning('Nhân viên không đủ điều kiện thưởng (điểm < 70 hoặc có điểm liệt)');
       return;
     }
-    const amountStr = prompt(`Nhập số tiền thưởng cho ${s.employee_name} (VNĐ):`, '500000');
+    const amountStr = await promptAction({
+      title: `Thưởng cho ${s.employee_name}`,
+      label: 'Số tiền thưởng (VNĐ)',
+      defaultValue: '500000',
+      inputType: 'number',
+      confirmLabel: 'Tạo phiếu thưởng',
+      validate: (value) => (Number(value) > 0 ? null : 'Số tiền phải lớn hơn 0'),
+    });
     if (!amountStr) return;
     const amount = Number(amountStr);
-    if (!amount || amount <= 0) {
-      toast.warning('Số tiền phải > 0');
-      return;
-    }
     setB(`pay-${s.score_id}`, true);
     try {
       await createPayout({
