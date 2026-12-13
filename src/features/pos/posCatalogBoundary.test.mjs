@@ -21,11 +21,11 @@ test('màn hình POS không truy vấn bảng nguyên liệu RM/AC', async () =>
   assert.deepEqual(violations, [], `POS đang đọc bảng nguyên liệu: ${violations.join(', ')}`);
 });
 
-test('POS lấy danh mục bán lẻ từ hnm_menu_items và hnm_products', async () => {
+test('POS lấy danh mục bán lẻ từ dishes (quầy ăn) và hnm_products (cửa hàng)', async () => {
   const sources = await Promise.all(
-    ['PosTerminal.tsx', 'Floor2POSScreen.jsx', 'MartCatalog.jsx'].map((f) => readFile(new URL(f, POS_DIR), 'utf8')),
+    ['Floor2POSScreen.jsx', 'MartCatalog.jsx'].map((f) => readFile(new URL(f, POS_DIR), 'utf8')),
   );
   const joined = sources.join('\n');
-  assert.match(joined, /\.from\('hnm_menu_items'\)/);
+  assert.match(joined, /\.from\('dishes'\)/);
   assert.match(joined, /\.from\('hnm_products'\)/);
 });
