@@ -8,6 +8,7 @@ import { usePosOutbox } from '../../hooks/usePosOutbox';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { readMenuCache, writeMenuCache, posCatalogCacheKey } from './posMenuCache';
 import { usePOSShortcuts } from '../../hooks/usePOSShortcuts';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -198,8 +199,13 @@ export default function Floor2POSScreen({
     };
   }, [floor, isBeverage, isTeaBreak, isVegan, isDoctorRoom]);
 
+  // Món đã lưu trên máy hiện ngay (kể cả mất mạng); bản mới tải ở nền rồi thay vào.
+  const dishCacheKey = posCatalogCacheKey(`dishes:${stationConfig.key}`);
+  const dishCache = useMemo(() => readMenuCache(undefined, dishCacheKey), [dishCacheKey]);
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['pos-dishes', stationConfig.key],
+    initialData: dishCache?.items,
+    initialDataUpdatedAt: dishCache?.savedAt,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('dishes')
@@ -207,12 +213,14 @@ export default function Floor2POSScreen({
         .eq('status', 'ACTIVE')
         .order('dish_name');
       if (error) throw error;
-      return (data || []).map((dish) => ({
+      const mapped = (data || []).map((dish) => ({
         product_id: dish.dish_id || dish.id,
         product_name: dish.dish_name || dish.name || 'Món ăn',
         selling_price: Number(dish.standard_price ?? dish.selling_price ?? 0),
         category: dish.category || '',
       }));
+      writeMenuCache(mapped, undefined, undefined, dishCacheKey);
+      return mapped;
     },
   });
 

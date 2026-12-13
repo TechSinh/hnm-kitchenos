@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MENU_CACHE_KEY, readMenuCache, writeMenuCache } from './posMenuCache';
+import { MENU_CACHE_KEY, posCatalogCacheKey, readMenuCache, writeMenuCache } from './posMenuCache';
 
 function fakeStorage(initial: Record<string, string> = {}) {
   const data = { ...initial };
@@ -41,5 +41,16 @@ describe('posMenuCache', () => {
   it('không có storage (SSR hoặc bị chặn) thì trả null và không ném lỗi', () => {
     expect(readMenuCache(null)).toBeNull();
     expect(() => writeMenuCache([{ id: '1' }], null)).not.toThrow();
+  });
+
+  it('mỗi danh mục POS lưu theo khóa riêng, không ghi đè nhau', () => {
+    const storage = fakeStorage();
+    const a = posCatalogCacheKey('dishes:floor2');
+    const b = posCatalogCacheKey('mart-products');
+    writeMenuCache([{ id: 'a' }], storage, 1, a);
+    writeMenuCache([{ id: 'b' }], storage, 2, b);
+    expect(readMenuCache(storage, a)).toEqual({ savedAt: 1, items: [{ id: 'a' }] });
+    expect(readMenuCache(storage, b)).toEqual({ savedAt: 2, items: [{ id: 'b' }] });
+    expect(readMenuCache(storage)).toBeNull();
   });
 });

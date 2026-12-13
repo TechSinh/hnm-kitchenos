@@ -33,6 +33,9 @@ import { usePosOutbox } from '../../hooks/usePosOutbox';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { readMenuCache, writeMenuCache, posCatalogCacheKey } from './posMenuCache';
+
+const MART_CACHE_KEY = posCatalogCacheKey('mart-products');
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
@@ -52,6 +55,8 @@ export default function MartCatalog() {
   const [checkoutError, setCheckoutError] = useState(null);
   const checkoutRequest = useRef(null);
 
+  // Danh mục đã lưu trên máy hiện ngay, kể cả khi mất mạng.
+  const martCache = useMemo(() => readMenuCache(undefined, MART_CACHE_KEY), []);
   // 1. Lấy danh mục chuẩn từ bảng hnm_products (đồng bộ 100% với ProductManager)
   const {
     data: products = [],
@@ -60,6 +65,8 @@ export default function MartCatalog() {
     refetch,
   } = useQuery({
     queryKey: ['pos-mart-hnm-products'],
+    initialData: martCache?.items,
+    initialDataUpdatedAt: martCache?.savedAt,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('hnm_products')
@@ -67,7 +74,7 @@ export default function MartCatalog() {
         .eq('status', 'ACTIVE')
         .order('product_name');
       if (error) throw error;
-      return (data || []).map((p) => ({
+      const mapped = (data || []).map((p) => ({
         id: p.id,
         name: p.product_name || 'Sản phẩm',
         sku: p.product_code || '---',
@@ -76,6 +83,8 @@ export default function MartCatalog() {
         unit: p.unit || 'Cái',
         category: p.category || 'Khác',
       }));
+      writeMenuCache(mapped, undefined, undefined, MART_CACHE_KEY);
+      return mapped;
     },
   });
 
