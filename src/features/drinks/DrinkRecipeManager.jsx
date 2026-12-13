@@ -6,6 +6,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useERP } from '../../contexts/erpContextValue';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 const formatMoney = (val) => Math.round(Number(val) || 0).toLocaleString('vi-VN') + ' đ';
 
@@ -80,7 +81,7 @@ export default function DrinkRecipeManager() {
       setBomVersions(resVersions.data || []);
       setRecipes(resBom.data || []);
     } catch (err) {
-      alert('Lỗi tải dữ liệu: ' + err.message);
+      toast.error('Lỗi tải dữ liệu: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -156,7 +157,7 @@ export default function DrinkRecipeManager() {
     const trimmedName = String(drinkForm.drink_name || '').trim();
     const numericPrice = Number(drinkForm.selling_price);
     if (!trimmedName || Number.isNaN(numericPrice) || drinkForm.selling_price === '') {
-      return alert('Vui lòng nhập Tên và Giá bán!');
+      return toast.warning('Vui lòng nhập Tên và Giá bán!');
     }
 
     setSaving(true);
@@ -186,7 +187,7 @@ export default function DrinkRecipeManager() {
       setShowDrinkModal(false);
       await fetchData();
     } catch (err) {
-      alert('Lỗi: ' + err.message);
+      toast.error('Lỗi: ' + err.message);
     } finally {
       setSaving(false);
     }
@@ -195,7 +196,7 @@ export default function DrinkRecipeManager() {
   const handleAddRecipe = async () => {
     const qtyToAdd = Number(recipeForm.quantity);
     if (!recipeForm.ingredient_key || !showRecipeModal || Number.isNaN(qtyToAdd) || qtyToAdd <= 0) {
-      return alert('Chọn nguyên liệu và nhập số lượng lớn hơn 0!');
+      return toast.warning('Chọn nguyên liệu và nhập số lượng lớn hơn 0!');
     }
 
     setSaving(true);
@@ -251,7 +252,7 @@ export default function DrinkRecipeManager() {
       setRecipeForm({ ingredient_key: '', quantity: '' });
       await fetchData();
     } catch (err) {
-      alert('Lỗi: ' + err.message);
+      toast.error('Lỗi: ' + err.message);
     } finally {
       setSaving(false);
     }
@@ -261,7 +262,7 @@ export default function DrinkRecipeManager() {
     if (!(await confirmAction('Xóa nguyên liệu này khỏi công thức?'))) return;
     const { error } = await supabase.from('hnm_dish_bom').delete().eq('id', recipeId);
     if (error) {
-      return alert('Lỗi xóa nguyên liệu: ' + error.message);
+      return toast.error('Lỗi xóa nguyên liệu: ' + error.message);
     }
     await fetchData();
   };
@@ -363,7 +364,7 @@ export default function DrinkRecipeManager() {
                       onClick={async () => {
                         if (!(await confirmAction('Xóa đồ uống?'))) return;
                         const { error } = await supabase.from('hnm_dishes').delete().eq('id', drink.id);
-                        if (error) return alert('Lỗi xóa đồ uống: ' + error.message);
+                        if (error) return toast.error('Lỗi xóa đồ uống: ' + error.message);
                         await fetchData();
                       }}
                       className="p-1.5 text-red-600 hover:bg-red-50 rounded"

@@ -1,5 +1,6 @@
 // src/components/ReconciliationReport.tsx
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase'; // 🛑 ĐÃ SỬA THÀNH ../
 
 interface ReportRow {
@@ -35,7 +36,7 @@ export default function ReconciliationReport({ branchId }: { branchId: string })
   useEffect(() => { fetchReport(); }, [fetchReport]);
 
   const handleExportExcel = async () => {
-    if (data.length === 0) return alert('Không có dữ liệu để xuất!');
+    if (data.length === 0) return toast.warning('Không có dữ liệu để xuất!');
     
     try {
       const XLSX = await import('xlsx');
@@ -50,7 +51,7 @@ export default function ReconciliationReport({ branchId }: { branchId: string })
       XLSX.writeFile(wb, `Bao_Cao_Doi_Soat_${startDate}_den_${endDate}.xlsx`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      alert(`Không thể xuất Excel: ${message}`);
+      toast.error(`Không thể xuất Excel: ${message}`);
     }
   };
 

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
+import { toast } from 'sonner';
 import {
   Calculator, AlertTriangle, CheckCircle,
   Sparkles, Info, X, ChefHat, Scale, Printer, Clock,
@@ -147,9 +148,9 @@ export default function MenuOptimizationModule() {
         setToast({ title: 'Tối ưu thành công!', msg: `Đã đổi ${replacedCount} món. Cost TB giảm từ ${formatMoney(oldAvgCost)} xuống ${formatMoney(newAvgCost)}.`, saved: costSaved });
         setTimeout(() => setToast(null), 5000);
       } else {
-        alert('Toàn bộ thực đơn tuần này đã đạt chuẩn < 20.000đ/bữa. Không cần tối ưu!');
+        toast.warning('Toàn bộ thực đơn tuần này đã đạt chuẩn < 20.000đ/bữa. Không cần tối ưu!');
       }
-    } catch (error) { alert("Lỗi AI: " + error.message); }
+    } catch (error) { toast.error("Lỗi AI: " + error.message); }
   };
 
   // ==========================================

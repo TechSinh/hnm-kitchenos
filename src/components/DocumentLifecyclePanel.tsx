@@ -3,6 +3,7 @@ import { useDocumentLifecycle } from '@/hooks/useDocumentLifecycle';
 import { useUserRole } from '@/hooks/useUserRole';
 import { DocumentAuditLog } from './DocumentAuditLog';
 import type { DocumentStatus } from '@/types/document';
+import { toast } from 'sonner';
 
 const STATUS_STYLE: Record<DocumentStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700', PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
@@ -20,7 +21,7 @@ export function DocumentLifecyclePanel({ documentId, userId, branchId }: { docum
   if (!doc && !loading) return <div className="p-4 text-gray-500">Không tải được chứng từ.</div>;
 
   const handleAction = async () => {
-    if (!reason.trim()) { alert('Vui lòng nhập lý do.'); return; }
+    if (!reason.trim()) { toast.warning('Vui lòng nhập lý do.'); return; }
     try {
       if (actionType === 'REVERSE') await reverse(reason.trim(), userId, branchId);
       if (actionType === 'REJECT')  await reject(reason.trim(), userId, branchId);

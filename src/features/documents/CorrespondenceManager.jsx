@@ -6,6 +6,7 @@ import {
   CheckCircle2, Clock, Trash2, FileText
 } from 'lucide-react';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 const INITIAL_FORM_DATA = {
   doc_type: 'IN',
@@ -64,7 +65,7 @@ export default function CorrespondenceManager() {
     if (isSaving) return;
 
     if (!formData.doc_number || !formData.title || !formData.sender_receiver) {
-      alert('LỖI: Vui lòng nhập đầy đủ Số ký hiệu, Trích yếu và Nơi gửi/nhận.');
+      toast.error('LỖI: Vui lòng nhập đầy đủ Số ký hiệu, Trích yếu và Nơi gửi/nhận.');
       return;
     }
 
@@ -98,28 +99,28 @@ export default function CorrespondenceManager() {
 
       if (dbError) throw dbError;
 
-      alert('THÀNH CÔNG: Đã lưu công văn vào hệ thống!');
+      toast.success('THÀNH CÔNG: Đã lưu công văn vào hệ thống!');
       setIsModalOpen(false);
       setFormData(INITIAL_FORM_DATA);
       setSelectedFile(null);
       fetchDocs();
     } catch (err) {
       console.error("LỖI:", err);
-      alert("LỖI: " + err.message);
+      toast.error("LỖI: " + err.message);
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!isAdmin) return alert('Bạn không có quyền xóa!');
+    if (!isAdmin) return toast.warning('Bạn không có quyền xóa!');
     if (!(await confirmAction('Xóa công văn này?'))) return;
     try {
       const { error } = await supabase.from('hnm_correspondences').delete().eq('id', id);
       if (error) throw error;
       fetchDocs();
     } catch (err) {
-      alert('Lỗi khi xóa: ' + err.message);
+      toast.error('Lỗi khi xóa: ' + err.message);
     }
   };
 

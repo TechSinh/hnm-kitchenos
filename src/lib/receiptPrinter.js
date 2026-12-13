@@ -1,4 +1,5 @@
 // Utility in hóa đơn nhiệt tiêu chuẩn F&B (Khổ 80mm & 58mm) không cần cài driver cồng kềnh
+import { toast } from 'sonner';
 export function printReceipt({
   storeName = 'CĂNG TIN & TIỆN ÍCH BỆNH VIỆN BẠCH MAI CS2',
   companyName = 'CÔNG TY CP THƯƠNG MẠI HOÀNG NHẬT MINH',
@@ -16,7 +17,7 @@ export function printReceipt({
   const is58 = paperWidth === '58mm';
   const printWindow = window.open('', '_blank', 'width=420,height=600');
   if (!printWindow) {
-    alert('Trình duyệt đang chặn cửa sổ pop-up in. Vui lòng cho phép mở pop-up.');
+    toast.warning('Trình duyệt đang chặn cửa sổ pop-up in. Vui lòng cho phép mở pop-up.');
     return;
   }
 

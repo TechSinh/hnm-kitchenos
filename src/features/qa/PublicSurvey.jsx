@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Star, CheckCircle2, Loader2, Smile, Video, X, UploadCloud } from 'lucide-react';
+import { toast } from 'sonner';
 
 const StarInput = ({ value, onChange }) => (
   <div className="flex gap-2 justify-center">
@@ -40,7 +41,7 @@ export default function PublicSurvey() {
     });
     
     if (invalidSizeFile) {
-      alert('Dung lượng file quá lớn! (Ảnh tối đa 5MB, Video tối đa 20MB)');
+      toast.warning('Dung lượng file quá lớn! (Ảnh tối đa 5MB, Video tối đa 20MB)');
       return;
     }
 
@@ -53,21 +54,21 @@ export default function PublicSurvey() {
 
     if (newVideos.length > 0) {
       if (currentVideos.length + newVideos.length > 1) {
-        alert('Chỉ được phép tải lên tối đa 1 video!');
+        toast.warning('Chỉ được phép tải lên tối đa 1 video!');
         return;
       }
       if (currentImages.length > 0 || newImages.length > 0) {
-        alert('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
+        toast.warning('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
         return;
       }
       setFiles(newVideos); // Chỉ lấy video
     } else {
       if (currentImages.length + newImages.length > 3) {
-        alert('Chỉ được phép tải lên tối đa 3 ảnh!');
+        toast.warning('Chỉ được phép tải lên tối đa 3 ảnh!');
         return;
       }
       if (currentVideos.length > 0) {
-        alert('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
+        toast.warning('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
         return;
       }
       setFiles(prev => [...prev, ...newImages].slice(0, 3)); // Cộng dồn tối đa 3 ảnh
@@ -112,7 +113,7 @@ export default function PublicSurvey() {
       setIsSuccess(true);
     } catch (err) {
       console.error(err);
-      alert('Có lỗi xảy ra khi gửi đánh giá. Vui lòng thử lại!');
+      toast.error('Có lỗi xảy ra khi gửi đánh giá. Vui lòng thử lại!');
     } finally {
       setSubmitting(false);
     }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { syncStaffToProfiles } from '../../../lib/staffDirectory';
 import { useAuth } from '../../../contexts/AuthContext';
+import { toast } from 'sonner';
 
 const parseCSV = (text) => {
   let result = []; let row = []; let cur = ''; let inQuotes = false;
@@ -130,7 +131,7 @@ export default function ImportStaffExcel() {
 
       setRows(parsed);
     } catch (err) {
-      alert('Lỗi đọc file: ' + err.message);
+      toast.error('Lỗi đọc file: ' + err.message);
     } finally {
       setParsing(false);
     }
@@ -169,10 +170,10 @@ export default function ImportStaffExcel() {
     }
 
     await syncStaffToProfiles(rows);
-    alert(`Đã import thành công ${ok} nhân sự!`);
+    toast.success(`Đã import thành công ${ok} nhân sự!`);
     navigate('/staff');
     } catch (error) {
-      alert(`Import chưa hoàn tất: ${error.message}. Đã ghi ${ok}/${rows.length} dòng vào staff; cần đối chiếu staff và hồ sơ trước khi thử lại.`);
+      toast.error(`Import chưa hoàn tất: ${error.message}. Đã ghi ${ok}/${rows.length} dòng vào staff; cần đối chiếu staff và hồ sơ trước khi thử lại.`);
     } finally {
       setImporting(false);
     }

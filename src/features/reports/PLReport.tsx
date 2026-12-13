@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 
 type ProfitLossReport = {
   net_profit: number;
@@ -25,7 +26,7 @@ export default function PLReport() {
     });
     
     if (error) {
-      alert("Lỗi: " + error.message);
+      toast.error("Lỗi: " + error.message);
     } else {
       setData(result);
     }
