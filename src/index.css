@@ -55,3 +55,10 @@
   .badge-danger { @apply bg-status-danger-bg text-status-danger; }
   .badge-info { @apply bg-status-info-bg text-status-info; }
 }
+
+/* Vùng bấm 44px cho nút đóng thông báo (sonner) mà không đổi hình dạng nút */
+[data-sonner-toast] [data-close-button]::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}

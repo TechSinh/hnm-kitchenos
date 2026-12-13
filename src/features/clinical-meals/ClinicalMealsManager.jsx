@@ -3010,6 +3010,7 @@ export default function ClinicalMealsManager() {
                         <th className="px-3 py-3 w-10 text-center">
                           <input
                             type="checkbox"
+                            aria-label="Chọn tất cả suất ăn"
                             className="w-4 h-4 cursor-pointer accent-blue-600"
                             checked={allSelectableChecked}
                             onChange={handleSelectAll}
@@ -3056,6 +3057,7 @@ export default function ClinicalMealsManager() {
                               <td className="px-3 py-3 text-center">
                                 <input
                                   type="checkbox"
+                                  aria-label="Chọn suất ăn này"
                                   disabled={isDelivered}
                                   className="w-4 h-4 cursor-pointer accent-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
                                   checked={selectedIds.includes(meal.id)}

@@ -198,7 +198,7 @@ export default function KPIEvaluation() {
               type="button"
               onClick={() => setSyncMonth(form.period_month_year)}
               disabled={syncing}
-              className="mt-2 text-xs font-bold text-blue-600 hover:text-blue-800 underline disabled:opacity-50"
+              className="mt-2 max-md:min-h-11 text-xs font-bold text-blue-600 hover:text-blue-800 underline disabled:opacity-50"
             >
               Lấy đúng kỳ đang chọn ở phiếu bên trên ({form.period_month_year})
             </button>

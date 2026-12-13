@@ -742,7 +742,7 @@ export default function MenuManager() {
               </button>
             </div>
           </div>
-          <div className="flex-1 grid grid-cols-7 divide-x divide-slate-200 overflow-y-auto">
+          <div className="flex-1 grid grid-cols-7 max-md:grid-cols-[repeat(7,minmax(120px,1fr))] divide-x divide-slate-200 overflow-auto">
             {weekDays.map((dateObj, idx) => {
               const dateStr = dateObj.toISOString().split('T')[0];
               const isToday = new Date().toISOString().split('T')[0] === dateStr;

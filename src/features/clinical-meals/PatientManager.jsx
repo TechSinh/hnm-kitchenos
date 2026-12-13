@@ -544,7 +544,7 @@ export default function PatientManager() {
             href={`https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/edit`}
             target="_blank"
             rel="noreferrer"
-            className="mt-1 inline-block text-sm font-bold text-blue-600 hover:underline break-all"
+            className="mt-1 inline-flex items-center max-md:min-h-11 text-sm font-bold text-blue-600 hover:underline break-all"
           >
             Mở sheet nguồn
           </a>
