@@ -177,7 +177,7 @@ export default function SyncExternalData() {
 
       const payload = Array.from(updateMap.values());
 
-      const { error } = await supabase.from('staff').upsert(payload, { onConflict: 'staff_code' });
+      const { error } = await supabase.rpc('fn_upsert_staff', { p_rows: payload });
       if (error) throw error;
 
       setResult({ success: true, msg: `Đã đồng bộ thành công ${payload.length} nhân sự!` });

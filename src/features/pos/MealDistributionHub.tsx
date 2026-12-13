@@ -124,7 +124,7 @@ export default function MealDistributionHub() {
       let empData = null;
       const { data: profileData } = await supabase
         .from('hnm_staff_profiles')
-        .select('*')
+        .select('id, employee_code, full_name, department, job_title, status')
         .eq('status', 'Active')
         .ilike('employee_code', code)
         .single();
@@ -134,7 +134,7 @@ export default function MealDistributionHub() {
       if (!empData) {
         const { data: staffData } = await supabase
           .from('staff')
-          .select('*')
+          .select('id, staff_code, full_name, position, status')
           .ilike('staff_code', code)
           .maybeSingle();
 

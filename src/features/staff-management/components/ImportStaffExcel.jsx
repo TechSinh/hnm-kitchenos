@@ -162,7 +162,7 @@ export default function ImportStaffExcel() {
         return cleanRow;
       });
       
-      const { error } = await supabase.from('staff').upsert(chunk, { onConflict: 'staff_code' });
+      const { error } = await supabase.rpc('fn_upsert_staff', { p_rows: chunk });
       
       if (error) throw error;
       ok += chunk.length;

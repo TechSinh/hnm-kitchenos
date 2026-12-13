@@ -18,13 +18,7 @@ const isActive = (status: unknown) => {
   return ['', 'ACTIVE', 'ĐANG LÀM VIỆC', 'ĐANG HOẠT ĐỘNG'].includes(value);
 };
 
-export async function syncStaffToProfiles(staffRows?: StaffRow[]) {
-  let sourceRows = staffRows;
-  if (!sourceRows) {
-    const { data, error } = await supabase.from('staff').select('*');
-    if (error) throw error;
-    sourceRows = data || [];
-  }
+export async function syncStaffToProfiles(sourceRows: StaffRow[]) {
 
   // Chuẩn bị dữ liệu mảng JSON để gửi xuống RPC
   const payloads = sourceRows.map((staff) => ({
@@ -44,53 +38,4 @@ export async function syncStaffToProfiles(staffRows?: StaffRow[]) {
   });
 
   if (error) throw error;
-}
-
-export async function loadCanonicalStaff() {
-  // Giữ nguyên phần này
-  const { data: staffRows, error } = await supabase.from('staff').select('*');
-  if (error) throw error;
-
-  const activeStaff = (staffRows || []).filter((staff) => isActive(staff.status));
-
-  const { data: profiles, error: profileError } = await supabase
-    .from('hnm_staff_profiles')
-    .select('id, full_name, employee_code, department, job_title, base_salary, status');
-
-  if (profileError) {
-    console.error('Không thể tải hnm_staff_profiles:', profileError);
-    return activeStaff.map((staff) => ({
-      id: staff.id,
-      full_name: staff.full_name,
-      employee_code: staff.staff_code,
-      department: staff.position || '',
-      job_title: staff.position || '',
-      base_salary: Number(staff.base_salary ?? staff.net_income ?? 0),
-      status: 'Active'
-    }));
-  }
-
-  const profilesByCode = new Map(
-    (profiles || []).map((profile) => [normalizeCode(profile.employee_code), profile])
-  );
-
-  return activeStaff.map((staff) => {
-    const profile = profilesByCode.get(normalizeCode(staff.staff_code));
-    return profile ? {
-      ...profile,
-      full_name: staff.full_name,
-      employee_code: staff.staff_code,
-      department: staff.position || profile.department,
-      job_title: staff.position || profile.job_title,
-      base_salary: Number(staff.base_salary ?? staff.net_income ?? profile.base_salary ?? 0)
-    } : {
-      id: staff.id,
-      full_name: staff.full_name,
-      employee_code: staff.staff_code,
-      department: staff.position || '',
-      job_title: staff.position || '',
-      base_salary: Number(staff.base_salary ?? staff.net_income ?? 0),
-      status: 'Active'
-    };
-  });
 }

@@ -1718,6 +1718,12 @@ create table if not exists public.staff (
   staff_code text,
   full_name text,
   position text,
+  department text,
+  job_title text,
+  role text,
+  position_code text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
   status text,
   base_salary numeric default 0,
   net_income numeric default 0,
@@ -1732,5 +1738,11 @@ create table if not exists public.hnm_staff_profiles (
   department text,
   job_title text,
   base_salary numeric,
-  status text
+  status text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  role text,
+  user_id uuid,
+  skill_qualification_level integer,
+  health_cert_expiry date
 );
