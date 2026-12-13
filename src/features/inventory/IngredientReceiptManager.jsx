@@ -313,7 +313,7 @@ function IngredientReceiptPanel({ userId }) {
               placeholder="Tìm theo tên hoặc mã nguyên liệu"
               className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3"
             />
-            <select
+            <select aria-label="Chọn giá trị lọc"
               required
               value={form.ingredientId}
               onChange={(event) => setForm({ ...form, ingredientId: event.target.value })}
@@ -352,7 +352,7 @@ function IngredientReceiptPanel({ userId }) {
           </label>
           <label className="text-sm font-bold text-slate-700">
             Hạn sử dụng
-            <input
+            <input aria-label="Chọn ngày"
               required
               type="date"
               value={form.expiryDate}

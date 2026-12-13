@@ -263,7 +263,7 @@ export default function ProductManager() {
 
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-3">
-            <input 
+            <input aria-label="Chọn tệp" 
               type="file" 
               ref={fileInputRef} 
               onChange={handleFileUpload} 

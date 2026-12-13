@@ -720,6 +720,7 @@ export default function MenuManager() {
                   d.setDate(d.getDate() - 7);
                   setCurrentWeekStart(d);
                 }}
+                aria-label="Tuần trước"
                 className="max-md:min-h-11 max-md:min-w-11 p-2 border rounded hover:bg-slate-200"
               >
                 <ChevronLeft size={18} />
@@ -734,6 +735,7 @@ export default function MenuManager() {
                   d.setDate(d.getDate() + 7);
                   setCurrentWeekStart(d);
                 }}
+                aria-label="Tuần sau"
                 className="max-md:min-h-11 max-md:min-w-11 p-2 border rounded hover:bg-slate-200"
               >
                 <ChevronRight size={18} />
@@ -820,7 +822,7 @@ export default function MenuManager() {
                 />
                 Bảng Dự trù {activeModule === 'THERAPEUTIC' ? 'Bệnh lý' : 'Căng tin'}
               </h2>
-              <input
+              <input aria-label="Chọn ngày"
                 type="date"
                 value={matrixDate}
                 onChange={(e) => setMatrixDate(e.target.value)}

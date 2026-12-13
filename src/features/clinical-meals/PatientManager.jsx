@@ -481,7 +481,7 @@ export default function PatientManager() {
           >
             <Download size={18} /> Xuất Excel
           </button>
-          <input
+          <input aria-label="Chọn tệp"
             ref={fileInputRef}
             type="file"
             accept=".csv,.xlsx,.xls"
@@ -589,7 +589,7 @@ export default function PatientManager() {
           
           <div className="flex items-center gap-2">
             <Filter size={18} className="text-slate-500" />
-            <select 
+            <select aria-label="Chọn giá trị lọc" 
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"

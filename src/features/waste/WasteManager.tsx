@@ -263,8 +263,8 @@ export default function WasteManager() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input type="text" placeholder="Tìm nguyên liệu, ghi chú..." className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
           </div>
-          <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
-          <select value={streamFilter} onChange={(e) => setStreamFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm font-semibold">
+          <input aria-label="Chọn ngày" type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
+          <select aria-label="Chọn giá trị lọc" value={streamFilter} onChange={(e) => setStreamFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm font-semibold">
             <option value="ALL">Tất cả luồng</option>
             <option value="GENERAL">Kinh doanh thường</option>
             <option value="THERAPEUTIC">Suất ăn bệnh lý</option>

@@ -198,7 +198,7 @@ export default function TrainingAndSkills() {
                         const currentLevel = matrixData[emp.id]?.[skill.id] || '0';
                         return (
                           <td key={skill.id} className="px-2 py-3 text-center border-r">
-                            <select 
+                            <select aria-label="Chọn giá trị lọc" 
                               value={currentLevel}
                               onChange={(e) => handleLevelChange(emp.id, skill.id, e.target.value)}
                               className={`w-full max-w-[100px] mx-auto py-1.5 px-2 rounded-lg text-xs outline-none cursor-pointer border border-transparent focus:border-indigo-300 transition ${getLevelColor(currentLevel)}`}

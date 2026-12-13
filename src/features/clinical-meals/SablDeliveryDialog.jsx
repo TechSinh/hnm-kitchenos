@@ -243,7 +243,7 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
                   </label>
                   <label className="text-sm">
                     Xe luồng sạch
-                    <select
+                    <select aria-label="Chọn giá trị lọc"
                       className={inputClass}
                       value={form.vehicleCode}
                       onChange={(e) => setForm({ ...form, vehicleCode: e.target.value })}

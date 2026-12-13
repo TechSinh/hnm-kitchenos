@@ -196,7 +196,7 @@ export default function ImportStaffExcel() {
         onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFile(e.dataTransfer.files[0]); }}
         className={`border-2 border-dashed rounded-xl p-10 text-center transition ${dragOver ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-slate-50'}`}
       >
-        <input type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => handleFile(e.target.files[0])} />
+        <input aria-label="Chọn tệp" type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => handleFile(e.target.files[0])} />
         <p className="mb-3 text-slate-600">{file ? `📄 ${file.name}` : 'Kéo thả file Bảng Lương vào đây'}</p>
         <button onClick={() => inputRef.current.click()} className="max-md:min-h-11 px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Chọn file từ máy</button>
       </div>

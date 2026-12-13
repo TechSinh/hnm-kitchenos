@@ -205,7 +205,7 @@ export default function AuditLogManager() {
         <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
           <Filter size={18} className="text-slate-400" />
           
-          <select 
+          <select aria-label="Chọn giá trị lọc" 
             value={filterAction} 
             onChange={e => setFilterAction(e.target.value)}
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100 font-semibold text-slate-700 min-w-[150px]"
@@ -216,7 +216,7 @@ export default function AuditLogManager() {
             <option value="DELETE">Xóa (DELETE)</option>
           </select>
 
-          <select 
+          <select aria-label="Chọn giá trị lọc" 
             value={filterTable} 
             onChange={e => setFilterTable(e.target.value)}
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100 font-semibold text-slate-700 min-w-[150px]"

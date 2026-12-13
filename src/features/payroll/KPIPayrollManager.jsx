@@ -76,7 +76,7 @@ export default function KPIPayrollManager() {
             
             <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
               <Calendar size={18} className="text-slate-400 ml-2" />
-              <input 
+              <input aria-label="Chọn tháng" 
                 type="month" 
                 value={month} 
                 onChange={(e) => setMonth(e.target.value)}

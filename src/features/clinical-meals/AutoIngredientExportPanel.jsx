@@ -559,7 +559,7 @@ export default function AutoIngredientExportPanel({
                   <span className="font-semibold text-slate-600">
                     Ngày nguyên liệu xuất
                   </span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={config.targetDayOffset}
                     onChange={(e) =>
                       setConfig((prev) => ({

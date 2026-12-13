@@ -139,7 +139,7 @@ export default function DebtReconciliation() {
           <div className="bg-white p-6 rounded-xl shadow-sm border mb-6">
             <h2 className="font-bold mb-4">Ghi nhận Thanh toán mới</h2>
             <div className="flex flex-wrap gap-4">
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={form.supplier_name}
                 onChange={(e) => setForm({ ...form, supplier_name: e.target.value })}
                 className="flex-1 min-w-[220px] p-2 border rounded-lg"

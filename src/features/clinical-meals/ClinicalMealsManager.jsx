@@ -2225,7 +2225,7 @@ export default function ClinicalMealsManager() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <input
+            <input aria-label="Chọn tệp"
               type="file"
               accept=".xlsx, .xls, .csv, .zip"
               className="hidden"
@@ -2656,7 +2656,7 @@ export default function ClinicalMealsManager() {
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-4">
           <div className="flex flex-col gap-1.5 md:w-96">
-            <select
+            <select aria-label="Chọn giá trị lọc"
               value={filterDept}
               onChange={(e) => setFilterDept(e.target.value)}
               className={`px-3 py-2 border rounded-xl text-sm outline-none w-full font-semibold transition ${
@@ -2688,7 +2688,7 @@ export default function ClinicalMealsManager() {
               </div>
             )}
           </div>
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             lang="vi"
             value={filterDate}
@@ -3486,7 +3486,7 @@ export default function ClinicalMealsManager() {
                       </div>
                       <label className="cursor-pointer px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">
                         Chọn file .pdf
-                        <input
+                        <input aria-label="Chọn tệp"
                           type="file"
                           multiple
                           accept=".pdf"
@@ -3802,7 +3802,7 @@ export default function ClinicalMealsManager() {
                                 value={extraPatientDietCode}
                                 onChange={(e) => setExtraPatientDietCode(e.target.value)}
                               />
-                              <select
+                              <select aria-label="Chọn giá trị lọc"
                                 className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
                                 value={extraPatientSession}
                                 onChange={(e) => setExtraPatientSession(e.target.value)}

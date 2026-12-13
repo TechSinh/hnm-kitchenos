@@ -757,7 +757,7 @@ function ProductionCommandCenterPanel({ userId }) {
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase text-slate-500">Ngày kế hoạch:</span>
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
@@ -951,7 +951,7 @@ function ProductionCommandCenterPanel({ userId }) {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
             <Calendar size={16} className="text-slate-400" />
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(event) => setSelectedDate(event.target.value)}

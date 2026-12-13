@@ -275,7 +275,7 @@ export default function MealPortionAdjustment() {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 shadow-inner">
               <Calendar size={16} className="text-sky-600" />
-              <input
+              <input aria-label="Chọn ngày"
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
@@ -402,7 +402,7 @@ export default function MealPortionAdjustment() {
 
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
               <Filter className="w-3.5 h-3.5 text-slate-500" />
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={filterDept}
                 onChange={(e) => setFilterDept(e.target.value)}
                 className="bg-transparent text-xs font-bold text-slate-700 outline-none"

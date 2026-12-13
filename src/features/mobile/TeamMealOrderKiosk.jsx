@@ -318,7 +318,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
           <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
             <Calendar className="w-4 h-4 text-blue-600" /> Ngày ăn:
           </label>
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}

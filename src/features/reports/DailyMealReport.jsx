@@ -268,7 +268,7 @@ export default function DailyMealReport() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
               <Calendar className="w-4 h-4 text-slate-500" />
-              <input 
+              <input aria-label="Chọn ngày" 
                 type="date" 
                 lang="vi"
                 value={selectedDate}
@@ -277,7 +277,7 @@ export default function DailyMealReport() {
               />
             </div>
 
-            <input type="file" accept=".xlsx, .xls" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
+            <input aria-label="Chọn tệp" type="file" accept=".xlsx, .xls" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
             <button 
               onClick={() => fileInputRef.current?.click()}
               className="max-md:min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-sm transition"

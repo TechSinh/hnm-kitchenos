@@ -111,7 +111,7 @@ export default function ClinicalMealImportModal({ isOpen, onClose, onSuccess }) 
                 {file ? file.name : 'Kéo thả hoặc bấm vào đây để chọn file Excel báo ăn'}
               </span>
               <span className="text-xs text-slate-400">Hỗ trợ định dạng chuẩn báo ăn các khoa phòng</span>
-              <input type="file" accept=".xlsx,.xls" onChange={handleFileChange} className="hidden" />
+              <input aria-label="Chọn tệp" type="file" accept=".xlsx,.xls" onChange={handleFileChange} className="hidden" />
             </label>
           </div>
 

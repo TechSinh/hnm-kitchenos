@@ -214,7 +214,7 @@ export default function BarcodeScanner({ onScanSuccess, onClose }) {
             </button>
           </div>
 
-          <input
+          <input aria-label="Chọn tệp"
             ref={fileInputRef}
             type="file"
             accept="image/*"

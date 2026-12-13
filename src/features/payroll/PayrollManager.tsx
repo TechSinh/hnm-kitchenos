@@ -189,7 +189,7 @@ export default function PayrollManager() {
           <p className="text-slate-500 mt-1 text-sm">Đồng bộ từ Chấm công & Cấu hình Bậc lương vị trí</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="px-4 py-2 border rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 shadow-sm" />
+          <input aria-label="Chọn tháng" type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="px-4 py-2 border rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 shadow-sm" />
           <button onClick={() => navigate('/attendance')} className="max-md:min-h-11 px-4 py-2 bg-white border rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 shadow-sm"><Clock className="w-4 h-4 text-emerald-600"/> Chấm công</button>
           <button onClick={() => setIsImportModalOpen(true)} className="max-md:min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-sm"><UploadCloud className="w-4 h-4"/> Import</button>
           
@@ -304,7 +304,7 @@ export default function PayrollManager() {
               <div className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center bg-slate-50 hover:bg-slate-100 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
                 {isProcessingFile ? <div className="text-blue-600"><RefreshCw className="w-10 h-10 animate-spin mx-auto mb-3" /><p className="font-semibold">Đang xử lý...</p></div> : <><UploadCloud className="w-12 h-12 text-slate-400 mx-auto mb-3" /><p className="font-bold text-slate-700">Click để chọn file Excel (.xlsx)</p></>}
               </div>
-              <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx" className="hidden" />
+              <input aria-label="Chọn tệp" type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx" className="hidden" />
               <button type="button" onClick={downloadSalaryTemplate} className="max-md:min-h-11 mt-4 w-full rounded-lg border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">Tải mẫu Excel</button>
             </div>
           </div>

@@ -333,7 +333,7 @@ export default function StocktakeManager() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <select aria-label="Chọn giá trị lọc"
             value={warehouse}
             onChange={(e) => setWarehouse(e.target.value)}
             disabled={Boolean(session)}

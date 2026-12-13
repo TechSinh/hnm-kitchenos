@@ -695,7 +695,7 @@ export default function MealSampleMobileStandalone({
           </div>
 
           <div className="flex items-center gap-2">
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
@@ -783,7 +783,7 @@ export default function MealSampleMobileStandalone({
                 <span className="font-bold text-slate-700 flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5 text-amber-600" /> Khung bữa *
                 </span>
-                <select
+                <select aria-label="Chọn giá trị lọc"
                   value={mealSession}
                   onChange={(e) => setMealSession(e.target.value)}
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -799,7 +799,7 @@ export default function MealSampleMobileStandalone({
 
             <label className="block space-y-1 text-xs">
               <span className="font-bold text-slate-700">Loại suất ăn mẫu *</span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={mealTypeLabel}
                 onChange={(e) => setMealTypeLabel(e.target.value)}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -920,7 +920,7 @@ export default function MealSampleMobileStandalone({
                 {evidenceFiles.length > 0 ? `(${evidenceFiles.length} ảnh)` : '(chọn được nhiều ảnh)'}
               </span>
 
-              <input
+              <input aria-label="Chọn tệp"
                 ref={cameraInputRef}
                 type="file"
                 accept="image/*"
@@ -928,7 +928,7 @@ export default function MealSampleMobileStandalone({
                 className="sr-only"
                 onChange={handleFilePicked}
               />
-              <input
+              <input aria-label="Chọn tệp"
                 ref={galleryInputRef}
                 type="file"
                 accept="image/*"

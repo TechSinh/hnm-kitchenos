@@ -116,7 +116,7 @@ export default function OTManager() {
               <div>
                 <label className="text-xs font-bold text-slate-600 uppercase mb-1 block">Ngày OT</label>
                 {/* HARD LOCK UI: min là ngày hôm nay, không cho chọn quá khứ */}
-                <input 
+                <input aria-label="Chọn ngày" 
                   type="date" 
                   min={vietnamDate()} 
                   value={form.ot_date} 

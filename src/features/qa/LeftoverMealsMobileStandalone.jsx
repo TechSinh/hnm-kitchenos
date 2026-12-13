@@ -1115,7 +1115,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <UserCheck className="h-3.5 w-3.5 text-emerald-600" /> Nhân sự phụ trách *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={reportedBy}
                 onChange={(e) => handleReporterSelectChange(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1132,7 +1132,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Layers className="h-3.5 w-3.5 text-indigo-600" /> Nhóm luồng báo cáo *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={streamType}
                 onChange={(e) => handleStreamChange(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-900"
@@ -1151,7 +1151,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Building2 className="h-3.5 w-3.5 text-sky-600" /> Khu vực / Tầng *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={floorCode}
                 onChange={(e) => handleFloorChange(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1168,7 +1168,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5 text-amber-600" /> Khung bữa *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={mealSession}
                 onChange={(e) => setMealSession(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1226,7 +1226,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             <span className="font-bold text-slate-700 flex items-center gap-1">
               <ClipboardList className="h-3.5 w-3.5 text-purple-600" /> Phân loại dư thừa *
             </span>
-            <select
+            <select aria-label="Chọn giá trị lọc"
               value={leftoverCategory}
               onChange={(e) => {
                 const nextCat = e.target.value;
@@ -1263,7 +1263,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 <span className="font-bold text-sky-950 flex items-center gap-1">
                   <Sparkles className="h-3.5 w-3.5 text-sky-700" /> Phân định nguyên nhân bệnh lý
                 </span>
-                <select
+                <select aria-label="Chọn giá trị lọc"
                   value={therapeuticOrigin}
                   onChange={(e) => setTherapeuticOrigin(e.target.value)}
                   className="min-h-[40px] w-full rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900"
@@ -1303,7 +1303,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Send className="h-3.5 w-3.5 text-sky-600" /> Nơi nhận báo cáo
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={recipientCode}
                 onChange={(e) => setRecipientCode(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1323,7 +1323,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               {evidenceFiles.length > 0 ? `(${evidenceFiles.length} ảnh)` : '(chọn được nhiều ảnh)'}
             </span>
 
-            <input
+            <input aria-label="Chọn tệp"
               ref={cameraInputRef}
               type="file"
               accept="image/*"
@@ -1331,7 +1331,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               className="sr-only"
               onChange={handleFilePicked}
             />
-            <input
+            <input aria-label="Chọn tệp"
               ref={galleryInputRef}
               type="file"
               accept="image/*"

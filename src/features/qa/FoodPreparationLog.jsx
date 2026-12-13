@@ -47,7 +47,7 @@ export default function FoodPreparationLog() {
 
   const select = (name, title, options) => (
     <label className="block text-sm font-medium">{title}
-      <select className={input} value={form[name]} onChange={event => set(name, event.target.value)}>
+      <select aria-label="Chọn giá trị lọc" className={input} value={form[name]} onChange={event => set(name, event.target.value)}>
         {Object.entries(options).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select>
     </label>

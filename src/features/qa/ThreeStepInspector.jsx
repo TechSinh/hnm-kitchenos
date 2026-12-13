@@ -275,7 +275,7 @@ export default function ThreeStepInspector() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input type="text" placeholder="Tìm tên món, mã hộp, người ký..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" />
           </div>
-          <select value={filterStep} onChange={(e) => setFilterStep(e.target.value)} className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 outline-none">
+          <select aria-label="Chọn giá trị lọc" value={filterStep} onChange={(e) => setFilterStep(e.target.value)} className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 outline-none">
             <option value="ALL">Tất cả các bước</option>
             <option value="1">Bước 1: Trước chế biến</option>
             <option value="2">Bước 2: Trong chế biến</option>
@@ -406,7 +406,7 @@ export default function ThreeStepInspector() {
                   <h4 className="font-bold text-slate-700 text-sm mb-2">Kiểm tra trong chế biến</h4>
                   <div className="grid grid-cols-2 gap-4">
                     <label className="text-sm font-semibold">Nhóm món
-                      <select className="w-full rounded-xl border p-2 mt-1" value={formData.foodType} onChange={e => setFormData({ ...formData, foodType: e.target.value })}>
+                      <select aria-label="Chọn giá trị lọc" className="w-full rounded-xl border p-2 mt-1" value={formData.foodType} onChange={e => setFormData({ ...formData, foodType: e.target.value })}>
                         <option value="MEAT_FISH">Thịt / cá</option><option value="SOUP">Canh / súp</option>
                       </select>
                     </label>
@@ -439,7 +439,7 @@ export default function ThreeStepInspector() {
                   <label className="cursor-pointer flex flex-col items-center justify-center text-slate-500 hover:text-emerald-600 transition">
                     <UploadCloud size={32} className="mb-2" />
                     <span className="text-xs font-semibold">Bấm để tải ảnh lên</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                    <input aria-label="Chọn tệp" type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
                   </label>
                 )}
               </div>

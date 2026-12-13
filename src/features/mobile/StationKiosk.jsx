@@ -975,7 +975,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-white outline-none focus:border-cyan-600"
               />
             </div>
-            <select
+            <select aria-label="Chọn giá trị lọc"
               value={selectedIngredientId}
               onChange={(e) => {
                 setSelectedIngredientId(e.target.value);
@@ -1093,7 +1093,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               />
             </div>
 
-            <select
+            <select aria-label="Chọn giá trị lọc"
               required
               value={receiveForm.ingredientId}
               onChange={(e) =>
@@ -1132,7 +1132,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
 
             <label className="text-xs font-bold text-slate-700 space-y-1">
               <span>Hạn sử dụng *</span>
-              <input
+              <input aria-label="Chọn ngày"
                 type="date"
                 required
                 value={receiveForm.expiryDate}

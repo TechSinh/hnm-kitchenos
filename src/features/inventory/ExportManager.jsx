@@ -342,7 +342,7 @@ function ExportPanel({ userId }) {
                   return (
                     <div key={idx} className="flex gap-2 items-start bg-white p-3 rounded-lg border border-slate-200 shadow-sm">
                       <div className="flex-1">
-                        <select className="w-full px-3 py-2 border rounded-lg text-sm" value={item.ingredient_id} onChange={e => handleItemChange(idx, 'ingredient_id', e.target.value)}>
+                        <select aria-label="Chọn giá trị lọc" className="w-full px-3 py-2 border rounded-lg text-sm" value={item.ingredient_id} onChange={e => handleItemChange(idx, 'ingredient_id', e.target.value)}>
                           <option value="">-- Chọn NVL --</option>
                           {ingredients.map(ing => (
                             <option key={ing.ingredient_id} value={ing.ingredient_id} disabled={getTotalBatchQty(ing.ingredient_id) <= 0}>

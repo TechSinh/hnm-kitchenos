@@ -219,7 +219,7 @@ export default function RecruitmentManager() {
                         <td className="p-4 text-center">{getStatusBadge(c.status)}</td>
                         <td className="p-4 text-center">{c.cv_url ? <a href={c.cv_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline font-semibold text-xs">Xem CV</a> : <span className="text-slate-400 text-xs">Không có</span>}</td>
                         <td className="p-4 text-center">
-                          <select className="text-xs border border-slate-300 rounded-lg p-1 outline-none" value={c.status} onChange={(e) => updateCandidateStatus(c.id, e.target.value)}>
+                          <select aria-label="Chọn giá trị lọc" className="text-xs border border-slate-300 rounded-lg p-1 outline-none" value={c.status} onChange={(e) => updateCandidateStatus(c.id, e.target.value)}>
                             <option value="PENDING">Chờ duyệt</option><option value="INTERVIEW">Phỏng vấn</option><option value="PASSED">Đạt</option><option value="REJECTED">Từ chối</option>
                           </select>
                         </td>

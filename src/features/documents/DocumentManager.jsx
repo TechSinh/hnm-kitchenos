@@ -652,7 +652,7 @@ export default function DocumentManager() {
               </h3>
               {isAdmin && selectedFolder && (
                 <div>
-                  <input type="file" ref={storageFileRef} onChange={handleUploadStorageFile} className="hidden" />
+                  <input aria-label="Chọn tệp" type="file" ref={storageFileRef} onChange={handleUploadStorageFile} className="hidden" />
                   <button
                     type="button"
                     onClick={() => storageFileRef.current?.click()}
@@ -849,7 +849,7 @@ export default function DocumentManager() {
                   </select>
                 </div>
                 <div className="md:col-span-2 border-2 border-dashed border-slate-300 rounded-xl p-6 text-center cursor-pointer bg-slate-50 hover:bg-slate-100 transition-colors" onClick={() => docFileRef.current?.click()}>
-                  <input type="file" ref={docFileRef} onChange={(e) => setSelectedDocFile(e.target.files?.[0] || null)} className="hidden" />
+                  <input aria-label="Chọn tệp" type="file" ref={docFileRef} onChange={(e) => setSelectedDocFile(e.target.files?.[0] || null)} className="hidden" />
                   {selectedDocFile ? (
                     <p className="text-blue-600 font-bold">{selectedDocFile.name}</p>
                   ) : docForm.file_url ? (

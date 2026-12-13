@@ -108,7 +108,7 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
         <div className="flex items-center gap-1.5 text-xs">
           <Calendar className="w-3.5 h-3.5 text-blue-300 shrink-0" />
           <span className="font-bold text-blue-100">Biên bản ngày:</span>
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             value={exportDate}
             onChange={(e) => setExportDate(e.target.value)}

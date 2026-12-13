@@ -231,7 +231,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
           <div>
             <p className="font-bold">Không tải được BOM hoặc danh mục</p>
             <p className="text-sm">{loadError}. Kiểm tra migration và quyền truy cập.</p>
-            <button type="button" className="mt-2 text-sm font-semibold underline hover:text-red-900" onClick={() => { setLoading(true); void load(); }}>Thử tải lại</button>
+            <button type="button" className="mt-2 inline-flex items-center max-md:min-h-11 text-sm font-semibold underline hover:text-red-900" onClick={() => { setLoading(true); void load(); }}>Thử tải lại</button>
           </div>
         </div>
       )}

@@ -495,14 +495,14 @@ export default function PurchaseOrderManager() {
               <form onSubmit={handleSaveContract} className="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 border border-sky-200 bg-sky-50 rounded-lg">
                 <label className="text-xs font-semibold text-slate-700">
                   Nhà cung cấp
-                  <select required value={contractForm.supplier_id} onChange={e => updateContractForm('supplier_id', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm">
+                  <select aria-label="Chọn giá trị lọc" required value={contractForm.supplier_id} onChange={e => updateContractForm('supplier_id', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm">
                     <option value="">-- Chọn nhà cung cấp --</option>
                     {suppliers.map(supplier => <option key={supplier.supplier_id} value={supplier.supplier_id}>{supplier.supplier_name}</option>)}
                   </select>
                 </label>
                 <label className="text-xs font-semibold text-slate-700">
                   Nguyên liệu
-                  <select required value={contractForm.ingredient_id} onChange={e => updateContractForm('ingredient_id', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm">
+                  <select aria-label="Chọn giá trị lọc" required value={contractForm.ingredient_id} onChange={e => updateContractForm('ingredient_id', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm">
                     <option value="">-- Chọn nguyên liệu --</option>
                     {ingredients.map(ingredient => <option key={ingredient.ingredient_id} value={ingredient.ingredient_id}>{ingredient.item_name}</option>)}
                   </select>
@@ -513,11 +513,11 @@ export default function PurchaseOrderManager() {
                 </label>
                 <label className="text-xs font-semibold text-slate-700">
                   Hiệu lực từ
-                  <input required type="date" value={contractForm.effective_from} onChange={e => updateContractForm('effective_from', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" />
+                  <input aria-label="Chọn ngày" required type="date" value={contractForm.effective_from} onChange={e => updateContractForm('effective_from', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" />
                 </label>
                 <label className="text-xs font-semibold text-slate-700">
                   Hiệu lực đến
-                  <input type="date" min={contractForm.effective_from} value={contractForm.effective_to} onChange={e => updateContractForm('effective_to', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" />
+                  <input aria-label="Chọn ngày" type="date" min={contractForm.effective_from} value={contractForm.effective_to} onChange={e => updateContractForm('effective_to', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" />
                 </label>
                 <div className="flex items-end">
                   <button type="submit" disabled={contractSaving || contractsLoading || Boolean(contractError)} className="max-md:min-h-11 w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-60 flex justify-center items-center gap-2">
@@ -647,7 +647,7 @@ export default function PurchaseOrderManager() {
                   {form.items.map((item, idx) => (
                     <div key={idx} className="flex flex-wrap gap-2 items-start bg-slate-50 p-3 rounded-lg border border-slate-200">
                       <div className="flex-1">
-                        <select className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value={item.ingredient_id} onChange={e => handleItemChange(idx, 'ingredient_id', e.target.value)}>
+                        <select aria-label="Chọn giá trị lọc" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value={item.ingredient_id} onChange={e => handleItemChange(idx, 'ingredient_id', e.target.value)}>
                           <option value="">-- Chọn mặt hàng --</option>
                           {ingredients.map(ing => <option key={ing.ingredient_id} value={ing.ingredient_id}>{ing.item_name}</option>)}
                         </select>

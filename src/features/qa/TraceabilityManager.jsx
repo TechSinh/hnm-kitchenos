@@ -469,7 +469,7 @@ export default function TraceabilityManager() {
                   ) : (
                     <div className="space-y-3">
                       <div className="flex flex-col sm:flex-row gap-2.5">
-                        <select
+                        <select aria-label="Chọn giá trị lọc"
                           value={patientFilterDept}
                           onChange={(e) => setPatientFilterDept(e.target.value)}
                           className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 sm:w-60"

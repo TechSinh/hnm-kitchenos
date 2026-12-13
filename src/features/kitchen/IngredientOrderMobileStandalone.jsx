@@ -1542,7 +1542,7 @@ export default function IngredientOrderMobileStandalone({
           </div>
 
           <div className="flex items-center gap-2">
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={usageDate}
               onChange={(e) => setUsageDate(e.target.value)}
@@ -1671,7 +1671,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Building2 className="h-3.5 w-3.5 text-teal-600" /> Tổ / Bộ phận đặt hàng *
                   </span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={deptCode}
                     onChange={(e) => handleDeptChange(e.target.value)}
                     className="min-h-[44px] w-full rounded-xl border-2 border-teal-300 bg-teal-50/30 px-3 py-2 text-xs sm:text-sm font-black text-slate-900"
@@ -1707,7 +1707,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Calendar className="h-3.5 w-3.5 text-sky-600" /> Ngày dùng *
                   </span>
-                  <input
+                  <input aria-label="Chọn ngày"
                     type="date"
                     required
                     value={usageDate}
@@ -1733,7 +1733,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Layers className="h-3.5 w-3.5 text-indigo-600" /> Ca phục vụ
                   </span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={mealSession}
                     onChange={(e) => setMealSession(e.target.value)}
                     className="min-h-[42px] w-full rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-900 bg-white"
@@ -2075,7 +2075,7 @@ export default function IngredientOrderMobileStandalone({
                         placeholder="Số lượng"
                         className="col-span-4 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 font-black text-right"
                       />
-                      <select
+                      <select aria-label="Chọn giá trị lọc"
                         value={cItem.unit}
                         onChange={(e) => handleUpdateCustomRow(cIdx, 'unit', e.target.value)}
                         className="col-span-3 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 font-bold"
@@ -2138,7 +2138,7 @@ export default function IngredientOrderMobileStandalone({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={deptCode}
                     onChange={(e) => handleDeptChange(e.target.value)}
                     className="min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-black text-slate-900"

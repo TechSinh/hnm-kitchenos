@@ -89,7 +89,7 @@ export default function SupermarketWarehouse() {
                 <label className="block text-sm font-bold text-emerald-800 mb-2 flex items-center gap-2">
                   <Truck className="w-4 h-4" /> Nhà cung cấp <span className="text-red-500">*</span>
                 </label>
-                <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="w-full px-4 py-3 border border-emerald-300 rounded-lg outline-none bg-white font-medium">
+                <select aria-label="Chọn giá trị lọc" required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="w-full px-4 py-3 border border-emerald-300 rounded-lg outline-none bg-white font-medium">
                   <option value="">-- Chọn nhà cung cấp --</option>
                   {suppliers.map(s => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
                 </select>

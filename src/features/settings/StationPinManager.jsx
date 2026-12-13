@@ -429,7 +429,7 @@ export default function StationPinManager() {
             placeholder="Tên trạm chuẩn công ty"
             className="px-3 py-2 border rounded-xl text-sm bg-white"
           />
-          <select
+          <select aria-label="Chọn giá trị lọc"
             value={newModule}
             onChange={(e) => setNewModule(e.target.value)}
             className="px-3 py-2 border rounded-xl text-sm bg-white"

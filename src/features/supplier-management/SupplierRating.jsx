@@ -179,7 +179,7 @@ export default function SupplierRating() {
 
       <label className="block rounded border bg-white p-3 text-sm">
         Nha cung cap
-        <select
+        <select aria-label="Chọn giá trị lọc"
           disabled={busy}
           className={inputStyle}
           value={supplier}

@@ -116,9 +116,9 @@ export default function InventoryReport() {
         {/* Bộ lọc */}
         <div className="p-4 border-b bg-slate-50 flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="flex items-center gap-2">
-            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
+            <input aria-label="Chọn ngày" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
             <span className="text-slate-500">đến</span>
-            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
+            <input aria-label="Chọn ngày" type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
           </div>
           <div className="relative w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />

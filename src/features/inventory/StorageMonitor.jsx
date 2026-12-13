@@ -89,7 +89,7 @@ export default function StorageMonitor() {
   };
   
   const input = (field, label, type = 'text') => <label className="block text-sm">{label}<input className="mt-1 w-full rounded border p-2" type={type} step={type === 'number' ? 'any' : undefined} value={form[field]} onChange={event => update(field, event.target.value)} /></label>;
-  const select = (field, label, options) => <label className="block text-sm">{label}<select className="mt-1 w-full rounded border p-2" value={form[field]} onChange={event => update(field, event.target.value)}>{options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>;
+  const select = (field, label, options) => <label className="block text-sm">{label}<select aria-label="Chọn giá trị lọc" className="mt-1 w-full rounded border p-2" value={form[field]} onChange={event => update(field, event.target.value)}>{options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>;
   const present = checks.filter(check => check.location === form.location.trim() && check.check_date === form.date);
   
   return <div className="mx-auto max-w-4xl space-y-4 pb-10">
@@ -116,7 +116,7 @@ export default function StorageMonitor() {
       {incidentError && <p role="alert" className="text-red-700">Không tải được sự cố: {incidentError}</p>}
       {incidents.map(item => <article key={item.id} className="border-t py-2 text-sm"><strong>{item.report_code} · {item.location} · {item.late ? 'QUÁ 30 PHÚT' : 'Trong 30 phút'}</strong><p>{item.description}</p><p>Phát hiện: {new Date(item.detected_at).toLocaleString('vi-VN')} · Ghi báo cáo: {new Date(item.reported_at).toLocaleString('vi-VN')}</p>
         <p>Phân công gần nhất: {assignments.find(entry => entry.incident_id === item.id)?.staff_code || 'Chưa phân công'}</p>
-        <label>Nhân sự xử lý<select disabled={saving} className="ml-2 rounded border p-1" value={assignChoice[item.id] || ''} onChange={event => { setAssignChoice(current => ({ ...current, [item.id]: event.target.value })); setAssignmentKey(crypto.randomUUID()); }}><option value="">Chọn nhân sự</option>{staff.map(person => <option value={person.staff_code} key={person.staff_code}>{person.staff_code} — {person.full_name}</option>)}</select></label>
+        <label>Nhân sự xử lý<select aria-label="Chọn giá trị lọc" disabled={saving} className="ml-2 rounded border p-1" value={assignChoice[item.id] || ''} onChange={event => { setAssignChoice(current => ({ ...current, [item.id]: event.target.value })); setAssignmentKey(crypto.randomUUID()); }}><option value="">Chọn nhân sự</option>{staff.map(person => <option value={person.staff_code} key={person.staff_code}>{person.staff_code} — {person.full_name}</option>)}</select></label>
         <button type="button" disabled={saving} onClick={() => assign(item.id)} className="max-md:min-h-11 ml-2 rounded bg-blue-700 px-3 py-1 text-white">Phân công</button>
       </article>)}
     </section>

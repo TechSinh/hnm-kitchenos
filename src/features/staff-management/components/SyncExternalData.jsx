@@ -196,7 +196,7 @@ export default function SyncExternalData() {
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate('/staff')} className="max-md:min-h-11 max-md:min-w-11 p-2 hover:bg-slate-100 rounded-full transition">
+        <button onClick={() => navigate('/staff')} aria-label="Quay lại danh sách nhân viên" className="max-md:min-h-11 max-md:min-w-11 p-2 hover:bg-slate-100 rounded-full transition">
           <ArrowLeft size={20} />
         </button>
         <div>
@@ -228,7 +228,7 @@ export default function SyncExternalData() {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); setFile(e.dataTransfer.files[0]); }}
             >
-              <input type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => setFile(e.target.files[0])} />
+              <input aria-label="Chọn tệp" type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => setFile(e.target.files[0])} />
               <Upload size={32} className="mx-auto text-slate-400 mb-3" />
               <p className="text-slate-600 mb-2">{file ? `📄 ${file.name}` : 'Kéo thả file CSV/Excel vào đây'}</p>
               <button onClick={() => inputRef.current.click()} className="max-md:min-h-11 px-4 py-2 bg-slate-200 rounded-lg text-sm font-medium hover:bg-slate-300">Chọn file</button>

@@ -450,14 +450,14 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
       <div className="bg-white rounded-2xl border border-slate-200 p-3.5 md:p-4 shadow-sm flex flex-wrap items-center gap-2.5 md:gap-3">
         <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold w-full sm:w-auto justify-between sm:justify-start">
           <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             className="bg-transparent outline-none"
           />
           <span className="text-slate-400">→</span>
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
@@ -465,7 +465,7 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
           />
         </div>
 
-        <select
+        <select aria-label="Chọn giá trị lọc"
           value={streamFilter}
           onChange={(e) => setStreamFilter(e.target.value)}
           className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white flex-1 sm:flex-none"
@@ -476,7 +476,7 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
           <option value="TYPE_3_THERAPEUTIC">Loại 3: Bệnh lý</option>
         </select>
 
-        <select
+        <select aria-label="Chọn giá trị lọc"
           value={sessionFilter}
           onChange={(e) => setSessionFilter(e.target.value)}
           className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white flex-1 sm:flex-none"
@@ -488,7 +488,7 @@ function LeftoverMealsTrackerContent({ kioskSession, userRole, canDelete, canApp
           <option value="SNACK_SUB">Phụ</option>
         </select>
 
-        <select
+        <select aria-label="Chọn giá trị lọc"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white w-full sm:w-auto"

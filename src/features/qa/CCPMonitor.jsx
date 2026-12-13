@@ -243,7 +243,7 @@ export default function CCPMonitor() {
           
           <div className="flex items-center gap-2">
             <Filter size={18} className="text-slate-500" />
-            <select 
+            <select aria-label="Chọn giá trị lọc" 
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -365,7 +365,7 @@ export default function CCPMonitor() {
                   <label className="block text-sm font-semibold text-slate-700 mb-1">
                     Mẻ Bếp B1{formData.checkpoint_name === BATCH_CCP_CHECKPOINT && <span className="text-red-500"> *</span>}
                   </label>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={formData.production_batch_id}
                     onChange={(e) => setFormData({ ...formData, production_batch_id: e.target.value })}
                     disabled={loadingBatches || batchLoadError}

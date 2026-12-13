@@ -8,7 +8,7 @@ import OTManager from './OTManager';
 export default function AttendanceHub({ defaultTab = 'attendance' }) {
   const [tab, setTab] = useState(defaultTab);
   const btn = (active) =>
-    `flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition-colors ${
+    `flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition-colors ${
       active
         ? 'bg-blue-600 text-white border-blue-600'
         : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'

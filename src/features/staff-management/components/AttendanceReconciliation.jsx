@@ -60,7 +60,7 @@ export default function AttendanceReconciliation() {
       <div className="mb-6 flex flex-col md:flex-row justify-between md:items-center gap-4">
         <div><h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><ClipboardList className="text-blue-600 w-7 h-7" /> Đối soát Công & Chốt sổ</h1></div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-white border px-3 py-2 rounded-lg shadow-sm"><Calendar size={18} className="text-slate-500"/><input type="month" value={monthYear} onChange={(e) => setMonthYear(e.target.value)} className="font-bold text-slate-800 outline-none bg-transparent"/></div>
+          <div className="flex items-center gap-2 bg-white border px-3 py-2 rounded-lg shadow-sm"><Calendar size={18} className="text-slate-500"/><input aria-label="Chọn tháng" type="month" value={monthYear} onChange={(e) => setMonthYear(e.target.value)} className="font-bold text-slate-800 outline-none bg-transparent"/></div>
           <button onClick={handleLockData} disabled={isLocked || locking} className={`max-md:min-h-11 px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm ${isLocked ? 'bg-slate-200 text-slate-500' : 'bg-rose-600 text-white hover:bg-rose-700'}`}>{locking ? <Loader2 className="w-5 h-5 animate-spin"/> : isLocked ? <Lock className="w-5 h-5"/> : <Unlock className="w-5 h-5"/>} {isLocked ? 'Đã chốt sổ' : 'Chốt sổ tháng này'}</button>
         </div>
       </div>

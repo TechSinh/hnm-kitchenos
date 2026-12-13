@@ -325,7 +325,7 @@ export default function ThreePartySwapAlertBridge({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <label className="space-y-1">
                   <span className="font-bold text-slate-700">Loại thay đổi *</span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={changeType}
                     onChange={(e) => {
                       const nextType = e.target.value;
@@ -344,7 +344,7 @@ export default function ThreePartySwapAlertBridge({
 
                 <label className="space-y-1">
                   <span className="font-bold text-slate-700">Khoa lâm sàng *</span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={deptName}
                     onChange={(e) => setDeptName(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-bold text-slate-900"
@@ -357,7 +357,7 @@ export default function ThreePartySwapAlertBridge({
 
                 <label className="space-y-1">
                   <span className="font-bold text-slate-700">Khung giờ bữa *</span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={sessionCode}
                     onChange={(e) => setSessionCode(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-bold text-slate-900"
@@ -436,7 +436,7 @@ export default function ThreePartySwapAlertBridge({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-slate-500">Nguồn:</span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={sourceChannel}
                     onChange={(e) => setSourceChannel(e.target.value)}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-800"

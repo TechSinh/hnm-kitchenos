@@ -127,7 +127,7 @@ export default function AutoPOManager() {
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
             <Calendar className="w-4 h-4 text-slate-500" />
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}

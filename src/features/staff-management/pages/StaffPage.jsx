@@ -342,7 +342,7 @@ export default function StaffPage() {
         </div>
 
         <div className="relative">
-          <select
+          <select aria-label="Chọn giá trị lọc"
             value={filterDept}
             onChange={(e) => setFilterDept(e.target.value)}
             className="appearance-none rounded-lg border border-slate-300 py-2 pl-3 pr-9 text-sm bg-white focus:border-blue-500 outline-none"
@@ -360,7 +360,7 @@ export default function StaffPage() {
           />
         </div>
 
-        <select
+        <select aria-label="Chọn giá trị lọc"
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
           className="rounded-lg border border-slate-300 py-2 px-3 text-sm bg-white focus:border-blue-500 outline-none"

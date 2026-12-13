@@ -934,7 +934,7 @@ export default function WarehouseAccountingHub() {
             <Calendar className="h-3 w-3" /> Ngày sử dụng
           </label>
           <div className="flex items-center gap-1.5">
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={usageDate}
               disabled={showAllDates}
@@ -959,7 +959,7 @@ export default function WarehouseAccountingHub() {
           <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500">
             <Building2 className="h-3 w-3" /> Tổ / Bộ phận
           </label>
-          <select
+          <select aria-label="Chọn giá trị lọc"
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"

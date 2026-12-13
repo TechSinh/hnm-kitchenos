@@ -59,7 +59,7 @@ export default function FoodSafetyIncidents() {
     <p className="rounded bg-amber-50 p-3 text-sm">Cảnh báo nội bộ CHEF/QA chỉ được tạo khi ghi sự cố; không thay thế liên lạc trực tiếp. Cảnh báo trễ diễn biến chỉ hiển thị khi mở trang, chưa có dịch vụ nhắc nền.</p>
     {error && <p role="alert" className="text-red-700">Không tải được sự cố: {error}</p>}
     <form onSubmit={save} className="space-y-3 rounded border bg-white p-4">
-      <label className="block">Loại sự cố<select disabled={busy} value={form.type} onChange={event => change('type',event.target.value)} className="block w-full rounded border p-2"><option value="SPOILED_FOOD">Thực phẩm biến chất</option><option value="DAMAGED_PACKAGING">Bao bì rách</option><option value="OTHER">Khác</option></select></label>
+      <label className="block">Loại sự cố<select aria-label="Chọn giá trị lọc" disabled={busy} value={form.type} onChange={event => change('type',event.target.value)} className="block w-full rounded border p-2"><option value="SPOILED_FOOD">Thực phẩm biến chất</option><option value="DAMAGED_PACKAGING">Bao bì rách</option><option value="OTHER">Khác</option></select></label>
       {[['location','Địa điểm','text'],['description','Nội dung','text'],['detectedAt','Thời điểm phát hiện','datetime-local']].map(([field,label,type]) => <label key={field} className="block">{label}<input disabled={busy} className="block w-full rounded border p-2" type={type} value={form[field]} onChange={event => change(field,event.target.value)} /></label>)}
       <button disabled={busy} className="max-md:min-h-11 rounded bg-red-700 px-4 py-2 text-white">Báo sự cố ATTP</button>
     </form>

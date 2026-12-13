@@ -1608,7 +1608,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
           <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-xs border border-slate-700 shrink-0">
             <Calendar className="w-3 h-3 text-sky-400 shrink-0" />
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
