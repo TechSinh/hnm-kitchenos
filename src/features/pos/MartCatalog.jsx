@@ -278,7 +278,7 @@ export default function MartCatalog() {
             <button
               type="button"
               onClick={() => setIsMobileCartOpen(true)}
-              className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 shrink-0"
+              className="md:hidden flex min-h-11 items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 shrink-0"
             >
               <ShoppingCart size={16} />
               <span>{cartItemsCount} món</span>
@@ -338,11 +338,11 @@ export default function MartCatalog() {
                     <h3 className="font-bold text-slate-800 text-xs sm:text-sm line-clamp-2 mb-1 leading-tight">
                       {product.name}
                     </h3>
-                    <p className="text-[10px] sm:text-xs text-slate-400 mb-1.5 font-mono truncate">Mã: {product.sku}</p>
+                    <p className="text-xs sm:text-xs text-slate-400 mb-1.5 font-mono truncate">Mã: {product.sku}</p>
                     <div className="mt-auto flex justify-between items-end gap-1">
                       <div className="min-w-0">
                         <p className="text-blue-600 font-black text-xs sm:text-sm truncate">{formatMoney(product.price)}</p>
-                        <p className="text-[10px] text-slate-400 truncate">
+                        <p className="text-xs text-slate-400 truncate">
                           Tồn: {product.stock_quantity} {product.unit}
                         </p>
                       </div>
@@ -509,7 +509,7 @@ export default function MartCatalog() {
                   </div>
                   <div>
                     <h2 className="font-bold text-base leading-tight">Thanh toán Siêu thị T1</h2>
-                    <p className="text-[11px] text-slate-400 font-medium">Bán lẻ & Tiện ích HNM</p>
+                    <p className="text-xs text-slate-400 font-medium">Bán lẻ & Tiện ích HNM</p>
                   </div>
                 </div>
                 <button
@@ -525,7 +525,7 @@ export default function MartCatalog() {
               <div className="p-5 overflow-y-auto space-y-4">
                 {/* Khối Cần Thu To Rõ Chuẩn F&B */}
                 <div className="bg-gradient-to-br from-blue-50 via-indigo-50/40 to-slate-50 border border-blue-100/80 rounded-2xl p-4 text-center shadow-inner">
-                  <span className="inline-block text-[11px] font-black tracking-widest uppercase text-blue-600/80 bg-blue-100/60 px-3 py-0.5 rounded-full mb-1">
+                  <span className="inline-block text-xs font-black tracking-widest uppercase text-blue-600/80 bg-blue-100/60 px-3 py-0.5 rounded-full mb-1">
                     Số tiền cần thu
                   </span>
                   <div className="text-4xl font-black text-blue-700 tracking-tight">
@@ -567,7 +567,7 @@ export default function MartCatalog() {
                 {/* Nội dung tương ứng với Phương thức */}
                 {paymentMethod === 'QR_TRANSFER' ? (
                   <div className="flex flex-col items-center p-4 bg-slate-50 border border-slate-200 rounded-2xl animate-fadeIn">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-2">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 mb-2">
                       <Sparkles size={12} /> Tự động điền số tiền {formatMoney(cartTotal)}
                     </div>
                     
@@ -582,7 +582,7 @@ export default function MartCatalog() {
 
                     <div className="mt-3 text-center">
                       <p className="text-xs font-bold text-slate-800">{getBankConfig().accountName}</p>
-                      <p className="text-[11px] text-slate-500 font-mono">
+                      <p className="text-xs text-slate-500 font-mono">
                         STK: <span className="font-bold text-slate-700">{getBankConfig().accountNo}</span> ({getBankConfig().bankId})
                       </p>
                     </div>

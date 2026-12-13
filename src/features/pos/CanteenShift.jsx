@@ -214,7 +214,7 @@ export default function CanteenShift() {
               <button
                 type="button"
                 onClick={() => setShowOpenModal(true)}
-                className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 flex items-center gap-2 shadow-lg shadow-blue-200 transition-all hover:-translate-y-0.5"
+                className="min-h-11 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 flex items-center gap-2 shadow-lg shadow-blue-200 transition-all hover:-translate-y-0.5"
               >
                 <Play className="w-4 h-4 fill-white" /> Mở ca mới
               </button>

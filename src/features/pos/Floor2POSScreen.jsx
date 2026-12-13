@@ -461,7 +461,7 @@ export default function Floor2POSScreen({
                 toast.success('Đang phát âm thanh Ting Ting và giọng đọc trợ lý ảo!');
               }}
               title="Thử âm thanh loa thông báo thanh toán"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition active:scale-95"
+              aria-label="Thử âm thanh loa thông báo" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition active:scale-95"
             >
               <Volume2 size={15} />
               <span className="hidden sm:inline">Thử loa Ting-ting</span>
@@ -562,7 +562,7 @@ export default function Floor2POSScreen({
                         {product.product_name}
                       </h3>
                       {product.category && (
-                        <span className="inline-block text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md mt-1.5 truncate max-w-full">
+                        <span className="inline-block text-xs uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md mt-1.5 truncate max-w-full">
                           {product.category}
                         </span>
                       )}
@@ -571,7 +571,7 @@ export default function Floor2POSScreen({
                       <p className={`font-black text-base sm:text-lg ${theme.textColor}`}>
                         {new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ
                       </p>
-                      <span className="text-[11px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200/60">
+                      <span className="text-xs font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200/60">
                         + Chọn
                       </span>
                     </div>
@@ -586,7 +586,7 @@ export default function Floor2POSScreen({
                     <button
                       type="button"
                       onClick={() => setShowAllDishes(true)}
-                      className="mt-3 px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-bold"
+                      className="mt-3 min-h-11 px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-bold"
                     >
                       Hiển thị toàn bộ danh mục món
                     </button>
@@ -763,7 +763,7 @@ export default function Floor2POSScreen({
                 </div>
                 <div>
                   <h2 className="font-bold text-base leading-tight">Thanh toán ({stationConfig.location})</h2>
-                  <p className="text-[11px] text-slate-400 font-medium">HNM KitchenOS</p>
+                  <p className="text-xs text-slate-400 font-medium">HNM KitchenOS</p>
                 </div>
               </div>
               <button
@@ -779,7 +779,7 @@ export default function Floor2POSScreen({
             <div className="p-5 overflow-y-auto space-y-4">
               {/* Khối Cần Thu To Rõ Chuẩn F&B */}
               <div className="bg-gradient-to-br from-slate-50 via-indigo-50/30 to-slate-50 border border-indigo-100/80 rounded-2xl p-4 text-center shadow-inner">
-                <span className="inline-block text-[11px] font-black tracking-widest uppercase text-slate-500 bg-slate-200/60 px-3 py-0.5 rounded-full mb-1">
+                <span className="inline-block text-xs font-black tracking-widest uppercase text-slate-500 bg-slate-200/60 px-3 py-0.5 rounded-full mb-1">
                   Số tiền cần thu
                 </span>
                 <div className={`text-4xl font-black ${theme.textColor} tracking-tight`}>
@@ -821,7 +821,7 @@ export default function Floor2POSScreen({
               {/* Nội dung tương ứng với Phương thức */}
               {paymentMethod === 'QR_TRANSFER' ? (
                 <div className="flex flex-col items-center p-4 bg-slate-50 border border-slate-200 rounded-2xl animate-fadeIn">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 mb-2">
                     <QrCode size={12} /> Tự động điền số tiền {new Intl.NumberFormat('vi-VN').format(totalAmount)} đ
                   </div>
 
@@ -836,7 +836,7 @@ export default function Floor2POSScreen({
 
                   <div className="mt-3 text-center">
                     <p className="text-xs font-bold text-slate-800">{getBankConfig().accountName}</p>
-                    <p className="text-[11px] text-slate-500 font-mono">
+                    <p className="text-xs text-slate-500 font-mono">
                       STK: <span className="font-bold text-slate-700">{getBankConfig().accountNo}</span> ({getBankConfig().bankId})
                     </p>
                   </div>

@@ -100,7 +100,7 @@ export default function InventoryDashboard() {
         <button
           onClick={handleSendAlert}
           disabled={isSendingAlert}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm disabled:opacity-50 shrink-0"
+          className="min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm disabled:opacity-50 shrink-0"
         >
           {isSendingAlert ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -182,7 +182,7 @@ export default function InventoryDashboard() {
             </h3>
             <Link
               to="/po-auto"
-              className="text-xs font-bold text-amber-600 hover:text-amber-800 flex items-center gap-1"
+              className="min-h-11 text-xs font-bold text-amber-600 hover:text-amber-800 flex items-center gap-1"
             >
               Tạo PO <ArrowRight className="w-3 h-3" />
             </Link>
@@ -225,7 +225,7 @@ export default function InventoryDashboard() {
             </h3>
             <Link
               to="/expiry"
-              className="text-xs font-bold text-rose-600 hover:text-rose-800 flex items-center gap-1"
+              className="min-h-11 text-xs font-bold text-rose-600 hover:text-rose-800 flex items-center gap-1"
             >
               Xem tất cả <ArrowRight className="w-3 h-3" />
             </Link>

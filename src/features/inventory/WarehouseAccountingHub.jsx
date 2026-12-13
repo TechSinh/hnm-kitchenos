@@ -813,7 +813,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={loadAllData}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Làm mới
@@ -822,7 +822,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             Xuất Excel
@@ -832,7 +832,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={() => handleAllocateSelected(null)}
             disabled={Boolean(busyAction)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             {busyAction === 'ALLOCATE' ? 'Đang chốt...' : '1. Chốt Phân Bổ'}
@@ -842,7 +842,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={() => handleCreateStockIssues(null)}
             disabled={Boolean(busyAction)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
           >
             <Truck className="h-3.5 w-3.5" />
             {busyAction === 'ISSUE' ? 'Đang xuất FEFO...' : '2. Xuất Kho FEFO'}
@@ -852,7 +852,7 @@ export default function WarehouseAccountingHub() {
             type="button"
             onClick={handleCreatePOFromDeficit}
             disabled={Boolean(busyAction)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             {busyAction === 'CREATE_PO' ? 'Đang sinh PO...' : '3. Sinh PO Phần Thiếu'}
@@ -863,42 +863,42 @@ export default function WarehouseAccountingHub() {
       {/* KPI CARDS */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Phiếu đặt hàng (Chọn / Tổng)
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-xl font-bold text-slate-900">{kpiStats.selectedCount}</span>
             <span className="text-xs text-slate-500">/ {kpiStats.totalReqs} phiếu</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-amber-600 font-medium">
+          <div className="mt-0.5 text-xs text-amber-600 font-medium">
             {kpiStats.pendingCount} chờ phân bổ • {kpiStats.allocatedCount} đã chốt
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Giá trị xuất từ tồn kho
           </div>
           <div className="mt-1 text-xl font-bold text-emerald-600">
             {formatCurrency(kpiStats.totalFromStockValue)}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">
+          <div className="mt-0.5 text-xs text-slate-500">
             Ưu tiên tồn lâu ngày • Kho: <strong className="text-slate-700">{selectedWarehouse}</strong>
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Dự kiến đặt mua thêm (PO)
           </div>
           <div className="mt-1 text-xl font-bold text-indigo-600">
             {formatCurrency(kpiStats.totalPoOrderValue)}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Tự động gom theo NCC</div>
+          <div className="mt-0.5 text-xs text-slate-500">Tự động gom theo NCC</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Lô cận hạn (≤ 3 ngày)
           </div>
           <div className="mt-1 flex items-baseline gap-2">
@@ -911,11 +911,11 @@ export default function WarehouseAccountingHub() {
             </span>
             <span className="text-xs text-slate-500">mặt hàng</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Ưu tiên xuất trước FEFO</div>
+          <div className="mt-0.5 text-xs text-slate-500">Ưu tiên xuất trước FEFO</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Chứng từ liên thông
           </div>
           <div className="mt-1 flex items-baseline gap-3">
@@ -923,14 +923,14 @@ export default function WarehouseAccountingHub() {
             <span className="text-slate-300">|</span>
             <span className="text-xl font-bold text-blue-600">{linkedPOs.length} PO</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Đồng bộ Realtime 2 chiều</div>
+          <div className="mt-0.5 text-xs text-slate-500">Đồng bộ Realtime 2 chiều</div>
         </div>
       </div>
 
       {/* FILTER & WAREHOUSE CONFIG BAR */}
       <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm md:grid-cols-2 lg:grid-cols-6">
         <div>
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500">
             <Calendar className="h-3 w-3" /> Ngày sử dụng
           </label>
           <div className="flex items-center gap-1.5">
@@ -944,7 +944,7 @@ export default function WarehouseAccountingHub() {
             <button
               type="button"
               onClick={() => setShowAllDates((v) => !v)}
-              className={`shrink-0 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${
+              className={`min-h-11 shrink-0 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
                 showAllDates
                   ? 'border-blue-200 bg-blue-50 text-blue-700'
                   : 'border-slate-200 bg-white text-slate-600'
@@ -956,7 +956,7 @@ export default function WarehouseAccountingHub() {
         </div>
 
         <div>
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500">
             <Building2 className="h-3 w-3" /> Tổ / Bộ phận
           </label>
           <select
@@ -974,7 +974,7 @@ export default function WarehouseAccountingHub() {
         </div>
 
         <div>
-          <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+          <label className="mb-1 block text-xs font-semibold text-slate-500">
             Trạng thái phiếu
           </label>
           <select
@@ -991,7 +991,7 @@ export default function WarehouseAccountingHub() {
         </div>
 
         <div>
-          <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+          <label className="mb-1 block text-xs font-semibold text-slate-500">
             Kho xuất FEFO
           </label>
           <select
@@ -1008,7 +1008,7 @@ export default function WarehouseAccountingHub() {
         </div>
 
         <div>
-          <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+          <label className="mb-1 block text-xs font-semibold text-slate-500">
             Ngày giao PO dự kiến
           </label>
           <input
@@ -1020,7 +1020,7 @@ export default function WarehouseAccountingHub() {
         </div>
 
         <div>
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500">
             <Search className="h-3 w-3" /> Tìm mã phiếu / NVL
           </label>
           <input
@@ -1043,7 +1043,7 @@ export default function WarehouseAccountingHub() {
             <span className="text-xs font-bold text-slate-900">
               Trợ Lý Gemini AI Kế Toán Kho
             </span>
-            <span className="hidden sm:inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+            <span className="hidden sm:inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
               Chỉ đọc • Không chặn thao tác
             </span>
           </div>
@@ -1060,7 +1060,7 @@ export default function WarehouseAccountingHub() {
               type="button"
               onClick={handleRunAiAudit}
               disabled={aiLoading}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
             >
               <Send className="h-3 w-3" />
               {aiLoading ? 'Đang rà soát...' : 'AI Rà Soát'}
@@ -1111,7 +1111,7 @@ export default function WarehouseAccountingHub() {
                       <div>
                         <div className="font-semibold">{al.message}</div>
                         {al.recommended_action && (
-                          <div className="mt-0.5 text-[11px] opacity-85">
+                          <div className="mt-0.5 text-xs opacity-85">
                             Gợi ý: {al.recommended_action}
                           </div>
                         )}
@@ -1190,7 +1190,7 @@ export default function WarehouseAccountingHub() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-slate-600">
                   <th className="px-3 py-3">Mã NVL</th>
                   <th className="px-3 py-3">Tên nguyên liệu</th>
                   <th className="px-3 py-3 text-center">ĐVT</th>
@@ -1219,12 +1219,12 @@ export default function WarehouseAccountingHub() {
                         <div>{row.code}</div>
                         <div className="mt-0.5 flex flex-wrap gap-1">
                           {row.merged_req_count > 1 && (
-                            <span className="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-blue-800">
+                            <span className="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-xs font-sans font-semibold text-blue-800">
                               Gộp {row.merged_req_count} phiếu
                             </span>
                           )}
                           {!row.in_catalog && (
-                            <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-amber-800">
+                            <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-sans font-semibold text-amber-800">
                               Mã tạm tổ
                             </span>
                           )}
@@ -1232,7 +1232,7 @@ export default function WarehouseAccountingHub() {
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="font-semibold text-slate-900">{row.name}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
+                        <div className="mt-0.5 text-xs text-slate-500">
                           {row.dept_breakdown
                             .map((d) => `${d.dept_name}: ${formatNumber(d.qty)}`)
                             .join(' • ')}
@@ -1248,14 +1248,14 @@ export default function WarehouseAccountingHub() {
                       <td className="px-3 py-2.5 text-right font-bold text-slate-900">
                         {formatNumber(row.available_qty)}
                       </td>
-                      <td className="px-3 py-2.5 text-[11px] text-slate-600">
+                      <td className="px-3 py-2.5 text-xs text-slate-600">
                         {row.oldest_batch ? (
                           <div>
                             <span className="font-mono font-semibold text-slate-800">
                               {row.oldest_batch.batch_code}
                             </span>{' '}
                             ({formatNumber(row.oldest_batch.qty)})
-                            <div className="text-[10px] text-slate-500">
+                            <div className="text-xs text-slate-500">
                               HSD: {row.oldest_batch.expiry_date || 'Không ghi'}
                               {row.oldest_batch.warehouse ? ` • ${row.oldest_batch.warehouse}` : ''}
                             </div>
@@ -1332,7 +1332,7 @@ export default function WarehouseAccountingHub() {
                             {req.dept_name || req.dept_code}
                           </span>
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badge}`}
+                            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badge}`}
                           >
                             {meta.label}
                           </span>
@@ -1383,7 +1383,7 @@ export default function WarehouseAccountingHub() {
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-100 bg-white text-[11px] font-semibold uppercase text-slate-500">
+                        <tr className="border-b border-slate-100 bg-white text-xs font-semibold uppercase text-slate-500">
                           <th className="px-3 py-2">Mã NVL</th>
                           <th className="px-3 py-2">Tên nguyên liệu</th>
                           <th className="px-3 py-2 text-center">ĐVT</th>
@@ -1426,7 +1426,7 @@ export default function WarehouseAccountingHub() {
                               <td className="px-3 py-2 font-medium text-slate-900">
                                 {ing?.item_name || it.material_name || it.item_name}
                                 {!ing && (
-                                  <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">
+                                  <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
                                     Chưa có trong kho
                                   </span>
                                 )}
@@ -1437,7 +1437,7 @@ export default function WarehouseAccountingHub() {
                               <td className="px-3 py-2 text-right font-semibold text-slate-700">
                                 {ing ? formatNumber(avail) : '0'}
                               </td>
-                              <td className="px-3 py-2 text-[11px] text-slate-500">
+                              <td className="px-3 py-2 text-xs text-slate-500">
                                 {oldestBatch
                                   ? `${oldestBatch.batch_code} • HSD ${oldestBatch.expiry_date || 'N/A'}`
                                   : '-'}
@@ -1530,7 +1530,7 @@ export default function WarehouseAccountingHub() {
                         {formatCurrency(iss.total_amount)}
                       </div>
                       <span
-                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
                           iss.confirmed_by_dept
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-amber-100 text-amber-800'
@@ -1574,7 +1574,7 @@ export default function WarehouseAccountingHub() {
                     <div>
                       <div className="font-mono font-bold text-slate-900">{po.po_code}</div>
                       <div className="font-medium text-slate-700">{po.supplier_name}</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-xs text-slate-500">
                         Ngày đặt: {po.order_date} • Giao dự kiến: {po.target_delivery_date || 'N/A'}
                       </div>
                     </div>
@@ -1582,7 +1582,7 @@ export default function WarehouseAccountingHub() {
                       <div className="font-bold text-indigo-700">
                         {formatCurrency(po.total_amount)}
                       </div>
-                      <span className="inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-800">
+                      <span className="inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">
                         {po.status || 'DRAFT'}
                       </span>
                     </div>
