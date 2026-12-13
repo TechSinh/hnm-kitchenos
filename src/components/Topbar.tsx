@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
 import { Activity, Wifi, WifiOff } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import ExpiryAlertBell from './ExpiryAlertBell'; // 🟢 IMPORT QUẢ CHUÔNG
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import ExpiryAlertBell from './ExpiryAlertBell';
 
 const pageTitles: Record<string, string> = {
   '/': 'Bảng điều khiển',
@@ -19,6 +19,11 @@ const roleNames: Record<string, string> = {
   ADMIN: 'Quản trị hệ thống',
   FINANCE: 'Tài chính / Kế toán',
   WAREHOUSE: 'Phụ trách kho',
+  KHO: 'Phụ trách kho',
+  MANAGER: 'Quản lý',
+  KETOAN: 'Kế toán',
+  BEP: 'Bếp / Sản xuất',
+  COURIER: 'Giao nhận',
   CHEF: 'Bếp / Sản xuất',
   CASHIER: 'Thu ngân',
   QA: 'QA / An toàn thực phẩm',
@@ -29,18 +34,7 @@ const roleNames: Record<string, string> = {
 export default function Topbar() {
   const { pathname } = useLocation();
   const { user, role } = useAuth();
-  const [online, setOnline] = useState(() => navigator.onLine);
-
-  useEffect(() => {
-    const onlineHandler = () => setOnline(true);
-    const offlineHandler = () => setOnline(false);
-    window.addEventListener('online', onlineHandler);
-    window.addEventListener('offline', offlineHandler);
-    return () => {
-      window.removeEventListener('online', onlineHandler);
-      window.removeEventListener('offline', offlineHandler);
-    };
-  }, []);
+  const online = useOnlineStatus();
 
   const normalizedRole = String(role || '').toUpperCase();
   const roleLabel = roleNames[normalizedRole] || 'Chưa xác định vai trò';
@@ -53,12 +47,11 @@ export default function Topbar() {
       <h1 className="truncate text-sm font-bold text-ink-primary">{title}</h1>
     </div>
     <div className="flex items-center gap-3 md:gap-5">
-      <div className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold sm:flex ${online ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-rose-100 bg-rose-50 text-rose-700'}`}>
+      <div role="status" className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${online ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-rose-100 bg-rose-50 text-rose-700'}`}>
         {online ? <Wifi size={14} /> : <WifiOff size={14} />}
-        {online ? 'Có mạng' : 'Ngoại tuyến'}
+        <span className={online ? 'hidden sm:inline' : ''}>{online ? 'Trực tuyến' : 'MẤT MẠNG'}</span>
       </div>
 
-      {/* 🟢 CHÈN QUẢ CHUÔNG VÀO ĐÂY */}
       <ExpiryAlertBell />
 
       <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3 md:pl-5">

@@ -843,11 +843,11 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-xs sm:text-sm font-black truncate">Bếp B1 · Chế Biến</h1>
-                <span className="rounded bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shrink-0">
+                <span className="rounded bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-xs font-black text-amber-300 shrink-0">
                   {totalMealsCount} suất
                 </span>
               </div>
-              <p className="text-[10px] text-slate-300 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 {visibleDietCards.length} nhóm ({totalMealsCount} suất) · {batches.length} mẻ/ngày · Ca:{' '}
                 <strong>{activeCookingCodes.join(', ') || 'Chưa gắn'}</strong>
               </p>
@@ -859,7 +859,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               <button
                 type="button"
                 onClick={() => openAuthModal(staffCode ? 'CHANGE_PASS' : 'LOGIN')}
-                className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
+                className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-extrabold border ${
                   staffCode
                     ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
                     : 'bg-amber-950 border-amber-500 text-amber-300'
@@ -888,7 +888,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               type="button"
               onClick={handleSyncKitchenLogToDrive}
               disabled={syncingDrive}
-              className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-[11px] font-black text-white"
+              className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-xs font-black text-white"
               title="Lưu biên bản Excel ngày lên 2 Google Drive"
             >
               <Cloud className="w-3.5 h-3.5" />
@@ -908,20 +908,20 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         </div>
 
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] border border-slate-700 shrink-0">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-xs border border-slate-700 shrink-0">
             <Calendar className="w-3 h-3 text-amber-400 shrink-0" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent font-bold text-white outline-none w-[98px] text-[11px]"
+              className="bg-transparent font-bold text-white outline-none w-[98px] text-xs"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setSelectedSession('ALL')}
-            className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+            className={`min-h-[30px] rounded-lg px-2 py-1 text-xs font-extrabold whitespace-nowrap shrink-0 ${
               selectedSession === 'ALL'
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -934,7 +934,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               key={s.sessionCode}
               type="button"
               onClick={() => setSelectedSession(s.sessionCode)}
-              className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+              className={`min-h-[30px] rounded-lg px-2 py-1 text-xs font-extrabold whitespace-nowrap shrink-0 ${
                 selectedSession === s.sessionCode
                   ? 'bg-amber-400 text-slate-950'
                   : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -986,7 +986,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                     : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <span className="text-[11px] font-bold">{item.label}:</span>
+                <span className="text-xs font-bold">{item.label}:</span>
                 <span className="font-black">{item.count}</span>
               </button>
             );
@@ -1046,11 +1046,11 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                       <span className="rounded bg-slate-900 text-amber-300 px-2 py-0.5 font-mono text-xs font-black">
                         {card.baseCode}
                       </span>
-                      <span className="rounded bg-sky-50 border border-sky-200 text-sky-900 px-1.5 py-0.5 text-[10px] font-bold">
+                      <span className="rounded bg-sky-50 border border-sky-200 text-sky-900 px-1.5 py-0.5 text-xs font-bold">
                         {card.sessionLabel}
                       </span>
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}
+                        className={`rounded border px-1.5 py-0.5 text-xs font-black ${stMeta.badgeCls}`}
                       >
                         {stMeta.label}
                       </span>
@@ -1060,7 +1060,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                       {card.groupName}
                     </div>
 
-                    <div className="text-[11px] text-slate-500 font-medium truncate">
+                    <div className="text-xs text-slate-500 font-medium truncate">
                       {card.station} · {deptArr.length} khoa
                     </div>
                   </div>
@@ -1068,7 +1068,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     <div className="text-right leading-none">
                       <span className="text-base font-black text-slate-900">{card.totalMeals}</span>
-                      <span className="text-[10px] font-bold text-slate-500 ml-1">suất</span>
+                      <span className="text-xs font-bold text-slate-500 ml-1">suất</span>
                     </div>
 
                     {stMeta.next ? (
@@ -1090,7 +1090,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                   </div>
                 </div>
 
-                <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px]">
+                <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-xs">
                   <button
                     type="button"
                     onClick={() => toggleExpandCard(card.key)}
@@ -1110,7 +1110,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 </div>
 
                 {isExpanded && (
-                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-[11px] text-slate-700 space-y-1">
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs text-slate-700 space-y-1">
                     <div>
                       <span className="font-bold text-slate-900">Khoa: </span>
                       {deptArr.length > 0 ? deptArr.join(', ') : 'Chưa rõ khoa'}
@@ -1166,14 +1166,14 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 <button
                   type="button"
                   onClick={handleLogoutShift}
-                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-black text-white"
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-xs font-black text-white"
                 >
                   <LogOut className="w-3 h-3" /> Thoát ca
                 </button>
               </div>
             )}
 
-            <div className="flex gap-1.5 text-[11px] font-bold">
+            <div className="flex gap-1.5 text-xs font-bold">
               <button
                 type="button"
                 onClick={() => openAuthModal('LOGIN')}

@@ -641,8 +641,9 @@ export default function Floor2POSScreen({
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Giảm ${item.product_name}`}
                       onClick={() => updateQuantity(item.product_id, -1)}
-                      className="px-2 h-8 rounded-l-lg"
+                      className="px-2 h-11 w-11 rounded-l-lg"
                     >
                       <Minus size={16} />
                     </Button>
@@ -650,8 +651,9 @@ export default function Floor2POSScreen({
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Tăng ${item.product_name}`}
                       onClick={() => updateQuantity(item.product_id, 1)}
-                      className="px-2 h-8 rounded-r-lg"
+                      className="px-2 h-11 w-11 rounded-r-lg"
                     >
                       <Plus size={16} />
                     </Button>
@@ -659,8 +661,9 @@ export default function Floor2POSScreen({
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Xóa ${item.product_name} khỏi giỏ`}
                     onClick={() => removeFromCart(item.product_id)}
-                    className="text-red-500 hover:bg-red-50 px-2 h-8"
+                    className="text-red-500 hover:bg-red-50 px-2 h-11 w-11"
                   >
                     <Trash2 size={18} />
                   </Button>
