@@ -1,5 +1,5 @@
--- NHÁP — CHƯA APPLY, CHƯA PHẢI MIGRATION. Chỉ dùng rà soát + test PGlite (supabase/tests/pos-hnm-deduction-pglite.mjs).
--- Muốn thành migration: người dùng duyệt, rồi chuyển vào supabase/migrations/ (timestamp phải lớn hơn file mới nhất).
+-- POS trừ kho theo BOM trên SỔ CHÍNH hnm_* (T-0022). Test: supabase/tests/pos-hnm-deduction-pglite.mjs.
+-- Danh sách kho: hiện trừ MỌI kho còn hạn (chưa có quyết định giới hạn kho); đổi ở fn_pos_deduct_stock_hnm nếu cần chốt.
 --
 -- POS trừ kho theo BOM trên SỔ CHÍNH hnm_* (T-0017), thay cho hai nháp cũ 20261211130000/140000
 -- (hai nháp đó trừ trên bộ dự phòng ingredients/inventory_batches và raise khi món chưa có BOM).

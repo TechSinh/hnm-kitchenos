@@ -1,4 +1,4 @@
-// Kiểm thử NHÁP docs/drafts-migration-hermes/20261213130000_pos_hnm_fefo_deduction.sql trên PGlite.
+// Kiểm thử migration supabase/migrations/20261213130000_pos_hnm_fefo_deduction.sql trên PGlite.
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
@@ -66,7 +66,7 @@ try {
     set app.uid = '${U}'; set app.role = 'CASHIER';
   `);
 
-  const draft = await readFile('docs/drafts-migration-hermes/20261213130000_pos_hnm_fefo_deduction.sql', 'utf8');
+  const draft = await readFile('supabase/migrations/20261213130000_pos_hnm_fefo_deduction.sql', 'utf8');
   await db.exec(draft);
   await db.exec(draft); // chạy lặp không lỗi
 
