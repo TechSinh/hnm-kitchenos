@@ -46,6 +46,14 @@ beforeEach(async () => {
 });
 
 describe('posOutbox', () => {
+  it('listPosOutboxEntries trả giờ, tiền, trạng thái và KHÔNG lộ device secret', async () => {
+    await enqueue('k1');
+    const entries = await outbox.listPosOutboxEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ idempotencyKey: 'k1', amount: 10000, method: 'CASH', itemCount: 1, status: 'PENDING', location: 'Tầng 2' });
+    expect(JSON.stringify(entries)).not.toContain('secret-1');
+  });
+
   it('đồng bộ theo thứ tự tạo đơn (FIFO) dù khóa idempotency sắp xếp khác', async () => {
     // Khóa sắp theo bảng chữ cái là a, m, z; nhưng thứ tự tạo là z, a, m.
     await enqueue('z-first');

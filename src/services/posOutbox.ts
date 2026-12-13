@@ -193,6 +193,34 @@ export async function getPosOutboxSummary(): Promise<PosOutboxSummary> {
   return { total: records.length, needsReview: records.filter((r) => r.status === 'NEEDS_REVIEW').length };
 }
 
+export interface PosOutboxEntry {
+  idempotencyKey: string;
+  createdAt: number;
+  status: QueuedPosStatus;
+  attempts: number;
+  lastError: string;
+  amount: number;
+  method: PosTransactionRequest['p_method'];
+  itemCount: number;
+  location: string;
+}
+
+/** Danh sách đơn đang nằm trên máy này để thu ngân/quản lý đối soát. KHÔNG trả device secret. */
+export async function listPosOutboxEntries(): Promise<PosOutboxEntry[]> {
+  const records = await getQueuedPosTransactions();
+  return records.map((record) => ({
+    idempotencyKey: record.idempotencyKey,
+    createdAt: record.createdAt,
+    status: record.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'PENDING',
+    attempts: record.attempts ?? 0,
+    lastError: record.lastError ?? '',
+    amount: Number(record.request.p_amount_collected) || 0,
+    method: record.request.p_method,
+    itemCount: record.request.p_items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0),
+    location: record.request.p_location ?? '',
+  }));
+}
+
 /** Đưa các đơn "cần đối soát" về hàng chờ thường (sau khi quản trị đã xử lý nguyên nhân). Không xóa đơn nào. */
 export async function requeuePosReviewTransactions(): Promise<number> {
   const records = await getQueuedPosTransactions();
