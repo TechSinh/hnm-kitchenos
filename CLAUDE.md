@@ -31,6 +31,7 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Thay đổi database: chỉ viết file migration mới trong `supabase/migrations/`. Không tự apply lên production.
 - Không đưa secret vào biến `VITE_*` (sẽ lộ ra trình duyệt) và không commit file `.env*` thật.
 - Trả lời ngắn: nói đã sửa gì, ở file nào, còn gì cần kiểm tra.
+- Mọi yêu cầu đều áp dụng skill ponytail:ponytail, kể cả khi tôi không gõ /ponytail.
 
 ## Nhánh git
 - Nhánh làm việc hiện tại: `ci-qa-gate-verify`, cho đến khi người dùng gộp vào `main`.
