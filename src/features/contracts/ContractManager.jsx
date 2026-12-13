@@ -245,7 +245,7 @@ export default function ContractManager() {
         {isAdmin && (
           <button 
             onClick={() => handleOpenModal()}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
+            className="max-md:min-h-11 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
           >
             <Plus size={18} /> Thêm Hợp đồng
           </button>
@@ -289,7 +289,7 @@ export default function ContractManager() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="p-4 font-semibold">Mã HĐ / Đối tác</th>
                 <th className="p-4 font-semibold">Thời hạn</th>
@@ -338,19 +338,19 @@ export default function ContractManager() {
                     </td>
                     <td className="p-4 text-right">
                       <div className="font-bold text-emerald-600">{formatVND(contract.paid_amount)}</div>
-                      <div className="text-[11px] font-semibold text-red-500 mt-1">Nợ: {formatVND(contract.remainingAmount)}</div>
+                      <div className="text-xs font-semibold text-red-500 mt-1">Nợ: {formatVND(contract.remainingAmount)}</div>
                     </td>
                     <td className="p-4 text-center">
                       {getStatusBadge(contract.status, contract.isExpired, contract.isExpiringSoon)}
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-center gap-2">
-                        <button type="button" onClick={() => toggleAddenda(contract.id)} className="rounded border px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" title="Xem phụ lục">Phụ lục</button>
-                        <button onClick={() => handleOpenModal(contract)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Sửa">
+                        <button type="button" onClick={() => toggleAddenda(contract.id)} className="max-md:min-h-11 rounded border px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" title="Xem phụ lục">Phụ lục</button>
+                        <button onClick={() => handleOpenModal(contract)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Sửa">
                           <Edit2 size={18} />
                         </button>
                         {isAdmin && (
-                          <button onClick={() => handleDelete(contract.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa">
+                          <button onClick={() => handleDelete(contract.id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa">
                             <Trash2 size={18} />
                           </button>
                         )}
@@ -369,7 +369,7 @@ export default function ContractManager() {
                         <label className="text-sm">Hiệu lực từ<input required type="date" value={addendumForm.effectiveFrom} onChange={event => setAddendumForm(current => ({ ...current, effectiveFrom: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
                         <label className="text-sm">Đến ngày (nếu có)<input type="date" min={addendumForm.effectiveFrom} value={addendumForm.effectiveTo} onChange={event => setAddendumForm(current => ({ ...current, effectiveTo: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
                         <label className="text-sm md:col-span-3">Nội dung<input required maxLength={4000} value={addendumForm.description} onChange={event => setAddendumForm(current => ({ ...current, description: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>
-                        <button disabled={addendaBusy} className="rounded bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{addendaBusy ? 'Đang lưu…' : 'Lưu phụ lục nháp'}</button>
+                        <button disabled={addendaBusy} className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{addendaBusy ? 'Đang lưu…' : 'Lưu phụ lục nháp'}</button>
                       </form>}
                     </div>
                   </td></tr>}
@@ -400,7 +400,7 @@ export default function ContractManager() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Mã hợp đồng <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Mã hợp đồng" 
                     type="text" 
                     value={formData.contract_code}
                     onChange={(e) => setFormData({...formData, contract_code: e.target.value})}
@@ -410,7 +410,7 @@ export default function ContractManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Đối tác (Khách hàng) <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Đối tác (Khách hàng)" 
                     type="text" 
                     value={formData.partner_name}
                     onChange={(e) => setFormData({...formData, partner_name: e.target.value})}
@@ -420,7 +420,7 @@ export default function ContractManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Loại hợp đồng</label>
-                  <input 
+                  <input aria-label="Loại hợp đồng" 
                     type="text" 
                     value={formData.contract_type}
                     onChange={(e) => setFormData({...formData, contract_type: e.target.value})}
@@ -430,7 +430,7 @@ export default function ContractManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Trạng thái</label>
-                  <select 
+                  <select aria-label="Trạng thái" 
                     value={formData.status}
                     onChange={(e) => setFormData({...formData, status: e.target.value})}
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none"
@@ -447,7 +447,7 @@ export default function ContractManager() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-1">Ngày ký</label>
-                    <input 
+                    <input aria-label="Ngày ký" 
                       type="date" 
                       value={formData.sign_date}
                       onChange={(e) => setFormData({...formData, sign_date: e.target.value})}
@@ -456,7 +456,7 @@ export default function ContractManager() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-1">Ngày hết hạn <span className="text-red-500">*</span></label>
-                    <input 
+                    <input aria-label="Ngày hết hạn" 
                       type="date" 
                       value={formData.expiry_date}
                       onChange={(e) => setFormData({...formData, expiry_date: e.target.value})}
@@ -466,7 +466,7 @@ export default function ContractManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Tổng giá trị hợp đồng (VNĐ) <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Tổng giá trị hợp đồng (VNĐ)" 
                     type="number" 
                     value={formData.total_value}
                     onChange={(e) => setFormData({...formData, total_value: e.target.value})}
@@ -476,7 +476,7 @@ export default function ContractManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Số tiền đã thanh toán (VNĐ)</label>
-                  <input 
+                  <input aria-label="Số tiền đã thanh toán (VNĐ)" 
                     type="number" 
                     value={formData.paid_amount}
                     onChange={(e) => setFormData({...formData, paid_amount: e.target.value})}
@@ -488,7 +488,7 @@ export default function ContractManager() {
 
               <div className="md:col-span-2">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Ghi chú / Mô tả</label>
-                <textarea 
+                <textarea aria-label="Ghi chú / Mô tả" 
                   rows={2}
                   value={formData.description}
                   onChange={(e) => setFormData({...formData, description: e.target.value})}
@@ -499,11 +499,11 @@ export default function ContractManager() {
             </div>
             
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">Hủy</button>
+              <button onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">Hủy</button>
               <button 
                 onClick={handleSave}
                 disabled={submitting}
-                className="px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-2"
+                className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-2"
               >
                 {submitting ? <Loader2 className="animate-spin" size={18} /> : null}
                 {submitting ? 'Đang lưu...' : (editingId ? 'Lưu thay đổi' : 'Thêm mới')}

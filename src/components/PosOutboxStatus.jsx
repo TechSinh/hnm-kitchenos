@@ -139,7 +139,7 @@ export default function PosOutboxStatus({
               type="button"
               onClick={onRequeueReview}
               disabled={syncing || !online}
-              className="inline-flex items-center gap-2 rounded-md border border-red-500 bg-white px-3 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-md:min-h-11 inline-flex items-center gap-2 rounded-md border border-red-500 bg-white px-3 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               Thử lại các đơn này
             </button>
@@ -165,7 +165,7 @@ export default function PosOutboxStatus({
               type="button"
               onClick={onSync}
               disabled={syncing || !online}
-              className="inline-flex items-center gap-2 rounded-md border border-amber-500 bg-white px-3 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-md:min-h-11 inline-flex items-center gap-2 rounded-md border border-amber-500 bg-white px-3 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
               {syncing ? 'Đang đồng bộ' : 'Thử đồng bộ'}

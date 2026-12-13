@@ -129,7 +129,7 @@ export default function ExpiryWarningManager() {
           </h1>
           <p className="text-slate-500 mt-1 text-sm">Quản lý hàng cận Date (Nguyên tắc FEFO - Hết hạn trước, xuất trước)</p>
         </div>
-        <button onClick={fetchInventory} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-2 transition">
+        <button onClick={fetchInventory} disabled={loading} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-2 transition">
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
         </button>
       </div>
@@ -174,9 +174,9 @@ export default function ExpiryWarningManager() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm mb-4 flex flex-col md:flex-row justify-between gap-4">
         <div className="flex bg-slate-100 p-1 rounded-lg">
-          <button onClick={() => setFilterLevel('ALL')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'ALL' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>Tất cả</button>
-          <button onClick={() => setFilterLevel('DANGER')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'DANGER' ? 'bg-white shadow-sm text-red-600' : 'text-slate-500'}`}>Nguy hiểm</button>
-          <button onClick={() => setFilterLevel('WARNING')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'WARNING' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500'}`}>Cảnh báo</button>
+          <button onClick={() => setFilterLevel('ALL')} className={`max-md:min-h-11 px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'ALL' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>Tất cả</button>
+          <button onClick={() => setFilterLevel('DANGER')} className={`max-md:min-h-11 px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'DANGER' ? 'bg-white shadow-sm text-red-600' : 'text-slate-500'}`}>Nguy hiểm</button>
+          <button onClick={() => setFilterLevel('WARNING')} className={`max-md:min-h-11 px-4 py-1.5 rounded-md text-sm font-bold transition ${filterLevel === 'WARNING' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500'}`}>Cảnh báo</button>
         </div>
         <div className="relative w-full md:w-96">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -252,7 +252,7 @@ export default function ExpiryWarningManager() {
                       <button 
                         onClick={() => handleDeleteBatch(item)}
                         disabled={deletingId === item.id}
-                        className="px-3 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg text-xs font-bold transition flex items-center gap-1 ml-auto border border-rose-200 disabled:opacity-50"
+                        className="max-md:min-h-11 px-3 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg text-xs font-bold transition flex items-center gap-1 ml-auto border border-rose-200 disabled:opacity-50"
                       >
                         {deletingId === item.id ? <Loader2 className="w-3.5 h-3.5 animate-spin"/> : <Trash2 className="w-3.5 h-3.5"/>} 
                         {deletingId === item.id ? 'Đang xóa...' : 'Xả hàng / Hủy'}

@@ -100,7 +100,7 @@ export default function OTManager() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="text-xs font-bold text-slate-600 uppercase mb-1 block">Nhân viên</label>
-              <select 
+              <select aria-label="Nhân viên" 
                 value={form.employee_id} 
                 onChange={e => setForm({...form, employee_id: e.target.value})} 
                 className="w-full border rounded-lg p-2 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
@@ -126,7 +126,7 @@ export default function OTManager() {
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-600 uppercase mb-1 block">Số giờ OT</label>
-                <input 
+                <input aria-label="Số giờ OT" 
                   type="number" 
                   min="0.5" step="0.5" 
                   value={form.planned_hours} 
@@ -138,7 +138,7 @@ export default function OTManager() {
 
             <div>
               <label className="text-xs font-bold text-slate-600 uppercase mb-1 block">Lý do OT</label>
-              <textarea 
+              <textarea aria-label="Lý do OT" 
                 rows="3" 
                 value={form.ot_reason} 
                 onChange={e => setForm({...form, ot_reason: e.target.value})} 
@@ -147,7 +147,7 @@ export default function OTManager() {
               ></textarea>
             </div>
 
-            <button type="submit" disabled={saving} className="w-full py-2.5 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2">
+            <button type="submit" disabled={saving} className="max-md:min-h-11 w-full py-2.5 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2">
               {saving ? <Loader2 className="animate-spin w-4 h-4" /> : <Plus className="w-4 h-4" />} Gửi Yêu cầu
             </button>
           </form>
@@ -189,10 +189,10 @@ export default function OTManager() {
                       </td>
                       <td className="p-3 text-right">
                         {req.approval_status === 'PENDING' && !isPast && (
-                          <button onClick={() => handleApprove(req.ot_request_id)} className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded font-bold hover:bg-emerald-100 text-xs">Duyệt</button>
+                          <button onClick={() => handleApprove(req.ot_request_id)} className="max-md:min-h-11 px-3 py-1 bg-emerald-50 text-emerald-600 rounded font-bold hover:bg-emerald-100 text-xs">Duyệt</button>
                         )}
                         {req.approval_status === 'PENDING' && isPast && (
-                          <span className="text-[10px] text-rose-500 font-bold italic flex items-center gap-1 justify-end"><AlertTriangle size={12}/> Quá hạn duyệt</span>
+                          <span className="text-xs text-rose-500 font-bold italic flex items-center gap-1 justify-end"><AlertTriangle size={12}/> Quá hạn duyệt</span>
                         )}
                       </td>
                     </tr>

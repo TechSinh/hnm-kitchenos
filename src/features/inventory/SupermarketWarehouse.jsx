@@ -98,7 +98,7 @@ export default function SupermarketWarehouse() {
 
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Chọn Sản phẩm <span className="text-red-500">*</span></label>
-              <select required value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value })} className="w-full px-4 py-3 border border-slate-300 rounded-lg outline-none bg-white font-medium">
+              <select aria-label="Chọn Sản phẩm" required value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value })} className="w-full px-4 py-3 border border-slate-300 rounded-lg outline-none bg-white font-medium">
                 <option value="">-- Tìm và chọn sản phẩm --</option>
                 {products.map(p => <option key={p.id} value={p.id}>{p.name} (Tồn: {p.stock_quantity} {p.unit})</option>)}
               </select>
@@ -107,11 +107,11 @@ export default function SupermarketWarehouse() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-2">Số lượng <span className="text-red-500">*</span></label>
-                <input type="number" min="1" required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className="w-full px-4 py-3 border border-slate-300 rounded-lg outline-none font-bold text-lg text-center" />
+                <input aria-label="Số lượng" type="number" min="1" required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className="w-full px-4 py-3 border border-slate-300 rounded-lg outline-none font-bold text-lg text-center" />
               </div>
               <div className="md:col-span-2">
                 <label className="block text-sm font-bold text-slate-700 mb-2">Lý do / Ghi chú</label>
-                <input type="text" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng đợt 1...' : 'VD: Hàng hỏng, chuyển qua POS...'} className="w-full px-4 py-3 border border-slate-300 rounded-lg outline-none" />
+                <input aria-label="Lý do / Ghi chú" type="text" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={form.transaction_type === 'IN' ? 'VD: Nhập hàng đợt 1...' : 'VD: Hàng hỏng, chuyển qua POS...'} className="w-full px-4 py-3 border border-slate-300 rounded-lg outline-none" />
               </div>
             </div>
 

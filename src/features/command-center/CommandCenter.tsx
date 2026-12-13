@@ -48,7 +48,7 @@ export default function CommandCenter() {
       <div className="space-y-8">
         {groups.map((g) => (
           <section key={g.group}>
-            <h2 className="mb-3 border-l-4 border-blue-500 pl-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600">
+            <h2 className="mb-3 border-l-4 border-blue-500 pl-3 text-xs font-bold uppercase tracking-[0.14em] text-slate-600">
               {g.group}
             </h2>
             {/* Container-based, KHÔNG dùng breakpoint viewport: sidebar ăn 270px nên sm/lg sẽ bóp thẻ */}

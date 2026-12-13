@@ -118,21 +118,21 @@ export default function B1KitchenMobileAlerts({
                 <h2 className="text-sm sm:text-base font-black text-slate-900">
                   Biến động Bếp B1 ({todayAlerts.length})
                 </h2>
-                <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
                   Thực nấu: {totalCookMeals} suất
                 </span>
                 {summaryCounts.cancelMeals > 0 && (
-                  <span className="inline-flex items-center rounded-full bg-rose-100 border border-rose-200 px-2 py-0.5 text-[11px] font-black text-rose-800">
+                  <span className="inline-flex items-center rounded-full bg-rose-100 border border-rose-200 px-2 py-0.5 text-xs font-black text-rose-800">
                     Hủy -{summaryCounts.cancelMeals}
                   </span>
                 )}
                 {summaryCounts.addMeals > 0 && (
-                  <span className="inline-flex items-center rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[11px] font-black text-emerald-800">
+                  <span className="inline-flex items-center rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-xs font-black text-emerald-800">
                     Thêm +{summaryCounts.addMeals}
                   </span>
                 )}
                 {summaryCounts.unacked > 0 && (
-                  <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                  <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
                     {summaryCounts.unacked} chưa nắm
                   </span>
                 )}
@@ -149,7 +149,7 @@ export default function B1KitchenMobileAlerts({
                 type="button"
                 onClick={onSyncNow}
                 disabled={syncing}
-                className="rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 px-3 py-2 text-xs font-bold text-white shadow-sm transition"
+                className="max-md:min-h-11 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 px-3 py-2 text-xs font-bold text-white shadow-sm transition"
               >
                 {syncing ? 'Đang cập nhật...' : 'Cập nhật ngay'}
               </button>
@@ -157,7 +157,7 @@ export default function B1KitchenMobileAlerts({
             <button
               type="button"
               onClick={() => setCollapsed((c) => !c)}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"
+              className="max-md:min-h-11 inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"
             >
               {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
               {collapsed ? `Mở (${visibleAlerts.length})` : 'Thu gọn'}
@@ -177,7 +177,7 @@ export default function B1KitchenMobileAlerts({
                   key={val}
                   type="button"
                   onClick={() => setDirFilter(val)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  className={`max-md:min-h-11 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                     dirFilter === val
                       ? 'bg-slate-900 text-white'
                       : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
@@ -192,7 +192,7 @@ export default function B1KitchenMobileAlerts({
               <button
                 type="button"
                 onClick={handleAckAllVisible}
-                className="rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-1 text-xs font-bold text-white transition"
+                className="max-md:min-h-11 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-1 text-xs font-bold text-white transition"
               >
                 Bếp đã nắm tất cả
               </button>
@@ -258,7 +258,7 @@ export default function B1KitchenMobileAlerts({
                           </span>
 
                           {timeStr && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-600">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-0.5 text-xs font-mono font-bold text-slate-600">
                               <Clock className="h-3 w-3 text-slate-400" /> {timeStr}
                             </span>
                           )}
@@ -279,7 +279,7 @@ export default function B1KitchenMobileAlerts({
                         <button
                           type="button"
                           onClick={() => toggleAck(rowKey)}
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                          className={`max-md:min-h-11 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                             isAcked
                               ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                               : 'bg-slate-900 text-white hover:bg-slate-800 shadow-sm'

@@ -1,7 +1,7 @@
 import React from 'react';
 
 const SIZES = {
-  sm: { padding: 'py-8', iconSize: 28, title: 'text-xs', desc: 'text-[11px]' },
+  sm: { padding: 'py-8', iconSize: 28, title: 'text-xs', desc: 'text-xs' },
   md: { padding: 'py-10', iconSize: 32, title: 'text-sm', desc: 'text-xs' },
   lg: { padding: 'py-16', iconSize: 48, title: 'text-base', desc: 'text-sm' },
 };
@@ -27,7 +27,7 @@ export default function EmptyState({
         <button
           type="button"
           onClick={action.onClick}
-          className="mt-4 rounded-lg bg-sky-600 px-4 py-2 text-sm font-bold text-white hover:bg-sky-700"
+          className="max-md:min-h-11 mt-4 rounded-lg bg-sky-600 px-4 py-2 text-sm font-bold text-white hover:bg-sky-700"
         >
           {action.label}
         </button>

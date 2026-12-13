@@ -145,7 +145,7 @@ function MenuLeafLink({
             }}
             title={isPinned ? 'Bỏ ghim menu' : 'Ghim lên đầu Sidebar'}
             aria-label={isPinned ? `Bỏ ghim ${item.name}` : `Ghim ${item.name}`}
-            className={`absolute right-1.5 rounded-lg p-1 transition-opacity max-md:hidden ${
+            className={`max-md:min-h-11 max-md:min-w-11 absolute right-1.5 rounded-lg p-1 transition-opacity max-md:hidden ${
               isPinned
                 ? 'text-brand-400 opacity-100 hover:bg-white/10'
                 : 'text-slate-500 opacity-0 hover:bg-white/10 hover:text-slate-200 group-hover/row:opacity-100'

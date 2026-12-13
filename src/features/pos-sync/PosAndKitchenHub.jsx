@@ -87,7 +87,7 @@ export default function PosAndKitchenHub() {
         </div>
         <div className="flex flex-wrap gap-2">
           <label className="text-xs text-slate-300">Ngày vận hành<input aria-label="Ngày vận hành" type="date" value={date} onChange={event => setDate(event.target.value)} className="ml-2 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-sm text-white" /></label>
-          <button type="button" onClick={() => void fetchData()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-400 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
+          <button type="button" onClick={() => void fetchData()} disabled={loading} className="max-md:min-h-11 inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-400 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới</button>
         </div>
       </div>
     </header>

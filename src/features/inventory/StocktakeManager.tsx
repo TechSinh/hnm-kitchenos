@@ -346,7 +346,7 @@ export default function StocktakeManager() {
               </option>
             ))}
           </select>
-          <button onClick={openNewStocktake} disabled={stocktakeSchemaUnavailable || draftSaving || !warehouse || Boolean(session)} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
+          <button onClick={openNewStocktake} disabled={stocktakeSchemaUnavailable || draftSaving || !warehouse || Boolean(session)} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
             {draftSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ClipboardList className="w-4 h-4" />}
             Tạo phiếu kiểm kê nháp
           </button>
@@ -382,7 +382,7 @@ export default function StocktakeManager() {
             <button
               onClick={saveCounts}
               disabled={stocktakeSchemaUnavailable || savingCounts || !allCountsValid || session.status !== 'DRAFT'}
-              className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+              className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
             >
               {savingCounts ? <Loader2 className="w-4 h-4 animate-spin" /> : stocktakeSchemaUnavailable ? <Lock className="w-4 h-4" /> : <Save className="w-4 h-4" />}
               {stocktakeSchemaUnavailable ? 'Chốt điều chỉnh đang khóa' : 'Lưu số đếm vào phiếu'}
@@ -391,7 +391,7 @@ export default function StocktakeManager() {
               <button
                 onClick={submitStocktake}
                 disabled={stocktakeSchemaUnavailable || submitting || approving || session.status !== 'DRAFT'}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Gửi duyệt
@@ -401,7 +401,7 @@ export default function StocktakeManager() {
               <button
                 onClick={approveStocktake}
                 disabled={stocktakeSchemaUnavailable || submitting || approving || session.status !== 'SUBMITTED'}
-                className="px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {approving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 Duyệt phiếu

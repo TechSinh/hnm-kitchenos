@@ -186,13 +186,13 @@ export default function SatisfactionSurvey() {
         <div className="flex gap-3">
           <button 
             onClick={() => setIsQrModalOpen(true)}
-            className="bg-white border-2 border-emerald-500 text-emerald-700 hover:bg-emerald-50 px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition flex items-center gap-2"
+            className="max-md:min-h-11 bg-white border-2 border-emerald-500 text-emerald-700 hover:bg-emerald-50 px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition flex items-center gap-2"
           >
             <QrCode size={18} /> In mã QR Khảo sát
           </button>
           <button 
             onClick={() => setIsModalOpen(true)}
-            className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-amber-200 transition flex items-center gap-2"
+            className="max-md:min-h-11 bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-amber-200 transition flex items-center gap-2"
           >
             <Plus size={18} /> Tạo Phiếu (Admin)
           </button>
@@ -239,7 +239,7 @@ export default function SatisfactionSurvey() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+              <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="p-4 font-semibold w-1/4">Tiêu chí Đánh giá</th>
                   <th className="p-4 font-semibold text-center border-l border-slate-200">Điểm Trung bình</th>
@@ -295,7 +295,7 @@ export default function SatisfactionSurvey() {
         <div className="p-4 border-b border-slate-200 bg-slate-50"><h2 className="font-bold text-slate-800">Chi tiết Đánh giá Gần đây</h2></div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="p-4 font-semibold">Ngày khảo sát</th>
                 <th className="p-4 font-semibold">Khách hàng</th>
@@ -346,7 +346,7 @@ export default function SatisfactionSurvey() {
                       )}
                     </td>
                     <td className="p-4 text-center">
-                      {isAdmin && (<button onClick={() => handleDelete(survey.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa"><Trash2 size={18} /></button>)}
+                      {isAdmin && (<button onClick={() => handleDelete(survey.id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa"><Trash2 size={18} /></button>)}
                     </td>
                   </tr>
                 ))
@@ -366,19 +366,19 @@ export default function SatisfactionSurvey() {
             </div>
             <div className="p-6 space-y-5">
               <div className="grid grid-cols-2 gap-4">
-                <div><label className="block text-sm font-semibold text-slate-700 mb-1">Tên khách hàng</label><input type="text" value={formData.patient_name} onChange={e => setFormData({...formData, patient_name: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" /></div>
-                <div><label className="block text-sm font-semibold text-slate-700 mb-1">Số phòng/giường</label><input type="text" value={formData.room_bed} onChange={e => setFormData({...formData, room_bed: e.target.value})} placeholder="VD: P.302" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" /></div>
+                <div><label className="block text-sm font-semibold text-slate-700 mb-1">Tên khách hàng</label><input aria-label="Tên khách hàng" type="text" value={formData.patient_name} onChange={e => setFormData({...formData, patient_name: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" /></div>
+                <div><label className="block text-sm font-semibold text-slate-700 mb-1">Số phòng/giường</label><input aria-label="Số phòng/giường" type="text" value={formData.room_bed} onChange={e => setFormData({...formData, room_bed: e.target.value})} placeholder="VD: P.302" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" /></div>
               </div>
               <div className="space-y-3 p-4 bg-amber-50/50 rounded-xl border border-amber-100">
                 <div className="flex justify-between items-center"><span className="text-sm font-semibold text-slate-700">Chất lượng Món ăn</span><StarInput value={formData.meal_quality} onChange={(v) => setFormData({...formData, meal_quality: v})} /></div>
                 <div className="flex justify-between items-center"><span className="text-sm font-semibold text-slate-700">Thái độ Phục vụ</span><StarInput value={formData.service_attitude} onChange={(v) => setFormData({...formData, service_attitude: v})} /></div>
                 <div className="flex justify-between items-center"><span className="text-sm font-semibold text-slate-700">Vệ sinh Khu vực</span><StarInput value={formData.cleanliness} onChange={(v) => setFormData({...formData, cleanliness: v})} /></div>
               </div>
-              <div><label className="block text-sm font-semibold text-slate-700 mb-1">Góp ý thêm</label><textarea rows={3} value={formData.comments} onChange={e => setFormData({...formData, comments: e.target.value})} placeholder="Nhập ý kiến đóng góp..." className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none resize-none" /></div>
+              <div><label className="block text-sm font-semibold text-slate-700 mb-1">Góp ý thêm</label><textarea aria-label="Góp ý thêm" rows={3} value={formData.comments} onChange={e => setFormData({...formData, comments: e.target.value})} placeholder="Nhập ý kiến đóng góp..." className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none resize-none" /></div>
             </div>
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
-              <button onClick={handleSave} disabled={submitting} className="px-6 py-2 text-sm font-bold text-white bg-amber-500 rounded-xl hover:bg-amber-600 flex items-center gap-2">{submitting && <Loader2 className="animate-spin" size={16}/>} Gửi Đánh giá</button>
+              <button onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
+              <button onClick={handleSave} disabled={submitting} className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-amber-500 rounded-xl hover:bg-amber-600 flex items-center gap-2">{submitting && <Loader2 className="animate-spin" size={16}/>} Gửi Đánh giá</button>
             </div>
           </div>
         </div>
@@ -399,7 +399,7 @@ export default function SatisfactionSurvey() {
               <p className="text-sm font-bold text-slate-800 text-center mb-1">Quét mã để đánh giá chất lượng</p>
               <p className="text-xs text-slate-500 text-center mb-4">Bếp ăn Bệnh viện Bạch Mai Cơ sở 2</p>
               <div className="bg-slate-50 p-3 rounded-lg w-full mb-4 border border-slate-200">
-                <p className="text-[10px] text-slate-500 text-center break-all font-mono">{surveyUrl}</p>
+                <p className="text-xs text-slate-500 text-center break-all font-mono">{surveyUrl}</p>
               </div>
               <button onClick={() => window.print()} className="no-print w-full py-3 bg-slate-800 text-white font-bold rounded-xl hover:bg-slate-900 transition flex items-center justify-center gap-2">
                 <Printer size={18} /> In Mã QR Này

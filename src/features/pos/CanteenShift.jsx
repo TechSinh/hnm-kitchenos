@@ -266,7 +266,7 @@ export default function CanteenShift() {
                   <button
                     type="button"
                     onClick={() => setShowCloseModal(true)}
-                    className="px-6 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-bold hover:bg-rose-700 flex items-center gap-2 shadow-lg shadow-rose-900/50 transition-all hover:-translate-y-0.5"
+                    className="max-md:min-h-11 px-6 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-bold hover:bg-rose-700 flex items-center gap-2 shadow-lg shadow-rose-900/50 transition-all hover:-translate-y-0.5"
                   >
                     <Square className="w-4 h-4 fill-white" /> Kết thúc & Đóng ca
                   </button>
@@ -377,7 +377,7 @@ export default function CanteenShift() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Tiền mặt đầu ca (VNĐ)
                 </label>
-                <input
+                <input aria-label="Tiền mặt đầu ca (VNĐ)"
                   required
                   type="number"
                   min="0"
@@ -426,7 +426,7 @@ export default function CanteenShift() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Tiền mặt thực tế đếm được (VNĐ) <span className="text-red-500">*</span>
                 </label>
-                <input
+                <input aria-label="Tiền mặt thực tế đếm được (VNĐ)"
                   required
                   type="number"
                   min="0"
@@ -442,7 +442,7 @@ export default function CanteenShift() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Ghi chú (Nếu có chênh lệch)
                 </label>
-                <textarea
+                <textarea aria-label="Ghi chú (Nếu có chênh lệch)"
                   value={shiftNotes}
                   onChange={(e) => setShiftNotes(e.target.value)}
                   rows={2}

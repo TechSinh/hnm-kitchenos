@@ -377,11 +377,11 @@ export default function ManagementReports() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                 <h2 className="font-bold text-slate-800 flex items-center gap-2"><History size={18}/> Báo cáo gần đây</h2>
-                <button onClick={load} disabled={busy} className="text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-sm font-semibold transition"><RefreshCw size={16} className="inline mr-1"/> Tải lại</button>
+                <button onClick={load} disabled={busy} className="max-md:min-h-11 text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-sm font-semibold transition"><RefreshCw size={16} className="inline mr-1"/> Tải lại</button>
               </div>
               <div className="overflow-x-auto max-h-[500px]">
                 <table className="w-full text-left text-sm relative">
-                  <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider sticky top-0 z-10 shadow-sm">
+                  <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider sticky top-0 z-10 shadow-sm">
                     <tr>
                       <th className="px-6 py-3 font-semibold">Phân loại</th>
                       <th className="px-6 py-3 font-semibold">Kỳ báo cáo</th>
@@ -485,9 +485,9 @@ export default function ManagementReports() {
                       onChange={event => setChange(current => ({ ...current, reason: event.target.value }))}
                     />
                     <div className="flex gap-2 justify-end">
-                      <button onClick={() => setChange(null)} className="px-4 py-2 font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
+                      <button onClick={() => setChange(null)} className="max-md:min-h-11 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
                       {change.action === 'ARCHIVE' && (
-                        <button onClick={archive} disabled={busy} className="px-4 py-2 bg-rose-600 text-white font-bold rounded-lg hover:bg-rose-700 disabled:opacity-50">
+                        <button onClick={archive} disabled={busy} className="max-md:min-h-11 px-4 py-2 bg-rose-600 text-white font-bold rounded-lg hover:bg-rose-700 disabled:opacity-50">
                           Xác nhận Lưu trữ
                         </button>
                       )}
@@ -564,7 +564,7 @@ export default function ManagementReports() {
                     <p className="text-sm text-slate-600 mb-4">{item.coverage}</p>
                   </div>
                   {item.path ? (
-                    <Link to={item.path} className="inline-block text-center w-full py-2 bg-slate-50 text-blue-600 font-semibold rounded-lg hover:bg-slate-100 transition text-sm">
+                    <Link to={item.path} className="max-md:min-h-11 inline-block text-center w-full py-2 bg-slate-50 text-blue-600 font-semibold rounded-lg hover:bg-slate-100 transition text-sm">
                       Kiểm tra phân hệ
                     </Link>
                   ) : (

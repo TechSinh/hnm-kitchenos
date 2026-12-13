@@ -195,7 +195,7 @@ export default function HospitalInvoiceManager() {
               type="button"
               disabled={generatingMonthly}
               onClick={handleGenerateMonthlyInvoice}
-              className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm transition"
+              className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm transition"
             >
               <FileSpreadsheet className="w-4 h-4" />
               {generatingMonthly ? 'Đang lập bảng kê...' : 'Lập Bảng kê & Hóa đơn B2B Tháng'}
@@ -204,7 +204,7 @@ export default function HospitalInvoiceManager() {
             <button
               type="button"
               onClick={() => setShowInvoiceModal(true)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition"
+              className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition"
             >
               <Plus className="w-4 h-4" /> Tạo Hóa đơn mới
             </button>
@@ -311,7 +311,7 @@ export default function HospitalInvoiceManager() {
                               setPaymentForm({ amount: inv.debt_amount, reference_number: '' });
                               setShowPaymentModal(true);
                             }}
-                            className="px-3 py-1.5 bg-blue-50 text-blue-600 font-semibold rounded-lg hover:bg-blue-100 transition"
+                            className="max-md:min-h-11 px-3 py-1.5 bg-blue-50 text-blue-600 font-semibold rounded-lg hover:bg-blue-100 transition"
                           >
                             Thu tiền
                           </button>
@@ -337,7 +337,7 @@ export default function HospitalInvoiceManager() {
               <form onSubmit={handleCreateInvoice} className="p-5 space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Số hóa đơn</label>
-                  <input
+                  <input aria-label="Số hóa đơn"
                     required
                     type="text"
                     className="w-full px-3 py-2 border rounded-lg"
@@ -347,7 +347,7 @@ export default function HospitalInvoiceManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Kỳ thanh toán</label>
-                  <input
+                  <input aria-label="Kỳ thanh toán"
                     required
                     type="text"
                     className="w-full px-3 py-2 border rounded-lg"
@@ -357,7 +357,7 @@ export default function HospitalInvoiceManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Tổng tiền (VNĐ)</label>
-                  <input
+                  <input aria-label="Tổng tiền (VNĐ)"
                     required
                     type="number"
                     className="w-full px-3 py-2 border rounded-lg font-bold text-blue-600"
@@ -367,7 +367,7 @@ export default function HospitalInvoiceManager() {
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex justify-center items-center gap-2"
+                  className="max-md:min-h-11 w-full py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex justify-center items-center gap-2"
                 >
                   <Save className="w-4 h-4" /> Lưu Hóa Đơn
                 </button>
@@ -391,7 +391,7 @@ export default function HospitalInvoiceManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Số tiền thu (VNĐ)</label>
-                  <input
+                  <input aria-label="Số tiền thu (VNĐ)"
                     required
                     type="number"
                     className="w-full px-3 py-2 border rounded-lg font-bold text-emerald-600"
@@ -401,7 +401,7 @@ export default function HospitalInvoiceManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Mã giao dịch ngân hàng (UNC)</label>
-                  <input
+                  <input aria-label="Mã giao dịch ngân hàng (UNC)"
                     type="text"
                     className="w-full px-3 py-2 border rounded-lg"
                     value={paymentForm.reference_number}
@@ -410,7 +410,7 @@ export default function HospitalInvoiceManager() {
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 flex justify-center items-center gap-2"
+                  className="max-md:min-h-11 w-full py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 flex justify-center items-center gap-2"
                 >
                   <CheckCircle className="w-4 h-4" /> Xác nhận Thu tiền
                 </button>

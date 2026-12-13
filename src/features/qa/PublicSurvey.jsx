@@ -146,11 +146,11 @@ export default function PublicSurvey() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase">Số phòng/giường</label>
-              <input type="text" value={formData.room_bed} onChange={e => setFormData({...formData, room_bed: e.target.value})} placeholder="VD: P.302" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <input aria-label="Số phòng/giường" type="text" value={formData.room_bed} onChange={e => setFormData({...formData, room_bed: e.target.value})} placeholder="VD: P.302" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase">Tên (Không bắt buộc)</label>
-              <input type="text" value={formData.patient_name === 'Ẩn danh' ? '' : formData.patient_name} onChange={e => setFormData({...formData, patient_name: e.target.value || 'Ẩn danh'})} placeholder="Để trống nếu muốn ẩn danh" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <input aria-label="Tên (Không bắt buộc)" type="text" value={formData.patient_name === 'Ẩn danh' ? '' : formData.patient_name} onChange={e => setFormData({...formData, patient_name: e.target.value || 'Ẩn danh'})} placeholder="Để trống nếu muốn ẩn danh" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
             </div>
           </div>
 
@@ -171,13 +171,13 @@ export default function PublicSurvey() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase">Góp ý thêm</label>
-            <textarea rows={3} value={formData.comments} onChange={e => setFormData({...formData, comments: e.target.value})} placeholder="Nhập ý kiến đóng góp..." className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none" />
+            <textarea aria-label="Góp ý thêm" rows={3} value={formData.comments} onChange={e => setFormData({...formData, comments: e.target.value})} placeholder="Nhập ý kiến đóng góp..." className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none" />
           </div>
 
           {/* 🟢 KHU VỰC ĐÍNH KÈM ẢNH/VIDEO */}
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-2 uppercase">Đính kèm Hình ảnh / Video</label>
-            <input type="file" ref={fileInputRef} onChange={handleFileChange} multiple accept="image/*,video/*" className="hidden" />
+            <input aria-label="Đính kèm Hình ảnh / Video" type="file" ref={fileInputRef} onChange={handleFileChange} multiple accept="image/*,video/*" className="hidden" />
             
             <div 
               onClick={() => fileInputRef.current?.click()}

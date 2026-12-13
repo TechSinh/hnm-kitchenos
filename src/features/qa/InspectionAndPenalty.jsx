@@ -179,7 +179,7 @@ export default function InspectionAndPenalty() {
         </div>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 flex items-center gap-2 shadow-sm transition-colors"
+          className="max-md:min-h-11 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 flex items-center gap-2 shadow-sm transition-colors"
         >
           <Plus className="w-4 h-4" /> Lập biên bản
         </button>
@@ -251,14 +251,14 @@ export default function InspectionAndPenalty() {
                     <td className="px-4 py-3 text-center">
                       <button 
                         onClick={() => setPrintTarget(v)} 
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors mr-1" 
+                        className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors mr-1" 
                         title="In Biên bản"
                       >
                         <Printer className="w-4 h-4"/>
                       </button>
                       <button 
                         onClick={() => handleDelete(v.id)} 
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors" 
+                        className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors" 
                         title="Xóa"
                       >
                         <Trash2 className="w-4 h-4"/>
@@ -291,7 +291,7 @@ export default function InspectionAndPenalty() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Nhân viên vi phạm <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <select aria-label="Nhân viên vi phạm"
                     name="employee_id"
                     value={formData.employee_id}
                     onChange={handleChange}
@@ -309,7 +309,7 @@ export default function InspectionAndPenalty() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Khu vực xảy ra</label>
-                  <input
+                  <input aria-label="Khu vực xảy ra"
                     type="text"
                     name="location"
                     value={formData.location}
@@ -323,7 +323,7 @@ export default function InspectionAndPenalty() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Mức phạt (VNĐ) <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <input aria-label="Mức phạt (VNĐ)"
                     type="number"
                     name="deduction_amount"
                     value={formData.deduction_amount}
@@ -338,7 +338,7 @@ export default function InspectionAndPenalty() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Nội dung vi phạm <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <input aria-label="Nội dung vi phạm"
                     type="text"
                     name="violation_type"
                     value={formData.violation_type}
@@ -351,7 +351,7 @@ export default function InspectionAndPenalty() {
 
                 <div className="md:col-span-2">
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Căn cứ quy tắc</label>
-                  <input
+                  <input aria-label="Căn cứ quy tắc"
                     type="text"
                     name="rule_reference"
                     value={formData.rule_reference}
@@ -363,7 +363,7 @@ export default function InspectionAndPenalty() {
 
                 <div className="md:col-span-2">
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ghi chú thêm</label>
-                  <textarea
+                  <textarea aria-label="Ghi chú thêm"
                     name="notes"
                     value={formData.notes}
                     onChange={handleChange}
@@ -375,10 +375,10 @@ export default function InspectionAndPenalty() {
               </div>
 
               <div className="pt-4 border-t flex justify-end gap-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">
                   Hủy
                 </button>
-                <button type="submit" disabled={saving} className="px-4 py-2 bg-red-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-red-700 transition-colors">
+                <button type="submit" disabled={saving} className="max-md:min-h-11 px-4 py-2 bg-red-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-red-700 transition-colors">
                   {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   {saving ? 'Đang lưu...' : 'Lưu biên bản'}
                 </button>
@@ -395,13 +395,13 @@ export default function InspectionAndPenalty() {
           <div className="no-print fixed top-4 right-4 flex gap-2 z-50">
             <button 
               onClick={() => setPrintTarget(null)} 
-              className="px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"
+              className="max-md:min-h-11 px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"
             >
               <X className="w-5 h-5" /> Đóng
             </button>
             <button 
               onClick={handlePrint} 
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg shadow-lg font-semibold hover:bg-blue-700 transition flex items-center gap-2 animate-bounce"
+              className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg shadow-lg font-semibold hover:bg-blue-700 transition flex items-center gap-2 animate-bounce"
             >
               <Printer className="w-5 h-5" /> In Ngay
             </button>

@@ -389,7 +389,7 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
         </div>
 
         <footer className="flex justify-end gap-2 border-t bg-slate-50 p-4">
-          <button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">
+          <button type="button" onClick={onClose} className="max-md:min-h-11 rounded-lg border px-4 py-2 text-sm">
             Đóng
           </button>
           {action && !loading && (
@@ -397,7 +397,7 @@ export default function SablDeliveryDialog({ order, onClose, onUpdated }) {
               type="button"
               onClick={submit}
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+              className="max-md:min-h-11 flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
               {action === 'DISPATCH'

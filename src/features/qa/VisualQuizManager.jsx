@@ -98,16 +98,16 @@ export default function VisualQuizManager({ staff }) {
       <label className="block">Câu hỏi<textarea required maxLength={2000} disabled={busy || Boolean(pending)} className="block w-full rounded border p-2" value={form.prompt} onChange={event => setForm(current => ({ ...current, prompt: event.target.value }))} /></label>
       {form.options.map((option, index) => <label key={index} className="block">Đáp án {index + 1}<input required maxLength={500} disabled={busy || Boolean(pending)} className="block w-full rounded border p-2" value={option} onChange={event => setForm(current => ({ ...current, options: current.options.map((value, i) => i === index ? event.target.value : value) }))} /></label>)}
       <label className="block">Đáp án đúng<select disabled={busy || Boolean(pending)} className="ml-2 rounded border p-2" value={form.correct} onChange={event => setForm(current => ({ ...current, correct: event.target.value }))}>{[0, 1, 2, 3].map(index => <option key={index} value={index}>{index + 1}</option>)}</select></label>
-      <button disabled={busy || Boolean(pending)} className="rounded bg-blue-700 px-3 py-2 text-white">{form.revision ? 'Lưu sửa' : 'Thêm câu hỏi'}</button>
-      {form.revision > 0 && <button type="button" disabled={busy || Boolean(pending)} className="ml-2 rounded border px-3 py-2" onClick={event => save(event, true)}>Lưu trữ mềm</button>}
-      {form.revision > 0 && <button type="button" disabled={busy || Boolean(pending)} className="ml-2 rounded border px-3 py-2" onClick={() => setForm(emptyForm())}>Hủy sửa</button>}
+      <button disabled={busy || Boolean(pending)} className="max-md:min-h-11 rounded bg-blue-700 px-3 py-2 text-white">{form.revision ? 'Lưu sửa' : 'Thêm câu hỏi'}</button>
+      {form.revision > 0 && <button type="button" disabled={busy || Boolean(pending)} className="max-md:min-h-11 ml-2 rounded border px-3 py-2" onClick={event => save(event, true)}>Lưu trữ mềm</button>}
+      {form.revision > 0 && <button type="button" disabled={busy || Boolean(pending)} className="max-md:min-h-11 ml-2 rounded border px-3 py-2" onClick={() => setForm(emptyForm())}>Hủy sửa</button>}
     </form>
     <ul>{questions.map(question => <li key={question.id} className="border-t py-2">{question.prompt} {question.archived_at ? '— Đã lưu trữ' : <button type="button" disabled={busy || Boolean(pending)} className="ml-2 rounded border px-2" onClick={() => setForm({ id: question.id, revision: question.revision, prompt: question.prompt, options: question.options, correct: String(question.correct_index) })}>Sửa</button>}</li>)}</ul>
     <form onSubmit={submit} className="space-y-3 border-t pt-3">
       <h3 className="font-bold">Ghi bài đánh giá 10 câu</h3>
       <label>Nhân sự<select disabled={busy || Boolean(pending)} value={staffCode} onChange={event => setStaffCode(event.target.value)} className="ml-2 rounded border p-2"><option value="">Chọn nhân sự</option>{staff.map(person => <option key={person.staff_code} value={person.staff_code}>{person.staff_code} — {person.full_name}</option>)}</select></label>
       {quiz.map((question, index) => <label key={question.id} className="block">{index + 1}. {question.prompt}<select required disabled={busy || Boolean(pending)} className="block w-full rounded border p-2" value={answers[question.id] ?? ''} onChange={event => setAnswers(current => ({ ...current, [question.id]: event.target.value }))}><option value="">Chọn đáp án</option>{question.options.map((option, i) => <option key={i} value={i}>{option}</option>)}</select></label>)}
-      <button disabled={busy || Boolean(pending) || quiz.length !== 10} className="rounded bg-blue-700 px-3 py-2 text-white">Chấm bài trên máy chủ</button>
+      <button disabled={busy || Boolean(pending) || quiz.length !== 10} className="max-md:min-h-11 rounded bg-blue-700 px-3 py-2 text-white">Chấm bài trên máy chủ</button>
     </form>
   </section>;
 }

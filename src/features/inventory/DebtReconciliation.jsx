@@ -103,7 +103,7 @@ export default function DebtReconciliation() {
           type="button"
           onClick={fetchAll}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="max-md:min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
         </button>
@@ -113,7 +113,7 @@ export default function DebtReconciliation() {
         <button
           type="button"
           onClick={() => switchTab('SUMMARY')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition ${
+          className={`max-md:min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition ${
             activeTab === 'SUMMARY'
               ? 'bg-slate-900 text-white'
               : 'text-slate-600 hover:bg-slate-100'
@@ -124,7 +124,7 @@ export default function DebtReconciliation() {
         <button
           type="button"
           onClick={() => switchTab('PAYABLES')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition ${
+          className={`max-md:min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition ${
             activeTab === 'PAYABLES'
               ? 'bg-slate-900 text-white'
               : 'text-slate-600 hover:bg-slate-100'
@@ -161,7 +161,7 @@ export default function DebtReconciliation() {
               <button
                 onClick={handlePayment}
                 disabled={loading}
-                className="px-6 py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                className="max-md:min-h-11 px-6 py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50"
               >
                 Thanh toán
               </button>

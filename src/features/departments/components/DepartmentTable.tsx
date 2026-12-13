@@ -37,10 +37,10 @@ export default function DepartmentTable({ data, onEdit, onDelete }: DepartmentTa
               <td className="px-6 py-4">{String(item.phone || '---')}</td>
               <td className="px-6 py-4 text-right">
                 <div className="flex justify-end gap-2">
-                  <button onClick={() => onEdit(item)} className="rounded p-1 text-blue-600 hover:bg-blue-50">
+                  <button onClick={() => onEdit(item)} className="max-md:min-h-11 max-md:min-w-11 rounded p-1 text-blue-600 hover:bg-blue-50">
                     <Edit size={18} />
                   </button>
-                  <button onClick={() => onDelete(item)} className="rounded p-1 text-red-600 hover:bg-red-50">
+                  <button onClick={() => onDelete(item)} className="max-md:min-h-11 max-md:min-w-11 rounded p-1 text-red-600 hover:bg-red-50">
                     <Trash2 size={18} />
                   </button>
                 </div>

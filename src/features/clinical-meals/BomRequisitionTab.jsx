@@ -530,7 +530,7 @@ export default function BomRequisitionTab({
               type="button"
               onClick={handleRefreshAll}
               disabled={isBusy}
-              className="rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="max-md:min-h-11 rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
               {isBusy ? 'Đang tính 6 bữa...' : 'Tính lại 6 bữa'}
@@ -539,7 +539,7 @@ export default function BomRequisitionTab({
               type="button"
               onClick={handleExportSixMeals}
               disabled={mealMatrixByMaterial.length === 0 && summaryRows.length === 0}
-              className="rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="max-md:min-h-11 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất XLSX 6 Bữa + Đặt hàng
             </button>
@@ -547,7 +547,7 @@ export default function BomRequisitionTab({
               type="button"
               onClick={handleExportMealBreakdown7Cols}
               disabled={breakdownRows.length === 0}
-              className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="max-md:min-h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
               title="Xuất bảng phân rã từng món & thành phần chuẩn HNM"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Bảng Tính HNM
@@ -559,7 +559,7 @@ export default function BomRequisitionTab({
           <button
             type="button"
             onClick={() => setSelectedMealView('ALL_6_MEALS')}
-            className={`rounded-lg px-2.5 py-1.5 whitespace-nowrap inline-flex items-center gap-1 transition ${
+            className={`max-md:min-h-11 rounded-lg px-2.5 py-1.5 whitespace-nowrap inline-flex items-center gap-1 transition ${
               selectedMealView === 'ALL_6_MEALS'
                 ? 'bg-slate-900 text-white'
                 : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -574,7 +574,7 @@ export default function BomRequisitionTab({
               key={slot.key}
               type="button"
               onClick={() => setSelectedMealView(slot.key)}
-              className={`rounded-lg px-2.5 py-1.5 whitespace-nowrap inline-flex items-center gap-1 transition ${
+              className={`max-md:min-h-11 rounded-lg px-2.5 py-1.5 whitespace-nowrap inline-flex items-center gap-1 transition ${
                 selectedMealView === slot.key
                   ? 'bg-indigo-700 text-white'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -643,7 +643,7 @@ export default function BomRequisitionTab({
                         <span>{item.material_name}</span>
                         {item.material_code && (
                           <span
-                            className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                            className={`ml-2 rounded px-1.5 py-0.5 text-xs font-mono ${
                               item.isTempCode
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-slate-100 text-slate-600'

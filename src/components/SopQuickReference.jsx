@@ -57,7 +57,7 @@ export default function SopQuickReference({ context }) {
           type="button"
           onClick={fetchDocuments}
           disabled={loading}
-          className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="max-md:min-h-11 flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           Làm mới
@@ -94,7 +94,7 @@ export default function SopQuickReference({ context }) {
                   href={document.file_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="shrink-0 rounded-lg border border-sky-200 p-2 text-sky-700 hover:bg-sky-50"
+                  className="max-md:min-h-11 max-md:min-w-11 shrink-0 rounded-lg border border-sky-200 p-2 text-sky-700 hover:bg-sky-50"
                   aria-label={`Mở tài liệu ${document.doc_code}`}
                 >
                   <ExternalLink className="h-4 w-4" />

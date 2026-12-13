@@ -398,7 +398,7 @@ export default function MealDistributionHub() {
                 <div className="mt-auto w-full">
                   <button 
                     onClick={handleReset}
-                    className="w-full py-2 bg-slate-100 text-slate-600 font-semibold rounded-lg border border-slate-300 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
+                    className="max-md:min-h-11 w-full py-2 bg-slate-100 text-slate-600 font-semibold rounded-lg border border-slate-300 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
                   >
                     <XCircle className="w-4 h-4" /> Hủy & Quét người khác
                   </button>
@@ -418,13 +418,13 @@ export default function MealDistributionHub() {
             <div className="flex bg-slate-100 p-1 rounded-lg mb-4 shrink-0">
               <button
                 onClick={() => setActiveCategory('Điểm tâm sáng')}
-                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Điểm tâm sáng' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`max-md:min-h-11 flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Điểm tâm sáng' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
               >
                 Điểm tâm sáng
               </button>
               <button
                 onClick={() => setActiveCategory('Món Chính')}
-                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Món Chính' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`max-md:min-h-11 flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Món Chính' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
               >
                 Món Chính (Suất Ăn)
               </button>
@@ -490,7 +490,7 @@ export default function MealDistributionHub() {
             {isAdmin && selectedLogIds.length > 0 && (
               <button 
                 onClick={handleDeleteSelectedLogs}
-                className="px-2 py-1 bg-rose-100 text-rose-700 font-bold text-xs rounded hover:bg-rose-200 transition-colors flex items-center gap-1"
+                className="max-md:min-h-11 px-2 py-1 bg-rose-100 text-rose-700 font-bold text-xs rounded hover:bg-rose-200 transition-colors flex items-center gap-1"
               >
                 <Trash2 className="w-3 h-3" /> Xóa ({selectedLogIds.length})
               </button>

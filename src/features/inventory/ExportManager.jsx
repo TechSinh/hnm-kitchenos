@@ -281,7 +281,7 @@ function ExportPanel({ userId }) {
                     </td>
                     <td className="px-4 py-3 text-slate-500 max-w-[200px] truncate" title={ex.notes}>{ex.notes || '-'}</td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => openView(ex)} className="px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded text-xs font-bold">Chi tiết</button>
+                      <button onClick={() => openView(ex)} className="max-md:min-h-11 px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded text-xs font-bold">Chi tiết</button>
                     </td>
                   </tr>
                 ))
@@ -302,11 +302,11 @@ function ExportPanel({ userId }) {
 
             <div className="p-5 overflow-y-auto space-y-5 flex-1">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border">
-                <div><label className="text-xs font-bold text-slate-500 uppercase">Mã phiếu</label><input type="text" disabled value={form.export_code} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm bg-slate-200 font-bold" /></div>
-                <div><label className="text-xs font-bold text-slate-500 uppercase">Ngày xuất</label><input type="date" value={form.export_date} onChange={e => setForm({...form, export_date: e.target.value})} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                <div><label className="text-xs font-bold text-slate-500 uppercase">Mã phiếu</label><input aria-label="Mã phiếu" type="text" disabled value={form.export_code} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm bg-slate-200 font-bold" /></div>
+                <div><label className="text-xs font-bold text-slate-500 uppercase">Ngày xuất</label><input aria-label="Ngày xuất" type="date" value={form.export_date} onChange={e => setForm({...form, export_date: e.target.value})} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm" /></div>
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Kho xuất (*)</label>
-                  <select value={form.warehouse} onChange={e => setForm({...form, warehouse: e.target.value})} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm font-bold text-blue-600">
+                  <select aria-label="Kho xuất (*)" value={form.warehouse} onChange={e => setForm({...form, warehouse: e.target.value})} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm font-bold text-blue-600">
                     <option value="">-- Chọn kho --</option>
                     {[...new Set(batches.map(b => b.warehouse))].filter(Boolean).sort().map(w => <option key={w} value={w}>{w}</option>)}
                   </select>
@@ -327,10 +327,10 @@ function ExportPanel({ userId }) {
                       className="w-full pl-10 pr-3 py-2 border rounded-lg text-sm" 
                     />
                   </div>
-                  <button type="button" onClick={() => setShowScanner(true)} className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-slate-700">
+                  <button type="button" onClick={() => setShowScanner(true)} className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-slate-700">
                     <Camera size={16} /> Quét Camera
                   </button>
-                  <button type="button" onClick={() => handleScan()} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-bold hover:bg-slate-300">
+                  <button type="button" onClick={() => handleScan()} className="max-md:min-h-11 px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-bold hover:bg-slate-300">
                     Chọn
                   </button>
                 </div>
@@ -353,19 +353,19 @@ function ExportPanel({ userId }) {
                       </div>
                       <div className="w-32"><input type="number" min="0.1" step="0.1" value={item.quantity} onChange={e => handleItemChange(idx, 'quantity', e.target.value)} placeholder="Số lượng" className="w-full px-3 py-2 border rounded-lg text-sm font-bold text-right" /></div>
                       <div className="w-12 pt-2 text-sm font-bold text-slate-500">{selectedIng?.unit || '...'}</div>
-                      <button onClick={() => handleRemoveItem(idx)} disabled={form.items.length === 1} className="p-2 text-red-500 hover:bg-red-50 rounded disabled:opacity-30"><Trash2 className="w-4 h-4"/></button>
+                      <button onClick={() => handleRemoveItem(idx)} disabled={form.items.length === 1} className="max-md:min-h-11 max-md:min-w-11 p-2 text-red-500 hover:bg-red-50 rounded disabled:opacity-30"><Trash2 className="w-4 h-4"/></button>
                     </div>
                   );
                 })}
-                <button onClick={handleAddItem} className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-sm font-bold flex items-center gap-1 hover:bg-blue-100"><Plus className="w-4 h-4"/> Thêm dòng</button>
+                <button onClick={handleAddItem} className="max-md:min-h-11 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-sm font-bold flex items-center gap-1 hover:bg-blue-100"><Plus className="w-4 h-4"/> Thêm dòng</button>
               </div>
             </div>
 
             <div className="p-4 border-t bg-slate-50 flex justify-between items-center shrink-0">
               <span className="text-sm font-semibold text-slate-500">Hệ thống tự động trừ lô theo FEFO</span>
               <div className="flex gap-2">
-                <button disabled={saving} onClick={() => setShowModal(false)} className="px-4 py-2 border rounded-lg font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
-                <button onClick={handleSave} disabled={saving} className="px-6 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2">
+                <button disabled={saving} onClick={() => setShowModal(false)} className="max-md:min-h-11 px-4 py-2 border rounded-lg font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                <button onClick={handleSave} disabled={saving} className="max-md:min-h-11 px-6 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Xác nhận Xuất
                 </button>
               </div>
@@ -426,7 +426,7 @@ function ExportPanel({ userId }) {
                 <button 
                   onClick={() => handleCancel(viewExport.id)} 
                   disabled={cancellingId === viewExport.id}
-                  className="px-4 py-2 bg-red-50 text-red-600 rounded-lg font-bold hover:bg-red-100 flex items-center gap-2 disabled:opacity-50"
+                  className="max-md:min-h-11 px-4 py-2 bg-red-50 text-red-600 rounded-lg font-bold hover:bg-red-100 flex items-center gap-2 disabled:opacity-50"
                 >
                   {cancellingId === viewExport.id ? <Loader2 className="w-4 h-4 animate-spin"/> : <Trash2 className="w-4 h-4"/>} Hủy phiếu
                 </button>
@@ -438,7 +438,7 @@ function ExportPanel({ userId }) {
                 </div>
               )}
               
-              <button onClick={() => setViewExport(null)} className="px-5 py-2 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-700">Đóng</button>
+              <button onClick={() => setViewExport(null)} className="max-md:min-h-11 px-5 py-2 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-700">Đóng</button>
             </div>
           </div>
         </div>

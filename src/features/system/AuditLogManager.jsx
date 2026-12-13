@@ -228,7 +228,7 @@ export default function AuditLogManager() {
           </select>
 
           {(searchTerm || filterAction !== 'ALL' || filterTable !== 'ALL') && (
-            <button onClick={resetFilters} className="flex items-center gap-1 text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 px-3 py-2 rounded-lg transition">
+            <button onClick={resetFilters} className="max-md:min-h-11 flex items-center gap-1 text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 px-3 py-2 rounded-lg transition">
               <XCircle size={14} /> Xóa bộ lọc
             </button>
           )}

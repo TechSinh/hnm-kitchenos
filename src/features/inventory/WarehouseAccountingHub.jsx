@@ -977,7 +977,7 @@ export default function WarehouseAccountingHub() {
           <label className="mb-1 block text-xs font-semibold text-slate-500">
             Trạng thái phiếu
           </label>
-          <select
+          <select aria-label="Trạng thái phiếu"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
@@ -994,7 +994,7 @@ export default function WarehouseAccountingHub() {
           <label className="mb-1 block text-xs font-semibold text-slate-500">
             Kho xuất FEFO
           </label>
-          <select
+          <select aria-label="Kho xuất FEFO"
             value={selectedWarehouse}
             onChange={(e) => setSelectedWarehouse(e.target.value)}
             className="w-full rounded-xl border border-emerald-200 bg-emerald-50/50 px-2.5 py-1.5 text-xs font-semibold text-emerald-900"
@@ -1011,7 +1011,7 @@ export default function WarehouseAccountingHub() {
           <label className="mb-1 block text-xs font-semibold text-slate-500">
             Ngày giao PO dự kiến
           </label>
-          <input
+          <input aria-label="Ngày giao PO dự kiến"
             type="date"
             value={poDeliveryDate}
             onChange={(e) => setPoDeliveryDate(e.target.value)}
@@ -1079,7 +1079,7 @@ export default function WarehouseAccountingHub() {
                 type="button"
                 onClick={() => setAiReport(null)}
                 title="Thu gọn kết quả AI"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="max-md:min-h-11 max-md:min-w-11 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1131,7 +1131,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={() => setActiveTab('CONSOLIDATED')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
+            className={`max-md:min-h-11 inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === 'CONSOLIDATED'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1144,7 +1144,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={() => setActiveTab('REQUISITIONS')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
+            className={`max-md:min-h-11 inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === 'REQUISITIONS'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1157,7 +1157,7 @@ export default function WarehouseAccountingHub() {
           <button
             type="button"
             onClick={() => setActiveTab('LINKED_DOCS')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
+            className={`max-md:min-h-11 inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === 'LINKED_DOCS'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1360,7 +1360,7 @@ export default function WarehouseAccountingHub() {
                           type="button"
                           onClick={() => handleAllocateSelected(req)}
                           disabled={Boolean(busyAction)}
-                          className="rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="max-md:min-h-11 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                         >
                           Chốt phân bổ phiếu này
                         </button>
@@ -1371,7 +1371,7 @@ export default function WarehouseAccountingHub() {
                           type="button"
                           onClick={() => handleCreateStockIssues(req)}
                           disabled={Boolean(busyAction)}
-                          className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          className="max-md:min-h-11 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                           Xuất kho FEFO
                         </button>

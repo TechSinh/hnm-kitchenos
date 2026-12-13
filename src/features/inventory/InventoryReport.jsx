@@ -89,7 +89,7 @@ export default function InventoryReport() {
           </h1>
           <p className="text-slate-500 mt-1 text-sm">Tổng hợp biến động kho theo thời gian (Dành cho Kế toán)</p>
         </div>
-        <button onClick={handleExportExcel} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm">
+        <button onClick={handleExportExcel} className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm">
           <Download className="w-4 h-4" /> Xuất Excel
         </button>
       </div>

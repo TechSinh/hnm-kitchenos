@@ -337,7 +337,7 @@ export default function ScheduleManager() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Chọn nhân viên</label>
-                <select 
+                <select aria-label="Chọn nhân viên" 
                   value={selectedEmployeeId}
                   onChange={(e) => setSelectedEmployeeId(e.target.value)}
                   aria-label="Chọn nhân viên" className="w-full min-h-11 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"

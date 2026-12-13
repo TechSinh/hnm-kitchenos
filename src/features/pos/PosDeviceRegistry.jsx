@@ -113,7 +113,7 @@ export default function PosDeviceRegistry() {
     <ul>{devices.map(device => <li key={device.id}>{device.device_name} — T{device.floor} · {device.id}</li>)}</ul>
     {device?.confirmed ? <p>Trình duyệt này: {device.name} — T{device.floor} · {device.id}</p> : device?.recovery ? <>
       <p>Yêu cầu khôi phục đang chờ cho {device.name} — T{device.floor}. Gửi lại sẽ dùng đúng khóa đã lưu trong trình duyệt.</p>
-      <button type="button" onClick={register} disabled={busy} className="rounded bg-amber-700 px-3 py-2 text-white">Gửi lại yêu cầu khôi phục</button>
+      <button type="button" onClick={register} disabled={busy} className="max-md:min-h-11 rounded bg-amber-700 px-3 py-2 text-white">Gửi lại yêu cầu khôi phục</button>
     </> :
       <form onSubmit={register} className="space-y-2 border-t pt-2">
         <label className="block">Tên thiết bị<input maxLength={100} disabled={busy || Boolean(device)} value={name} onChange={event => setName(event.target.value)} className="block w-full rounded border p-2" /></label>

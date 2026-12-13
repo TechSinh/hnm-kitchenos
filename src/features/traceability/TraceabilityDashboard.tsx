@@ -132,7 +132,7 @@ export default function TraceabilityDashboard() {
           <div className="flex gap-4 items-end">
             <div className="flex-1">
               <label className="block text-sm font-medium text-gray-700 mb-1">Mã Lô NVL</label>
-              <input
+              <input aria-label="Mã Lô NVL"
                 type="text"
                 className="w-full border border-gray-300 rounded-md p-2 text-sm focus:ring-blue-500 focus:border-blue-500"
                 placeholder="VD: HNM-NVL-20261115-0001"
@@ -143,7 +143,7 @@ export default function TraceabilityDashboard() {
             <button
               onClick={handleForwardSearch}
               disabled={forwardLoading}
-              className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="max-md:min-h-11 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
             >
               {forwardLoading ? 'Đang tìm...' : 'Truy xuất'}
             </button>
@@ -190,7 +190,7 @@ export default function TraceabilityDashboard() {
           <div className="flex gap-4 items-end">
             <div className="flex-1">
               <label className="block text-sm font-medium text-gray-700 mb-1">Mã Phiếu Giao</label>
-              <input
+              <input aria-label="Mã Phiếu Giao"
                 type="text"
                 className="w-full border border-gray-300 rounded-md p-2 text-sm focus:ring-blue-500 focus:border-blue-500"
                 placeholder="VD: PG-20261115-0001"
@@ -201,7 +201,7 @@ export default function TraceabilityDashboard() {
             <button
               onClick={handleBackwardSearch}
               disabled={backwardLoading}
-              className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="max-md:min-h-11 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
             >
               {backwardLoading ? 'Đang tìm...' : 'Truy xuất'}
             </button>
@@ -246,7 +246,7 @@ export default function TraceabilityDashboard() {
           <div className="flex gap-4 items-end">
             <div className="flex-1">
               <label className="block text-sm font-medium text-gray-700 mb-1">Mã Lô NVL (Cần thu hồi)</label>
-              <input
+              <input aria-label="Mã Lô NVL (Cần thu hồi)"
                 type="text"
                 className="w-full border border-gray-300 rounded-md p-2 text-sm focus:ring-red-500 focus:border-red-500"
                 placeholder="VD: HNM-NVL-20261115-0001"
@@ -257,7 +257,7 @@ export default function TraceabilityDashboard() {
             <button
               onClick={handleRecallSearch}
               disabled={recallLoading}
-              className="bg-red-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+              className="max-md:min-h-11 bg-red-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-red-700 disabled:opacity-50"
             >
               {recallLoading ? 'Đang tìm...' : 'Tìm suất bị ảnh hưởng'}
             </button>

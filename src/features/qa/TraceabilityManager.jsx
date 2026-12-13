@@ -290,7 +290,7 @@ export default function TraceabilityManager() {
                     </h3>
                     {currentLotBadge && (
                       <span
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${currentLotBadge.cls}`}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-0.5 text-xs font-bold ${currentLotBadge.cls}`}
                       >
                         {currentLotBadge.label}
                       </span>
@@ -347,7 +347,7 @@ export default function TraceabilityManager() {
                                 setBatchCode(sib.batch_code);
                                 runTraceByCode(sib.batch_code);
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200 px-2.5 py-1 text-xs text-left transition"
+                              className="max-md:min-h-11 inline-flex items-center gap-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200 px-2.5 py-1 text-xs text-left transition"
                             >
                               <Tag className="w-3 h-3 text-indigo-600 shrink-0" />
                               <span className="font-mono font-bold text-slate-800">
@@ -362,7 +362,7 @@ export default function TraceabilityManager() {
                                 </span>
                               )}
                               <span
-                                className={`rounded border px-1.5 py-0.2 text-[10px] font-bold ${sibBadge.cls}`}
+                                className={`rounded border px-1.5 py-0.2 text-xs font-bold ${sibBadge.cls}`}
                               >
                                 {sibBadge.label}
                               </span>
@@ -495,7 +495,7 @@ export default function TraceabilityManager() {
 
                       <div className="overflow-x-auto rounded-lg border border-emerald-100">
                         <table className="w-full text-left text-xs whitespace-nowrap">
-                          <thead className="bg-emerald-50 border-b border-emerald-200 text-emerald-950 uppercase text-[11px]">
+                          <thead className="bg-emerald-50 border-b border-emerald-200 text-emerald-950 uppercase text-xs">
                             <tr>
                               <th className="px-3 py-2.5 text-center w-10">STT</th>
                               <th className="px-3 py-2.5">Bệnh nhân / Mã ĐT</th>
@@ -520,7 +520,7 @@ export default function TraceabilityManager() {
                                         patient?.staff_name ||
                                         'Bệnh nhân ẩn danh'}
                                     </div>
-                                    <div className="font-mono text-[11px] text-slate-500">
+                                    <div className="font-mono text-xs text-slate-500">
                                       {patient?.patient_pid || 'N/A'}
                                     </div>
                                   </td>
@@ -528,7 +528,7 @@ export default function TraceabilityManager() {
                                     <div className="font-semibold text-emerald-900">
                                       {patient?.department || 'N/A'}
                                     </div>
-                                    <div className="text-[11px] text-slate-600">
+                                    <div className="text-xs text-slate-600">
                                       {patient?.room_bed || 'N/A'}
                                     </div>
                                   </td>
@@ -543,7 +543,7 @@ export default function TraceabilityManager() {
                                   </td>
                                   <td className="px-3 py-2.5 text-center">
                                     <span
-                                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold ${stMeta.cls}`}
+                                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-bold ${stMeta.cls}`}
                                     >
                                       {String(patient?.status || '').toUpperCase() === 'DELIVERED' && (
                                         <CheckCircle2 className="w-3 h-3" />

@@ -196,7 +196,7 @@ export default function SyncExternalData() {
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate('/staff')} className="p-2 hover:bg-slate-100 rounded-full transition">
+        <button onClick={() => navigate('/staff')} className="max-md:min-h-11 max-md:min-w-11 p-2 hover:bg-slate-100 rounded-full transition">
           <ArrowLeft size={20} />
         </button>
         <div>
@@ -231,7 +231,7 @@ export default function SyncExternalData() {
               <input type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => setFile(e.target.files[0])} />
               <Upload size={32} className="mx-auto text-slate-400 mb-3" />
               <p className="text-slate-600 mb-2">{file ? `📄 ${file.name}` : 'Kéo thả file CSV/Excel vào đây'}</p>
-              <button onClick={() => inputRef.current.click()} className="px-4 py-2 bg-slate-200 rounded-lg text-sm font-medium hover:bg-slate-300">Chọn file</button>
+              <button onClick={() => inputRef.current.click()} className="max-md:min-h-11 px-4 py-2 bg-slate-200 rounded-lg text-sm font-medium hover:bg-slate-300">Chọn file</button>
             </div>
 
             {file && (
@@ -264,7 +264,7 @@ export default function SyncExternalData() {
             <button 
               onClick={handleCommit}
               disabled={syncing || !isAdmin}
-              className="px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
+              className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
             >
               {syncing ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
               {syncing ? 'Đang lưu...' : 'Xác nhận Đồng bộ'}

@@ -430,11 +430,11 @@ export default function MenuOptimizationModule() {
               </div>
               
               <div className="flex gap-2 no-print">
-                <button onClick={generateRandomCombos} className="px-4 py-2 bg-white text-purple-700 font-bold rounded-lg hover:bg-purple-50 transition flex items-center gap-2 shadow-sm">
+                <button onClick={generateRandomCombos} className="max-md:min-h-11 px-4 py-2 bg-white text-purple-700 font-bold rounded-lg hover:bg-purple-50 transition flex items-center gap-2 shadow-sm">
                   <RefreshCw className="w-4 h-4"/> Đảo lại Combo khác
                 </button>
-                <button onClick={() => window.print()} className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Gợi ý</button>
-                <button onClick={() => setShowRandomModal(false)} className="px-3 py-2 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600"><X className="w-5 h-5"/></button>
+                <button onClick={() => window.print()} className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Gợi ý</button>
+                <button onClick={() => setShowRandomModal(false)} className="max-md:min-h-11 px-3 py-2 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600"><X className="w-5 h-5"/></button>
               </div>
             </div>
 
@@ -482,7 +482,7 @@ export default function MenuOptimizationModule() {
                           <td className="border border-slate-300 px-3 py-2 text-center print:border-black no-print">
                             <button 
                               onClick={() => { applyRandomCombo(dayData.day, combo.shift, combo.dishes); setShowRandomModal(false); }}
-                              className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition"
+                              className="max-md:min-h-11 px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition"
                             >
                               Áp dụng
                             </button>
@@ -503,8 +503,8 @@ export default function MenuOptimizationModule() {
         <div className="fixed inset-0 bg-slate-900/80 z-[100] flex items-start justify-center p-4 overflow-y-auto backdrop-blur-sm">
           <div className="bg-slate-50 rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden my-8 animate-fadeIn print-area relative">
             <div className="no-print absolute top-4 right-4 flex gap-2 z-10">
-              <button onClick={() => window.print()} className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Phiếu</button>
-              <button onClick={() => setShowSupplyModal(false)} className="px-4 py-2 bg-red-100 text-red-700 font-bold rounded-lg hover:bg-red-200"><X className="w-5 h-5"/></button>
+              <button onClick={() => window.print()} className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Phiếu</button>
+              <button onClick={() => setShowSupplyModal(false)} className="max-md:min-h-11 px-4 py-2 bg-red-100 text-red-700 font-bold rounded-lg hover:bg-red-200"><X className="w-5 h-5"/></button>
             </div>
             <div className="p-6 md:p-8 space-y-6">
               <div className="text-center mb-6 border-b border-slate-300 pb-4">
@@ -515,15 +515,15 @@ export default function MenuOptimizationModule() {
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-6 items-end no-print">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Ngày sản xuất</label>
-                  <input type="date" className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.date} onChange={e => setSupplyParams({...supplyParams, date: e.target.value})} />
+                  <input aria-label="Ngày sản xuất" type="date" className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.date} onChange={e => setSupplyParams({...supplyParams, date: e.target.value})} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Số suất Bữa Trưa</label>
-                  <input type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-amber-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.lunchQty} onChange={e => setSupplyParams({...supplyParams, lunchQty: Number(e.target.value)})} />
+                  <input aria-label="Số suất Bữa Trưa" type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-amber-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.lunchQty} onChange={e => setSupplyParams({...supplyParams, lunchQty: Number(e.target.value)})} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Số suất Bữa Chiều</label>
-                  <input type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-indigo-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.dinnerQty} onChange={e => setSupplyParams({...supplyParams, dinnerQty: Number(e.target.value)})} />
+                  <input aria-label="Số suất Bữa Chiều" type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-indigo-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.dinnerQty} onChange={e => setSupplyParams({...supplyParams, dinnerQty: Number(e.target.value)})} />
                 </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -595,8 +595,8 @@ export default function MenuOptimizationModule() {
         <div className="fixed inset-0 bg-slate-900/80 z-[100] flex items-start justify-center p-4 overflow-y-auto backdrop-blur-sm">
           <div className="bg-white rounded-none shadow-2xl w-full max-w-4xl min-h-[90vh] print-area relative animate-fadeIn text-black">
             <div className="no-print absolute top-4 right-4 flex gap-2">
-              <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 flex items-center gap-2"><Printer className="w-4 h-4" /> In Ngay</button>
-              <button onClick={() => setShowPrintMenuModal(false)} className="px-4 py-2 bg-slate-200 text-slate-800 font-bold rounded-lg hover:bg-slate-300">Đóng</button>
+              <button onClick={() => window.print()} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 flex items-center gap-2"><Printer className="w-4 h-4" /> In Ngay</button>
+              <button onClick={() => setShowPrintMenuModal(false)} className="max-md:min-h-11 px-4 py-2 bg-slate-200 text-slate-800 font-bold rounded-lg hover:bg-slate-300">Đóng</button>
             </div>
             <div className="p-8 md:p-12">
               <div className="text-center mb-8 border-b-2 border-black pb-4">

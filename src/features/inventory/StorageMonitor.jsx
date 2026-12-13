@@ -103,7 +103,7 @@ export default function StorageMonitor() {
       {form.kind === 'DRY_STORAGE' && <>{input('floor','Khoảng cách sàn (cm)','number')}{input('wall','Khoảng cách tường (cm)','number')}</>}
       {form.kind === 'CHILLER' && <>{select('range','Dải nhiệt độ',[['STANDARD_0_5','0–5°C'],['SAMPLE_2_8','2–8°C']])}{select('shelf','Xếp ngăn',[['','Chưa xác nhận'],['COOKED_VEGETABLE_RAW','Trên chín / giữa rau / dưới sống'],['OTHER','Xếp khác hoặc chưa đạt']])}</>}
       {form.kind === 'FREEZER' && <>{input('itemName','Tên thực phẩm trên nhãn')}{input('frozenDate','Ngày cấp đông','date')}{input('expiryDate','Hạn sử dụng','date')}</>}
-      <button disabled={saving} className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50">Ghi nhật ký</button>
+      <button disabled={saving} className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50">Ghi nhật ký</button>
     </form>
     {form.location.trim() && <p className="rounded bg-slate-100 p-3 text-sm">Trong danh sách gần đây, ngày {form.date}: sáng {present.some(c => c.shift === 'SHIFT_MORNING') ? 'đã ghi' : 'chưa thấy'}, chiều {present.some(c => c.shift === 'SHIFT_AFTERNOON') ? 'đã ghi' : 'chưa thấy'}.</p>}
     <section className="rounded border bg-white p-4">
@@ -111,13 +111,13 @@ export default function StorageMonitor() {
       <p className="text-sm text-slate-600">Báo ngay khi phát hiện; thời điểm ghi do máy chủ xác nhận. Bản ghi trễ vẫn được lưu và gắn cảnh báo. Sổ nội bộ không gửi thông báo ngoài ứng dụng.</p>
       <form onSubmit={submitIncident} className="space-y-3">
         {[['location','Kho'],['description','Nội dung sự cố'],['detectedAt','Thời điểm phát hiện']].map(([field,label]) => <label className="block text-sm" key={field}>{label}<input disabled={saving} className="mt-1 w-full rounded border p-2" type={field === 'detectedAt' ? 'datetime-local' : 'text'} value={incident[field]} onChange={event => { setIncident(current => ({ ...current, [field]: event.target.value })); setIncidentKey(crypto.randomUUID()); }} /></label>)}
-        <button disabled={saving} className="rounded bg-red-700 px-4 py-2 text-white">Ghi báo cáo sự cố</button>
+        <button disabled={saving} className="max-md:min-h-11 rounded bg-red-700 px-4 py-2 text-white">Ghi báo cáo sự cố</button>
       </form>
       {incidentError && <p role="alert" className="text-red-700">Không tải được sự cố: {incidentError}</p>}
       {incidents.map(item => <article key={item.id} className="border-t py-2 text-sm"><strong>{item.report_code} · {item.location} · {item.late ? 'QUÁ 30 PHÚT' : 'Trong 30 phút'}</strong><p>{item.description}</p><p>Phát hiện: {new Date(item.detected_at).toLocaleString('vi-VN')} · Ghi báo cáo: {new Date(item.reported_at).toLocaleString('vi-VN')}</p>
         <p>Phân công gần nhất: {assignments.find(entry => entry.incident_id === item.id)?.staff_code || 'Chưa phân công'}</p>
         <label>Nhân sự xử lý<select disabled={saving} className="ml-2 rounded border p-1" value={assignChoice[item.id] || ''} onChange={event => { setAssignChoice(current => ({ ...current, [item.id]: event.target.value })); setAssignmentKey(crypto.randomUUID()); }}><option value="">Chọn nhân sự</option>{staff.map(person => <option value={person.staff_code} key={person.staff_code}>{person.staff_code} — {person.full_name}</option>)}</select></label>
-        <button type="button" disabled={saving} onClick={() => assign(item.id)} className="ml-2 rounded bg-blue-700 px-3 py-1 text-white">Phân công</button>
+        <button type="button" disabled={saving} onClick={() => assign(item.id)} className="max-md:min-h-11 ml-2 rounded bg-blue-700 px-3 py-1 text-white">Phân công</button>
       </article>)}
     </section>
     <section className="rounded border bg-white p-4"><h2 className="font-bold">200 nhật ký gần nhất</h2>{loadingError && <p role="alert" className="text-red-700">{loadingError}</p>}{checks.map(check => <div key={check.id} className="border-t py-2 text-sm"><strong>{check.location} · {check.check_date} · {check.shift === 'SHIFT_MORNING' ? 'Sáng' : 'Chiều'}</strong><p>{check.kind} · {check.temperature}°C · {check.issues.length ? check.issues.join(' ') : 'Trong ngưỡng kiểm tra'}</p></div>)}</section>

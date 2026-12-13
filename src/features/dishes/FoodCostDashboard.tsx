@@ -285,7 +285,7 @@ export default function FoodCostDashboard() {
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 flex items-center gap-2"
+          className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 flex items-center gap-2"
         >
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới
         </button>
@@ -355,7 +355,7 @@ export default function FoodCostDashboard() {
         <button
           type="button"
           onClick={() => setActiveTab('COST')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors ${
+          className={`max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors ${
             activeTab === 'COST'
               ? 'bg-emerald-600 text-white shadow-md shadow-emerald-200'
               : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
@@ -366,7 +366,7 @@ export default function FoodCostDashboard() {
         <button
           type="button"
           onClick={() => setActiveTab('FORECAST')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors ${
+          className={`max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors ${
             activeTab === 'FORECAST'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
               : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
@@ -455,7 +455,7 @@ export default function FoodCostDashboard() {
                             type="button"
                             onClick={() => openPricingModal(row)}
                             disabled={!canEditPricing}
-                            className="px-3 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 disabled:opacity-40"
+                            className="max-md:min-h-11 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 disabled:opacity-40"
                           >
                             <Target size={12} className="inline mr-1" /> Giá & Ngưỡng
                           </button>
@@ -476,7 +476,7 @@ export default function FoodCostDashboard() {
             <div className="flex flex-wrap items-end gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">Ngày dự báo</label>
-                <input
+                <input aria-label="Ngày dự báo"
                   type="date"
                   value={forecastDate}
                   onChange={event => setForecastDate(event.target.value)}
@@ -495,7 +495,7 @@ export default function FoodCostDashboard() {
                 type="button"
                 onClick={() => void submitForecast()}
                 disabled={!canEditForecast || savingForecast || loading}
-                className="px-5 py-2.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-5 py-2.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {savingForecast ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 Lưu dự báo ngày
@@ -586,7 +586,7 @@ export default function FoodCostDashboard() {
               <div className="flex flex-wrap items-end gap-2">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Từ ngày</label>
-                  <input
+                  <input aria-label="Từ ngày"
                     type="date"
                     value={needStart}
                     onChange={event => setNeedStart(event.target.value)}
@@ -595,7 +595,7 @@ export default function FoodCostDashboard() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Đến ngày</label>
-                  <input
+                  <input aria-label="Đến ngày"
                     type="date"
                     value={needEnd}
                     onChange={event => setNeedEnd(event.target.value)}
@@ -606,7 +606,7 @@ export default function FoodCostDashboard() {
                   type="button"
                   onClick={() => void loadNeed()}
                   disabled={loadingNeed}
-                  className="px-4 py-2 bg-slate-800 text-white font-bold rounded-xl hover:bg-slate-900 disabled:opacity-50 flex items-center gap-2"
+                  className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white font-bold rounded-xl hover:bg-slate-900 disabled:opacity-50 flex items-center gap-2"
                 >
                   {loadingNeed ? <Loader2 size={16} className="animate-spin" /> : <Calculator size={16} />}
                   Tính NVL
@@ -709,7 +709,7 @@ export default function FoodCostDashboard() {
                 <label className="block text-xs font-bold text-slate-600 mb-1">
                   Giá bán (VNĐ/suất)
                 </label>
-                <input
+                <input aria-label="Giá bán (VNĐ/suất)"
                   type="number"
                   min={0}
                   step="1000"
@@ -723,7 +723,7 @@ export default function FoodCostDashboard() {
                 <label className="block text-xs font-bold text-slate-600 mb-1">
                   Ngưỡng Food Cost mục tiêu (%)
                 </label>
-                <input
+                <input aria-label="Ngưỡng Food Cost mục tiêu (%)"
                   type="number"
                   min={0}
                   max={100}
@@ -749,14 +749,14 @@ export default function FoodCostDashboard() {
                   type="button"
                   onClick={closePricingModal}
                   disabled={savingPricing}
-                  className="px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-bold disabled:opacity-50"
+                  className="max-md:min-h-11 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-bold disabled:opacity-50"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={savingPricing || !canEditPricing}
-                  className="px-5 py-2 bg-emerald-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-emerald-700 disabled:opacity-50"
+                  className="max-md:min-h-11 px-5 py-2 bg-emerald-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {savingPricing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   Lưu

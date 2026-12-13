@@ -120,7 +120,7 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
           type="button"
           onClick={handleSyncDeliveryToDrive}
           disabled={syncing}
-          className="min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-xs font-black text-slate-950 inline-flex items-center gap-1.5"
+          className="max-md:min-h-11 min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-xs font-black text-slate-950 inline-flex items-center gap-1.5"
         >
           <Cloud className="w-3.5 h-3.5" />
           <span>{syncing ? 'Đang lưu...' : 'Lưu biên bản lên 2 Drive'}</span>

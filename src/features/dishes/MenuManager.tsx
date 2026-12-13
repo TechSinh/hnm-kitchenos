@@ -572,7 +572,7 @@ export default function MenuManager() {
           <div className="bg-white border rounded-lg p-1 flex shadow-sm">
             <button
               onClick={() => setActiveTab('CALENDAR')}
-              className={`px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${
+              className={`max-md:min-h-11 px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${
                 activeTab === 'CALENDAR'
                   ? 'bg-slate-200 text-slate-800'
                   : 'text-slate-500 hover:bg-slate-50'
@@ -582,7 +582,7 @@ export default function MenuManager() {
             </button>
             <button
               onClick={() => setActiveTab('BOM_MATRIX')}
-              className={`px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${
+              className={`max-md:min-h-11 px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${
                 activeTab === 'BOM_MATRIX'
                   ? 'bg-slate-200 text-slate-800'
                   : 'text-slate-500 hover:bg-slate-50'
@@ -592,7 +592,7 @@ export default function MenuManager() {
             </button>
             <button
               onClick={() => setActiveTab('LIST')}
-              className={`px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${
+              className={`max-md:min-h-11 px-4 py-2 rounded-md text-sm font-bold flex items-center gap-2 transition-all ${
                 activeTab === 'LIST'
                   ? 'bg-slate-200 text-slate-800'
                   : 'text-slate-500 hover:bg-slate-50'
@@ -629,7 +629,7 @@ export default function MenuManager() {
                 setEditingId(null);
                 setShowModal(true);
               }}
-              className={`px-4 py-2 text-white rounded-lg text-sm font-semibold flex items-center gap-2 shadow-sm ${
+              className={`max-md:min-h-11 px-4 py-2 text-white rounded-lg text-sm font-semibold flex items-center gap-2 shadow-sm ${
                 activeModule === 'THERAPEUTIC'
                   ? 'bg-indigo-600 hover:bg-indigo-700'
                   : 'bg-emerald-600 hover:bg-emerald-700'
@@ -675,7 +675,7 @@ export default function MenuManager() {
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-emerald-600">
                         {formatVND(Math.round(financials.profit))}
-                        <span className="block text-[10px] font-normal text-slate-400">
+                        <span className="block text-xs font-normal text-slate-400">
                           (Tỷ lệ chiếm: {financials.foodCostPercent.toFixed(1)}%)
                         </span>
                       </td>
@@ -686,13 +686,13 @@ export default function MenuManager() {
                             setEditingId(getDishKey(dish));
                             setShowModal(true);
                           }}
-                          className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
+                          className="max-md:min-h-11 max-md:min-w-11 text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
                         >
                           <Edit size={16} />
                         </button>
                         <button
                           onClick={() => handleHardDelete(getDishKey(dish))}
-                          className="text-rose-600 hover:bg-rose-50 p-1.5 rounded"
+                          className="max-md:min-h-11 max-md:min-w-11 text-rose-600 hover:bg-rose-50 p-1.5 rounded"
                         >
                           <Trash2 size={16} />
                         </button>
@@ -720,7 +720,7 @@ export default function MenuManager() {
                   d.setDate(d.getDate() - 7);
                   setCurrentWeekStart(d);
                 }}
-                className="p-2 border rounded hover:bg-slate-200"
+                className="max-md:min-h-11 max-md:min-w-11 p-2 border rounded hover:bg-slate-200"
               >
                 <ChevronLeft size={18} />
               </button>
@@ -734,7 +734,7 @@ export default function MenuManager() {
                   d.setDate(d.getDate() + 7);
                   setCurrentWeekStart(d);
                 }}
-                className="p-2 border rounded hover:bg-slate-200"
+                className="max-md:min-h-11 max-md:min-w-11 p-2 border rounded hover:bg-slate-200"
               >
                 <ChevronRight size={18} />
               </button>
@@ -771,16 +771,16 @@ export default function MenuManager() {
                           key={menu.id}
                           className="group relative bg-white border rounded-lg p-2 text-xs shadow-sm"
                         >
-                          <span className="absolute -top-2 -left-1 text-[9px] font-bold bg-slate-100 text-slate-600 px-1.5 rounded uppercase">
+                          <span className="absolute -top-2 -left-1 text-xs font-bold bg-slate-100 text-slate-600 px-1.5 rounded uppercase">
                             {menu.meal_type}
                           </span>
                           <div className="font-bold text-slate-800 line-clamp-2 mt-1">
                             {dish.dish_name}
                           </div>
-                          <div className="text-[10px] text-slate-500 mt-1">{dish.category}</div>
+                          <div className="text-xs text-slate-500 mt-1">{dish.category}</div>
                           <button
                             onClick={() => handleRemoveFromCalendar(menu.id)}
-                            className="absolute -top-2 -right-2 bg-white text-red-500 rounded-full p-1 shadow border opacity-0 group-hover:opacity-100"
+                            className="max-md:min-h-11 max-md:min-w-11 absolute -top-2 -right-2 bg-white text-red-500 rounded-full p-1 shadow border opacity-0 group-hover:opacity-100"
                           >
                             <X size={12} />
                           </button>
@@ -791,7 +791,7 @@ export default function MenuManager() {
                   <div className="p-2 border-t mt-auto">
                     <button
                       onClick={() => setShowAddMenuModal({ date: dateStr, meal: 'Trưa' })}
-                      className="w-full py-1.5 border border-dashed rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100"
+                      className="max-md:min-h-11 w-full py-1.5 border border-dashed rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100"
                     >
                       <Plus size={14} className="inline mr-1" /> Thêm món
                     </button>
@@ -830,13 +830,13 @@ export default function MenuManager() {
             <div className="flex gap-2">
               <button
                 onClick={handleCreatePO}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 shadow-sm transition-all"
+                className="max-md:min-h-11 flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 shadow-sm transition-all"
               >
                 <ShoppingCart size={16} /> Tạo Đơn Mua Hàng
               </button>
               <button
                 onClick={exportMatrixToExcel}
-                className="flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg font-bold text-sm hover:bg-slate-900 shadow-sm transition-all"
+                className="max-md:min-h-11 flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg font-bold text-sm hover:bg-slate-900 shadow-sm transition-all"
               >
                 <Download size={16} /> Xuất Excel
               </button>
@@ -869,16 +869,16 @@ export default function MenuManager() {
 
                     {activeModule === 'CANTEEN' ? (
                       <>
-                        <th className="border border-slate-300 p-2 text-center bg-slate-50 text-[10px]">
+                        <th className="border border-slate-300 p-2 text-center bg-slate-50 text-xs">
                           T2 Khách
                         </th>
-                        <th className="border border-slate-300 p-2 text-center bg-sky-50 text-[10px] text-sky-800">
+                        <th className="border border-slate-300 p-2 text-center bg-sky-50 text-xs text-sky-800">
                           T2 YB
                         </th>
-                        <th className="border border-slate-300 p-2 text-center bg-slate-50 text-[10px]">
+                        <th className="border border-slate-300 p-2 text-center bg-slate-50 text-xs">
                           T4 Khách
                         </th>
-                        <th className="border border-slate-300 p-2 text-center bg-sky-50 text-[10px] text-sky-800">
+                        <th className="border border-slate-300 p-2 text-center bg-sky-50 text-xs text-sky-800">
                           T4 YB
                         </th>
                       </>
@@ -909,7 +909,7 @@ export default function MenuManager() {
                         <tr key={dIdx} className="hover:bg-slate-50">
                           <td className="border border-slate-300 p-2 font-bold text-slate-800 bg-slate-50 align-top">
                             {dishGroup.dish_name}
-                            <div className="text-[10px] text-indigo-600 font-normal mt-0.5">
+                            <div className="text-xs text-indigo-600 font-normal mt-0.5">
                               {dishGroup.meal_type}
                             </div>
                           </td>
@@ -954,10 +954,10 @@ export default function MenuManager() {
                               className="border border-slate-300 p-2 font-bold text-slate-800 bg-slate-50 align-top"
                             >
                               {dishGroup.dish_name}
-                              <div className="text-[10px] text-indigo-600 font-semibold mt-0.5">
+                              <div className="text-xs text-indigo-600 font-semibold mt-0.5">
                                 {dishGroup.meal_type}
                               </div>
-                              <div className="text-[10px] text-emerald-600 font-normal mt-0.5">
+                              <div className="text-xs text-emerald-600 font-normal mt-0.5">
                                 {dishGroup.category}
                               </div>
                             </td>
@@ -1091,7 +1091,7 @@ export default function MenuManager() {
               </p>
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">Chọn Khung Bữa</label>
-                <select
+                <select aria-label="Chọn Khung Bữa"
                   value={showAddMenuModal.meal}
                   onChange={(e) => setShowAddMenuModal({ ...showAddMenuModal, meal: e.target.value })}
                   className="w-full border p-2 rounded-lg"
@@ -1109,7 +1109,7 @@ export default function MenuManager() {
                 <label className="block text-xs font-bold text-slate-600 mb-1">
                   Chọn Món (Thuộc phân hệ hiện tại)
                 </label>
-                <select
+                <select aria-label="Chọn Món (Thuộc phân hệ hiện tại)"
                   value={selectedDishToAdd}
                   onChange={(e) => setSelectedDishToAdd(e.target.value)}
                   className="w-full border p-2 rounded-lg"
@@ -1125,7 +1125,7 @@ export default function MenuManager() {
               <button
                 onClick={handleAddToCalendar}
                 disabled={!selectedDishToAdd}
-                className={`w-full py-2 text-white font-bold rounded-lg disabled:opacity-50 ${
+                className={`max-md:min-h-11 w-full py-2 text-white font-bold rounded-lg disabled:opacity-50 ${
                   activeModule === 'THERAPEUTIC'
                     ? 'bg-indigo-600 hover:bg-indigo-700'
                     : 'bg-emerald-600 hover:bg-emerald-700'
@@ -1153,7 +1153,7 @@ export default function MenuManager() {
             <form onSubmit={handleSave} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">Tên món ăn</label>
-                <input
+                <input aria-label="Tên món ăn"
                   type="text"
                   required
                   value={form.dish_name}
@@ -1166,7 +1166,7 @@ export default function MenuManager() {
                   <label className="block text-xs font-bold text-slate-600 mb-1">
                     Phân loại (Khu vực)
                   </label>
-                  <select
+                  <select aria-label="Phân loại (Khu vực)"
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
                     className="w-full px-3 py-2 border rounded-lg bg-white"
@@ -1180,7 +1180,7 @@ export default function MenuManager() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Giá bán</label>
-                  <input
+                  <input aria-label="Giá bán"
                     type="number"
                     required
                     value={form.standard_price}
@@ -1193,13 +1193,13 @@ export default function MenuManager() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 border rounded-lg hover:bg-slate-50"
+                  className="max-md:min-h-11 px-4 py-2 border rounded-lg hover:bg-slate-50"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg flex items-center gap-2"
+                  className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white font-bold rounded-lg flex items-center gap-2"
                 >
                   <Save className="w-4 h-4" /> Lưu
                 </button>

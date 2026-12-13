@@ -469,7 +469,7 @@ export default function Floor2POSScreen({
             <button
               type="button"
               onClick={() => setShowAllDishes((v) => !v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+              className={`max-md:min-h-11 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                 showAllDishes
                   ? 'bg-slate-800 text-white border-slate-800'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -618,7 +618,7 @@ export default function Floor2POSScreen({
               <button
                 type="button"
                 onClick={() => setIsMobileCartOpen(false)}
-                className="p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
+                className="max-md:min-h-11 max-md:min-w-11 p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
               >
                 <X size={20} />
               </button>
@@ -847,7 +847,7 @@ export default function Floor2POSScreen({
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                       Khách đưa (VNĐ)
                     </label>
-                    <input
+                    <input aria-label="Khách đưa (VNĐ)"
                       type="number"
                       value={amountReceived}
                       onChange={(e) => setAmountReceived(e.target.value)}
@@ -864,7 +864,7 @@ export default function Floor2POSScreen({
                         key={amount}
                         type="button"
                         onClick={() => setAmountReceived(String(amount))}
-                        className="py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
+                        className="max-md:min-h-11 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
                       >
                         {amount >= 1000 ? `${amount / 1000}K` : amount}
                       </button>
@@ -872,7 +872,7 @@ export default function Floor2POSScreen({
                     <button
                       type="button"
                       onClick={() => setAmountReceived(String(totalAmount))}
-                      className="col-span-2 py-2.5 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-black text-slate-800 transition active:scale-95"
+                      className="max-md:min-h-11 col-span-2 py-2.5 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-black text-slate-800 transition active:scale-95"
                     >
                       Vừa đủ tiền
                     </button>

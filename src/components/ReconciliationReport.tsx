@@ -62,16 +62,16 @@ export default function ReconciliationReport({ branchId }: { branchId: string })
       <div className="flex gap-4 mb-4 items-end bg-gray-50 p-3 rounded">
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">Từ ngày</label>
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border rounded p-1 text-sm" />
+          <input aria-label="Từ ngày" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="border rounded p-1 text-sm" />
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">Đến ngày</label>
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border rounded p-1 text-sm" />
+          <input aria-label="Đến ngày" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="border rounded p-1 text-sm" />
         </div>
-        <button onClick={fetchReport} disabled={loading} className="px-4 py-1.5 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
+        <button onClick={fetchReport} disabled={loading} className="max-md:min-h-11 px-4 py-1.5 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
           {loading ? 'Đang tải...' : 'Lọc dữ liệu'}
         </button>
-        <button onClick={handleExportExcel} className="px-4 py-1.5 bg-green-600 text-white rounded text-sm hover:bg-green-700 ml-auto">
+        <button onClick={handleExportExcel} className="max-md:min-h-11 px-4 py-1.5 bg-green-600 text-white rounded text-sm hover:bg-green-700 ml-auto">
           📥 Xuất Excel
         </button>
       </div>

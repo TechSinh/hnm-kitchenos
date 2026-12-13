@@ -215,7 +215,7 @@ export default function SupplierRating() {
         <button
           disabled={busy}
           onClick={() => save('ncr')}
-          className="rounded bg-amber-700 px-4 py-2 text-white"
+          className="max-md:min-h-11 rounded bg-amber-700 px-4 py-2 text-white"
         >
           Ghi NCR
         </button>
@@ -233,7 +233,7 @@ export default function SupplierRating() {
         <button
           disabled={busy}
           onClick={() => save('assessment')}
-          className="rounded bg-blue-700 px-4 py-2 text-white"
+          className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white"
         >
           Luu danh gia
         </button>

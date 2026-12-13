@@ -500,7 +500,7 @@ export default function DietsPage() {
       <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-[11px] font-bold text-indigo-800">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-bold text-indigo-800">
               <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Đủ {EXCEL_19_11_DIETS.length} mã chế độ theo file báo ăn 19/11/2026
             </div>
             <h1 className="flex items-center gap-2.5 text-2xl font-black tracking-tight text-slate-900">

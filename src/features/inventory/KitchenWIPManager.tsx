@@ -102,7 +102,7 @@ export default function KitchenWIPManager() {
           <form onSubmit={handleTransferToWIP} className="space-y-4">
             <div>
               <label className="block text-sm font-semibold text-slate-600 mb-1">Chọn nguyên liệu</label>
-              <select 
+              <select aria-label="Chọn nguyên liệu" 
                 value={selectedProduct} 
                 onChange={(e) => setSelectedProduct(e.target.value)}
                 className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
@@ -118,7 +118,7 @@ export default function KitchenWIPManager() {
             <div>
               <label className="block text-sm font-semibold text-slate-600 mb-1">Số lượng xuất</label>
               <div className="flex gap-2">
-                <input 
+                <input aria-label="Số lượng xuất" 
                   type="number" 
                   step="0.1" 
                   value={quantity}
@@ -130,7 +130,7 @@ export default function KitchenWIPManager() {
                 <button 
                   type="submit" 
                   disabled={!WIP_TRANSFER_AVAILABLE || isTransferring}
-                  className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2 whitespace-nowrap"
+                  className="max-md:min-h-11 bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2 whitespace-nowrap"
                 >
                   {isTransferring ? <Loader2 className="animate-spin" size={18} /> : 'Xuất Kho (chưa khả dụng)'}
                 </button>

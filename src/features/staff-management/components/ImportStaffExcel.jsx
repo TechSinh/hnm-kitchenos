@@ -187,7 +187,7 @@ export default function ImportStaffExcel() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Import Bảng Lương</h1>
         </div>
-        <button onClick={() => navigate('/staff')} className="px-4 py-2 border rounded-lg hover:bg-slate-50 text-sm font-medium">← Quay lại</button>
+        <button onClick={() => navigate('/staff')} className="max-md:min-h-11 px-4 py-2 border rounded-lg hover:bg-slate-50 text-sm font-medium">← Quay lại</button>
       </div>
 
       <div 
@@ -198,7 +198,7 @@ export default function ImportStaffExcel() {
       >
         <input type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => handleFile(e.target.files[0])} />
         <p className="mb-3 text-slate-600">{file ? `📄 ${file.name}` : 'Kéo thả file Bảng Lương vào đây'}</p>
-        <button onClick={() => inputRef.current.click()} className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Chọn file từ máy</button>
+        <button onClick={() => inputRef.current.click()} className="max-md:min-h-11 px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Chọn file từ máy</button>
       </div>
 
       {parsing && <p className="text-blue-600 font-medium">Đang phân tích dữ liệu...</p>}
@@ -242,7 +242,7 @@ export default function ImportStaffExcel() {
             <button 
               onClick={handleImport} 
               disabled={importing || !isAdmin}
-              className="px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg hover:bg-amber-400 disabled:opacity-50"
+              className="max-md:min-h-11 px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg hover:bg-amber-400 disabled:opacity-50"
             >
               {importing ? `Đang lưu... ${progress}%` : `Xác nhận Import ${rows.length} dòng`}
             </button>

@@ -86,7 +86,7 @@ export default function LoginPage() {
           <button 
             type="submit" 
             disabled={loading || !isSupabaseConfigured}
-            className="w-full py-2.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md transition disabled:opacity-50"
+            className="max-md:min-h-11 w-full py-2.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md transition disabled:opacity-50"
           >
             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </button>

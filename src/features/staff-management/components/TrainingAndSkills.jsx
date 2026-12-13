@@ -101,7 +101,7 @@ export default function TrainingAndSkills() {
             </h1>
             <p className="text-slate-500 mt-1 text-sm">Quản lý năng lực nhân sự và cảnh báo chứng chỉ sắp hết hạn</p>
           </div>
-          <button onClick={fetchData} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
+          <button onClick={fetchData} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
         </div>

@@ -85,7 +85,7 @@ export default function QATemperatureModal({ onClose, onSuccess }) {
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
             <label className="block text-sm font-bold text-slate-700 mb-1">Chọn Điểm kiểm soát <span className="text-rose-500">*</span></label>
-            <select 
+            <select aria-label="Chọn Điểm kiểm soát" 
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
               value={logType}
               onChange={(e) => setLogType(e.target.value)}
@@ -105,7 +105,7 @@ export default function QATemperatureModal({ onClose, onSuccess }) {
 
           <div>
             <label className="block text-sm font-bold text-slate-700 mb-1">Nhiệt độ thực tế (°C) <span className="text-rose-500">*</span></label>
-            <input 
+            <input aria-label="Nhiệt độ thực tế (°C)" 
               type="number" 
               required
               step="0.1"
@@ -117,7 +117,7 @@ export default function QATemperatureModal({ onClose, onSuccess }) {
 
           <div>
             <label className="block text-sm font-bold text-slate-700 mb-1">Ghi chú (Nếu có)</label>
-            <textarea 
+            <textarea aria-label="Ghi chú (Nếu có)" 
               className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" 
               placeholder="Ghi chú thêm..."
               value={notes} onChange={e => setNotes(e.target.value)} 
@@ -135,14 +135,14 @@ export default function QATemperatureModal({ onClose, onSuccess }) {
             <button 
               type="button" 
               onClick={onClose}
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl"
+              className="max-md:min-h-11 px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl"
             >
               Hủy
             </button>
             <button 
               type="submit" 
               disabled={loading}
-              className="px-5 py-2.5 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 flex justify-center items-center gap-2 disabled:opacity-50"
+              className="max-md:min-h-11 px-5 py-2.5 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 flex justify-center items-center gap-2 disabled:opacity-50"
             >
               <CheckCircle className="w-5 h-5"/> 
               {loading ? 'Đang lưu...' : 'Lưu Nhật ký'}

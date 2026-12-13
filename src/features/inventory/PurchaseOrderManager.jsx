@@ -388,10 +388,10 @@ export default function PurchaseOrderManager() {
           <p className="text-slate-500 mt-1 text-sm">Quản lý đặt hàng và tự động nhập kho khi hàng về.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={openContractManager} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
+          <button onClick={openContractManager} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
               <FileCheck className="w-4 h-4" /> Giá hợp đồng NCC
           </button>
-          <button disabled={!canCreatePo} onClick={() => setShowCreateModal(true)} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
+          <button disabled={!canCreatePo} onClick={() => setShowCreateModal(true)} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
             <Plus className="w-4 h-4" /> Tạo Đơn PO
           </button>
         </div>
@@ -439,16 +439,16 @@ export default function PurchaseOrderManager() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2 opacity-60 group-hover:opacity-100 transition">
-                      <button onClick={() => handleViewDetails(o)} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded" title="Xem chi tiết">
+                      <button onClick={() => handleViewDetails(o)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded" title="Xem chi tiết">
                         <Eye className="w-4 h-4"/>
                       </button>
                       
                       {(o.status === 'PENDING' || o.status === 'DRAFT') && (
                         <>
-                          <button onClick={() => handleUpdateStatus(o.id, 'SENT')} className="px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1" title="Duyệt đơn">
+                          <button onClick={() => handleUpdateStatus(o.id, 'SENT')} className="max-md:min-h-11 px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1" title="Duyệt đơn">
                             <CheckCircle2 className="w-3.5 h-3.5"/> Duyệt
                           </button>
-                          <button onClick={() => handleUpdateStatus(o.id, 'REJECTED')} className="px-3 py-1.5 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded text-xs font-bold flex items-center gap-1" title="Từ chối đơn">
+                          <button onClick={() => handleUpdateStatus(o.id, 'REJECTED')} className="max-md:min-h-11 px-3 py-1.5 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded text-xs font-bold flex items-center gap-1" title="Từ chối đơn">
                             <X className="w-3.5 h-3.5"/> Từ chối
                           </button>
                         </>
@@ -456,10 +456,10 @@ export default function PurchaseOrderManager() {
 
                       {o.status === 'SENT' && (
                         <>
-                          <button onClick={() => handleOpenReceiveModal(o)} className="px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1">
+                          <button onClick={() => handleOpenReceiveModal(o)} className="max-md:min-h-11 px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1">
                             <Truck className="w-3.5 h-3.5"/> Nhận hàng
                           </button>
-                          <button onClick={() => handleDeletePO(o.id, o.po_code)} className="p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded" title="Xóa đơn">
+                          <button onClick={() => handleDeletePO(o.id, o.po_code)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded" title="Xóa đơn">
                             <Trash2 className="w-4 h-4"/>
                           </button>
                         </>
@@ -520,7 +520,7 @@ export default function PurchaseOrderManager() {
                   <input type="date" min={contractForm.effective_from} value={contractForm.effective_to} onChange={e => updateContractForm('effective_to', e.target.value)} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm" />
                 </label>
                 <div className="flex items-end">
-                  <button type="submit" disabled={contractSaving || contractsLoading || Boolean(contractError)} className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-60 flex justify-center items-center gap-2">
+                  <button type="submit" disabled={contractSaving || contractsLoading || Boolean(contractError)} className="max-md:min-h-11 w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-60 flex justify-center items-center gap-2">
                     <Save className="w-4 h-4" /> {contractSaving ? 'Đang lưu...' : 'Thêm giá hợp đồng'}
                   </button>
                 </div>
@@ -606,7 +606,7 @@ export default function PurchaseOrderManager() {
               </table>
             </div>
             <div className="p-4 border-t bg-slate-50 flex justify-end shrink-0">
-              <button onClick={() => setShowDetailModal(null)} className="px-5 py-2 text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition">Đóng</button>
+              <button onClick={() => setShowDetailModal(null)} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition">Đóng</button>
             </div>
           </div>
         </div>
@@ -623,25 +623,25 @@ export default function PurchaseOrderManager() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã PO <span className="text-red-500">*</span></label>
-                  <input type="text" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-blue-600" value={form.po_code} onChange={e => { setForm({...form, po_code: e.target.value}); setPoKey(crypto.randomUUID()); }} placeholder="VD: PO-231102-01" />
+                  <input aria-label="Mã PO" type="text" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-blue-600" value={form.po_code} onChange={e => { setForm({...form, po_code: e.target.value}); setPoKey(crypto.randomUUID()); }} placeholder="VD: PO-231102-01" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Nhà cung cấp <span className="text-red-500">*</span></label>
-                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value={form.supplier_id} onChange={e => { setForm({...form, supplier_id: e.target.value}); setPoKey(crypto.randomUUID()); }}>
+                  <select aria-label="Nhà cung cấp" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value={form.supplier_id} onChange={e => { setForm({...form, supplier_id: e.target.value}); setPoKey(crypto.randomUUID()); }}>
                     <option value="">-- Chọn NCC --</option>
                     {suppliers.map(s => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ngày đặt</label>
-                  <input type="date" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value={form.order_date} onChange={e => { setForm({...form, order_date: e.target.value}); setPoKey(crypto.randomUUID()); }} />
+                  <input aria-label="Ngày đặt" type="date" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value={form.order_date} onChange={e => { setForm({...form, order_date: e.target.value}); setPoKey(crypto.randomUUID()); }} />
                 </div>
               </div>
 
               <div className="border-t border-slate-200 pt-4">
                 <div className="flex justify-between items-center mb-3">
                   <h4 className="font-bold text-slate-800 text-sm">Danh sách mặt hàng đặt</h4>
-                  <button onClick={handleAddItem} className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-blue-100"><Plus className="w-3.5 h-3.5"/> Thêm dòng</button>
+                  <button onClick={handleAddItem} className="max-md:min-h-11 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-blue-100"><Plus className="w-3.5 h-3.5"/> Thêm dòng</button>
                 </div>
                 <div className="space-y-3">
                   {form.items.map((item, idx) => (
@@ -655,7 +655,7 @@ export default function PurchaseOrderManager() {
                       <div className="w-32">
                         <input type="number" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Đơn giá" value={item.unit_price} onChange={e => handleItemChange(idx, 'unit_price', e.target.value)} />
                       </div>
-                      <button onClick={() => handleRemoveItem(idx)} disabled={form.items.length === 1} className="p-2 text-red-500 hover:bg-red-50 rounded disabled:opacity-30"><Trash2 className="w-4 h-4"/></button>
+                      <button onClick={() => handleRemoveItem(idx)} disabled={form.items.length === 1} className="max-md:min-h-11 max-md:min-w-11 p-2 text-red-500 hover:bg-red-50 rounded disabled:opacity-30"><Trash2 className="w-4 h-4"/></button>
                       <div className="grid w-full grid-cols-2 md:grid-cols-5 gap-2">
                         {[['cleanNormPerServing', 'Định mức sạch / suất'], ['estimatedServings', 'Số suất'], ['recoveryRate', 'Tỷ lệ thu hồi (0–1)'], ['approvedBufferRate', 'Hệ số bù (0,1 = 10%)'], ['packageSize', 'Quy cách đóng gói']].map(([field, label]) => (
                           <label key={field} className="text-xs text-slate-600">{label}
@@ -672,8 +672,8 @@ export default function PurchaseOrderManager() {
             <div className="p-4 border-t bg-slate-50 flex justify-between items-center shrink-0">
               <div className="text-lg font-black text-blue-600">Tổng: {formTotal === null ? 'Chưa đủ dữ liệu' : formatMoney(formTotal)}</div>
               <div className="flex gap-2">
-                <button onClick={() => setShowCreateModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
-                <button onClick={handleSavePO} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-2">
+                <button onClick={() => setShowCreateModal(false)} className="max-md:min-h-11 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
+                <button onClick={handleSavePO} disabled={saving} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-2">
                   {saving ? 'Đang lưu...' : <><Save className="w-4 h-4"/> Gửi Đơn PO</>}
                 </button>
               </div>
@@ -735,8 +735,8 @@ export default function PurchaseOrderManager() {
               </table>
             </div>
             <div className="p-4 border-t bg-slate-50 flex justify-end gap-2 shrink-0">
-              <button onClick={() => setShowReceiveModal(null)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
-              <button onClick={handleConfirmReceive} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-2">
+              <button onClick={() => setShowReceiveModal(null)} className="max-md:min-h-11 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
+              <button onClick={handleConfirmReceive} disabled={saving} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-2">
                 {saving ? 'Đang xử lý...' : <><CheckCircle2 className="w-4 h-4"/> Xác nhận Nhập Kho</>}
               </button>
             </div>

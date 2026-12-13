@@ -288,7 +288,7 @@ export default function DrinkRecipeManager() {
           <button
             onClick={fetchData}
             disabled={loading}
-            className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2"
+            className="max-md:min-h-11 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 flex items-center gap-2"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
@@ -298,7 +298,7 @@ export default function DrinkRecipeManager() {
               setEditingId(null);
               setShowDrinkModal(true);
             }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"
+            className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm"
           >
             <Plus className="w-4 h-4" /> Thêm Đồ uống
           </button>
@@ -356,7 +356,7 @@ export default function DrinkRecipeManager() {
                         setEditingId(drink.id);
                         setShowDrinkModal(true);
                       }}
-                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
+                      className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-blue-600 hover:bg-blue-50 rounded"
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
@@ -367,7 +367,7 @@ export default function DrinkRecipeManager() {
                         if (error) return toast.error('Lỗi xóa đồ uống: ' + error.message);
                         await fetchData();
                       }}
-                      className="p-1.5 text-red-600 hover:bg-red-50 rounded"
+                      className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-600 hover:bg-red-50 rounded"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -393,7 +393,7 @@ export default function DrinkRecipeManager() {
 
                 <button
                   onClick={() => setShowRecipeModal(drink)}
-                  className="w-full py-2 bg-blue-50 text-blue-700 rounded-lg text-sm font-bold border border-blue-200 hover:bg-blue-100 transition flex items-center justify-center gap-2"
+                  className="max-md:min-h-11 w-full py-2 bg-blue-50 text-blue-700 rounded-lg text-sm font-bold border border-blue-200 hover:bg-blue-100 transition flex items-center justify-center gap-2"
                 >
                   <Calculator className="w-4 h-4" /> Quản lý Công thức
                 </button>
@@ -418,7 +418,7 @@ export default function DrinkRecipeManager() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tên đồ uống</label>
-                <input
+                <input aria-label="Tên đồ uống"
                   type="text"
                   className={INPUT_CLS}
                   value={drinkForm.drink_name}
@@ -429,7 +429,7 @@ export default function DrinkRecipeManager() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Phân loại</label>
-                  <select
+                  <select aria-label="Phân loại"
                     className={INPUT_CLS}
                     value={drinkForm.category}
                     onChange={(e) => setDrinkForm({ ...drinkForm, category: e.target.value })}
@@ -443,7 +443,7 @@ export default function DrinkRecipeManager() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Giá bán (VNĐ)</label>
-                  <input
+                  <input aria-label="Giá bán (VNĐ)"
                     type="number"
                     className={INPUT_CLS}
                     value={drinkForm.selling_price}
@@ -456,14 +456,14 @@ export default function DrinkRecipeManager() {
             <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
               <button
                 onClick={() => setShowDrinkModal(false)}
-                className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg"
+                className="max-md:min-h-11 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg"
               >
                 Hủy
               </button>
               <button
                 onClick={handleSaveDrink}
                 disabled={saving}
-                className="px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-1"
+                className="max-md:min-h-11 px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-1"
               >
                 {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Lưu
               </button>
@@ -492,10 +492,10 @@ export default function DrinkRecipeManager() {
               {/* Form thêm nguyên liệu */}
               <div className="flex gap-2 items-end mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
                 <div className="flex-1">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
                     Chọn nguyên liệu (Từ kho ERP)
                   </label>
-                  <select
+                  <select aria-label="Chọn nguyên liệu (Từ kho ERP)"
                     className={INPUT_CLS}
                     value={recipeForm.ingredient_key}
                     onChange={(e) => setRecipeForm({ ...recipeForm, ingredient_key: e.target.value })}
@@ -511,8 +511,8 @@ export default function DrinkRecipeManager() {
                   </select>
                 </div>
                 <div className="w-32">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Định lượng</label>
-                  <input
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Định lượng</label>
+                  <input aria-label="Định lượng"
                     type="number"
                     step="0.1"
                     className={INPUT_CLS}
@@ -524,7 +524,7 @@ export default function DrinkRecipeManager() {
                 <button
                   onClick={handleAddRecipe}
                   disabled={saving}
-                  className="px-4 py-2 bg-emerald-600 text-white font-bold rounded-lg h-[38px] flex items-center gap-1 hover:bg-emerald-700"
+                  className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white font-bold rounded-lg h-[38px] flex items-center gap-1 hover:bg-emerald-700"
                 >
                   <Plus className="w-4 h-4" /> Thêm
                 </button>
@@ -566,7 +566,7 @@ export default function DrinkRecipeManager() {
                         <td className="px-3 py-2 text-center">
                           <button
                             onClick={() => handleDeleteRecipe(recipe.id)}
-                            className="text-red-500 hover:bg-red-50 p-1 rounded"
+                            className="max-md:min-h-11 max-md:min-w-11 text-red-500 hover:bg-red-50 p-1 rounded"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

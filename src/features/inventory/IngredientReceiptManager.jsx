@@ -201,7 +201,7 @@ function IngredientReceiptPanel({ userId }) {
         <button
           type="button"
           onClick={activeTab === 'RECEIPT_HISTORY' ? fetchReceipts : fetchIngredients}
-          className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700"
+          className="max-md:min-h-11 flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700"
         >
           <RefreshCw className="h-4 w-4" /> Làm mới
         </button>
@@ -211,7 +211,7 @@ function IngredientReceiptPanel({ userId }) {
         <button
           type="button"
           onClick={() => switchTab('RECEIPT_FORM')}
-          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition ${
+          className={`max-md:min-h-11 flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition ${
             activeTab === 'RECEIPT_FORM'
               ? 'bg-slate-900 text-white'
               : 'text-slate-600 hover:bg-slate-100'
@@ -222,7 +222,7 @@ function IngredientReceiptPanel({ userId }) {
         <button
           type="button"
           onClick={() => switchTab('RECEIPT_HISTORY')}
-          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition ${
+          className={`max-md:min-h-11 flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition ${
             activeTab === 'RECEIPT_HISTORY'
               ? 'bg-slate-900 text-white'
               : 'text-slate-600 hover:bg-slate-100'
@@ -281,7 +281,7 @@ function IngredientReceiptPanel({ userId }) {
           <p>Yêu cầu chỉ được lưu trong tab này; nếu đóng tab hoặc đổi thiết bị cần đối soát trước khi nhập lại.</p>
           {pending && !storageError && useSafeReceipt && (
             <button type="button" disabled={submitting} onClick={() => submitSafeReceipt(pending, true)}
-              className="mt-2 rounded-lg border border-amber-700 bg-white px-3 py-2 font-bold disabled:opacity-50">
+              className="max-md:min-h-11 mt-2 rounded-lg border border-amber-700 bg-white px-3 py-2 font-bold disabled:opacity-50">
               Gửi lại yêu cầu đang chờ
             </button>
           )}
