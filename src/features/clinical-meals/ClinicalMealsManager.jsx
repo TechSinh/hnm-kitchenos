@@ -947,7 +947,8 @@ export default function ClinicalMealsManager() {
 
   const syncAdjustmentsOnDelete = async (removedMeals, isDeletingAllForDate) => {
     if (isDeletingAllForDate && filterDate) {
-      await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', filterDate);
+      const { error: dropAllErr } = await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', filterDate);
+      if (dropAllErr) throw new Error(`Đã xóa y lệnh nhưng chưa đồng bộ được biến động suất ăn: ${dropAllErr.message}`);
       return;
     }
     const removedNames = new Set(
@@ -958,10 +959,11 @@ export default function ClinicalMealsManager() {
     const targetDate = filterDate || removedMeals[0]?.order_date;
     if (!targetDate || removedNames.size === 0) return;
 
-    const { data: adjList } = await supabase
+    const { data: adjList, error: adjListErr } = await supabase
       .from('hnm_meal_adjustments')
       .select('id, reason')
       .eq('adjustment_date', targetDate);
+    if (adjListErr) throw new Error(`Đã xóa y lệnh nhưng chưa đồng bộ được biến động suất ăn: ${adjListErr.message}`);
 
     const idsToDrop = (adjList || [])
       .filter((a) => {
@@ -971,7 +973,8 @@ export default function ClinicalMealsManager() {
       .map((a) => a.id);
 
     if (idsToDrop.length > 0) {
-      await supabase.from('hnm_meal_adjustments').delete().in('id', idsToDrop);
+      const { error: dropErr } = await supabase.from('hnm_meal_adjustments').delete().in('id', idsToDrop);
+      if (dropErr) throw new Error(`Đã xóa y lệnh nhưng chưa đồng bộ được biến động suất ăn: ${dropErr.message}`);
     }
   };
 

@@ -594,11 +594,18 @@ export default function DocumentManager() {
                               type="button"
                               onClick={async () => {
                                 if (window.confirm('Xóa văn bản này?')) {
-                                  const objectPath = extractStorageObjectPath(doc.file_url, STORAGE_BUCKET);
-                                  if (objectPath) {
-                                    await supabase.storage.from(STORAGE_BUCKET).remove([objectPath]);
+                                  try {
+                                    const objectPath = extractStorageObjectPath(doc.file_url, STORAGE_BUCKET);
+                                    if (objectPath) {
+                                      const { error: removeErr } = await supabase.storage.from(STORAGE_BUCKET).remove([objectPath]);
+                                      if (removeErr) throw removeErr;
+                                    }
+                                    const { error: deleteErr } = await supabase.from('hnm_documents_repository').delete().eq('id', doc.id);
+                                    if (deleteErr) throw deleteErr;
+                                    toast.success('Đã xóa văn bản.');
+                                  } catch (err) {
+                                    toast.error('Lỗi xóa văn bản: ' + (err?.message || 'Lỗi không xác định'));
                                   }
-                                  await supabase.from('hnm_documents_repository').delete().eq('id', doc.id);
                                   fetchDocuments();
                                 }
                               }}

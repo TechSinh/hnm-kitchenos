@@ -20,6 +20,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { assertOk } from '../../lib/assertOk';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
 
@@ -379,11 +380,11 @@ export default function MenuManager() {
   const handleRemoveFromCalendar = async (id: any) => {
     if (!window.confirm('Bỏ món này khỏi thực đơn?')) return;
     try {
-      await supabase.from('hnm_daily_menus').delete().eq('id', id);
+      assertOk(await supabase.from('hnm_daily_menus').delete().eq('id', id));
       toast.success('Đã xóa khỏi lịch!');
       fetchWeeklyMenus();
-    } catch {
-      toast.error('Lỗi xóa');
+    } catch (err: any) {
+      toast.error('Lỗi xóa: ' + (err?.message || 'Lỗi'));
     }
   };
 
@@ -397,8 +398,8 @@ export default function MenuManager() {
         standard_price: Number(form.standard_price),
         status: form.status,
       };
-      if (editingId) await supabase.from('hnm_dishes').update(payload).eq('id', editingId);
-      else await supabase.from('hnm_dishes').insert([payload]);
+      if (editingId) assertOk(await supabase.from('hnm_dishes').update(payload).eq('id', editingId));
+      else assertOk(await supabase.from('hnm_dishes').insert([payload]));
       toast.success('Lưu thành công!');
       setShowModal(false);
       fetchDishes();
@@ -410,11 +411,11 @@ export default function MenuManager() {
   const handleHardDelete = async (id: any) => {
     if (!window.confirm('Xóa vĩnh viễn món này?')) return;
     try {
-      await supabase.from('hnm_dishes').delete().eq('id', id);
+      assertOk(await supabase.from('hnm_dishes').delete().eq('id', id));
       toast.success('Đã xóa món ăn!');
       fetchDishes();
-    } catch {
-      toast.error('Lỗi xóa');
+    } catch (err: any) {
+      toast.error('Lỗi xóa: ' + (err?.message || 'Lỗi'));
     }
   };
 

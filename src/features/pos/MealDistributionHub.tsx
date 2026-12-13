@@ -7,6 +7,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/errorMessage';
+import { assertOk } from '../../lib/assertOk';
 
 // DTO khớp hnm_staff_profiles / hnm_menu_items / hnm_meal_distributions
 interface EmployeeInfo {
@@ -281,7 +282,7 @@ export default function MealDistributionHub() {
     if (!window.confirm(`Xóa ${selectedLogIds.length} dòng lịch sử đã chọn?`)) return;
 
     try {
-      await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds);
+      assertOk(await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds));
       toast.success(`Đã xóa lịch sử!`);
       fetchHistory();
     } catch (err: unknown) {

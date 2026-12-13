@@ -104,13 +104,14 @@ export default function MealPortionAdjustment() {
               const currentQ = Number(item.quantity) || 0;
               const reducedQ = currentQ < 0 ? Math.min(0, currentQ + 1) : Math.max(0, currentQ - 1);
               if (reducedQ !== currentQ) {
-                await supabase
+                const { error: adjustErr } = await supabase
                   .from('hnm_meal_adjustments')
                   .update({
                     quantity: reducedQ,
                     reason: `[ĐÃ ĐỒNG BỘ Y LỆNH] ${reasonStr}`,
                   })
                   .eq('id', item.id);
+                if (adjustErr) throw adjustErr;
                 adjustedCount += 1;
               }
             }

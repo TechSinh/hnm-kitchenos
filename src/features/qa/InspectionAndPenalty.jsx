@@ -112,7 +112,8 @@ export default function InspectionAndPenalty() {
   const handleDelete = async (id) => {
     if (!window.confirm('Bạn có chắc muốn xóa biên bản này?')) return;
     try {
-      await supabase.from('violations').delete().eq('id', id);
+      const { error: deleteErr } = await supabase.from('violations').delete().eq('id', id);
+      if (deleteErr) throw deleteErr;
       toast.success('Đã xóa biên bản!');
       fetchData();
     } catch (err) {

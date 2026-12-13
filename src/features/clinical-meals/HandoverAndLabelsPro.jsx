@@ -699,10 +699,15 @@ export default function HandoverAndLabelsPro({
       if (slipErr) throw slipErr;
 
       if (activeSlip.orderIds.length > 0) {
-        await supabase
+        const { error: orderStatusErr } = await supabase
           .from('hnm_therapeutic_orders')
           .update({ status: 'Delivered' })
           .in('id', activeSlip.orderIds);
+        if (orderStatusErr) {
+          toast.warning(
+            `Biên bản đã lưu nhưng chưa cập nhật được trạng thái "Đã giao" của y lệnh: ${orderStatusErr.message}`
+          );
+        }
       }
 
       toast.success(
