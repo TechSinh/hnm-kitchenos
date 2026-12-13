@@ -18,7 +18,7 @@ function SectionFallback({ label }: { label: string }) {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="ml-auto inline-flex items-center gap-1 font-bold underline"
+        className="ml-auto inline-flex min-h-11 items-center gap-1 px-2 font-bold underline"
       >
         <RefreshCw size={12} /> Tải lại
       </button>
@@ -109,7 +109,8 @@ export default function MainLayout() {
               <ExpiryAlertBell />
               <button
                 onClick={() => setIsSidebarOpen(true)}
-                className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
+                aria-label="Mở menu điều hướng"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 <Menu size={24} />
               </button>
@@ -132,7 +133,7 @@ export default function MainLayout() {
               <button
                 type="button"
                 onClick={() => { void refreshRole(); }}
-                className="font-bold underline"
+                className="inline-flex min-h-11 items-center font-bold underline"
               >
                 Thử tải lại quyền
               </button>

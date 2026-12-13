@@ -28,11 +28,12 @@ export default function ExpiryAlertBell() {
     <div className="relative">
       <button 
         onClick={() => setIsOpen(!isOpen)} 
-        className="relative p-2 rounded-full hover:bg-slate-100 transition-colors focus:outline-none"
+        aria-label="Cảnh báo hạn dùng"
+        className="relative inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-slate-100 transition-colors focus:outline-none"
       >
         <Bell size={22} className="text-slate-600" />
         {alerts.length > 0 && (
-          <span className="absolute top-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white border-2 border-white animate-pulse">
+          <span className="absolute top-0 right-0 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white border-2 border-white animate-pulse">
             {alerts.length}
           </span>
         )}
