@@ -1,6 +1,7 @@
 {
   "model": "sonnet",
   "permissions": {
+    "defaultMode": "auto",
     "deny": [
       "Read(./dist/**)",
       "Read(./_export_clean/**)",
