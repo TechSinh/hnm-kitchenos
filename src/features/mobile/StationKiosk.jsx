@@ -642,6 +642,9 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
       const { data, error } = await supabase.functions.invoke('gemini-analyze', {
         body: {
           action: 'AGENT_WAREHOUSE_REQUISITION_AUDIT',
+          // Kiosk chạy bằng khóa anon: function kiểm phiên PIN này (không có thì bị 401, đã có tóm tắt nội bộ dự phòng).
+          station_code: kioskSession?.station_code || null,
+          session_token: kioskSession?.session_token || null,
           expiry_within_days: 5,
           question:
             'Tóm tắt nhanh trạng thái phiếu xuất kho, thứ tự lô FEFO và cảnh báo mềm hạn dùng (không chặn chia suất ăn).',

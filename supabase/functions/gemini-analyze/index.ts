@@ -38,6 +38,57 @@ interface GeminiRequest {
   incident_summary?: string;
   notes?: string;
   warehouse_snapshot?: Record<string, unknown>;
+  // Trạm kiosk (chạy bằng khóa anon) chứng minh bằng phiên PIN còn hạn.
+  station_code?: string;
+  session_token?: string;
+}
+
+// Action mà trạm kiosk được phép gọi (kiosk chỉ dùng đúng action này).
+const KIOSK_ALLOWED_ACTIONS = new Set(["AGENT_WAREHOUSE_REQUISITION_AUDIT"]);
+const MAX_QUESTION_CHARS = 1000;
+
+function jsonResponse(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+/** Người dùng đăng nhập thật: JWT phải ra một user (khóa anon không ra user). */
+async function isLoggedInUser(authHeader: string | null): Promise<boolean> {
+  if (!authHeader) return false;
+  try {
+    const client = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      { global: { headers: { Authorization: authHeader } } }
+    );
+    const { data, error } = await client.auth.getUser();
+    return !error && Boolean(data?.user?.id);
+  } catch {
+    return false;
+  }
+}
+
+/** Trạm kiosk: phiên PIN còn hạn, kiểm bằng fn_verify_station_token (chỉ service_role gọi được). */
+async function isValidKioskSession(stationCode: unknown, sessionToken: unknown): Promise<boolean> {
+  const code = String(stationCode ?? "").trim();
+  const token = String(sessionToken ?? "").trim();
+  if (!code || !token) return false;
+  try {
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+    const { error } = await admin.rpc("fn_verify_station_token", {
+      p_station_code: code,
+      p_session_token: token,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 function parseBase64Image(
@@ -503,6 +554,24 @@ serve(async (req) => {
   try {
     body = await req.json();
     const action = body?.action;
+
+    // Xác thực: user đăng nhập (mọi action) HOẶC phiên PIN kiosk (chỉ action kiosk được phép).
+    // Khóa anon một mình bị từ chối: chặn người ngoài dùng GEMINI_API_KEY.
+    const loggedIn = await isLoggedInUser(req.headers.get("Authorization"));
+    if (!loggedIn) {
+      const kioskOk = await isValidKioskSession(body?.station_code, body?.session_token);
+      if (!kioskOk) {
+        return jsonResponse({ success: false, error: "Unauthorized" }, 401);
+      }
+      if (!action || !KIOSK_ALLOWED_ACTIONS.has(action)) {
+        return jsonResponse({ success: false, error: "Trạm kiosk không được phép dùng action này." }, 403);
+      }
+    }
+
+    // Giới hạn độ dài câu hỏi tự do để hạn chế lạm dụng prompt/chi phí.
+    if (body && typeof body.question === "string" && body.question.length > MAX_QUESTION_CHARS) {
+      body.question = body.question.slice(0, MAX_QUESTION_CHARS);
+    }
 
     // Chặn payload quá lớn (giới hạn chi phí Gemini): ảnh tối đa ~8 triệu ký tự base64, snapshot tối đa 200 KB.
     if (

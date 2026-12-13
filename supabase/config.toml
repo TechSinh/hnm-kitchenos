@@ -21,9 +21,11 @@ entrypoint = "./functions/evaluate-cv/index.ts"
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/evaluate-cv/*.html" ]
 
+# Xac thuc nam trong code: user dang nhap (moi action) hoac phien PIN kiosk (chi action kiosk duoc phep).
+# verify_jwt khong du vi khoa anon cung la JWT hop le.
 [functions.gemini-analyze]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 import_map = "./functions/gemini-analyze/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
