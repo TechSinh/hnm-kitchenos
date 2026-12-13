@@ -2,6 +2,32 @@
   "model": "sonnet",
   "permissions": {
     "defaultMode": "auto",
+    "allow": [
+      "Bash(git commit:*)",
+      "Bash(git checkout:*)",
+      "Bash(git push:*)",
+      "Bash(git add:*)",
+      "Bash(npm install:*)",
+      "Bash(npm run:*)",
+      "Bash(npx:*)",
+      "Bash(node:*)",
+      "Bash(rm /tmp/*)",
+      "Bash(rm -f /tmp/*)",
+      "Bash(rm -f ./.tmp/*)",
+      "Bash(rm -f ./node_modules/.cache/*)",
+      "Bash(docker rm -f pg*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
+      "Bash(cat:*)",
+      "Bash(ls:*)",
+      "Bash(find:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(npm run typecheck:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run qa:*)"
+    ],
     "deny": [
       "Read(./dist/**)",
       "Read(./_export_clean/**)",
@@ -16,7 +42,21 @@
       "Read(./.aider*/**)",
       "Read(./tests/.auth/**)",
       "Read(./.env*)",
-      "Read(./node_modules/**)"
+      "Read(./node_modules/**)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(supabase db push:*)",
+      "Bash(supabase db reset:*)",
+      "Bash(supabase migration up:*)",
+      "Bash(rm -rf:*)",
+      "Bash(rm supabase/migrations/*)",
+      "Bash(rm -f supabase/migrations/*)",
+      "Bash(rm -f ./.env*)"
+    ],
+    "ask": [
+      "Bash(vercel:*)",
+      "Bash(supabase:*)"
     ]
   }
 }

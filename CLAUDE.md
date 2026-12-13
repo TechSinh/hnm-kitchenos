@@ -6,14 +6,13 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 ## Stack
 - React 18 + Vite + TypeScript (một phần còn JSX), Tailwind, TanStack Query, React Router 7.
 - Supabase (chỉ một dự án production, ref `kbdiptqwriexfdmepofr`). Không còn staging.
-- Deploy: Vercel, nhánh `main` là production.
+- Deploy: Vercel, từ nhánh `ci-qa-gate-verify`. Chỉ deploy production, deploy Edge Function hay đặt secret khi người dùng duyệt rõ trong phiên (ví dụ gõ "lên production").
 
 ## Cấu trúc cần biết
 - `src/features/<module>/`: mỗi module một thư mục (inventory, pos, kitchen, clinical-meals, qa, finance, payroll, staff-management, dishes, reports, debt, dashboard, b1-routing).
 - `src/components/`, `src/hooks/`, `src/lib/`, `src/services/`, `src/contexts/`: phần dùng chung.
 - `supabase/migrations/`: nguồn sự thật của schema. Cần biết bảng/cột thì đọc migration liên quan, không đoán.
 - `qa/`: cổng kiểm tra chất lượng (`npm run qa`).
-- docs/SCHEMA.md: danh sách bảng và cột, chỉ đọc khi làm việc với database.
 
 ## Lệnh
 - `npm run dev` (cổng 5173), `npm run typecheck`, `npm run lint-critical`, `npm run test`, `npm run qa:fast`.
@@ -32,3 +31,33 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Thay đổi database: chỉ viết file migration mới trong `supabase/migrations/`. Không tự apply lên production.
 - Không đưa secret vào biến `VITE_*` (sẽ lộ ra trình duyệt) và không commit file `.env*` thật.
 - Trả lời ngắn: nói đã sửa gì, ở file nào, còn gì cần kiểm tra.
+
+## Nhánh git
+- Nhánh làm việc hiện tại: `ci-qa-gate-verify`, cho đến khi người dùng gộp vào `main`.
+- Không checkout nhánh khác khi còn thay đổi chưa commit. Không tạo, xóa hay đổi tên nhánh nếu không được yêu cầu.
+
+## Migration
+- Ba trạng thái phải tách rõ khi báo cáo: (1) có file trong thư mục, (2) đã commit vào git, (3) đã apply lên production.
+- Không xóa, đổi tên hay sửa nội dung file migration đã có. Muốn sửa thì viết migration mới.
+- Tên file: `YYYYMMDDHHMMSS_ten_snake_case.sql`, timestamp lớn hơn file mới nhất hiện có.
+- Bản nháp chỉ nằm ở `docs/drafts-migration-hermes/` và không được coi là migration cho đến khi người dùng duyệt và chuyển vào `supabase/migrations/`.
+- Danh sách migration trên production chỉ lấy từ người dùng cung cấp hoặc `supabase migration list` (hỏi trước khi chạy). Không suy ra từ tên file.
+
+## Tiến độ
+- Nguồn sự thật về tiến độ: `docs/LEDGER.md`. Đọc nó trước khi bắt đầu việc mới.
+- Xong mỗi việc (một task T-xxxx hoặc một bước deploy/migration): cập nhật `docs/LEDGER.md`, commit riêng với message `docs: ledger - <việc>`, rồi push thường lên nhánh đang làm, để Hermes đọc được tiến độ.
+- Không gộp dòng LEDGER vào commit code chưa qua test. Push bị từ chối thì báo, không force push.
+
+## Xác minh và báo cáo
+- Chỉ khẳng định điều đã kiểm bằng lệnh trong phiên này, và ghi kèm lệnh đã chạy.
+- Điều không kiểm được thì ghi rõ `CHƯA XÁC MINH` và lý do. Không đoán số lượng, không lấy số từ tài liệu cũ làm sự thật.
+- Trước khi kết luận một file "bị mất" hay "không tồn tại": chạy `git log --all --oneline -- "*<tên>*"`, `git branch -a`, `git stash list`. Nếu vẫn không thấy, báo "không có trên máy này" và hỏi người dùng về MacBook và server Hermes.
+- Thấy dấu hiệu secret (key, token, `service_role`) trong file bị chặn đọc: chỉ báo tên file và từ khóa khớp, không đọc hay in nội dung, để người dùng tự kiểm.
+- Thấy dữ liệu thật, backup hay session bị track trong git: đề xuất thêm vào `.gitignore` và `git rm --cached`, chờ duyệt mới làm.
+- Khi đưa lựa chọn: xếp phương án tối ưu nhất lên đầu, ghi "(khuyên dùng)" và một câu lý do. Không để người dùng tự chọn khi chưa nói phương án nào tốt hơn.
+
+## Đọc file dài bằng Ollama (máy nhà)
+- File > 300 dòng (log, kết quả test, SOP, SPEC): chạy `node scripts/ask-ollama.mjs <file> "câu hỏi"` thay vì đọc cả file.
+- Kết quả là gợi ý chưa kiểm: chỉ đọc lại các dòng được dẫn trước khi kết luận hay sửa code.
+- Không dùng cho code cần sửa, migration hay SQL: những thứ đó tự đọc.
+- Script báo không gọi được Ollama thì đọc file theo cách thường.
