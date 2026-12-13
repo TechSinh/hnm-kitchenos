@@ -7,6 +7,7 @@ import { enqueuePosTransaction } from '../../services/posOutbox';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { usePOSShortcuts } from '../../hooks/usePOSShortcuts';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -244,8 +245,16 @@ export default function Floor2POSScreen({
   const removeFromCart = (productId) =>
     setCart((prev) => prev.filter((item) => item.product_id !== productId));
 
-  const clearCart = () => {
-    if (cart.length > 0 && window.confirm('Xóa toàn bộ giỏ hàng?')) setCart([]);
+  const { confirm, confirmDialog } = useConfirm();
+  const clearCart = async () => {
+    if (cart.length === 0) return;
+    const ok = await confirm({
+      title: 'Xóa toàn bộ giỏ hàng?',
+      description: `${cart.length} dòng hàng sẽ bị bỏ.`,
+      confirmLabel: 'Xóa giỏ',
+      tone: 'danger',
+    });
+    if (ok) setCart([]);
   };
 
   const totalAmount = cart.reduce(
@@ -400,6 +409,7 @@ export default function Floor2POSScreen({
 
   return (
     <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans relative">
+      {confirmDialog}
       {/* NÚT XEM GIỎ HÀNG NỔI TRÊN MOBILE */}
       <div className="md:hidden fixed bottom-4 right-4 z-40">
         <button

@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/errorMessage';
 import { assertOk } from '../../lib/assertOk';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 // DTO khớp hnm_staff_profiles / hnm_menu_items / hnm_meal_distributions
 interface EmployeeInfo {
@@ -277,9 +278,16 @@ export default function MealDistributionHub() {
     );
   };
 
+  const { confirm, confirmDialog } = useConfirm();
   const handleDeleteSelectedLogs = async () => {
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền xóa!");
-    if (!window.confirm(`Xóa ${selectedLogIds.length} dòng lịch sử đã chọn?`)) return;
+    const ok = await confirm({
+      title: `Xóa ${selectedLogIds.length} dòng lịch sử cấp phát?`,
+      description: 'Không hoàn tác được.',
+      confirmLabel: 'Xóa',
+      tone: 'danger',
+    });
+    if (!ok) return;
 
     try {
       assertOk(await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds));
@@ -304,6 +312,7 @@ export default function MealDistributionHub() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans flex flex-col h-screen overflow-hidden">
+      {confirmDialog}
       <div className="mb-4 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">

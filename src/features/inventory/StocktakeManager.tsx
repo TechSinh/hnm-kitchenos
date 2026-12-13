@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { Save, AlertOctagon, Search, Loader2, ClipboardList, Lock, Send, CheckCircle2 } from 'lucide-react';
 import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 type BatchRow = {
   id: string;
@@ -277,11 +278,22 @@ export default function StocktakeManager() {
     }
   };
 
+  const { confirm, confirmDialog } = useConfirm();
+
   // Duyệt: SUBMITTED -> APPROVED, điều chỉnh tồn kho thật ở DB.
   const approveStocktake = async () => {
     if (!session) return toast.warning('Chưa có phiếu kiểm kê.');
     if (submitting || approving) return; // chặn bấm đúp trên UI
     if (!canApprove) return toast.error('Chỉ ADMIN, MANAGER, FINANCE hoặc KETOAN được duyệt phiếu kiểm kê.');
+
+    const confirmed = await confirm({
+      title: `Duyệt phiếu kiểm kê ${session.stocktake_code}?`,
+      description: 'Tồn kho thật sẽ được điều chỉnh theo số đếm và không hoàn tác được. Kiểm tra chênh lệch trước khi duyệt.',
+      confirmLabel: 'Duyệt và điều chỉnh tồn',
+      cancelLabel: 'Chưa duyệt',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     setApproving(true);
     try {
@@ -310,6 +322,7 @@ export default function StocktakeManager() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      {confirmDialog}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
