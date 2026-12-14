@@ -521,6 +521,7 @@ const syncExcelWorkbookToTwoDrives = async ({
   usageDate,
   reporterName,
   driveFolderName,
+  kioskSession,
 }) => {
   try {
     const base64Body = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
@@ -529,6 +530,8 @@ const syncExcelWorkbookToTwoDrives = async ({
     const { data, error } = await supabase.functions.invoke('upload-drive-evidence', {
       body: {
         fileName,
+        station_code: kioskSession?.station_code || null,
+        session_token: kioskSession?.session_token || null,
         driveFolderName: driveFolderName || 'Đặt hàng Nguyên vật liệu các tổ',
         reportDate: usageDate,
         submitTime: new Date().toLocaleTimeString('vi-VN', {
@@ -1197,7 +1200,8 @@ export default function IngredientOrderMobileStandalone({
           `• *Thời điểm nhận:* ${new Date().toLocaleTimeString('vi-VN', {
             hour: '2-digit',
             minute: '2-digit',
-          })}`
+          })}`,
+        { kioskSession }
       );
 
       await fetchRequisitions();
@@ -1346,6 +1350,7 @@ export default function IngredientOrderMobileStandalone({
         fileName: driveFileName,
         usageDate,
         reporterName: `${cleanRequester} (${currentDept.label})`,
+        kioskSession,
         driveFolderName:
           kioskSession?.drive_folder_name ||
           kioskSession?.station_name ||
@@ -1395,7 +1400,7 @@ export default function IngredientOrderMobileStandalone({
         `• *Người lập phiếu:* ${cleanRequester} · *Tổng:* ${selectedItemsPreview.length} mặt hàng\n` +
         `${previewLines}${moreLine}`;
 
-      await sendTelegramMessage(tgMsg);
+      await sendTelegramMessage(tgMsg, { kioskSession });
 
       if (syncedPersonal && syncedCompany) {
         toast.success('Đã gửi phiếu đặt hàng & đồng bộ file Excel lên cả 2 Google Drive!');
@@ -1496,6 +1501,7 @@ export default function IngredientOrderMobileStandalone({
           fileName,
           usageDate,
           reporterName: kioskSession?.actor_name || 'Bộ phận Thu mua',
+          kioskSession,
           driveFolderName:
             kioskSession?.drive_folder_name ||
             kioskSession?.station_name ||
@@ -1529,14 +1535,14 @@ export default function IngredientOrderMobileStandalone({
               <h1 className="text-sm font-black truncate">
                 Đặt Hàng Nguyên Vật Liệu Các Tổ (Mẫu 01-YCMH)
               </h1>
-              <p className="text-[11px] text-slate-300 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 Tổ bếp đặt trên điện thoại → Kế toán Kho phân bổ &amp; xuất kho → Tổ kiểm nhận
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={usageDate}
               onChange={(e) => setUsageDate(e.target.value)}
@@ -1547,7 +1553,7 @@ export default function IngredientOrderMobileStandalone({
                 type="button"
                 onClick={() => handleDownloadAndSyncExcel(true)}
                 disabled={syncingDriveAll}
-                className="min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                className="max-md:min-h-11 min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-4 w-4" />
                 <span>{syncingDriveAll ? 'Đang đẩy Drive...' : 'Xuất Excel & Drive'}</span>
@@ -1563,7 +1569,7 @@ export default function IngredientOrderMobileStandalone({
             <button
               type="button"
               onClick={() => setActiveTab('ORDER_FORM')}
-              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              className={`max-md:min-h-11 min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
                 activeTab === 'ORDER_FORM'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -1576,7 +1582,7 @@ export default function IngredientOrderMobileStandalone({
             <button
               type="button"
               onClick={() => setActiveTab('PURCHASING_SUMMARY')}
-              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              className={`max-md:min-h-11 min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
                 activeTab === 'PURCHASING_SUMMARY'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -1594,7 +1600,7 @@ export default function IngredientOrderMobileStandalone({
             <button
               type="button"
               onClick={() => setActiveTab('ORDER_FORM')}
-              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              className={`max-md:min-h-11 min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
                 activeTab === 'ORDER_FORM'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -1607,7 +1613,7 @@ export default function IngredientOrderMobileStandalone({
             <button
               type="button"
               onClick={() => setActiveTab('DEPT_TRACKING')}
-              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              className={`max-md:min-h-11 min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
                 activeTab === 'DEPT_TRACKING'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -1618,7 +1624,7 @@ export default function IngredientOrderMobileStandalone({
                 2. Theo dõi &amp; Nhận hàng ({deptRequisitionsForDate.length})
               </span>
               {pendingDeptReceiptCount > 0 && (
-                <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-xs font-black text-white">
                   {pendingDeptReceiptCount}
                 </span>
               )}
@@ -1643,7 +1649,7 @@ export default function IngredientOrderMobileStandalone({
                 <button
                   type="button"
                   onClick={() => setActiveTab('DEPT_TRACKING')}
-                  className="shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-xs font-black text-white"
+                  className="max-md:min-h-11 shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-xs font-black text-white"
                 >
                   Kiểm nhận ngay
                 </button>
@@ -1655,7 +1661,7 @@ export default function IngredientOrderMobileStandalone({
                 <span className="text-xs font-black uppercase text-teal-800">
                   Thông tin phiếu yêu cầu nhập mua
                 </span>
-                <span className="text-[11px] font-bold text-slate-500">
+                <span className="text-xs font-bold text-slate-500">
                   Mã NVL: Khớp hnm_ingredients ({catalogMap.size} món)
                 </span>
               </div>
@@ -1665,7 +1671,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Building2 className="h-3.5 w-3.5 text-teal-600" /> Tổ / Bộ phận đặt hàng *
                   </span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={deptCode}
                     onChange={(e) => handleDeptChange(e.target.value)}
                     className="min-h-[44px] w-full rounded-xl border-2 border-teal-300 bg-teal-50/30 px-3 py-2 text-xs sm:text-sm font-black text-slate-900"
@@ -1701,7 +1707,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Calendar className="h-3.5 w-3.5 text-sky-600" /> Ngày dùng *
                   </span>
-                  <input
+                  <input aria-label="Chọn ngày"
                     type="date"
                     required
                     value={usageDate}
@@ -1727,7 +1733,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Layers className="h-3.5 w-3.5 text-indigo-600" /> Ca phục vụ
                   </span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={mealSession}
                     onChange={(e) => setMealSession(e.target.value)}
                     className="min-h-[42px] w-full rounded-xl border border-slate-300 px-2 py-2 text-xs font-bold text-slate-900 bg-white"
@@ -1746,7 +1752,7 @@ export default function IngredientOrderMobileStandalone({
                   <span className="font-black uppercase text-teal-900">
                     Số suất dự kiến theo ca *
                   </span>
-                  <span className="rounded-lg bg-teal-600 px-2 py-0.5 text-[11px] font-black text-white">
+                  <span className="rounded-lg bg-teal-600 px-2 py-0.5 text-xs font-black text-white">
                     Tổng: {totalShiftPortions} suất
                   </span>
                 </div>
@@ -1806,7 +1812,7 @@ export default function IngredientOrderMobileStandalone({
                 <button
                   type="button"
                   onClick={() => setShowMenuSection((v) => !v)}
-                  className="w-full px-3 py-2.5 text-left text-xs font-bold text-slate-700 flex items-center justify-between"
+                  className="max-md:min-h-11 w-full px-3 py-2.5 text-left text-xs font-bold text-slate-700 flex items-center justify-between"
                 >
                   <span>Phần I · Tóm tắt thực đơn &amp; số suất dự kiến (tùy chọn)</span>
                   {showMenuSection ? (
@@ -1884,7 +1890,7 @@ export default function IngredientOrderMobileStandalone({
                   <h2 className="text-xs font-black uppercase text-slate-900">
                     Phần II · Danh mục {currentDept.label} ({presetList.length} mục sẵn)
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Nhập trực tiếp số lượng cần đặt (mục để trống sẽ không gửi). Dòng sửa tay sẽ giữ nguyên khi áp dụng ước tính.
                   </p>
                 </div>
@@ -1893,7 +1899,7 @@ export default function IngredientOrderMobileStandalone({
                   <button
                     type="button"
                     onClick={handleApplyAllEstimates}
-                    className="min-h-[32px] px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-black text-slate-800 inline-flex items-center gap-1"
+                    className="max-md:min-h-11 min-h-[32px] px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-black text-slate-800 inline-flex items-center gap-1"
                   >
                     <Calculator className="h-3.5 w-3.5 text-teal-700" />
                     <span>Áp dụng toàn bộ ước tính</span>
@@ -1939,16 +1945,16 @@ export default function IngredientOrderMobileStandalone({
                               {idx + 1}. {item.material_name}
                             </span>
                             {item.material_code ? (
-                              <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 font-mono text-[10px] font-black text-indigo-800">
+                              <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 font-mono text-xs font-black text-indigo-800">
                                 {item.material_code}
                               </span>
                             ) : (
-                              <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                              <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-xs font-bold text-rose-700">
                                 Mã tạm NVL
                               </span>
                             )}
                             {isManualOverride && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 inline-flex items-center gap-1">
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-black text-amber-900 inline-flex items-center gap-1">
                                 Đã sửa tay
                                 {estInfo.qty > 0 && (
                                   <button
@@ -1963,7 +1969,7 @@ export default function IngredientOrderMobileStandalone({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-xs text-slate-500">
                             ĐVT: <strong className="text-slate-700">{item.unit}</strong> ·{' '}
                             {item.default_supplier}
                             {Number(item.stock_qty) > 0
@@ -2008,7 +2014,7 @@ export default function IngredientOrderMobileStandalone({
                               }))
                             }
                             placeholder="Ghi chú riêng cho món này (VD: thái sẵn, giao sớm...)"
-                            className="min-h-[34px] w-full rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-[11px] text-slate-800"
+                            className="min-h-[34px] w-full rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-xs text-slate-800"
                           />
                         </div>
                       )}
@@ -2025,7 +2031,7 @@ export default function IngredientOrderMobileStandalone({
                   <button
                     type="button"
                     onClick={handleAddCustomRow}
-                    className="min-h-[34px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-xs font-black text-amber-950 inline-flex items-center gap-1"
+                    className="max-md:min-h-11 min-h-[34px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-xs font-black text-amber-950 inline-flex items-center gap-1"
                   >
                     <Plus className="h-3.5 w-3.5" /> Thêm dòng ngoài danh mục
                   </button>
@@ -2049,7 +2055,7 @@ export default function IngredientOrderMobileStandalone({
                       <button
                         type="button"
                         onClick={() => handleRemoveCustomRow(cIdx)}
-                        className="p-2 rounded-lg text-rose-600 hover:bg-rose-100"
+                        className="max-md:min-h-11 max-md:min-w-11 p-2 rounded-lg text-rose-600 hover:bg-rose-100"
                         title="Xóa dòng"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -2069,7 +2075,7 @@ export default function IngredientOrderMobileStandalone({
                         placeholder="Số lượng"
                         className="col-span-4 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 font-black text-right"
                       />
-                      <select
+                      <select aria-label="Chọn giá trị lọc"
                         value={cItem.unit}
                         onChange={(e) => handleUpdateCustomRow(cIdx, 'unit', e.target.value)}
                         className="col-span-3 min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 font-bold"
@@ -2125,14 +2131,14 @@ export default function IngredientOrderMobileStandalone({
                   <h2 className="text-xs font-black uppercase text-slate-900">
                     Theo dõi phân bổ &amp; nhận hàng • {currentDept.label}
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Ngày sử dụng: <strong>{usageDate.split('-').reverse().join('/')}</strong> · Tự
                     động cập nhật realtime khi Kế toán Kho chốt phân bổ hoặc xuất hàng
                   </p>
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={deptCode}
                     onChange={(e) => handleDeptChange(e.target.value)}
                     className="min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-black text-slate-900"
@@ -2147,7 +2153,7 @@ export default function IngredientOrderMobileStandalone({
                     type="button"
                     onClick={fetchRequisitions}
                     disabled={loadingList}
-                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1"
+                    className="max-md:min-h-11 min-h-[36px] px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1"
                     title="Làm mới trạng thái"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />
@@ -2170,7 +2176,7 @@ export default function IngredientOrderMobileStandalone({
                 <button
                   type="button"
                   onClick={() => setActiveTab('ORDER_FORM')}
-                  className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-black text-white"
+                  className="max-md:min-h-11 rounded-xl bg-teal-600 px-4 py-2 text-xs font-black text-white"
                 >
                   Quay lại lập phiếu đặt NVL
                 </button>
@@ -2202,17 +2208,17 @@ export default function IngredientOrderMobileStandalone({
                             {req.requisition_code}
                           </span>
                           <span
-                            className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${stMeta.cls}`}
+                            className={`rounded-lg border px-2 py-0.5 text-xs font-black ${stMeta.cls}`}
                           >
                             {stMeta.label}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-600">
+                        <div className="text-xs text-slate-600">
                           Người lập: <strong>{req.requester_name}</strong> · Giờ nhận:{' '}
                           <strong>{req.delivery_time}</strong> · {displayItems.length} mặt hàng
                         </div>
                         {req.warehouse_checker && (
-                          <div className="text-[11px] text-slate-600">
+                          <div className="text-xs text-slate-600">
                             Kế toán Kho xử lý: <strong>{req.warehouse_checker}</strong>
                           </div>
                         )}
@@ -2221,7 +2227,7 @@ export default function IngredientOrderMobileStandalone({
                             {linkedIssues.map((iss) => (
                               <span
                                 key={iss.id}
-                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-800"
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-bold text-indigo-800"
                               >
                                 <Package className="h-3 w-3" />
                                 Phiếu xuất kho:{' '}
@@ -2232,7 +2238,7 @@ export default function IngredientOrderMobileStandalone({
                           </div>
                         )}
                         {isConfirmed && req.general_notes && (
-                          <div className="text-[11px] font-bold text-emerald-700">
+                          <div className="text-xs font-bold text-emerald-700">
                             {req.general_notes}
                           </div>
                         )}
@@ -2245,7 +2251,7 @@ export default function IngredientOrderMobileStandalone({
                             handleDeptConfirmReceipt(req, linkedIssues[0]?.id || null)
                           }
                           disabled={confirmingReceiptId === req.id}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                          className="max-md:min-h-11 min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           <span>
@@ -2290,7 +2296,7 @@ export default function IngredientOrderMobileStandalone({
                                 ) : null}
                                 {itemName}
                               </div>
-                              <div className="text-[11px] text-slate-500 mt-0.5">
+                              <div className="text-xs text-slate-500 mt-0.5">
                                 Tổ đặt:{' '}
                                 <strong className="text-slate-800">
                                   {reqQty} {unit}
@@ -2336,7 +2342,7 @@ export default function IngredientOrderMobileStandalone({
                   <h2 className="text-xs font-black text-slate-900">
                     Tiến độ gửi phiếu theo tổ ngày {usageDate.split('-').reverse().join('/')}
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Đã gửi:{' '}
                     <strong>{deptSubmissionStatus.filter((d) => d.submitted).length}</strong> /{' '}
                     {deptSubmissionStatus.length} tổ
@@ -2348,7 +2354,7 @@ export default function IngredientOrderMobileStandalone({
                 {deptSubmissionStatus.map((d) => (
                   <span
                     key={d.code}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                       d.submitted
                         ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                         : 'bg-amber-50 text-amber-900 border-amber-200'
@@ -2366,7 +2372,7 @@ export default function IngredientOrderMobileStandalone({
                   <h2 className="text-xs font-black text-slate-900">
                     Bảng cộng gộp toàn bếp ngày {usageDate.split('-').reverse().join('/')}
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Tự động gộp các nguyên liệu trùng nhau giữa các tổ để Thu mua đặt hàng NCC
                   </p>
                 </div>
@@ -2375,7 +2381,7 @@ export default function IngredientOrderMobileStandalone({
                   type="button"
                   onClick={() => handleDownloadAndSyncExcel(true)}
                   disabled={syncingDriveAll}
-                  className="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center gap-1.5"
+                  className="max-md:min-h-11 min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center gap-1.5"
                 >
                   <FileSpreadsheet className="h-4 w-4" />
                   <span>Tải Excel &amp; Đẩy 2 Drive</span>
@@ -2400,11 +2406,11 @@ export default function IngredientOrderMobileStandalone({
                           </span>{' '}
                           {row.material_name}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-xs text-slate-500 mt-0.5">
                           {row.breakdown.join(' · ')}
                           {row.stock_qty > 0 ? ` · Tồn kho: ${row.stock_qty} ${row.unit}` : ''}
                         </div>
-                        <div className="text-[10px] font-bold text-indigo-700 mt-0.5">
+                        <div className="text-xs font-bold text-indigo-700 mt-0.5">
                           {row.supplier_name}
                         </div>
                       </div>
@@ -2437,15 +2443,15 @@ export default function IngredientOrderMobileStandalone({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="rounded-lg bg-teal-700 px-2 py-0.5 text-[11px] font-black text-white">
+                            <span className="rounded-lg bg-teal-700 px-2 py-0.5 text-xs font-black text-white">
                               {req.dept_name}
                             </span>
-                            <span className="text-[11px] font-mono font-bold text-slate-500">
+                            <span className="text-xs font-mono font-bold text-slate-500">
                               {req.requisition_code}
                             </span>
                             {stMeta && (
                               <span
-                                className={`rounded-lg border px-1.5 py-0.5 text-[10px] font-black ${stMeta.cls}`}
+                                className={`rounded-lg border px-1.5 py-0.5 text-xs font-black ${stMeta.cls}`}
                               >
                                 {stMeta.label}
                               </span>
@@ -2454,7 +2460,7 @@ export default function IngredientOrderMobileStandalone({
                               type="button"
                               onClick={() => handleSyncRequisitionCatalog(req)}
                               disabled={refreshingReqId === req.id}
-                              className="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-800 inline-flex items-center gap-1 disabled:opacity-50"
+                              className="max-md:min-h-11 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 text-xs font-black text-indigo-800 inline-flex items-center gap-1 disabled:opacity-50"
                               title="Cập nhật lại mã ingredient_id, NCC, giá từ hnm_ingredients cho phiếu này"
                             >
                               <RefreshCw
@@ -2485,7 +2491,7 @@ export default function IngredientOrderMobileStandalone({
                             )}
                           </div>
                           {Array.isArray(req.menu_summary) && req.menu_summary.length > 0 && (
-                            <div className="text-[11px] font-bold text-teal-800 mt-0.5">
+                            <div className="text-xs font-bold text-teal-800 mt-0.5">
                               Số suất dự kiến:{' '}
                               {req.menu_summary
                                 .filter((m) => Number(m.portions) > 0)
@@ -2495,7 +2501,7 @@ export default function IngredientOrderMobileStandalone({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1 text-[10px] font-bold shrink-0">
+                        <div className="flex items-center gap-1 text-xs font-bold shrink-0">
                           <span
                             className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${
                               req.drive_personal_synced
@@ -2531,7 +2537,7 @@ export default function IngredientOrderMobileStandalone({
                         {items.map((it, i) => (
                           <span
                             key={i}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-800"
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800"
                           >
                             {it.material_code ? `[${it.material_code}] ` : ''}
                             {it.material_name}:{' '}

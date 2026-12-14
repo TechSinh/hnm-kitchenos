@@ -15,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ERPProvider } from './contexts/ERPContext';
 import { AuthProvider } from './contexts/AuthProvider';
 import { Toaster, toast } from 'sonner';
+import { ConfirmHost } from './components/ui/ConfirmDialog';
 
 import ErrorBoundary from './components/ErrorBoundary';
 import MainLayout from './layouts/MainLayout';
@@ -78,14 +79,14 @@ const FoodCostMonitor = lazy(() => import('./features/finance/FoodCostMonitor'))
 const HospitalInvoiceManager = lazy(() => import('./features/finance/HospitalInvoiceManager'));
 const PayrollManager = lazy(() => import('./features/payroll/PayrollManager'));
 const KPIPayrollManager = lazy(() => import('./features/payroll/KPIPayrollManager'));
-const ScheduleManager = lazy(() => import('./features/schedule/ScheduleManager'));
+const ScheduleHub = lazy(() => import('./features/schedule/ScheduleHub'));
 const DepartmentsPage = lazy(() => import('./features/departments/pages/DepartmentsPage'));
 
 // ===== MODULE NHÂN SỰ & KPI =====
 const StaffPage = lazy(() => import('./features/staff-management/pages/StaffPage'));
 const TrainingAndSkills = lazy(() => import('./features/staff-management/components/TrainingAndSkills'));
 const ShiftPlanner = lazy(() => import('./features/staff-management/components/ShiftPlanner'));
-const OTManager = lazy(() => import('./features/staff-management/components/OTManager'));
+const AttendanceHub = lazy(() => import('./features/staff-management/components/AttendanceHub'));
 const AttendanceReconciliation = lazy(() => import('./features/staff-management/components/AttendanceReconciliation'));
 const SkillMatrix = lazy(() => import('./features/staff-management/components/SkillMatrix'));
 const KPIEvaluation = lazy(() => import('./features/staff-management/components/KPIEvaluation'));
@@ -142,6 +143,7 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <Toaster position="top-right" richColors closeButton duration={4000} />
+        <ConfirmHost />
         <AuthProvider>
           <ERPProvider>
             <BrowserRouter>
@@ -254,7 +256,7 @@ export default function App() {
                         <Route path="/payroll" element={<PayrollManager />} />
                         <Route path="/payroll-kpi" element={<KPIPayrollManager />} />
                         <Route path="/staff" element={<StaffPage />} />
-                        <Route path="/schedule" element={<ScheduleManager />} />
+                        <Route path="/schedule" element={<ScheduleHub defaultTab="week" />} />
                         <Route path="/training-skills" element={<TrainingAndSkills />} />
                         <Route path="/departments" element={<DepartmentsPage />} />
                         <Route path="/approvals" element={<ApprovalManager />} />
@@ -302,9 +304,9 @@ export default function App() {
 
                       {/* HR CHUYÊN SÂU & QUỸ THƯỞNG TL.04 */}
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
-                        <Route path="/hr/shift-planner" element={<ShiftPlanner />} />
-                        <Route path="/hr/overtime" element={<OTManager />} />
-                        <Route path="/hr/attendance" element={<AttendanceReconciliation />} />
+                        <Route path="/hr/shift-planner" element={<ScheduleHub defaultTab="day" />} />
+                        <Route path="/hr/overtime" element={<AttendanceHub defaultTab="ot" />} />
+                        <Route path="/hr/attendance" element={<AttendanceHub defaultTab="attendance" />} />
                         <Route path="/hr/skill-matrix" element={<SkillMatrix />} />
                         <Route path="/hr/kpi-evaluation" element={<KPIEvaluation />} />
                         <Route path="/hr/kpi-bonus" element={<KPIBonusDashboard />} />

@@ -202,7 +202,7 @@ export default function ExecutiveDashboard() {
               <button
                 key={value}
                 onClick={() => setPeriod(value as 'day' | 'week' | 'month')}
-                className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors ${
+                className={`max-md:min-h-11 px-4 py-1.5 rounded-md text-sm font-semibold transition-colors ${
                   period === value ? 'bg-blue-50 text-blue-700' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -283,7 +283,7 @@ export default function ExecutiveDashboard() {
                     stats.foodCostPercent >= 68 ? 'bg-amber-500' : 'bg-emerald-500'
                   }`} style={{ width: `${Math.min(100, stats.foodCostPercent)}%` }}></div>
                 </div>
-                <p className="text-[10px] text-slate-500 text-right">Ngưỡng: &lt; 68%</p>
+                <p className="text-xs text-slate-500 text-right">Ngưỡng: &lt; 68%</p>
               </div>
             </div>
 
@@ -354,7 +354,7 @@ export default function ExecutiveDashboard() {
 
             <div className="overflow-x-auto max-h-[600px]">
               <table className="w-full text-left text-sm relative">
-                <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider sticky top-0 z-10 shadow-sm">
+                <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider sticky top-0 z-10 shadow-sm">
                   <tr>
                     <th className="px-6 py-3 font-semibold">Mã đơn</th>
                     <th className="px-6 py-3 font-semibold">Thời gian</th>

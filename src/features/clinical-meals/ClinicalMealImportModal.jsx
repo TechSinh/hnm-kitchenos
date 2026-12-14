@@ -95,7 +95,7 @@ export default function ClinicalMealImportModal({ isOpen, onClose, onSuccess }) 
         <div className="p-6 space-y-4">
           <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-1">Ngày áp dụng y lệnh</label>
-            <input 
+            <input aria-label="Ngày áp dụng y lệnh" 
               type="date" 
               value={importDate} 
               onChange={(e) => setImportDate(e.target.value)} 
@@ -111,7 +111,7 @@ export default function ClinicalMealImportModal({ isOpen, onClose, onSuccess }) 
                 {file ? file.name : 'Kéo thả hoặc bấm vào đây để chọn file Excel báo ăn'}
               </span>
               <span className="text-xs text-slate-400">Hỗ trợ định dạng chuẩn báo ăn các khoa phòng</span>
-              <input type="file" accept=".xlsx,.xls" onChange={handleFileChange} className="hidden" />
+              <input aria-label="Chọn tệp" type="file" accept=".xlsx,.xls" onChange={handleFileChange} className="hidden" />
             </label>
           </div>
 
@@ -127,14 +127,14 @@ export default function ClinicalMealImportModal({ isOpen, onClose, onSuccess }) 
           <button 
             onClick={onClose} 
             disabled={uploading} 
-            className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 disabled:opacity-50"
+            className="max-md:min-h-11 rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 disabled:opacity-50"
           >
             Hủy
           </button>
           <button 
             onClick={handleProcessAndImport} 
             disabled={!file || uploading} 
-            className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 shadow-md"
+            className="max-md:min-h-11 flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 shadow-md"
           >
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
             {uploading ? 'Đang bóc tách dữ liệu...' : 'Xác nhận Nhập dữ liệu'}

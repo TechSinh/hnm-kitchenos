@@ -171,13 +171,13 @@ export default function SyncExternalData() {
           current.bhxh_amount = d.bhxh;
           current.bhyt_amount = d.bhyt;
           current.bhtn_amount = d.bhtn;
-          current.insurance_amount = d.bhxh + d.bhyt + d.bhtn;
+          current.insurance =d.bhxh + d.bhyt + d.bhtn;
         }
       });
 
       const payload = Array.from(updateMap.values());
 
-      const { error } = await supabase.from('staff').upsert(payload, { onConflict: 'staff_code' });
+      const { error } = await supabase.rpc('fn_upsert_staff', { p_rows: payload });
       if (error) throw error;
 
       setResult({ success: true, msg: `Đã đồng bộ thành công ${payload.length} nhân sự!` });
@@ -196,7 +196,7 @@ export default function SyncExternalData() {
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate('/staff')} className="p-2 hover:bg-slate-100 rounded-full transition">
+        <button onClick={() => navigate('/staff')} aria-label="Quay lại danh sách nhân viên" className="max-md:min-h-11 max-md:min-w-11 p-2 hover:bg-slate-100 rounded-full transition">
           <ArrowLeft size={20} />
         </button>
         <div>
@@ -228,10 +228,10 @@ export default function SyncExternalData() {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); setFile(e.dataTransfer.files[0]); }}
             >
-              <input type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => setFile(e.target.files[0])} />
+              <input aria-label="Chọn tệp" type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => setFile(e.target.files[0])} />
               <Upload size={32} className="mx-auto text-slate-400 mb-3" />
               <p className="text-slate-600 mb-2">{file ? `📄 ${file.name}` : 'Kéo thả file CSV/Excel vào đây'}</p>
-              <button onClick={() => inputRef.current.click()} className="px-4 py-2 bg-slate-200 rounded-lg text-sm font-medium hover:bg-slate-300">Chọn file</button>
+              <button onClick={() => inputRef.current.click()} className="max-md:min-h-11 px-4 py-2 bg-slate-200 rounded-lg text-sm font-medium hover:bg-slate-300">Chọn file</button>
             </div>
 
             {file && (
@@ -264,7 +264,7 @@ export default function SyncExternalData() {
             <button 
               onClick={handleCommit}
               disabled={syncing || !isAdmin}
-              className="px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
+              className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
             >
               {syncing ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
               {syncing ? 'Đang lưu...' : 'Xác nhận Đồng bộ'}

@@ -47,7 +47,7 @@ export default function FoodPreparationLog() {
 
   const select = (name, title, options) => (
     <label className="block text-sm font-medium">{title}
-      <select className={input} value={form[name]} onChange={event => set(name, event.target.value)}>
+      <select aria-label="Chọn giá trị lọc" className={input} value={form[name]} onChange={event => set(name, event.target.value)}>
         {Object.entries(options).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select>
     </label>
@@ -101,8 +101,8 @@ export default function FoodPreparationLog() {
       <h1 className="text-2xl font-bold text-slate-800">Nhật ký Rã đông &amp; Sơ chế</h1>
 
       <div className="flex gap-2">
-        <button disabled={saving} className={`rounded-lg px-4 py-2 ${type === 'THAW' ? 'bg-blue-700 text-white' : 'bg-white border'}`} onClick={() => { setType('THAW'); setKey(crypto.randomUUID()); }}>Rã đông C.2.04</button>
-        <button disabled={saving} className={`rounded-lg px-4 py-2 ${type === 'PREP' ? 'bg-blue-700 text-white' : 'bg-white border'}`} onClick={() => { setType('PREP'); setKey(crypto.randomUUID()); }}>Sơ chế C.2.05</button>
+        <button disabled={saving} className={`max-md:min-h-11 rounded-lg px-4 py-2 ${type === 'THAW' ? 'bg-blue-700 text-white' : 'bg-white border'}`} onClick={() => { setType('THAW'); setKey(crypto.randomUUID()); }}>Rã đông C.2.04</button>
+        <button disabled={saving} className={`max-md:min-h-11 rounded-lg px-4 py-2 ${type === 'PREP' ? 'bg-blue-700 text-white' : 'bg-white border'}`} onClick={() => { setType('PREP'); setKey(crypto.randomUUID()); }}>Sơ chế C.2.05</button>
       </div>
 
       <form onSubmit={save} className="space-y-4 rounded-xl border bg-white p-5">
@@ -130,7 +130,7 @@ export default function FoodPreparationLog() {
           {text('waitMinutes', 'Thời gian chờ sau sơ chế (phút)', 'number')}
           {Number(form.waitMinutes) > 30 && <p role="alert" className="font-bold text-red-700">Cảnh báo: tồn đọng quá 30 phút theo SOP C.2.05.</p>}
         </>}
-        <button disabled={saving} className="rounded-lg bg-emerald-700 px-5 py-2 font-bold text-white disabled:opacity-50">{saving ? 'Đang lưu…' : 'Lưu nhật ký'}</button>
+        <button disabled={saving} className="max-md:min-h-11 rounded-lg bg-emerald-700 px-5 py-2 font-bold text-white disabled:opacity-50">{saving ? 'Đang lưu…' : 'Lưu nhật ký'}</button>
       </form>
 
       <section className="rounded-xl border bg-white p-5">

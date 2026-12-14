@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { syncStaffToProfiles } from '../../../lib/staffDirectory';
 import { useAuth } from '../../../contexts/AuthContext';
+import { toast } from 'sonner';
 
 const parseCSV = (text) => {
   let result = []; let row = []; let cur = ''; let inQuotes = false;
@@ -130,7 +131,7 @@ export default function ImportStaffExcel() {
 
       setRows(parsed);
     } catch (err) {
-      alert('Lỗi đọc file: ' + err.message);
+      toast.error('Lỗi đọc file: ' + err.message);
     } finally {
       setParsing(false);
     }
@@ -161,7 +162,7 @@ export default function ImportStaffExcel() {
         return cleanRow;
       });
       
-      const { error } = await supabase.from('staff').upsert(chunk, { onConflict: 'staff_code' });
+      const { error } = await supabase.rpc('fn_upsert_staff', { p_rows: chunk });
       
       if (error) throw error;
       ok += chunk.length;
@@ -169,10 +170,10 @@ export default function ImportStaffExcel() {
     }
 
     await syncStaffToProfiles(rows);
-    alert(`Đã import thành công ${ok} nhân sự!`);
+    toast.success(`Đã import thành công ${ok} nhân sự!`);
     navigate('/staff');
     } catch (error) {
-      alert(`Import chưa hoàn tất: ${error.message}. Đã ghi ${ok}/${rows.length} dòng vào staff; cần đối chiếu staff và hồ sơ trước khi thử lại.`);
+      toast.error(`Import chưa hoàn tất: ${error.message}. Đã ghi ${ok}/${rows.length} dòng vào staff; cần đối chiếu staff và hồ sơ trước khi thử lại.`);
     } finally {
       setImporting(false);
     }
@@ -186,7 +187,7 @@ export default function ImportStaffExcel() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Import Bảng Lương</h1>
         </div>
-        <button onClick={() => navigate('/staff')} className="px-4 py-2 border rounded-lg hover:bg-slate-50 text-sm font-medium">← Quay lại</button>
+        <button onClick={() => navigate('/staff')} className="max-md:min-h-11 px-4 py-2 border rounded-lg hover:bg-slate-50 text-sm font-medium">← Quay lại</button>
       </div>
 
       <div 
@@ -195,9 +196,9 @@ export default function ImportStaffExcel() {
         onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFile(e.dataTransfer.files[0]); }}
         className={`border-2 border-dashed rounded-xl p-10 text-center transition ${dragOver ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-slate-50'}`}
       >
-        <input type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => handleFile(e.target.files[0])} />
+        <input aria-label="Chọn tệp" type="file" ref={inputRef} accept=".xlsx, .xls, .csv" className="hidden" onChange={(e) => handleFile(e.target.files[0])} />
         <p className="mb-3 text-slate-600">{file ? `📄 ${file.name}` : 'Kéo thả file Bảng Lương vào đây'}</p>
-        <button onClick={() => inputRef.current.click()} className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Chọn file từ máy</button>
+        <button onClick={() => inputRef.current.click()} className="max-md:min-h-11 px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Chọn file từ máy</button>
       </div>
 
       {parsing && <p className="text-blue-600 font-medium">Đang phân tích dữ liệu...</p>}
@@ -241,7 +242,7 @@ export default function ImportStaffExcel() {
             <button 
               onClick={handleImport} 
               disabled={importing || !isAdmin}
-              className="px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg hover:bg-amber-400 disabled:opacity-50"
+              className="max-md:min-h-11 px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg hover:bg-amber-400 disabled:opacity-50"
             >
               {importing ? `Đang lưu... ${progress}%` : `Xác nhận Import ${rows.length} dòng`}
             </button>

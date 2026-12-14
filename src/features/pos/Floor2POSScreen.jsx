@@ -5,7 +5,10 @@ import { newIdempotencyKey } from '../../lib/idempotency';
 import { requirePosDevice } from './posDevice.mjs';
 import { enqueuePosTransaction } from '../../services/posOutbox';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { readMenuCache, writeMenuCache, posCatalogCacheKey } from './posMenuCache';
 import { usePOSShortcuts } from '../../hooks/usePOSShortcuts';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -78,7 +81,11 @@ export default function Floor2POSScreen({
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [showAllDishes, setShowAllDishes] = useState(false);
   const checkoutRequest = useRef(null);
-  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
+  const { pendingCount, needsReviewCount, syncError, syncing, flush, requeueReview } = usePosOutbox();
+  const online = useOnlineStatus();
+  useEffect(() => {
+    if (!online) setPaymentMethod('CASH');
+  }, [online]);
 
   // Xác định cấu hình quầy
   const stationConfig = useMemo(() => {
@@ -192,8 +199,13 @@ export default function Floor2POSScreen({
     };
   }, [floor, isBeverage, isTeaBreak, isVegan, isDoctorRoom]);
 
+  // Món đã lưu trên máy hiện ngay (kể cả mất mạng); bản mới tải ở nền rồi thay vào.
+  const dishCacheKey = posCatalogCacheKey(`dishes:${stationConfig.key}`);
+  const dishCache = useMemo(() => readMenuCache(undefined, dishCacheKey), [dishCacheKey]);
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['pos-dishes', stationConfig.key],
+    initialData: dishCache?.items,
+    initialDataUpdatedAt: dishCache?.savedAt,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('dishes')
@@ -201,12 +213,14 @@ export default function Floor2POSScreen({
         .eq('status', 'ACTIVE')
         .order('dish_name');
       if (error) throw error;
-      return (data || []).map((dish) => ({
+      const mapped = (data || []).map((dish) => ({
         product_id: dish.dish_id || dish.id,
         product_name: dish.dish_name || dish.name || 'Món ăn',
         selling_price: Number(dish.standard_price ?? dish.selling_price ?? 0),
         category: dish.category || '',
       }));
+      writeMenuCache(mapped, undefined, undefined, dishCacheKey);
+      return mapped;
     },
   });
 
@@ -239,8 +253,16 @@ export default function Floor2POSScreen({
   const removeFromCart = (productId) =>
     setCart((prev) => prev.filter((item) => item.product_id !== productId));
 
-  const clearCart = () => {
-    if (cart.length > 0 && window.confirm('Xóa toàn bộ giỏ hàng?')) setCart([]);
+  const { confirm, confirmDialog } = useConfirm();
+  const clearCart = async () => {
+    if (cart.length === 0) return;
+    const ok = await confirm({
+      title: 'Xóa toàn bộ giỏ hàng?',
+      description: `${cart.length} dòng hàng sẽ bị bỏ.`,
+      confirmLabel: 'Xóa giỏ',
+      tone: 'danger',
+    });
+    if (ok) setCart([]);
   };
 
   const totalAmount = cart.reduce(
@@ -395,6 +417,7 @@ export default function Floor2POSScreen({
 
   return (
     <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans relative">
+      {confirmDialog}
       {/* NÚT XEM GIỎ HÀNG NỔI TRÊN MOBILE */}
       <div className="md:hidden fixed bottom-4 right-4 z-40">
         <button
@@ -412,16 +435,16 @@ export default function Floor2POSScreen({
 
       {/* CỘT TRÁI: LƯỚI SẢN PHẨM */}
       <div className="flex-1 flex flex-col bg-white border-r border-slate-200 min-w-0 shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10">
-        {pendingCount > 0 || syncError ? (
-          <div className="px-4 pt-3">
+        <div className="px-4 pt-3">
             <PosOutboxStatus
               pendingCount={pendingCount}
+              needsReviewCount={needsReviewCount}
               syncError={syncError}
               syncing={syncing}
               onSync={() => void flush()}
+              onRequeueReview={() => void requeueReview()}
             />
           </div>
-        ) : null}
 
         <div
           className={`px-4 py-3 border-b-2 ${theme.headerBorder} ${theme.headerBg} flex justify-between items-center shrink-0 gap-2`}
@@ -438,7 +461,7 @@ export default function Floor2POSScreen({
                 toast.success('Đang phát âm thanh Ting Ting và giọng đọc trợ lý ảo!');
               }}
               title="Thử âm thanh loa thông báo thanh toán"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition active:scale-95"
+              aria-label="Thử âm thanh loa thông báo" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition active:scale-95"
             >
               <Volume2 size={15} />
               <span className="hidden sm:inline">Thử loa Ting-ting</span>
@@ -446,7 +469,7 @@ export default function Floor2POSScreen({
             <button
               type="button"
               onClick={() => setShowAllDishes((v) => !v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+              className={`max-md:min-h-11 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                 showAllDishes
                   ? 'bg-slate-800 text-white border-slate-800'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -539,7 +562,7 @@ export default function Floor2POSScreen({
                         {product.product_name}
                       </h3>
                       {product.category && (
-                        <span className="inline-block text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md mt-1.5 truncate max-w-full">
+                        <span className="inline-block text-xs uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md mt-1.5 truncate max-w-full">
                           {product.category}
                         </span>
                       )}
@@ -548,7 +571,7 @@ export default function Floor2POSScreen({
                       <p className={`font-black text-base sm:text-lg ${theme.textColor}`}>
                         {new Intl.NumberFormat('vi-VN').format(product.selling_price)} đ
                       </p>
-                      <span className="text-[11px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200/60">
+                      <span className="text-xs font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200/60">
                         + Chọn
                       </span>
                     </div>
@@ -563,7 +586,7 @@ export default function Floor2POSScreen({
                     <button
                       type="button"
                       onClick={() => setShowAllDishes(true)}
-                      className="mt-3 px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-bold"
+                      className="mt-3 min-h-11 px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-bold"
                     >
                       Hiển thị toàn bộ danh mục món
                     </button>
@@ -595,7 +618,7 @@ export default function Floor2POSScreen({
               <button
                 type="button"
                 onClick={() => setIsMobileCartOpen(false)}
-                className="p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
+                className="max-md:min-h-11 max-md:min-w-11 p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
               >
                 <X size={20} />
               </button>
@@ -626,8 +649,9 @@ export default function Floor2POSScreen({
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Giảm ${item.product_name}`}
                       onClick={() => updateQuantity(item.product_id, -1)}
-                      className="px-2 h-8 rounded-l-lg"
+                      className="px-2 h-11 w-11 rounded-l-lg"
                     >
                       <Minus size={16} />
                     </Button>
@@ -635,8 +659,9 @@ export default function Floor2POSScreen({
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Tăng ${item.product_name}`}
                       onClick={() => updateQuantity(item.product_id, 1)}
-                      className="px-2 h-8 rounded-r-lg"
+                      className="px-2 h-11 w-11 rounded-r-lg"
                     >
                       <Plus size={16} />
                     </Button>
@@ -644,8 +669,9 @@ export default function Floor2POSScreen({
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Xóa ${item.product_name} khỏi giỏ`}
                     onClick={() => removeFromCart(item.product_id)}
-                    className="text-red-500 hover:bg-red-50 px-2 h-8"
+                    className="text-red-500 hover:bg-red-50 px-2 h-11 w-11"
                   >
                     <Trash2 size={18} />
                   </Button>
@@ -737,7 +763,7 @@ export default function Floor2POSScreen({
                 </div>
                 <div>
                   <h2 className="font-bold text-base leading-tight">Thanh toán ({stationConfig.location})</h2>
-                  <p className="text-[11px] text-slate-400 font-medium">HNM KitchenOS</p>
+                  <p className="text-xs text-slate-400 font-medium">HNM KitchenOS</p>
                 </div>
               </div>
               <button
@@ -753,7 +779,7 @@ export default function Floor2POSScreen({
             <div className="p-5 overflow-y-auto space-y-4">
               {/* Khối Cần Thu To Rõ Chuẩn F&B */}
               <div className="bg-gradient-to-br from-slate-50 via-indigo-50/30 to-slate-50 border border-indigo-100/80 rounded-2xl p-4 text-center shadow-inner">
-                <span className="inline-block text-[11px] font-black tracking-widest uppercase text-slate-500 bg-slate-200/60 px-3 py-0.5 rounded-full mb-1">
+                <span className="inline-block text-xs font-black tracking-widest uppercase text-slate-500 bg-slate-200/60 px-3 py-0.5 rounded-full mb-1">
                   Số tiền cần thu
                 </span>
                 <div className={`text-4xl font-black ${theme.textColor} tracking-tight`}>
@@ -778,6 +804,9 @@ export default function Floor2POSScreen({
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('QR_TRANSFER')}
+                  disabled={!online}
+                  title={online ? undefined : 'Chuyển khoản cần kết nối mạng. Đang offline chỉ nhận tiền mặt.'}
+                  style={online ? undefined : { opacity: 0.4, cursor: 'not-allowed' }}
                   className={`p-3.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all ${
                     paymentMethod === 'QR_TRANSFER'
                       ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 shadow-sm shadow-indigo-100 font-bold scale-[1.01]'
@@ -792,7 +821,7 @@ export default function Floor2POSScreen({
               {/* Nội dung tương ứng với Phương thức */}
               {paymentMethod === 'QR_TRANSFER' ? (
                 <div className="flex flex-col items-center p-4 bg-slate-50 border border-slate-200 rounded-2xl animate-fadeIn">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 mb-2">
                     <QrCode size={12} /> Tự động điền số tiền {new Intl.NumberFormat('vi-VN').format(totalAmount)} đ
                   </div>
 
@@ -807,7 +836,7 @@ export default function Floor2POSScreen({
 
                   <div className="mt-3 text-center">
                     <p className="text-xs font-bold text-slate-800">{getBankConfig().accountName}</p>
-                    <p className="text-[11px] text-slate-500 font-mono">
+                    <p className="text-xs text-slate-500 font-mono">
                       STK: <span className="font-bold text-slate-700">{getBankConfig().accountNo}</span> ({getBankConfig().bankId})
                     </p>
                   </div>
@@ -818,7 +847,7 @@ export default function Floor2POSScreen({
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                       Khách đưa (VNĐ)
                     </label>
-                    <input
+                    <input aria-label="Khách đưa (VNĐ)"
                       type="number"
                       value={amountReceived}
                       onChange={(e) => setAmountReceived(e.target.value)}
@@ -835,7 +864,7 @@ export default function Floor2POSScreen({
                         key={amount}
                         type="button"
                         onClick={() => setAmountReceived(String(amount))}
-                        className="py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
+                        className="max-md:min-h-11 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
                       >
                         {amount >= 1000 ? `${amount / 1000}K` : amount}
                       </button>
@@ -843,7 +872,7 @@ export default function Floor2POSScreen({
                     <button
                       type="button"
                       onClick={() => setAmountReceived(String(totalAmount))}
-                      className="col-span-2 py-2.5 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-black text-slate-800 transition active:scale-95"
+                      className="max-md:min-h-11 col-span-2 py-2.5 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-black text-slate-800 transition active:scale-95"
                     >
                       Vừa đủ tiền
                     </button>

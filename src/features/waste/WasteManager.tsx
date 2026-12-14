@@ -228,13 +228,13 @@ export default function WasteManager() {
           <p className="text-sm text-slate-500 mt-1">Đồng bộ lệnh nấu, nguyên vật liệu và Food Cost theo từng tổ bếp</p>
         </div>
         <div className="flex gap-3">
-          <button onClick={exportWasteReport} className="flex items-center gap-2 bg-white border border-sky-200 px-4 py-2 rounded-lg text-sky-700 hover:bg-sky-50 transition">
+          <button onClick={exportWasteReport} className="max-md:min-h-11 flex items-center gap-2 bg-white border border-sky-200 px-4 py-2 rounded-lg text-sky-700 hover:bg-sky-50 transition">
             <FileSpreadsheet size={18} /> Xuất Excel
           </button>
-          <button onClick={() => { setLoading(true); fetchData(); }} className="flex items-center gap-2 bg-white border px-4 py-2 rounded-lg text-slate-700 hover:bg-slate-50 transition">
+          <button onClick={() => { setLoading(true); fetchData(); }} className="max-md:min-h-11 flex items-center gap-2 bg-white border px-4 py-2 rounded-lg text-slate-700 hover:bg-slate-50 transition">
             <RefreshCw size={18} /> Làm mới
           </button>
-          <button disabled={!canWrite} onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition shadow-sm disabled:opacity-50">
+          <button disabled={!canWrite} onClick={() => setIsModalOpen(true)} className="max-md:min-h-11 flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition shadow-sm disabled:opacity-50">
             <Plus size={18} /> Ghi nhận Hao hụt
           </button>
         </div>
@@ -263,8 +263,8 @@ export default function WasteManager() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input type="text" placeholder="Tìm nguyên liệu, ghi chú..." className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
           </div>
-          <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
-          <select value={streamFilter} onChange={(e) => setStreamFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm font-semibold">
+          <input aria-label="Chọn ngày" type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
+          <select aria-label="Chọn giá trị lọc" value={streamFilter} onChange={(e) => setStreamFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm font-semibold">
             <option value="ALL">Tất cả luồng</option>
             <option value="GENERAL">Kinh doanh thường</option>
             <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
@@ -313,8 +313,8 @@ export default function WasteManager() {
                   </td>
                   <td className="p-4 text-slate-500 italic max-w-[200px] truncate" title={w.notes ?? undefined}>{w.notes || '-'}</td>
                   <td className="p-4">
-                    <button type="button" disabled={!canWrite || isSaving || Boolean(archive) || Boolean(revision)} className="rounded border px-2 py-1 disabled:opacity-50" onClick={() => setRevision({ id: w.id, version: w.revision, key: crypto.randomUUID(), quantity: String(w.quantity), reason: '', unit: w.unit, locked: false })}>Sửa số lượng</button>
-                    <button type="button" disabled={!canWrite || isSaving || Boolean(archive) || Boolean(revision)} className="ml-2 rounded border px-2 py-1 disabled:opacity-50" onClick={() => setArchive({ id: w.id, reason: '', locked: false })}>Lưu trữ</button>
+                    <button type="button" disabled={!canWrite || isSaving || Boolean(archive) || Boolean(revision)} className="max-md:min-h-11 rounded border px-2 py-1 disabled:opacity-50" onClick={() => setRevision({ id: w.id, version: w.revision, key: crypto.randomUUID(), quantity: String(w.quantity), reason: '', unit: w.unit, locked: false })}>Sửa số lượng</button>
+                    <button type="button" disabled={!canWrite || isSaving || Boolean(archive) || Boolean(revision)} className="max-md:min-h-11 ml-2 rounded border px-2 py-1 disabled:opacity-50" onClick={() => setArchive({ id: w.id, reason: '', locked: false })}>Lưu trữ</button>
                   </td>
                 </tr>
               ))
@@ -328,8 +328,8 @@ export default function WasteManager() {
         <h2 className="font-bold">Lưu trữ mềm hao hụt</h2>
         <p className="text-sm">Bản ghi được giữ lại; số liệu lưu trữ không còn trong tổng hợp hiện tại.</p>
         <label className="block mt-2">Lý do<textarea maxLength={2000} disabled={archive.locked || isSaving} className="block w-full rounded border p-2" value={archive.reason} onChange={event => setArchive(current => current ? { ...current, reason: event.target.value } : null)} /></label>
-        <button type="button" disabled={isSaving} onClick={archiveWaste} className="mt-2 rounded bg-amber-600 text-white px-4 py-2 font-semibold">{archive.locked ? 'Gửi lại cùng yêu cầu' : 'Xác nhận lưu trữ'}</button>
-        <button type="button" disabled={isSaving} onClick={() => { setArchive(null); void fetchData(); }} className="ml-2 rounded border px-4 py-2">Đóng và tải lại</button>
+        <button type="button" disabled={isSaving} onClick={archiveWaste} className="max-md:min-h-11 mt-2 rounded bg-amber-600 text-white px-4 py-2 font-semibold">{archive.locked ? 'Gửi lại cùng yêu cầu' : 'Xác nhận lưu trữ'}</button>
+        <button type="button" disabled={isSaving} onClick={() => { setArchive(null); void fetchData(); }} className="max-md:min-h-11 ml-2 rounded border px-4 py-2">Đóng và tải lại</button>
       </section>}
 
       {revision && <section className="mt-4 rounded border border-amber-300 bg-amber-50 p-4">
@@ -337,8 +337,8 @@ export default function WasteManager() {
         <p className="text-sm">Giữ lịch sử bản gốc; giá trị thiệt hại ước tính được điều chỉnh theo tỷ lệ số lượng, không lấy lại đơn giá hiện tại.</p>
         <label className="block mt-2">Số lượng ({revision.unit})<input type="number" min="0.001" step="0.001" disabled={revision.locked || isSaving} className="block w-full rounded border p-2" value={revision.quantity} onChange={event => setRevision(current => current ? { ...current, quantity: event.target.value } : null)} /></label>
         <label className="block mt-2">Lý do<textarea maxLength={2000} disabled={revision.locked || isSaving} className="block w-full rounded border p-2" value={revision.reason} onChange={event => setRevision(current => current ? { ...current, reason: event.target.value } : null)} /></label>
-        <button type="button" disabled={isSaving} onClick={reviseWaste} className="mt-2 rounded bg-amber-600 text-white px-4 py-2 font-semibold">{revision.locked ? 'Gửi lại cùng yêu cầu' : 'Lưu điều chỉnh'}</button>
-        <button type="button" disabled={isSaving} onClick={() => { setRevision(null); void fetchData(); }} className="ml-2 rounded border px-4 py-2">Đóng và tải lại</button>
+        <button type="button" disabled={isSaving} onClick={reviseWaste} className="max-md:min-h-11 mt-2 rounded bg-amber-600 text-white px-4 py-2 font-semibold">{revision.locked ? 'Gửi lại cùng yêu cầu' : 'Lưu điều chỉnh'}</button>
+        <button type="button" disabled={isSaving} onClick={() => { setRevision(null); void fetchData(); }} className="max-md:min-h-11 ml-2 rounded border px-4 py-2">Đóng và tải lại</button>
       </section>}
 
       {/* MODAL NHẬP LIỆU */}
@@ -349,18 +349,18 @@ export default function WasteManager() {
               <h2 className="font-bold text-lg text-slate-800 flex items-center gap-2">
                 <AlertTriangle className="text-red-500" size={20}/> Ghi nhận Hao hụt
               </h2>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 hover:bg-slate-200 rounded-full"><X size={20} /></button>
+              <button onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 max-md:min-w-11 p-1 hover:bg-slate-200 rounded-full"><X size={20} /></button>
             </div>
             
             <form onSubmit={handleSave} className="p-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Ngày ghi nhận</label>
-                  <input type="date" value={recordDate} onChange={event => setRecordDate(event.target.value)} className="w-full px-3 py-2 border rounded-lg outline-none" />
+                  <input aria-label="Ngày ghi nhận" type="date" value={recordDate} onChange={event => setRecordDate(event.target.value)} className="w-full px-3 py-2 border rounded-lg outline-none" />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Luồng vận hành</label>
-                  <select value={formData.service_stream} onChange={event => setFormData({ ...formData, service_stream: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
+                  <select aria-label="Luồng vận hành" value={formData.service_stream} onChange={event => setFormData({ ...formData, service_stream: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
                     <option value="GENERAL">Kinh doanh thường</option>
                     <option value="THERAPEUTIC">Suất ăn bệnh lý</option>
                   </select>
@@ -368,14 +368,14 @@ export default function WasteManager() {
               </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Tổ thực hiện</label>
-                <select value={formData.station} onChange={event => setFormData({ ...formData, station: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
+                <select aria-label="Tổ thực hiện" value={formData.station} onChange={event => setFormData({ ...formData, station: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
                   {STATIONS.map(station => <option key={station} value={station}>{station}</option>)}
                 </select>
               </div>
               {productionBatches.length > 0 && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Liên kết lệnh nấu</label>
-                  <select value={formData.production_batch_id} onChange={event => setFormData({ ...formData, production_batch_id: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
+                  <select aria-label="Liên kết lệnh nấu" value={formData.production_batch_id} onChange={event => setFormData({ ...formData, production_batch_id: event.target.value })} className="w-full px-3 py-2 border rounded-lg outline-none">
                     <option value="">Không liên kết lệnh nấu</option>
                     {productionBatches.map(batch => (
                       <option key={batch.batch_id || batch.id} value={batch.batch_id || batch.id}>
@@ -387,7 +387,7 @@ export default function WasteManager() {
               )}
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Loại thất thoát</label>
-                <select value={formData.item_type} onChange={e => setFormData({...formData, item_type: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none">
+                <select aria-label="Loại thất thoát" value={formData.item_type} onChange={e => setFormData({...formData, item_type: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none">
                   <option value="INGREDIENT">Nguyên liệu thô (Hỏng, Hết hạn)</option>
                   <option value="COOKED_MEAL">Suất ăn đã nấu (Thừa, Đổi món)</option>
                 </select>
@@ -395,7 +395,7 @@ export default function WasteManager() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Chọn mặt hàng</label>
-                <select value={formData.product_id} onChange={e => setFormData({...formData, product_id: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" required>
+                <select aria-label="Chọn mặt hàng" value={formData.product_id} onChange={e => setFormData({...formData, product_id: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" required>
                   <option value="">-- Chọn nguyên liệu/món --</option>
                   {ingredients.map(p => (
                     <option key={p.ingredient_id} value={p.ingredient_id}>{p.item_name}</option>
@@ -406,11 +406,11 @@ export default function WasteManager() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Số lượng</label>
-                  <input type="number" step="0.1" value={formData.quantity} onChange={e => setFormData({...formData, quantity: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" placeholder="VD: 2" required />
+                  <input aria-label="Số lượng" type="number" step="0.1" value={formData.quantity} onChange={e => setFormData({...formData, quantity: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" placeholder="VD: 2" required />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Lý do</label>
-                  <select value={formData.reason_category} onChange={e => setFormData({...formData, reason_category: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none">
+                  <select aria-label="Lý do" value={formData.reason_category} onChange={e => setFormData({...formData, reason_category: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none">
                     <option value="OVERCOOKED">Nấu dư / Thừa</option>
                     <option value="CHANGED_ORDER">Bệnh nhân đổi món</option>
                     <option value="EXPIRED">Hỏng / Hết hạn</option>
@@ -421,12 +421,12 @@ export default function WasteManager() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-600 mb-1">Ghi chú thêm</label>
-                <textarea value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none h-20" placeholder="Chi tiết nguyên nhân..."></textarea>
+                <textarea aria-label="Ghi chú thêm" value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none h-20" placeholder="Chi tiết nguyên nhân..."></textarea>
               </div>
 
               <div className="pt-2 flex gap-3">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 px-4 py-2 border rounded-lg font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
-                <button type="submit" disabled={isSaving} className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700 flex justify-center items-center gap-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 flex-1 px-4 py-2 border rounded-lg font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
+                <button type="submit" disabled={isSaving} className="max-md:min-h-11 flex-1 px-4 py-2 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700 flex justify-center items-center gap-2">
                   {isSaving ? <Loader2 className="animate-spin" size={18} /> : <><Save size={18} /> Lưu lại</>}
                 </button>
               </div>

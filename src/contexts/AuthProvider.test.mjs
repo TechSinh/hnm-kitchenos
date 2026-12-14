@@ -161,6 +161,8 @@ test('file selection and cancellation keep the correspondence form open without 
       insert: () => { writes++; throw new Error('Unexpected save during file selection'); }
     }) } },
     '../../contexts/AuthContext': { useAuth: () => ({ user: session.user, role: 'ADMIN' }) },
+    '../../components/ui/ConfirmDialog': { confirmAction: async () => true },
+    sonner: { toast: { success() {}, error() {}, warning() {} } },
     'lucide-react': Object.fromEntries(['Send', 'Inbox', 'Plus', 'Search', 'Loader2', 'X',
       'CheckCircle2', 'Clock', 'Trash2', 'FileText'].map(name => [name, name]))
   });

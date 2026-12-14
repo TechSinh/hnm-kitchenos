@@ -257,7 +257,7 @@ export default function AiAgentAdvisoryPanel({
             type="button"
             onClick={loadReadOnlyContext}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="max-md:min-h-11 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Tải lại chỉ đọc
@@ -266,7 +266,7 @@ export default function AiAgentAdvisoryPanel({
             type="button"
             onClick={handleRunAdvisory}
             disabled={advising}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="max-md:min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             <Sparkles className={`w-3.5 h-3.5 ${advising ? 'animate-pulse' : ''}`} />
             {advising ? 'Đang tư vấn...' : 'AI Agent tổng hợp'}
@@ -279,7 +279,7 @@ export default function AiAgentAdvisoryPanel({
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
           <div className="text-xs font-medium text-slate-500">Dòng định mức BOM</div>
           <div className="text-xl font-black text-slate-800 mt-1">{bomCount}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
+          <div className="text-xs text-slate-500 mt-0.5">
             {bomCount === 0 ? 'Chưa có BOM (cảnh báo mềm)' : `Quy đổi ${defaultServings} suất`}
           </div>
         </div>
@@ -287,7 +287,7 @@ export default function AiAgentAdvisoryPanel({
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
           <div className="text-xs font-medium text-slate-500">Lô tồn FEFO dương</div>
           <div className="text-xl font-black text-slate-800 mt-1">{fefoCount} lô</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
+          <div className="text-xs text-slate-500 mt-0.5">
             Ngưỡng cận hạn: {defaultExpiryDays} ngày
           </div>
         </div>
@@ -297,7 +297,7 @@ export default function AiAgentAdvisoryPanel({
           <div className="text-xl font-black text-slate-800 mt-1">
             {clinicalServings} <span className="text-xs font-semibold text-slate-500">suất</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
+          <div className="text-xs text-slate-500 mt-0.5">
             {clinicalOrders} đơn · {clinicalBatches} mẻ nấu
           </div>
         </div>
@@ -305,7 +305,7 @@ export default function AiAgentAdvisoryPanel({
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
           <div className="text-xs font-medium text-slate-500">Trạng thái kỳ công</div>
           <div className="text-sm font-bold text-slate-800 mt-1.5">{lockStatusText}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Kiểm soát ca trực & OT</div>
+          <div className="text-xs text-slate-500 mt-0.5">Kiểm soát ca trực & OT</div>
         </div>
       </div>
 
@@ -370,15 +370,15 @@ export default function AiAgentAdvisoryPanel({
                   )}
                   <div className="space-y-1 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${style.badge}`}>
+                      <span className={`px-2 py-0.5 rounded text-xs font-bold ${style.badge}`}>
                         {style.label}
                       </span>
-                      <span className="font-mono text-[11px] opacity-80">{alert.code}</span>
-                      <span className="text-[11px] font-semibold">· blocking: false</span>
+                      <span className="font-mono text-xs opacity-80">{alert.code}</span>
+                      <span className="text-xs font-semibold">· blocking: false</span>
                     </div>
                     <p className="font-medium leading-relaxed">{alert.message}</p>
                     {alert.recommended_action && (
-                      <p className="text-[11px] opacity-85">
+                      <p className="text-xs opacity-85">
                         Gợi ý: {alert.recommended_action}
                       </p>
                     )}

@@ -7,6 +7,7 @@ import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import ErrorBoundary from '../../components/ErrorBoundary';
 import { Button } from '../../components/ui/Button';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function HaccpSampleManager() {
   const [samples, setSamples] = useState([]);
@@ -82,7 +83,7 @@ export default function HaccpSampleManager() {
   };
 
   const handleDestroySample = async (id, dishName) => {
-    if (!window.confirm(`Xác nhận HỦY MẪU và dọn dẹp hộp lưu trữ của món "${dishName}"?`)) return;
+    if (!(await confirmAction(`Xác nhận HỦY MẪU và dọn dẹp hộp lưu trữ của món "${dishName}"?`))) return;
     
     try {
       // 🟢 ĐÃ SỬA: Dùng lệnh XÓA vĩnh viễn (DELETE) thay vì cập nhật trạng thái để tránh lỗi CHECK constraint
@@ -218,14 +219,14 @@ export default function HaccpSampleManager() {
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-700 mb-1">Khối lượng (g/ml) <span className="text-red-500">*</span></label>
-                    <input required type="number" min="100" className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 font-bold" value={form.sample_weight_ml} onChange={e => setForm({...form, sample_weight_ml: e.target.value})} />
+                    <input aria-label="Khối lượng (g/ml)" required type="number" min="100" className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 font-bold" value={form.sample_weight_ml} onChange={e => setForm({...form, sample_weight_ml: e.target.value})} />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-bold text-slate-700 mb-1">Nhiệt độ tủ (°C) <span className="text-red-500">*</span></label>
-                    <input required type="number" min="0" max="4" className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 text-blue-600 font-bold" value={form.storage_temp} onChange={e => setForm({...form, storage_temp: e.target.value})} />
+                    <input aria-label="Nhiệt độ tủ (°C)" required type="number" min="0" max="4" className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 text-blue-600 font-bold" value={form.storage_temp} onChange={e => setForm({...form, storage_temp: e.target.value})} />
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-700 mb-1">Người lưu mẫu <span className="text-red-500">*</span></label>

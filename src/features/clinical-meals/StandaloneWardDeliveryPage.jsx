@@ -77,6 +77,8 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
             kioskSession?.drive_folder_name ||
             kioskSession?.station_name ||
             'Tổ giao nhận khoa',
+          station_code: kioskSession?.station_code || null,
+          session_token: kioskSession?.session_token || null,
           streamType: 'DELIVERY_HANDOVER',
           streamLabel: 'Biên bản Tổ giao nhận khoa',
           reportDate: exportDate,
@@ -106,7 +108,7 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
         <div className="flex items-center gap-1.5 text-xs">
           <Calendar className="w-3.5 h-3.5 text-blue-300 shrink-0" />
           <span className="font-bold text-blue-100">Biên bản ngày:</span>
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             value={exportDate}
             onChange={(e) => setExportDate(e.target.value)}
@@ -118,7 +120,7 @@ export default function StandaloneWardDeliveryPage({ kioskSession = null }) {
           type="button"
           onClick={handleSyncDeliveryToDrive}
           disabled={syncing}
-          className="min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-xs font-black text-slate-950 inline-flex items-center gap-1.5"
+          className="max-md:min-h-11 min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-xs font-black text-slate-950 inline-flex items-center gap-1.5"
         >
           <Cloud className="w-3.5 h-3.5" />
           <span>{syncing ? 'Đang lưu...' : 'Lưu biên bản lên 2 Drive'}</span>

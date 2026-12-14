@@ -12,6 +12,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const DEFAULT_TEAM_LEADERS = [
   { code: 'BEP_TO', label: 'Tổ trưởng Bếp To' },
@@ -180,7 +181,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
       const question = ownTeam
         ? `Bạn đăng nhập là "${actorName}" nhưng đang báo cơm cho "${activeTeam.label}".\n\nXác nhận BÁO THAY cho tổ này? (Hệ thống ghi nhận người báo là ${actorName})`
         : `Xác nhận báo cơm cho "${activeTeam.label}"?\nTrưa ${Math.round(parsedLunch)} • Tối ${Math.round(parsedDinner)} suất`;
-      if (!window.confirm(question)) return;
+      if (!(await confirmAction(question))) return;
     }
 
     setSubmitting(true);
@@ -231,9 +232,9 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
 
   const handleLockOrders = async () => {
     if (
-      !window.confirm(
+      !(await confirmAction(
         `Chốt sổ báo cơm ngày ${targetDate}? Sau khi khóa, tổ trưởng thường sẽ không tự sửa được.`
-      )
+      ))
     ) {
       return;
     }
@@ -317,7 +318,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
           <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
             <Calendar className="w-4 h-4 text-blue-600" /> Ngày ăn:
           </label>
-          <input
+          <input aria-label="Chọn ngày"
             type="date"
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
@@ -327,7 +328,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
             type="button"
             onClick={loadOrders}
             disabled={loading}
-            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1"
+            className="max-md:min-h-11 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Tải lại
           </button>
@@ -396,7 +397,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
             <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Tổ / Tổ trưởng
             </label>
-            <select
+            <select aria-label="Tổ / Tổ trưởng"
               value={selectedTeamCode}
               onChange={(e) => setSelectedTeamCode(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -416,7 +417,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
               <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
                 Tên tổ phát sinh
               </label>
-              <input
+              <input aria-label="Tên tổ phát sinh"
                 type="text"
                 value={customTeamName}
                 onChange={(e) => setCustomTeamName(e.target.value)}
@@ -429,7 +430,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
               <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
                 Người báo (theo phiên PIN)
               </label>
-              <input
+              <input aria-label="Người báo (theo phiên PIN)"
                 type="text"
                 value={actorName}
                 readOnly
@@ -437,7 +438,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
                 className="w-full px-3 py-2 border border-slate-200 bg-slate-50 rounded-lg text-sm text-slate-700"
               />
               {ownTeam && activeTeam.code !== ownTeam.code && selectedTeamCode !== 'OTHER' && (
-                <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                <p className="mt-1 text-xs font-semibold text-amber-700">
                   Đang báo THAY cho {activeTeam.label}
                 </p>
               )}
@@ -448,7 +449,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
             <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Ghi chú (nếu có)
             </label>
-            <input
+            <input aria-label="Ghi chú (nếu có)"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -463,7 +464,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
             <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Số suất Bữa trưa
             </label>
-            <input
+            <input aria-label="Số suất Bữa trưa"
               type="number"
               min="0"
               step="1"
@@ -478,7 +479,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
             <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Số suất Bữa tối
             </label>
-            <input
+            <input aria-label="Số suất Bữa tối"
               type="number"
               min="0"
               step="1"
@@ -506,7 +507,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
           <button
             type="submit"
             disabled={submitting || isLockedForStandardUser}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white rounded-lg text-sm font-bold"
+            className="max-md:min-h-11 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white rounded-lg text-sm font-bold"
           >
             {submitting ? 'Đang lưu...' : 'Lưu báo cơm của tổ'}
           </button>
@@ -516,7 +517,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
               type="button"
               onClick={handleLockOrders}
               disabled={locking}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+              className="max-md:min-h-11 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
             >
               <Lock className="w-4 h-4" /> {locking ? 'Đang chốt...' : 'Chốt sổ ngày này'}
             </button>
@@ -544,7 +545,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
                   <td className="py-2 px-2.5 font-semibold text-slate-800">
                     {row.team_name}
                     {row.notes && (
-                      <div className="text-[11px] text-slate-500 font-normal">{row.notes}</div>
+                      <div className="text-xs text-slate-500 font-normal">{row.notes}</div>
                     )}
                   </td>
                   <td className="py-2 px-2.5 text-right font-bold text-amber-700">
@@ -555,7 +556,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
                   </td>
                   <td className="py-2 px-2.5">
                     <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                      className={`px-2 py-0.5 rounded text-xs font-bold ${
                         row.status === 'LOCKED'
                           ? 'bg-slate-200 text-slate-700'
                           : 'bg-emerald-100 text-emerald-700'
@@ -584,7 +585,7 @@ export default function TeamMealOrderKiosk({ kioskSession, session, onSessionExp
               <button
                 type="button"
                 onClick={handleCopyZalo}
-                className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                className="max-md:min-h-11 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
               >
                 <Copy className="w-3.5 h-3.5" /> {copied ? 'Đã sao chép!' : 'Sao chép gửi Zalo'}
               </button>

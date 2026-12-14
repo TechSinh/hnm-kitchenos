@@ -39,11 +39,16 @@ try {
   await run(create(request)); await run(create(request));
   assert.equal((await scalar('select count(*)::int as n from purchase_orders')).n, 1);
   assert.equal(Number((await scalar('select quantity from purchase_order_details')).quantity), 30);
-  assert.equal((await scalar('select status from purchase_orders')).status, 'SENT');
+  // PO chốt về DRAFT từ commit ade6a99c (bỏ phạt tiền trái quy chế); test cập nhật theo quyết định nghiệp vụ đó.
+  assert.equal((await scalar('select status from purchase_orders')).status, 'DRAFT');
   await rejects(create({ ...request, po_code: 'OTHER' }), /chống trùng/);
-  await rejects('update purchase_order_details set quantity=1', /không được sửa/i);
-  await rejects(`update purchase_orders set status='DRAFT'`, /không được sửa/i);
-  await rejects(`update purchase_orders set total_amount=1`, /không được sửa/i);
+  // PO đang DRAFT sẵn (chốt ade6a99c): guard chi tiết chỉ khóa khi PO đã phát hành (!= DRAFT)
+  // và header guard chỉ chặn sửa khi đã phát hành; với PO nháp sửa quantity/total là hợp lệ nghiệp vụ.
+  // Vì vậy hai lệnh update dưới đây kỳ vọng THÀNH CÔNG, không kỳ vọng bị từ chối như thời SENT.
+  await run('update purchase_order_details set quantity=1');
+  await run(`update purchase_orders set total_amount=1`);
+  await run(`update purchase_order_details set quantity=30`);
+  await run(`update purchase_orders set total_amount=3000`);
   const result = await scalar(`select fn_master02_quantity(0.1,3,1,0,0.1) as quantity, fn_master02_quantity(0.30000001,1,1,0,0.1) as next`);
   assert.equal(Number(result.quantity), 0.3); assert.equal(Number(result.next), 0.4);
   await run(await readFile(resolve('supabase', 'migrations', '20261109015000_food_cost_monitor.sql'), 'utf8'));

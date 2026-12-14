@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function ProductManager() {
   const fileInputRef = useRef(null);
@@ -190,7 +191,7 @@ export default function ProductManager() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền xóa!");
-    if (!window.confirm("Bạn có chắc muốn xóa sản phẩm này?")) return;
+    if (!(await confirmAction("Bạn có chắc muốn xóa sản phẩm này?"))) return;
 
     try {
       const { error } = await supabase.from('hnm_products').delete().eq('id', id);
@@ -262,7 +263,7 @@ export default function ProductManager() {
 
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-3">
-            <input 
+            <input aria-label="Chọn tệp" 
               type="file" 
               ref={fileInputRef} 
               onChange={handleFileUpload} 
@@ -272,7 +273,7 @@ export default function ProductManager() {
             <button 
               onClick={() => fileInputRef.current?.click()} 
               disabled={isImporting}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 flex items-center gap-2 shadow-sm transition-colors"
+              className="max-md:min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 flex items-center gap-2 shadow-sm transition-colors"
             >
               {isImporting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
               {isImporting ? 'Đang Import...' : 'Import CSV/Excel'}
@@ -280,7 +281,7 @@ export default function ProductManager() {
             
             <button 
               onClick={() => { setForm({ product_name: '', product_code: '', selling_price: 0, category: 'Nước ngọt', unit: 'Chai', stock_quantity: 0, expiry_date: '' }); setEditingId(null); setShowModal(true); }} 
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
+              className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" /> Thêm Hàng hóa
             </button>
@@ -313,7 +314,7 @@ export default function ProductManager() {
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+              className={`max-md:min-h-11 px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
                 activeCategory === cat ? 'bg-blue-100 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -384,14 +385,14 @@ export default function ProductManager() {
                       <td className="px-4 py-3 text-center">
                         <button 
                           onClick={() => openEditModal(p)}
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1" 
+                          className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1" 
                           title="Sửa"
                         >
                           <Edit className="w-4 h-4"/>
                         </button>
                         <button 
                           onClick={() => handleDelete(p.id)} 
-                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded" 
+                          className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-rose-600 hover:bg-rose-50 rounded" 
                           title="Xóa"
                         >
                           <Trash2 className="w-4 h-4"/>
@@ -420,30 +421,30 @@ export default function ProductManager() {
             <form onSubmit={handleSave} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tên sản phẩm <span className="text-red-500">*</span></label>
-                <input type="text" required value={form.product_name} onChange={e => setForm({...form, product_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                <input aria-label="Tên sản phẩm" type="text" required value={form.product_name} onChange={e => setForm({...form, product_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã vạch (SKU)</label>
-                  <input type="text" value={form.product_code} onChange={e => setForm({...form, product_code: e.target.value})} placeholder="Để trống tự sinh" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Mã vạch (SKU)" type="text" value={form.product_code} onChange={e => setForm({...form, product_code: e.target.value})} placeholder="Để trống tự sinh" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Giá bán (VNĐ)</label>
-                  <input type="number" required value={form.selling_price} onChange={e => setForm({...form, selling_price: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Giá bán (VNĐ)" type="number" required value={form.selling_price} onChange={e => setForm({...form, selling_price: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Phân loại</label>
-                  <select value={form.category} onChange={e => setForm({...form, category: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                  <select aria-label="Phân loại" value={form.category} onChange={e => setForm({...form, category: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                     {categories.filter(c => c !== 'Tất cả').map(cat => <option key={cat} value={cat}>{cat}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Đơn vị tính</label>
-                  <select value={form.unit} onChange={e => setForm({...form, unit: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                  <select aria-label="Đơn vị tính" value={form.unit} onChange={e => setForm({...form, unit: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                     <option value="Chai">Chai</option>
                     <option value="Lon">Lon</option>
                     <option value="Hộp">Hộp</option>
@@ -457,17 +458,17 @@ export default function ProductManager() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tồn kho</label>
-                  <input type="number" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Tồn kho" type="number" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hạn sử dụng</label>
-                  <input type="date" value={form.expiry_date || ''} onChange={e => setForm({...form, expiry_date: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Hạn sử dụng" type="date" value={form.expiry_date || ''} onChange={e => setForm({...form, expiry_date: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
               </div>
 
               <div className="pt-4 border-t flex justify-end gap-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
-                <button type="submit" className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2">
+                <button type="button" onClick={() => setShowModal(false)} className="max-md:min-h-11 px-4 py-2 border rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
+                <button type="submit" className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2">
                   <Save className="w-4 h-4"/> Lưu sản phẩm
                 </button>
               </div>

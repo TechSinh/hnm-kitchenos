@@ -3,6 +3,7 @@ import { ClipboardList, Lock, Unlock, Loader2, Calendar, AlertTriangle } from 'l
 // Sửa đường dẫn lùi 3 cấp
 import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 export default function AttendanceReconciliation() {
   const [monthYear, setMonthYear] = useState(() => {
@@ -42,7 +43,7 @@ export default function AttendanceReconciliation() {
   useEffect(() => { fetchData(); }, [monthYear]);
 
   const handleLockData = async () => {
-    if (!window.confirm(`Chốt sổ công tháng ${monthYear}? Dữ liệu sẽ khóa vĩnh viễn.`)) return;
+    if (!(await confirmAction(`Chốt sổ công tháng ${monthYear}? Dữ liệu sẽ khóa vĩnh viễn.`))) return;
     setLocking(true);
     try {
       const { error } = await supabase.from('hnm_attendance_locks').insert({ month_year: monthYear, locked_by: 'Admin' });
@@ -59,8 +60,8 @@ export default function AttendanceReconciliation() {
       <div className="mb-6 flex flex-col md:flex-row justify-between md:items-center gap-4">
         <div><h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><ClipboardList className="text-blue-600 w-7 h-7" /> Đối soát Công & Chốt sổ</h1></div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-white border px-3 py-2 rounded-lg shadow-sm"><Calendar size={18} className="text-slate-500"/><input type="month" value={monthYear} onChange={(e) => setMonthYear(e.target.value)} className="font-bold text-slate-800 outline-none bg-transparent"/></div>
-          <button onClick={handleLockData} disabled={isLocked || locking} className={`px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm ${isLocked ? 'bg-slate-200 text-slate-500' : 'bg-rose-600 text-white hover:bg-rose-700'}`}>{locking ? <Loader2 className="w-5 h-5 animate-spin"/> : isLocked ? <Lock className="w-5 h-5"/> : <Unlock className="w-5 h-5"/>} {isLocked ? 'Đã chốt sổ' : 'Chốt sổ tháng này'}</button>
+          <div className="flex items-center gap-2 bg-white border px-3 py-2 rounded-lg shadow-sm"><Calendar size={18} className="text-slate-500"/><input aria-label="Chọn tháng" type="month" value={monthYear} onChange={(e) => setMonthYear(e.target.value)} className="font-bold text-slate-800 outline-none bg-transparent"/></div>
+          <button onClick={handleLockData} disabled={isLocked || locking} className={`max-md:min-h-11 px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm ${isLocked ? 'bg-slate-200 text-slate-500' : 'bg-rose-600 text-white hover:bg-rose-700'}`}>{locking ? <Loader2 className="w-5 h-5 animate-spin"/> : isLocked ? <Lock className="w-5 h-5"/> : <Unlock className="w-5 h-5"/>} {isLocked ? 'Đã chốt sổ' : 'Chốt sổ tháng này'}</button>
         </div>
       </div>
       {isLocked && (

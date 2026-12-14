@@ -140,10 +140,10 @@ export default function RecruitmentManager() {
           <p className="text-slate-500 mt-2">Quản lý chiến dịch, hồ sơ ứng viên và AI đánh giá năng lực</p>
         </div>
         <div className="flex gap-3">
-          <button type="button" onClick={() => setIsCampaignModalOpen(true)} className="px-4 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition shadow-sm flex items-center gap-2">
+          <button type="button" onClick={() => setIsCampaignModalOpen(true)} className="max-md:min-h-11 px-4 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition shadow-sm flex items-center gap-2">
             <Briefcase size={18} /> Tạo chiến dịch
           </button>
-          <button type="button" onClick={() => setIsCandidateModalOpen(true)} className="px-4 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition shadow-md flex items-center gap-2">
+          <button type="button" onClick={() => setIsCandidateModalOpen(true)} className="max-md:min-h-11 px-4 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition shadow-md flex items-center gap-2">
             <Plus size={18} /> Thêm Ứng viên
           </button>
         </div>
@@ -219,7 +219,7 @@ export default function RecruitmentManager() {
                         <td className="p-4 text-center">{getStatusBadge(c.status)}</td>
                         <td className="p-4 text-center">{c.cv_url ? <a href={c.cv_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline font-semibold text-xs">Xem CV</a> : <span className="text-slate-400 text-xs">Không có</span>}</td>
                         <td className="p-4 text-center">
-                          <select className="text-xs border border-slate-300 rounded-lg p-1 outline-none" value={c.status} onChange={(e) => updateCandidateStatus(c.id, e.target.value)}>
+                          <select aria-label="Chọn giá trị lọc" className="text-xs border border-slate-300 rounded-lg p-1 outline-none" value={c.status} onChange={(e) => updateCandidateStatus(c.id, e.target.value)}>
                             <option value="PENDING">Chờ duyệt</option><option value="INTERVIEW">Phỏng vấn</option><option value="PASSED">Đạt</option><option value="REJECTED">Từ chối</option>
                           </select>
                         </td>
@@ -236,10 +236,10 @@ export default function RecruitmentManager() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
             <div className="bg-slate-800 p-5 text-white flex justify-between items-center"><h2 className="text-lg font-bold flex items-center gap-2"><Briefcase size={18} /> Tạo Chiến dịch Tuyển dụng</h2><button type="button" onClick={() => setIsCampaignModalOpen(false)}><X size={20} /></button></div>
             <form onSubmit={handleSaveCampaign} className="p-6 space-y-4">
-              <div><label className="block text-sm font-semibold mb-1">Vị trí Tuyển dụng *</label><input type="text" required value={campaignForm.title} onChange={e => setCampaignForm({ ...campaignForm, title: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="VD: Đầu bếp chính" /></div>
-              <div><label className="block text-sm font-semibold mb-1">Bộ phận</label><select value={campaignForm.department} onChange={e => setCampaignForm({ ...campaignForm, department: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white outline-none"><option>Bộ phận Bếp</option><option>Bộ phận Kho</option><option>Phòng Kế Toán</option><option>Quầy Thu Ngân</option></select></div>
-              <div><label className="block text-sm font-semibold mb-1">Số lượng cần tuyển</label><input type="number" min="1" value={campaignForm.quantity} onChange={e => setCampaignForm({ ...campaignForm, quantity: Number(e.target.value) || 1 })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" /></div>
-              <div className="pt-4 border-t flex justify-end gap-3 mt-6"><button type="button" onClick={() => setIsCampaignModalOpen(false)} className="px-5 py-2 border rounded-xl font-bold">Hủy</button><button type="submit" disabled={isSubmitting} className="px-6 py-2 bg-blue-600 text-white rounded-xl font-bold">{isSubmitting ? 'Đang lưu...' : 'Tạo chiến dịch'}</button></div>
+              <div><label className="block text-sm font-semibold mb-1">Vị trí Tuyển dụng *</label><input aria-label="Vị trí Tuyển dụng" type="text" required value={campaignForm.title} onChange={e => setCampaignForm({ ...campaignForm, title: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="VD: Đầu bếp chính" /></div>
+              <div><label className="block text-sm font-semibold mb-1">Bộ phận</label><select aria-label="Bộ phận" value={campaignForm.department} onChange={e => setCampaignForm({ ...campaignForm, department: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white outline-none"><option>Bộ phận Bếp</option><option>Bộ phận Kho</option><option>Phòng Kế Toán</option><option>Quầy Thu Ngân</option></select></div>
+              <div><label className="block text-sm font-semibold mb-1">Số lượng cần tuyển</label><input aria-label="Số lượng cần tuyển" type="number" min="1" value={campaignForm.quantity} onChange={e => setCampaignForm({ ...campaignForm, quantity: Number(e.target.value) || 1 })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" /></div>
+              <div className="pt-4 border-t flex justify-end gap-3 mt-6"><button type="button" onClick={() => setIsCampaignModalOpen(false)} className="max-md:min-h-11 px-5 py-2 border rounded-xl font-bold">Hủy</button><button type="submit" disabled={isSubmitting} className="max-md:min-h-11 px-6 py-2 bg-blue-600 text-white rounded-xl font-bold">{isSubmitting ? 'Đang lưu...' : 'Tạo chiến dịch'}</button></div>
             </form>
           </div>
         </div>
@@ -251,19 +251,19 @@ export default function RecruitmentManager() {
             <div className="bg-slate-800 p-5 text-white flex justify-between items-center"><h2 className="text-lg font-bold flex items-center gap-2"><UserPlus size={18} /> Thêm Hồ sơ Ứng viên</h2><button type="button" onClick={() => setIsCandidateModalOpen(false)}><X size={20} /></button></div>
             <form onSubmit={handleSaveCandidate} className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2"><label className="block text-sm font-semibold mb-1">Họ và Tên *</label><input type="text" required value={candidateForm.full_name} onChange={e => setCandidateForm({ ...candidateForm, full_name: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="Nguyễn Văn A" /></div>
-                <div><label className="block text-sm font-semibold mb-1">Số điện thoại</label><input type="text" value={candidateForm.phone} onChange={e => setCandidateForm({ ...candidateForm, phone: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="09xx..." /></div>
-                <div><label className="block text-sm font-semibold mb-1">Email</label><input type="email" value={candidateForm.email} onChange={e => setCandidateForm({ ...candidateForm, email: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="email@gmail.com" /></div>
-                <div className="col-span-2"><label className="block text-sm font-semibold mb-1">Vị trí ứng tuyển</label><input type="text" value={candidateForm.position_applied} onChange={e => setCandidateForm({ ...candidateForm, position_applied: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="Đầu bếp chính" /></div>
+                <div className="col-span-2"><label className="block text-sm font-semibold mb-1">Họ và Tên *</label><input aria-label="Họ và Tên" type="text" required value={candidateForm.full_name} onChange={e => setCandidateForm({ ...candidateForm, full_name: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="Nguyễn Văn A" /></div>
+                <div><label className="block text-sm font-semibold mb-1">Số điện thoại</label><input aria-label="Số điện thoại" type="text" value={candidateForm.phone} onChange={e => setCandidateForm({ ...candidateForm, phone: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="09xx..." /></div>
+                <div><label className="block text-sm font-semibold mb-1">Email</label><input aria-label="Email" type="email" value={candidateForm.email} onChange={e => setCandidateForm({ ...candidateForm, email: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="email@gmail.com" /></div>
+                <div className="col-span-2"><label className="block text-sm font-semibold mb-1">Vị trí ứng tuyển</label><input aria-label="Vị trí ứng tuyển" type="text" value={candidateForm.position_applied} onChange={e => setCandidateForm({ ...candidateForm, position_applied: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" placeholder="Đầu bếp chính" /></div>
                 <div className="col-span-2">
                   <label className="block text-sm font-semibold mb-1">File CV đính kèm (PDF)</label>
                   <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center cursor-pointer hover:bg-slate-50 transition-colors relative">
-                    <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setCvFile(e.target.files[0])} className="absolute inset-0 opacity-0 cursor-pointer" />
+                    <input aria-label="File CV đính kèm (PDF)" type="file" accept=".pdf,.doc,.docx" onChange={(e) => setCvFile(e.target.files[0])} className="absolute inset-0 opacity-0 cursor-pointer" />
                     {cvFile ? <p className="text-blue-600 font-bold">{cvFile.name}</p> : <p className="text-slate-500 flex items-center justify-center gap-2"><UploadCloud size={18} /> Click để tải lên CV</p>}
                   </div>
                 </div>
               </div>
-              <div className="pt-4 border-t flex justify-end gap-3 mt-6"><button type="button" onClick={() => setIsCandidateModalOpen(false)} className="px-5 py-2 border rounded-xl font-bold">Hủy</button><button type="submit" disabled={isSubmitting} className="px-6 py-2 bg-blue-600 text-white rounded-xl font-bold">{isSubmitting ? 'Đang xử lý...' : 'Lưu Hồ sơ'}</button></div>
+              <div className="pt-4 border-t flex justify-end gap-3 mt-6"><button type="button" onClick={() => setIsCandidateModalOpen(false)} className="max-md:min-h-11 px-5 py-2 border rounded-xl font-bold">Hủy</button><button type="submit" disabled={isSubmitting} className="max-md:min-h-11 px-6 py-2 bg-blue-600 text-white rounded-xl font-bold">{isSubmitting ? 'Đang xử lý...' : 'Lưu Hồ sơ'}</button></div>
             </form>
           </div>
         </div>

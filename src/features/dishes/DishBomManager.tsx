@@ -8,6 +8,7 @@ import {
   Utensils, Coffee, Plus, Save, Trash2, Search, 
   Layers, FileText, ChevronRight, Loader2, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 type Dish = { dish_id: string; dish_name: string | null; name: string | null };
 type Ingredient = { ingredient_id: string; item_name: string; unit: string };
@@ -230,7 +231,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
           <div>
             <p className="font-bold">Không tải được BOM hoặc danh mục</p>
             <p className="text-sm">{loadError}. Kiểm tra migration và quyền truy cập.</p>
-            <button type="button" className="mt-2 text-sm font-semibold underline hover:text-red-900" onClick={() => { setLoading(true); void load(); }}>Thử tải lại</button>
+            <button type="button" className="mt-2 inline-flex items-center max-md:min-h-11 text-sm font-semibold underline hover:text-red-900" onClick={() => { setLoading(true); void load(); }}>Thử tải lại</button>
           </div>
         </div>
       )}
@@ -253,14 +254,14 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
             <button 
               type="button" 
               disabled={working}
-              onClick={() => {
-                if (window.confirm('Bạn có chắc muốn hủy yêu cầu này? Dữ liệu chưa lưu sẽ bị mất.')) {
+              onClick={async () => {
+                if ((await confirmAction('Bạn có chắc muốn hủy yêu cầu này? Dữ liệu chưa lưu sẽ bị mất.'))) {
                   sessionStorage.removeItem(storageKey);
                   setPending(null);
                   toast.info('Đã hủy yêu cầu đang chờ.');
                 }
               }} 
-              className="px-4 py-2 bg-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-300 disabled:opacity-50"
+              className="max-md:min-h-11 px-4 py-2 bg-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-300 disabled:opacity-50"
             >
               Hủy bỏ
             </button>
@@ -269,7 +270,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
               type="button" 
               disabled={!canWrite || working || !!storageError} 
               onClick={() => void execute(pending)} 
-              className="px-4 py-2 bg-amber-600 text-white font-bold rounded-lg disabled:opacity-50 hover:bg-amber-700"
+              className="max-md:min-h-11 px-4 py-2 bg-amber-600 text-white font-bold rounded-lg disabled:opacity-50 hover:bg-amber-700"
             >
               {working ? <Loader2 className="w-4 h-4 animate-spin inline mr-1"/> : null}
               Gửi lại yêu cầu
@@ -395,10 +396,10 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                             </span>
                           </div>
                           {version.status === 'DRAFT' && canWrite && (
-                            <button type="button" disabled={disabled} onClick={() => {
-                              if (window.confirm(`Duyệt phiên bản ${version.version}? Bản được duyệt trước đó sẽ được thay thế.`)) 
+                            <button type="button" disabled={disabled} onClick={async () => {
+                              if ((await confirmAction(`Duyệt phiên bản ${version.version}? Bản được duyệt trước đó sẽ được thay thế.`))) 
                                 void execute({ kind: 'approve', key: crypto.randomUUID(), bomId: version.id });
-                            }} className="px-3 py-1.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50 transition-colors shadow-sm">
+                            }} className="max-md:min-h-11 px-3 py-1.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50 transition-colors shadow-sm">
                               Duyệt BOM này
                             </button>
                           )}
@@ -436,7 +437,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                       <Plus size={18} /> Tạo phiên bản nhập mới
                     </h3>
                     {/* 🟢 NÚT THÊM NGUYÊN LIỆU MỚI */}
-                    <button type="button" onClick={() => setShowAddIngModal(true)} className="text-xs font-bold text-indigo-600 bg-indigo-100 px-3 py-1.5 rounded-lg hover:bg-indigo-200 flex items-center gap-1">
+                    <button type="button" onClick={() => setShowAddIngModal(true)} className="max-md:min-h-11 text-xs font-bold text-indigo-600 bg-indigo-100 px-3 py-1.5 rounded-lg hover:bg-indigo-200 flex items-center gap-1">
                       <Plus size={14}/> Thêm NVL mới
                     </button>
                   </div>
@@ -508,7 +509,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                                     type="button"
                                     disabled={rows.length === 1 || disabled}
                                     onClick={() => removeRow(index)}
-                                    className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-30"
+                                    className="max-md:min-h-11 max-md:min-w-11 p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-30"
                                   >
                                     <Trash2 size={16} />
                                   </button>
@@ -526,19 +527,19 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                         type="button"
                         onClick={addRow}
                         disabled={disabled}
-                        className="px-4 py-2 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors flex items-center gap-2 disabled:opacity-50"
+                        className="max-md:min-h-11 px-4 py-2 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors flex items-center gap-2 disabled:opacity-50"
                       >
                         <Plus size={16} /> Thêm nguyên liệu
                       </button>
                       
                       <div className="flex gap-3">
-                        <button type="button" onClick={() => setRows([emptyRow()])} disabled={disabled} className="px-5 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors disabled:opacity-50">
+                        <button type="button" onClick={() => setRows([emptyRow()])} disabled={disabled} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors disabled:opacity-50">
                           Hủy bỏ
                         </button>
                         <button 
                           type="submit" 
                           disabled={disabled}
-                          className="px-6 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl shadow-md shadow-indigo-200 transition-all flex items-center gap-2"
+                          className="max-md:min-h-11 px-6 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl shadow-md shadow-indigo-200 transition-all flex items-center gap-2"
                         >
                           {working ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
                           {working ? 'Đang gửi...' : 'Lưu BOM nháp'}
@@ -564,11 +565,11 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
             <form onSubmit={handleCreateIngredient} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">Mã nguyên liệu (VD: NL-TRA-01)</label>
-                <input type="text" required value={newIngForm.ingredient_id} onChange={e => setNewIngForm({...newIngForm, ingredient_id: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <input aria-label="Mã nguyên liệu (VD: NL-TRA-01)" type="text" required value={newIngForm.ingredient_id} onChange={e => setNewIngForm({...newIngForm, ingredient_id: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">Tên nguyên liệu</label>
-                <input type="text" required value={newIngForm.item_name} onChange={e => setNewIngForm({...newIngForm, item_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <input aria-label="Tên nguyên liệu" type="text" required value={newIngForm.item_name} onChange={e => setNewIngForm({...newIngForm, item_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -577,12 +578,12 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Giá chuẩn (VNĐ)</label>
-                  <input type="number" min="0" value={newIngForm.standard_price} onChange={e => setNewIngForm({...newIngForm, standard_price: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                  <input aria-label="Giá chuẩn (VNĐ)" type="number" min="0" value={newIngForm.standard_price} onChange={e => setNewIngForm({...newIngForm, standard_price: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
                 </div>
               </div>
               <div className="pt-4 border-t flex justify-end gap-2">
-                <button type="button" onClick={() => setShowAddIngModal(false)} className="px-4 py-2 border rounded-lg hover:bg-slate-50 text-slate-600 font-bold">Hủy</button>
-                <button type="submit" disabled={savingIng} className="px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-indigo-700 disabled:opacity-50">
+                <button type="button" onClick={() => setShowAddIngModal(false)} className="max-md:min-h-11 px-4 py-2 border rounded-lg hover:bg-slate-50 text-slate-600 font-bold">Hủy</button>
+                <button type="submit" disabled={savingIng} className="max-md:min-h-11 px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-indigo-700 disabled:opacity-50">
                   {savingIng ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} Lưu NVL
                 </button>
               </div>

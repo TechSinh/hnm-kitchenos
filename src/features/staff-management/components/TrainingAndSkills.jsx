@@ -101,7 +101,7 @@ export default function TrainingAndSkills() {
             </h1>
             <p className="text-slate-500 mt-1 text-sm">Quản lý năng lực nhân sự và cảnh báo chứng chỉ sắp hết hạn</p>
           </div>
-          <button onClick={fetchData} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
+          <button onClick={fetchData} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
         </div>
@@ -198,7 +198,7 @@ export default function TrainingAndSkills() {
                         const currentLevel = matrixData[emp.id]?.[skill.id] || '0';
                         return (
                           <td key={skill.id} className="px-2 py-3 text-center border-r">
-                            <select 
+                            <select aria-label="Chọn giá trị lọc" 
                               value={currentLevel}
                               onChange={(e) => handleLevelChange(emp.id, skill.id, e.target.value)}
                               className={`w-full max-w-[100px] mx-auto py-1.5 px-2 rounded-lg text-xs outline-none cursor-pointer border border-transparent focus:border-indigo-300 transition ${getLevelColor(currentLevel)}`}

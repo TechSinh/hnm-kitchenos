@@ -32,6 +32,9 @@ export const ERPProvider = ({ children }) => {
 
   const fetchAllData = useCallback(async () => {
     try {
+      // Chưa đăng nhập (trang login, kiosk) thì anon không có quyền đọc 3 bảng này: bỏ qua thay vì sinh lỗi permission denied.
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
       const today = new Date().toISOString().split('T')[0];
       const [resIng, resDishes, resBatches] = await Promise.allSettled([
         supabase
@@ -78,6 +81,10 @@ export const ERPProvider = ({ children }) => {
 
   useEffect(() => {
     fetchAllData();
+    // Tải lại khi phiên sẵn sàng (đăng nhập hoặc khôi phục phiên sau khi mở trang).
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') fetchAllData();
+    });
 
     const unsubscribe = subscribeWithRetry(
       () =>
@@ -102,6 +109,7 @@ export const ERPProvider = ({ children }) => {
     );
 
     return () => {
+      authSub.subscription.unsubscribe();
       unsubscribe();
     };
   }, [fetchAllData]);

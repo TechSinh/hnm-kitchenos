@@ -12,6 +12,7 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Cập nhật đầy đủ 12 trường theo chuẩn V4
 const EMPTY_FORM = { 
@@ -122,7 +123,7 @@ export default function SupplierManager() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc muốn xóa Nhà cung cấp này? (Sẽ ảnh hưởng đến các Đơn hàng PO liên quan)')) return;
+    if (!(await confirmAction('Bạn có chắc muốn xóa Nhà cung cấp này? (Sẽ ảnh hưởng đến các Đơn hàng PO liên quan)'))) return;
     try {
       const { data, error } = await supabase.from('suppliers').delete().eq('supplier_id', id).select('supplier_id').maybeSingle();
       if (error) throw error;
@@ -205,7 +206,7 @@ export default function SupplierManager() {
             <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><Building2 className="w-7 h-7 text-blue-600" /> Quản lý Nhà cung cấp</h1>
             <p className="text-slate-500 mt-1 text-sm">Danh bạ đối tác cung ứng nguyên vật liệu và thực phẩm cho HNM.</p>
           </div>
-          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition">
+          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowModal(true); }} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition">
             <Plus className="w-4 h-4" /> Thêm NCC
           </button>
         </div>
@@ -278,9 +279,9 @@ export default function SupplierManager() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => openDocModal(sup)} className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded mr-1" title="Hồ sơ pháp lý"><ShieldCheck className="w-4 h-4"/></button>
-                      <button onClick={() => { setForm(sup); setEditingId(sup.supplier_id); setShowModal(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit2 className="w-4 h-4"/></button>
-                      <button onClick={() => handleDelete(sup.supplier_id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button>
+                      <button onClick={() => openDocModal(sup)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-emerald-600 hover:bg-emerald-50 rounded mr-1" title="Hồ sơ pháp lý"><ShieldCheck className="w-4 h-4"/></button>
+                      <button onClick={() => { setForm(sup); setEditingId(sup.supplier_id); setShowModal(true); }} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit2 className="w-4 h-4"/></button>
+                      <button onClick={() => handleDelete(sup.supplier_id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button>
                     </td>
                   </tr>
                 ))}
@@ -304,15 +305,15 @@ export default function SupplierManager() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã NCC <span className="text-red-500">*</span></label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-100 outline-none" value={form.supplier_code} onChange={e => setForm({...form, supplier_code: e.target.value})} placeholder="VD: NCC_001" />
+                      <input aria-label="Mã NCC" type="text" className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-100 outline-none" value={form.supplier_code} onChange={e => setForm({...form, supplier_code: e.target.value})} placeholder="VD: NCC_001" />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Tên NCC <span className="text-red-500">*</span></label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.supplier_name} onChange={e => setForm({...form, supplier_name: e.target.value})} placeholder="VD: Cty Thực phẩm Sạch" />
+                      <input aria-label="Tên NCC" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.supplier_name} onChange={e => setForm({...form, supplier_name: e.target.value})} placeholder="VD: Cty Thực phẩm Sạch" />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Nhóm hàng</label>
-                      <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-100 outline-none" value={form.supplier_group} onChange={e => setForm({...form, supplier_group: e.target.value})}>
+                      <select aria-label="Nhóm hàng" className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-100 outline-none" value={form.supplier_group} onChange={e => setForm({...form, supplier_group: e.target.value})}>
                         <option value="Thịt & Gia cầm">Thịt & Gia cầm</option>
                         <option value="Rau củ quả">Rau củ quả</option>
                         <option value="Thủy hải sản">Thủy hải sản</option>
@@ -323,7 +324,7 @@ export default function SupplierManager() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Trạng thái</label>
-                      <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-100 outline-none" value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
+                      <select aria-label="Trạng thái" className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-100 outline-none" value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
                         <option value="ACTIVE">Đang hợp tác</option>
                         <option value="INACTIVE">Ngừng hợp tác</option>
                       </select>
@@ -335,27 +336,27 @@ export default function SupplierManager() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Mã số thuế</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.tax_code} onChange={e => setForm({...form, tax_code: e.target.value})} />
+                      <input aria-label="Mã số thuế" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.tax_code} onChange={e => setForm({...form, tax_code: e.target.value})} />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số Hợp đồng</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.contract_no} onChange={e => setForm({...form, contract_no: e.target.value})} />
+                      <input aria-label="Số Hợp đồng" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.contract_no} onChange={e => setForm({...form, contract_no: e.target.value})} />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Người liên hệ</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.contact_person} onChange={e => setForm({...form, contact_person: e.target.value})} />
+                      <input aria-label="Người liên hệ" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.contact_person} onChange={e => setForm({...form, contact_person: e.target.value})} />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số điện thoại</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} />
+                      <input aria-label="Số điện thoại" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} />
                     </div>
                     <div className="md:col-span-2">
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Email</label>
-                      <input type="email" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.email} onChange={e => setForm({...form, email: e.target.value})} />
+                      <input aria-label="Email" type="email" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.email} onChange={e => setForm({...form, email: e.target.value})} />
                     </div>
                     <div className="md:col-span-2">
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Địa chỉ</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.address} onChange={e => setForm({...form, address: e.target.value})} />
+                      <input aria-label="Địa chỉ" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.address} onChange={e => setForm({...form, address: e.target.value})} />
                     </div>
                   </div>
                 </div>
@@ -364,7 +365,7 @@ export default function SupplierManager() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Điều khoản thanh toán</label>
-                      <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-100 outline-none" value={form.payment_terms} onChange={e => setForm({...form, payment_terms: e.target.value})}>
+                      <select aria-label="Điều khoản thanh toán" className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-100 outline-none" value={form.payment_terms} onChange={e => setForm({...form, payment_terms: e.target.value})}>
                         <option value="Thanh toán ngay">Thanh toán ngay</option>
                         <option value="15 ngày">15 ngày</option>
                         <option value="30 ngày">30 ngày</option>
@@ -374,19 +375,19 @@ export default function SupplierManager() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Ngân hàng</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.bank_name} onChange={e => setForm({...form, bank_name: e.target.value})} />
+                      <input aria-label="Ngân hàng" type="text" className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none" value={form.bank_name} onChange={e => setForm({...form, bank_name: e.target.value})} />
                     </div>
                     <div className="md:col-span-2">
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số tài khoản</label>
-                      <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-100 outline-none" value={form.bank_account} onChange={e => setForm({...form, bank_account: e.target.value})} />
+                      <input aria-label="Số tài khoản" type="text" className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-100 outline-none" value={form.bank_account} onChange={e => setForm({...form, bank_account: e.target.value})} />
                     </div>
                   </div>
                 </div>
               </div>
 
               <div className="p-4 border-t bg-slate-50 flex justify-end gap-2 shrink-0">
-                <button onClick={() => setShowModal(false)} className="px-5 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
-                <button onClick={handleSave} disabled={saving} className="px-6 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-2 transition">
+                <button onClick={() => setShowModal(false)} className="max-md:min-h-11 px-5 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg">Hủy</button>
+                <button onClick={handleSave} disabled={saving} className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-2 transition">
                   {saving ? 'Đang lưu...' : <><Save className="w-4 h-4"/> Lưu thông tin</>}
                 </button>
               </div>
@@ -412,7 +413,7 @@ export default function SupplierManager() {
                   <form onSubmit={handleUploadDoc} className="space-y-3">
                     <div>
                       <label className="text-xs font-bold text-slate-600">Loại giấy tờ</label>
-                      <select className="w-full border p-2 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100" value={docForm.type} onChange={e => setDocForm({...docForm, type: e.target.value})}>
+                      <select aria-label="Loại giấy tờ" className="w-full border p-2 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100" value={docForm.type} onChange={e => setDocForm({...docForm, type: e.target.value})}>
                         <option value="ATTP">Giấy chứng nhận ATTP</option>
                         <option value="HACCP">Chứng nhận HACCP</option>
                         <option value="BUSINESS_LICENSE">Giấy phép kinh doanh</option>
@@ -420,17 +421,17 @@ export default function SupplierManager() {
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-600">Số giấy phép</label>
-                      <input type="text" required className="w-full border p-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-100" value={docForm.number} onChange={e => setDocForm({...docForm, number: e.target.value})} />
+                      <input aria-label="Số giấy phép" type="text" required className="w-full border p-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-100" value={docForm.number} onChange={e => setDocForm({...docForm, number: e.target.value})} />
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-600">Ngày hết hạn</label>
-                      <input type="date" required className="w-full border p-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-100" value={docForm.expiry} onChange={e => setDocForm({...docForm, expiry: e.target.value})} />
+                      <input aria-label="Ngày hết hạn" type="date" required className="w-full border p-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-100" value={docForm.expiry} onChange={e => setDocForm({...docForm, expiry: e.target.value})} />
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-600">File đính kèm</label>
-                      <input type="file" name="file" accept="image/*,.pdf" className="w-full border p-2 rounded-lg text-sm bg-white" />
+                      <input aria-label="File đính kèm" type="file" name="file" accept="image/*,.pdf" className="w-full border p-2 rounded-lg text-sm bg-white" />
                     </div>
-                    <button type="submit" disabled={uploading} className="w-full py-2 bg-emerald-600 text-white font-bold rounded-lg flex justify-center gap-2 hover:bg-emerald-700 transition">
+                    <button type="submit" disabled={uploading} className="max-md:min-h-11 w-full py-2 bg-emerald-600 text-white font-bold rounded-lg flex justify-center gap-2 hover:bg-emerald-700 transition">
                       <Upload size={16} /> {uploading ? 'Đang lưu...' : 'Lưu Hồ sơ'}
                     </button>
                   </form>

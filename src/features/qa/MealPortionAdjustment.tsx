@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { HOSPITAL_DEPARTMENTS } from '../clinical-meals/hospitalDietCatalog.mjs';
 import ThreePartySwapAlertBridge from '../kitchen/ThreePartySwapAlertBridge';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 interface MealAdjustmentRow {
   id: string;
@@ -104,13 +105,14 @@ export default function MealPortionAdjustment() {
               const currentQ = Number(item.quantity) || 0;
               const reducedQ = currentQ < 0 ? Math.min(0, currentQ + 1) : Math.max(0, currentQ - 1);
               if (reducedQ !== currentQ) {
-                await supabase
+                const { error: adjustErr } = await supabase
                   .from('hnm_meal_adjustments')
                   .update({
                     quantity: reducedQ,
                     reason: `[ĐÃ ĐỒNG BỘ Y LỆNH] ${reasonStr}`,
                   })
                   .eq('id', item.id);
+                if (adjustErr) throw adjustErr;
                 adjustedCount += 1;
               }
             }
@@ -230,7 +232,7 @@ export default function MealPortionAdjustment() {
   };
 
   const handleDeleteSingleAdjustment = async (id: string) => {
-    if (!window.confirm('Bạn có chắc muốn xóa phiếu điều chỉnh này không?')) return;
+    if (!(await confirmAction('Bạn có chắc muốn xóa phiếu điều chỉnh này không?'))) return;
     try {
       const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('id', id);
       if (error) throw error;
@@ -242,7 +244,7 @@ export default function MealPortionAdjustment() {
   };
 
   const handleClearAllAdjustments = async () => {
-    if (!window.confirm('Xóa toàn bộ lịch sử biến động trong ngày để đưa số liệu về mức gốc y lệnh?')) return;
+    if (!(await confirmAction('Xóa toàn bộ lịch sử biến động trong ngày để đưa số liệu về mức gốc y lệnh?'))) return;
     try {
       const { error } = await supabase.from('hnm_meal_adjustments').delete().eq('adjustment_date', selectedDate);
       if (error) throw error;
@@ -259,7 +261,7 @@ export default function MealPortionAdjustment() {
       <div className="mb-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-[11px] font-bold text-sky-800">
+            <div className="inline-flex items-center gap-2 rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-bold text-sky-800">
               <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Đối soát & Lịch sử Biến động · Bệnh viện Bạch Mai CS2
             </div>
             <h1 className="flex items-center gap-2.5 text-2xl font-black tracking-tight text-slate-900">
@@ -273,7 +275,7 @@ export default function MealPortionAdjustment() {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 shadow-inner">
               <Calendar size={16} className="text-sky-600" />
-              <input
+              <input aria-label="Chọn ngày"
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
@@ -285,7 +287,7 @@ export default function MealPortionAdjustment() {
               type="button"
               onClick={() => fetchDayData(true)}
               disabled={loading || syncingOrders}
-              className="flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition disabled:opacity-50"
+              className="max-md:min-h-11 flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition disabled:opacity-50"
             >
               <RefreshCw size={15} className={loading || syncingOrders ? 'animate-spin' : ''} />
               {syncingOrders ? 'Đang đồng bộ...' : 'Đồng bộ với Y lệnh'}
@@ -295,7 +297,7 @@ export default function MealPortionAdjustment() {
               type="button"
               onClick={() => fetchDayData(false)}
               disabled={loading}
-              className="flex items-center gap-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-700 shadow-sm transition disabled:opacity-50"
+              className="max-md:min-h-11 flex items-center gap-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-700 shadow-sm transition disabled:opacity-50"
               title="Tải lại dữ liệu"
             >
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Làm mới
@@ -348,7 +350,7 @@ export default function MealPortionAdjustment() {
         <div className="rounded-2xl border border-indigo-200/90 bg-gradient-to-b from-indigo-50/70 to-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-extrabold text-indigo-800 uppercase tracking-wide">
             <span>Đối chiếu Y lệnh</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">
               Y lệnh: {totalOrderMealsInDay}
             </span>
           </div>
@@ -380,7 +382,7 @@ export default function MealPortionAdjustment() {
               <h2 className="font-extrabold text-slate-900 text-base">
                 Lịch sử biến động suất ăn ({selectedDate})
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
                 <CheckCircle2 className="w-3 h-3" /> Đồng bộ realtime Y lệnh
               </span>
             </div>
@@ -400,7 +402,7 @@ export default function MealPortionAdjustment() {
 
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
               <Filter className="w-3.5 h-3.5 text-slate-500" />
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={filterDept}
                 onChange={(e) => setFilterDept(e.target.value)}
                 className="bg-transparent text-xs font-bold text-slate-700 outline-none"
@@ -418,7 +420,7 @@ export default function MealPortionAdjustment() {
               <button
                 type="button"
                 onClick={() => setFilterDirection('ALL')}
-                className={`px-3 py-1.5 transition ${
+                className={`max-md:min-h-11 px-3 py-1.5 transition ${
                   filterDirection === 'ALL'
                     ? 'bg-slate-900 text-white'
                     : 'bg-white text-slate-600 hover:bg-slate-50'
@@ -429,7 +431,7 @@ export default function MealPortionAdjustment() {
               <button
                 type="button"
                 onClick={() => setFilterDirection('DECREASE')}
-                className={`px-3 py-1.5 border-l transition ${
+                className={`max-md:min-h-11 px-3 py-1.5 border-l transition ${
                   filterDirection === 'DECREASE'
                     ? 'bg-rose-600 text-white'
                     : 'bg-white text-rose-700 hover:bg-rose-50'
@@ -440,7 +442,7 @@ export default function MealPortionAdjustment() {
               <button
                 type="button"
                 onClick={() => setFilterDirection('INCREASE')}
-                className={`px-3 py-1.5 border-l transition ${
+                className={`max-md:min-h-11 px-3 py-1.5 border-l transition ${
                   filterDirection === 'INCREASE'
                     ? 'bg-emerald-600 text-white'
                     : 'bg-white text-emerald-700 hover:bg-emerald-50'
@@ -454,7 +456,7 @@ export default function MealPortionAdjustment() {
               <button
                 type="button"
                 onClick={handleClearAllAdjustments}
-                className="flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-rose-200 transition"
+                className="max-md:min-h-11 flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-rose-200 transition"
               >
                 <Trash2 size={14} /> Xóa toàn bộ ngày
               </button>
@@ -464,7 +466,7 @@ export default function MealPortionAdjustment() {
 
         <div className="overflow-x-auto rounded-xl border border-slate-100">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-100/90 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+            <thead className="bg-slate-100/90 text-xs font-extrabold text-slate-600 uppercase tracking-wider">
               <tr>
                 <th className="p-3 w-12 text-center">STT</th>
                 <th className="p-3">Khoa lâm sàng</th>
@@ -484,7 +486,7 @@ export default function MealPortionAdjustment() {
                     <td className="p-3 font-bold text-slate-800">
                       <div>{item.department_name}</div>
                       {timeStr && (
-                        <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                        <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-400">
                           <Clock className="w-3 h-3" /> {timeStr}
                         </div>
                       )}
@@ -508,7 +510,7 @@ export default function MealPortionAdjustment() {
                       <button
                         type="button"
                         onClick={() => handleDeleteSingleAdjustment(item.id)}
-                        className="text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition"
+                        className="max-md:min-h-11 max-md:min-w-11 text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition"
                         title="Xóa dòng biến động này"
                       >
                         <Trash2 size={16} />

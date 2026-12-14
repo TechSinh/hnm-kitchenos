@@ -117,7 +117,7 @@ export default function StockLedger() {
         {/* 🟢 NÚT XUẤT EXCEL */}
         <button 
           onClick={handleExportExcel} 
-          className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm transition-colors"
+          className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm transition-colors"
         >
           <Download className="w-4 h-4" /> Xuất Excel
         </button>

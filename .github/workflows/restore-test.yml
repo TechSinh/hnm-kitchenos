@@ -18,6 +18,7 @@ jobs:
     env:
       RESTORE_DATABASE_URL: ${{ secrets.RESTORE_DATABASE_URL }}
       BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_ZIP_PASSWORD: ${{ secrets.BACKUP_ZIP_PASSWORD }}
       GH_TOKEN: ${{ github.token }}
       PROD_REF: kbdiptqwriexfdmepofr
     steps:
@@ -39,14 +40,16 @@ jobs:
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-17
+          sudo apt-get install -y postgresql-client-17 p7zip-full
 
       - name: Tải bản dump mới nhất
         run: |
           RUN_ID="$(gh run list --workflow backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
           [ -n "$RUN_ID" ] || { echo "Chưa có lần backup nào thành công"; exit 1; }
           echo "Dùng bản backup của lần chạy $RUN_ID"
-          gh run download "$RUN_ID" --name hnm-backup --dir dump
+          gh run download "$RUN_ID" --name hnm-backup-encrypted --dir dump
+          : "${BACKUP_ZIP_PASSWORD:?Thiếu secret BACKUP_ZIP_PASSWORD}"
+          7z x -p"$BACKUP_ZIP_PASSWORD" -odump dump/*.zip >/dev/null
           ls -l dump
 
       - name: Khôi phục và đo thời gian

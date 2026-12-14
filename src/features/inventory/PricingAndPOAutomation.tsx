@@ -146,7 +146,7 @@ export default function PricingAndPOAutomation() {
           </h2>
           <div className="mb-4 flex items-center gap-4">
             <label className="text-sm font-medium">Chọn nguyên liệu:</label>
-            <select 
+            <select aria-label="Chọn nguyên liệu" 
               className="rounded-lg border-slate-300 border px-3 py-2 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500" 
               value={selectedIngredient} 
               onChange={event => setSelectedIngredient(event.target.value)} 

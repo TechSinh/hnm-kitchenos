@@ -103,10 +103,10 @@ export default function DebtReconciliation() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input type="text" placeholder="Tìm NCC hoặc Mã PO..." className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm shadow-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
           </div>
-          <button onClick={exportDebts} disabled={loading} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50">
+          <button onClick={exportDebts} disabled={loading} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50">
             <Download className="w-4 h-4" /> Xuất Excel
           </button>
-          <button onClick={fetchDebtData} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors">
+          <button onClick={fetchDebtData} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </button>
         </div>
@@ -158,7 +158,7 @@ export default function DebtReconciliation() {
                       {po.payment_status === 'PARTIAL' && <span className="inline-block px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">Thanh toán 1 phần</span>}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <button onClick={() => handleOpenPayModal(po)} disabled={po.payment_status === 'PAID'} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${po.payment_status === 'PAID' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'}`}>Thanh toán</button>
+                      <button onClick={() => handleOpenPayModal(po)} disabled={po.payment_status === 'PAID'} className={`max-md:min-h-11 px-4 py-1.5 rounded-lg text-xs font-bold transition ${po.payment_status === 'PAID' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'}`}>Thanh toán</button>
                     </td>
                   </tr>
                 ))
@@ -186,12 +186,12 @@ export default function DebtReconciliation() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Số tiền thanh toán (VNĐ)</label>
-                <input type="number" required value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} max={selectedPO.debt_amount} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg" />
+                <input aria-label="Số tiền thanh toán (VNĐ)" type="number" required value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} max={selectedPO.debt_amount} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600 text-lg" />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Hình thức thanh toán</label>
-                <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                <select aria-label="Hình thức thanh toán" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                   <option value="Chuyển khoản">Chuyển khoản Ngân hàng</option>
                   <option value="Tiền mặt">Tiền mặt</option>
                 </select>
@@ -203,8 +203,8 @@ export default function DebtReconciliation() {
               </div>
 
               <div className="pt-4 border-t flex justify-end gap-2">
-                <button type="button" onClick={() => setIsPayModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
-                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 shadow-sm disabled:opacity-50">
+                <button type="button" onClick={() => setIsPayModalOpen(false)} className="max-md:min-h-11 px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50">Hủy</button>
+                <button type="submit" disabled={isSubmitting} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 shadow-sm disabled:opacity-50">
                   {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>} {isSubmitting ? 'Đang lưu...' : 'Xác nhận'}
                 </button>
               </div>

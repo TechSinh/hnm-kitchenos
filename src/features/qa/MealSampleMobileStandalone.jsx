@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
-import { createKioskDb } from '../../lib/kioskDb';
+import { createKioskDb, hasKioskToken } from '../../lib/kioskDb';
 import { sendTelegramMessage } from '../../lib/telegramNotifier.mjs';
 
 const MEAL_SESSION_OPTIONS = [
@@ -390,6 +390,8 @@ export default function MealSampleMobileStandalone({
       if (finalUrl) uploadedUrls.push(finalUrl);
 
       const driveRes = await uploadToGoogleDriveEdge({
+        station_code: kioskSession?.station_code || null,
+        session_token: kioskSession?.session_token || null,
         file: uploadFile,
         fileName: driveFileName,
         driveFolderName:
@@ -504,7 +506,7 @@ export default function MealSampleMobileStandalone({
         `• *Người lập:* ${finalChef} (${submitTimeStr}) · *${evidenceFiles.length} ảnh*\n` +
         `• *Chuyển tiếp:* Chờ Chặng 2 (CSKH) & Chặng 3 (Kế toán)`;
 
-      await sendTelegramMessage(tgMsg);
+      await sendTelegramMessage(tgMsg, { kioskSession });
 
       if (syncedPersonal && syncedCompany) {
         toast.success('Đã lưu suất ăn mẫu & đồng bộ cả 2 Google Drive!');
@@ -562,13 +564,21 @@ export default function MealSampleMobileStandalone({
 
     setVerifyingStage(true);
     try {
-      const { data, error } = await supabase.rpc('fn_verify_meal_sample_stage', {
+      // Trạm kiosk (anon): bắt buộc đi qua RPC có session token. Người dùng đăng nhập: RPC gốc.
+      const verifyArgs = {
         p_sample_id: authModal.record.id,
         p_target_stage: authModal.targetStage,
         p_actor_name: cleanName,
         p_pin: verifierPin.trim(),
         p_notes: verifierNotes.trim(),
-      });
+      };
+      const { data, error } = hasKioskToken(kioskSession)
+        ? await supabase.rpc('fn_kiosk_verify_meal_sample_stage', {
+            p_station_code: kioskSession.station_code,
+            p_session_token: kioskSession.session_token,
+            ...verifyArgs,
+          })
+        : await supabase.rpc('fn_verify_meal_sample_stage', verifyArgs);
 
       if (error) throw error;
       if (!data?.success) {
@@ -595,7 +605,7 @@ export default function MealSampleMobileStandalone({
           `• *Suất mẫu:* ${authModal.record.meal_type_label} (${authModal.record.total_gram}g)\n` +
           `• *Kế toán chốt:* ${cleanName}${verifierNotes.trim() ? ` — ${verifierNotes.trim()}` : ''}`;
 
-      await sendTelegramMessage(tgMsg);
+      await sendTelegramMessage(tgMsg, { kioskSession });
 
       setAuthModal(null);
       setVerifierPin('');
@@ -678,14 +688,14 @@ export default function MealSampleMobileStandalone({
               <h1 className="text-sm font-black truncate">
                 Suất Ăn Mẫu &amp; Định Lượng Suất Cơm
               </h1>
-              <p className="text-[11px] text-slate-300 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 Phân quyền 3 chặng: Bếp trưởng → CSKH (PIN) → Kế toán (PIN)
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
@@ -694,7 +704,7 @@ export default function MealSampleMobileStandalone({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs"
+              className="max-md:min-h-11 min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shadow-xs"
             >
               <FileSpreadsheet className="h-4 w-4" />
               <span>Xuất Excel</span>
@@ -712,7 +722,7 @@ export default function MealSampleMobileStandalone({
             <button
               type="button"
               onClick={() => setActiveTab('STAGE_1')}
-              className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+              className={`max-md:min-h-11 min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
                 activeTab === 'STAGE_1'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -726,7 +736,7 @@ export default function MealSampleMobileStandalone({
           <button
             type="button"
             onClick={() => setActiveTab('STAGE_2_3')}
-            className={`min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+            className={`max-md:min-h-11 min-h-[42px] rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
               activeTab === 'STAGE_2_3'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -751,7 +761,7 @@ export default function MealSampleMobileStandalone({
               <span className="text-xs font-black uppercase text-amber-800">
                 Chặng 1 · Ghi nhận suất ăn mẫu &amp; định lượng (gram)
               </span>
-              <span className="text-[11px] font-bold text-slate-500">Lưu 2 Google Drive</span>
+              <span className="text-xs font-bold text-slate-500">Lưu 2 Google Drive</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -773,7 +783,7 @@ export default function MealSampleMobileStandalone({
                 <span className="font-bold text-slate-700 flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5 text-amber-600" /> Khung bữa *
                 </span>
-                <select
+                <select aria-label="Chọn giá trị lọc"
                   value={mealSession}
                   onChange={(e) => setMealSession(e.target.value)}
                   className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -789,7 +799,7 @@ export default function MealSampleMobileStandalone({
 
             <label className="block space-y-1 text-xs">
               <span className="font-bold text-slate-700">Loại suất ăn mẫu *</span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={mealTypeLabel}
                 onChange={(e) => setMealTypeLabel(e.target.value)}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -910,7 +920,7 @@ export default function MealSampleMobileStandalone({
                 {evidenceFiles.length > 0 ? `(${evidenceFiles.length} ảnh)` : '(chọn được nhiều ảnh)'}
               </span>
 
-              <input
+              <input aria-label="Chọn tệp"
                 ref={cameraInputRef}
                 type="file"
                 accept="image/*"
@@ -918,7 +928,7 @@ export default function MealSampleMobileStandalone({
                 className="sr-only"
                 onChange={handleFilePicked}
               />
-              <input
+              <input aria-label="Chọn tệp"
                 ref={galleryInputRef}
                 type="file"
                 accept="image/*"
@@ -970,7 +980,7 @@ export default function MealSampleMobileStandalone({
                       <button
                         type="button"
                         onClick={() => handleRemovePhotoAt(idx)}
-                        className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center shadow"
+                        className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow"
                       >
                         ×
                       </button>
@@ -1001,7 +1011,7 @@ export default function MealSampleMobileStandalone({
                 Hồ sơ suất ăn mẫu ngày {selectedDate.split('-').reverse().join('/')} (
                 {records.length} mẫu)
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Chặng 2 (CSKH) và Chặng 3 (Kế toán) yêu cầu nhập đúng mã PIN bộ phận để ký duyệt
               </p>
             </div>
@@ -1025,17 +1035,17 @@ export default function MealSampleMobileStandalone({
                   <div key={rec.id} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
+                        <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-black text-white">
                           {getSessionLabel(rec.meal_session)}
                         </span>
                         <span
-                          className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold ${stMeta.badgeClass}`}
+                          className={`rounded-lg border px-2 py-0.5 text-xs font-bold ${stMeta.badgeClass}`}
                         >
                           {stMeta.badge}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold shrink-0">
+                      <div className="flex items-center gap-1.5 text-xs font-bold shrink-0">
                         <span
                           className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${
                             rec.drive_personal_synced
@@ -1092,7 +1102,7 @@ export default function MealSampleMobileStandalone({
                         </div>
                         <div className="text-xs text-slate-700">{rec.dish_details}</div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 pt-1 text-[11px]">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 pt-1 text-xs">
                           <div className="rounded bg-slate-100 px-2 py-1 font-bold text-slate-800">
                             Cơm: {Number(rec.rice_gram || 0)}g
                           </div>
@@ -1119,7 +1129,7 @@ export default function MealSampleMobileStandalone({
                             key={url}
                             type="button"
                             onClick={() => setZoomImageUrl(url)}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-indigo-700 inline-flex items-center gap-1"
+                            className="max-md:min-h-11 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-indigo-700 inline-flex items-center gap-1"
                           >
                             <ZoomIn className="h-3 w-3" />
                             <span>Ảnh phụ {idx + 2}</span>
@@ -1129,7 +1139,7 @@ export default function MealSampleMobileStandalone({
                     )}
 
                     {/* Nhật ký 3 chặng */}
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] space-y-1 text-slate-700">
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs space-y-1 text-slate-700">
                       <div>
                         <strong>Chặng 1 · Bếp trưởng lập mẫu:</strong> {rec.chef_name} · Ngày lập:{' '}
                         <strong>{formatShortDate(rec.report_date || selectedDate)}</strong>
@@ -1162,7 +1172,7 @@ export default function MealSampleMobileStandalone({
                       <button
                         type="button"
                         onClick={() => openStageVerifyModal(rec, 'STAGE_2_CSKH_VERIFIED')}
-                        className="w-full min-h-[42px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-xs font-black text-white inline-flex items-center justify-center gap-2 shadow-xs"
+                        className="max-md:min-h-11 w-full min-h-[42px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-xs font-black text-white inline-flex items-center justify-center gap-2 shadow-xs"
                       >
                         <ShieldCheck className="h-4 w-4" />
                         <span>Mở khóa PIN Chặng 2 · CSKH (Nguyễn Nụ) kiểm tra &amp; xác nhận</span>
@@ -1173,7 +1183,7 @@ export default function MealSampleMobileStandalone({
                       <button
                         type="button"
                         onClick={() => openStageVerifyModal(rec, 'STAGE_3_ACCOUNTING_LOCKED')}
-                        className="w-full min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center justify-center gap-2 shadow-xs"
+                        className="max-md:min-h-11 w-full min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-black text-white inline-flex items-center justify-center gap-2 shadow-xs"
                       >
                         <Calculator className="h-4 w-4" />
                         <span>Mở khóa PIN Chặng 3 · Kế toán / TQL chốt báo cáo ngày</span>
@@ -1215,7 +1225,7 @@ export default function MealSampleMobileStandalone({
                       ? 'Xác thực Chặng 2 · CSKH (Nguyễn Nụ) kiểm tra & xác nhận'
                       : 'Xác thực Chặng 3 · Kế toán / TQL chốt báo cáo ngày'}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Ngày lập: {formatShortDate(authModal.record.report_date || selectedDate)} ·{' '}
                     {authModal.record.meal_type_label} · Tổng {authModal.record.total_gram}g
                   </p>
@@ -1226,7 +1236,7 @@ export default function MealSampleMobileStandalone({
                 type="button"
                 disabled={verifyingStage}
                 onClick={() => setAuthModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                className="max-md:min-h-11 max-md:min-w-11 p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1298,14 +1308,14 @@ export default function MealSampleMobileStandalone({
                 type="button"
                 disabled={verifyingStage}
                 onClick={() => setAuthModal(null)}
-                className="flex-1 min-h-[42px] rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                className="max-md:min-h-11 flex-1 min-h-[42px] rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={verifyingStage}
-                className={`flex-1 min-h-[42px] rounded-xl text-xs font-black text-white inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 ${
+                className={`max-md:min-h-11 flex-1 min-h-[42px] rounded-xl text-xs font-black text-white inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 ${
                   authModal.targetStage === 'STAGE_2_CSKH_VERIFIED'
                     ? 'bg-sky-600 hover:bg-sky-700'
                     : 'bg-emerald-600 hover:bg-emerald-700'
@@ -1329,7 +1339,7 @@ export default function MealSampleMobileStandalone({
             <button
               type="button"
               onClick={() => setZoomImageUrl('')}
-              className="absolute -top-10 right-0 p-2 rounded-full bg-white/20 text-white"
+              className="max-md:min-h-11 max-md:min-w-11 absolute -top-10 right-0 p-2 rounded-full bg-white/20 text-white"
               aria-label="Đóng"
             >
               <X className="h-5 w-5" />

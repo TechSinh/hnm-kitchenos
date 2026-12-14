@@ -5,7 +5,27 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') // Lấy từ biến môi 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
+// Đọc claim `role` từ JWT. Chữ ký đã được nền tảng kiểm khi verify_jwt = true (supabase/config.toml).
+function jwtRole(req: Request): string | null {
+  try {
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(atob(payload)).role ?? null
+  } catch {
+    return null
+  }
+}
+
 serve(async (req) => {
+  // Hàm này chỉ do Database Webhook gọi (dùng service role để ghi document_metadata):
+  // từ chối mọi JWT khác, kể cả anon key hay phiên người dùng.
+  if (jwtRole(req) !== 'service_role') {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
   try {
     const { record } = await req.json() // Database webhook gửi dữ liệu sang
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)

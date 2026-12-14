@@ -1,11 +1,12 @@
 import { useState, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Star, CheckCircle2, Loader2, Smile, Video, X, UploadCloud } from 'lucide-react';
+import { toast } from 'sonner';
 
 const StarInput = ({ value, onChange }) => (
   <div className="flex gap-2 justify-center">
     {[1, 2, 3, 4, 5].map(star => (
-      <button key={star} type="button" onClick={() => onChange(star)} className="focus:outline-none transition-transform hover:scale-110 active:scale-95">
+      <button key={star} type="button" onClick={() => onChange(star)} aria-label={`${star} sao`} aria-pressed={star <= value} className="inline-flex h-11 w-11 items-center justify-center focus:outline-none transition-transform hover:scale-110 active:scale-95">
         <Star size={36} className={star <= value ? 'fill-amber-400 text-amber-400 drop-shadow-md' : 'text-slate-300'} />
       </button>
     ))}
@@ -40,7 +41,7 @@ export default function PublicSurvey() {
     });
     
     if (invalidSizeFile) {
-      alert('Dung lượng file quá lớn! (Ảnh tối đa 5MB, Video tối đa 20MB)');
+      toast.warning('Dung lượng file quá lớn! (Ảnh tối đa 5MB, Video tối đa 20MB)');
       return;
     }
 
@@ -53,21 +54,21 @@ export default function PublicSurvey() {
 
     if (newVideos.length > 0) {
       if (currentVideos.length + newVideos.length > 1) {
-        alert('Chỉ được phép tải lên tối đa 1 video!');
+        toast.warning('Chỉ được phép tải lên tối đa 1 video!');
         return;
       }
       if (currentImages.length > 0 || newImages.length > 0) {
-        alert('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
+        toast.warning('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
         return;
       }
       setFiles(newVideos); // Chỉ lấy video
     } else {
       if (currentImages.length + newImages.length > 3) {
-        alert('Chỉ được phép tải lên tối đa 3 ảnh!');
+        toast.warning('Chỉ được phép tải lên tối đa 3 ảnh!');
         return;
       }
       if (currentVideos.length > 0) {
-        alert('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
+        toast.warning('Bạn chỉ có thể chọn 3 ảnh HOẶC 1 video, không chọn lẫn lộn!');
         return;
       }
       setFiles(prev => [...prev, ...newImages].slice(0, 3)); // Cộng dồn tối đa 3 ảnh
@@ -112,7 +113,7 @@ export default function PublicSurvey() {
       setIsSuccess(true);
     } catch (err) {
       console.error(err);
-      alert('Có lỗi xảy ra khi gửi đánh giá. Vui lòng thử lại!');
+      toast.error('Có lỗi xảy ra khi gửi đánh giá. Vui lòng thử lại!');
     } finally {
       setSubmitting(false);
     }
@@ -145,11 +146,11 @@ export default function PublicSurvey() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase">Số phòng/giường</label>
-              <input type="text" value={formData.room_bed} onChange={e => setFormData({...formData, room_bed: e.target.value})} placeholder="VD: P.302" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <input aria-label="Số phòng/giường" type="text" value={formData.room_bed} onChange={e => setFormData({...formData, room_bed: e.target.value})} placeholder="VD: P.302" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase">Tên (Không bắt buộc)</label>
-              <input type="text" value={formData.patient_name === 'Ẩn danh' ? '' : formData.patient_name} onChange={e => setFormData({...formData, patient_name: e.target.value || 'Ẩn danh'})} placeholder="Để trống nếu muốn ẩn danh" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <input aria-label="Tên (Không bắt buộc)" type="text" value={formData.patient_name === 'Ẩn danh' ? '' : formData.patient_name} onChange={e => setFormData({...formData, patient_name: e.target.value || 'Ẩn danh'})} placeholder="Để trống nếu muốn ẩn danh" className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
             </div>
           </div>
 
@@ -170,21 +171,24 @@ export default function PublicSurvey() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase">Góp ý thêm</label>
-            <textarea rows={3} value={formData.comments} onChange={e => setFormData({...formData, comments: e.target.value})} placeholder="Nhập ý kiến đóng góp..." className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none" />
+            <textarea aria-label="Góp ý thêm" rows={3} value={formData.comments} onChange={e => setFormData({...formData, comments: e.target.value})} placeholder="Nhập ý kiến đóng góp..." className="w-full border border-slate-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none" />
           </div>
 
           {/* 🟢 KHU VỰC ĐÍNH KÈM ẢNH/VIDEO */}
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-2 uppercase">Đính kèm Hình ảnh / Video</label>
-            <input type="file" ref={fileInputRef} onChange={handleFileChange} multiple accept="image/*,video/*" className="hidden" />
+            <input aria-label="Đính kèm Hình ảnh / Video" type="file" ref={fileInputRef} onChange={handleFileChange} multiple accept="image/*,video/*" className="hidden" />
             
             <div 
               onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
               className="border-2 border-dashed border-slate-300 rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition"
             >
               <UploadCloud size={24} className="text-slate-400 mb-2" />
               <p className="text-sm font-semibold text-slate-600">Chọn ảnh hoặc video</p>
-              <p className="text-[10px] text-slate-400 mt-1">Tối đa 3 ảnh hoặc 1 video ngắn</p>
+              <p className="text-xs text-slate-500 mt-1">Tối đa 3 ảnh hoặc 1 video ngắn</p>
             </div>
 
             {/* Hiển thị danh sách file đã chọn */}
@@ -197,8 +201,8 @@ export default function PublicSurvey() {
                     ) : (
                       <Video size={24} className="text-blue-500" />
                     )}
-                    <button onClick={() => removeFile(idx)} className="absolute top-0.5 right-0.5 bg-black/50 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition">
-                      <X size={12} />
+                    <button type="button" onClick={() => removeFile(idx)} aria-label="Bỏ tệp này" className="absolute top-0 right-0 inline-flex h-11 w-11 items-center justify-center text-white sm:h-7 sm:w-7 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition"><span className="inline-flex rounded-full bg-black/60 p-1">
+                      <X size={12} /></span>
                     </button>
                   </div>
                 ))}

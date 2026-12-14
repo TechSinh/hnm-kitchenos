@@ -7,6 +7,8 @@ import {
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/errorMessage';
+import { assertOk } from '../../lib/assertOk';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 // DTO khớp hnm_staff_profiles / hnm_menu_items / hnm_meal_distributions
 interface EmployeeInfo {
@@ -122,7 +124,7 @@ export default function MealDistributionHub() {
       let empData = null;
       const { data: profileData } = await supabase
         .from('hnm_staff_profiles')
-        .select('*')
+        .select('id, employee_code, full_name, department, job_title, status')
         .eq('status', 'Active')
         .ilike('employee_code', code)
         .single();
@@ -132,7 +134,7 @@ export default function MealDistributionHub() {
       if (!empData) {
         const { data: staffData } = await supabase
           .from('staff')
-          .select('*')
+          .select('id, staff_code, full_name, position, status')
           .ilike('staff_code', code)
           .maybeSingle();
 
@@ -276,12 +278,19 @@ export default function MealDistributionHub() {
     );
   };
 
+  const { confirm, confirmDialog } = useConfirm();
   const handleDeleteSelectedLogs = async () => {
     if (!isAdmin) return toast.error("Chỉ Admin mới có quyền xóa!");
-    if (!window.confirm(`Xóa ${selectedLogIds.length} dòng lịch sử đã chọn?`)) return;
+    const ok = await confirm({
+      title: `Xóa ${selectedLogIds.length} dòng lịch sử cấp phát?`,
+      description: 'Không hoàn tác được.',
+      confirmLabel: 'Xóa',
+      tone: 'danger',
+    });
+    if (!ok) return;
 
     try {
-      await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds);
+      assertOk(await supabase.from('hnm_meal_distributions').delete().in('id', selectedLogIds));
       toast.success(`Đã xóa lịch sử!`);
       fetchHistory();
     } catch (err: unknown) {
@@ -303,6 +312,7 @@ export default function MealDistributionHub() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans flex flex-col h-screen overflow-hidden">
+      {confirmDialog}
       <div className="mb-4 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -388,7 +398,7 @@ export default function MealDistributionHub() {
                 <div className="mt-auto w-full">
                   <button 
                     onClick={handleReset}
-                    className="w-full py-2 bg-slate-100 text-slate-600 font-semibold rounded-lg border border-slate-300 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
+                    className="max-md:min-h-11 w-full py-2 bg-slate-100 text-slate-600 font-semibold rounded-lg border border-slate-300 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
                   >
                     <XCircle className="w-4 h-4" /> Hủy & Quét người khác
                   </button>
@@ -408,13 +418,13 @@ export default function MealDistributionHub() {
             <div className="flex bg-slate-100 p-1 rounded-lg mb-4 shrink-0">
               <button
                 onClick={() => setActiveCategory('Điểm tâm sáng')}
-                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Điểm tâm sáng' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`max-md:min-h-11 flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Điểm tâm sáng' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
               >
                 Điểm tâm sáng
               </button>
               <button
                 onClick={() => setActiveCategory('Món Chính')}
-                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Món Chính' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`max-md:min-h-11 flex-1 py-2 text-sm font-bold rounded-md transition-colors ${activeCategory === 'Món Chính' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-500 hover:text-slate-700'}`}
               >
                 Món Chính (Suất Ăn)
               </button>
@@ -480,7 +490,7 @@ export default function MealDistributionHub() {
             {isAdmin && selectedLogIds.length > 0 && (
               <button 
                 onClick={handleDeleteSelectedLogs}
-                className="px-2 py-1 bg-rose-100 text-rose-700 font-bold text-xs rounded hover:bg-rose-200 transition-colors flex items-center gap-1"
+                className="max-md:min-h-11 px-2 py-1 bg-rose-100 text-rose-700 font-bold text-xs rounded hover:bg-rose-200 transition-colors flex items-center gap-1"
               >
                 <Trash2 className="w-3 h-3" /> Xóa ({selectedLogIds.length})
               </button>

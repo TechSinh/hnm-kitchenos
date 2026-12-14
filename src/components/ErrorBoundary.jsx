@@ -74,13 +74,13 @@ export default class ErrorBoundary extends Component {
           <div className="flex flex-wrap gap-2 mt-4">
             <button
               onClick={this.handleReset}
-              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold text-sm"
+              className="max-md:min-h-11 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold text-sm"
             >
               Thử lại
             </button>
             <button
               onClick={() => window.location.reload()}
-              className="bg-white hover:bg-slate-50 border border-red-300 text-red-700 px-4 py-2 rounded-lg font-bold text-sm"
+              className="max-md:min-h-11 bg-white hover:bg-slate-50 border border-red-300 text-red-700 px-4 py-2 rounded-lg font-bold text-sm"
             >
               Tải lại trang
             </button>

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
+import { toast } from 'sonner';
 import {
   Calculator, AlertTriangle, CheckCircle,
   Sparkles, Info, X, ChefHat, Scale, Printer, Clock,
@@ -147,9 +148,9 @@ export default function MenuOptimizationModule() {
         setToast({ title: 'Tối ưu thành công!', msg: `Đã đổi ${replacedCount} món. Cost TB giảm từ ${formatMoney(oldAvgCost)} xuống ${formatMoney(newAvgCost)}.`, saved: costSaved });
         setTimeout(() => setToast(null), 5000);
       } else {
-        alert('Toàn bộ thực đơn tuần này đã đạt chuẩn < 20.000đ/bữa. Không cần tối ưu!');
+        toast.warning('Toàn bộ thực đơn tuần này đã đạt chuẩn < 20.000đ/bữa. Không cần tối ưu!');
       }
-    } catch (error) { alert("Lỗi AI: " + error.message); }
+    } catch (error) { toast.error("Lỗi AI: " + error.message); }
   };
 
   // ==========================================
@@ -308,16 +309,16 @@ export default function MenuOptimizationModule() {
           <p className="text-slate-500 mt-1 text-sm">Tự động tối ưu Food Cost dưới 50% (Max 20.000đ/suất)</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={generateRandomCombos} className="px-4 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold shadow-sm hover:bg-purple-700 transition flex items-center gap-2">
+          <button onClick={generateRandomCombos} className="min-h-11 px-4 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold shadow-sm hover:bg-purple-700 transition flex items-center gap-2">
             <Dices className="w-4 h-4" /> Gợi ý 28 Combo
           </button>
-          <button onClick={() => setShowSupplyModal(true)} className="px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold shadow-sm hover:bg-emerald-700 transition flex items-center gap-2">
+          <button onClick={() => setShowSupplyModal(true)} className="min-h-11 px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold shadow-sm hover:bg-emerald-700 transition flex items-center gap-2">
             <PackageOpen className="w-4 h-4" /> Kế hoạch Nhập kho
           </button>
-          <button onClick={() => setShowPrintMenuModal(true)} className="px-4 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-bold shadow-sm hover:bg-slate-50 transition flex items-center gap-2">
+          <button onClick={() => setShowPrintMenuModal(true)} className="min-h-11 px-4 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-bold shadow-sm hover:bg-slate-50 transition flex items-center gap-2">
             <Printer className="w-4 h-4" /> In Thực đơn
           </button>
-          <button onClick={runAIOptimization} className="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-lg text-sm font-bold shadow-lg shadow-blue-500/30 hover:shadow-xl hover:scale-[1.02] transition-all flex items-center gap-2">
+          <button onClick={runAIOptimization} className="min-h-11 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-lg text-sm font-bold shadow-lg shadow-blue-500/30 hover:shadow-xl hover:scale-[1.02] transition-all flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-yellow-300" /> AI Tối ưu
           </button>
         </div>
@@ -381,7 +382,7 @@ export default function MenuOptimizationModule() {
                           if (!dish) return null;
                           const isMain = !!MENU_CATALOG.MAIN[id];
                           return (
-                            <span key={idx} className={`px-2 py-0.5 rounded text-[11px] border transition-colors duration-500 ${isMain ? 'font-black text-red-600 bg-red-50 border-red-300 shadow-sm' : 'font-semibold text-slate-700 bg-slate-100 border-slate-200'}`}>
+                            <span key={idx} className={`px-2 py-0.5 rounded text-xs border transition-colors duration-500 ${isMain ? 'font-black text-red-600 bg-red-50 border-red-300 shadow-sm' : 'font-semibold text-slate-700 bg-slate-100 border-slate-200'}`}>
                               {dish.name}
                             </span>
                           );
@@ -404,7 +405,7 @@ export default function MenuOptimizationModule() {
                        : <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-md"><CheckCircle className="w-3.5 h-3.5" /> Đạt</span>}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => setDetailModal(meal)} className="px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-xs font-bold transition">Xem định lượng</button>
+                      <button onClick={() => setDetailModal(meal)} className="min-h-11 px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-xs font-bold transition">Xem định lượng</button>
                     </td>
                   </tr>
                 );
@@ -429,11 +430,11 @@ export default function MenuOptimizationModule() {
               </div>
               
               <div className="flex gap-2 no-print">
-                <button onClick={generateRandomCombos} className="px-4 py-2 bg-white text-purple-700 font-bold rounded-lg hover:bg-purple-50 transition flex items-center gap-2 shadow-sm">
+                <button onClick={generateRandomCombos} className="max-md:min-h-11 px-4 py-2 bg-white text-purple-700 font-bold rounded-lg hover:bg-purple-50 transition flex items-center gap-2 shadow-sm">
                   <RefreshCw className="w-4 h-4"/> Đảo lại Combo khác
                 </button>
-                <button onClick={() => window.print()} className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Gợi ý</button>
-                <button onClick={() => setShowRandomModal(false)} className="px-3 py-2 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600"><X className="w-5 h-5"/></button>
+                <button onClick={() => window.print()} className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Gợi ý</button>
+                <button onClick={() => setShowRandomModal(false)} className="max-md:min-h-11 px-3 py-2 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600"><X className="w-5 h-5"/></button>
               </div>
             </div>
 
@@ -468,7 +469,7 @@ export default function MenuOptimizationModule() {
                                 if (!dish) return null;
                                 const isMain = !!MENU_CATALOG.MAIN[id];
                                 return (
-                                  <span key={id} className={`px-1.5 py-0.5 rounded text-[11px] ${isMain ? 'font-bold text-red-600 print:text-black' : 'text-slate-600'}`}>
+                                  <span key={id} className={`px-1.5 py-0.5 rounded text-xs ${isMain ? 'font-bold text-red-600 print:text-black' : 'text-slate-600'}`}>
                                     {dish.name}
                                   </span>
                                 );
@@ -481,7 +482,7 @@ export default function MenuOptimizationModule() {
                           <td className="border border-slate-300 px-3 py-2 text-center print:border-black no-print">
                             <button 
                               onClick={() => { applyRandomCombo(dayData.day, combo.shift, combo.dishes); setShowRandomModal(false); }}
-                              className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition"
+                              className="max-md:min-h-11 px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition"
                             >
                               Áp dụng
                             </button>
@@ -502,8 +503,8 @@ export default function MenuOptimizationModule() {
         <div className="fixed inset-0 bg-slate-900/80 z-[100] flex items-start justify-center p-4 overflow-y-auto backdrop-blur-sm">
           <div className="bg-slate-50 rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden my-8 animate-fadeIn print-area relative">
             <div className="no-print absolute top-4 right-4 flex gap-2 z-10">
-              <button onClick={() => window.print()} className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Phiếu</button>
-              <button onClick={() => setShowSupplyModal(false)} className="px-4 py-2 bg-red-100 text-red-700 font-bold rounded-lg hover:bg-red-200"><X className="w-5 h-5"/></button>
+              <button onClick={() => window.print()} className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white font-bold rounded-lg shadow-md hover:bg-slate-900 flex items-center gap-2"><Printer className="w-4 h-4" /> In Phiếu</button>
+              <button onClick={() => setShowSupplyModal(false)} className="max-md:min-h-11 px-4 py-2 bg-red-100 text-red-700 font-bold rounded-lg hover:bg-red-200"><X className="w-5 h-5"/></button>
             </div>
             <div className="p-6 md:p-8 space-y-6">
               <div className="text-center mb-6 border-b border-slate-300 pb-4">
@@ -514,15 +515,15 @@ export default function MenuOptimizationModule() {
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-6 items-end no-print">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Ngày sản xuất</label>
-                  <input type="date" className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.date} onChange={e => setSupplyParams({...supplyParams, date: e.target.value})} />
+                  <input aria-label="Ngày sản xuất" type="date" className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.date} onChange={e => setSupplyParams({...supplyParams, date: e.target.value})} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Số suất Bữa Trưa</label>
-                  <input type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-amber-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.lunchQty} onChange={e => setSupplyParams({...supplyParams, lunchQty: Number(e.target.value)})} />
+                  <input aria-label="Số suất Bữa Trưa" type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-amber-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.lunchQty} onChange={e => setSupplyParams({...supplyParams, lunchQty: Number(e.target.value)})} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Số suất Bữa Chiều</label>
-                  <input type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-indigo-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.dinnerQty} onChange={e => setSupplyParams({...supplyParams, dinnerQty: Number(e.target.value)})} />
+                  <input aria-label="Số suất Bữa Chiều" type="number" className="w-32 px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-indigo-600 outline-none focus:ring-2 focus:ring-blue-500" value={supplyParams.dinnerQty} onChange={e => setSupplyParams({...supplyParams, dinnerQty: Number(e.target.value)})} />
                 </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -594,8 +595,8 @@ export default function MenuOptimizationModule() {
         <div className="fixed inset-0 bg-slate-900/80 z-[100] flex items-start justify-center p-4 overflow-y-auto backdrop-blur-sm">
           <div className="bg-white rounded-none shadow-2xl w-full max-w-4xl min-h-[90vh] print-area relative animate-fadeIn text-black">
             <div className="no-print absolute top-4 right-4 flex gap-2">
-              <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 flex items-center gap-2"><Printer className="w-4 h-4" /> In Ngay</button>
-              <button onClick={() => setShowPrintMenuModal(false)} className="px-4 py-2 bg-slate-200 text-slate-800 font-bold rounded-lg hover:bg-slate-300">Đóng</button>
+              <button onClick={() => window.print()} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 flex items-center gap-2"><Printer className="w-4 h-4" /> In Ngay</button>
+              <button onClick={() => setShowPrintMenuModal(false)} className="max-md:min-h-11 px-4 py-2 bg-slate-200 text-slate-800 font-bold rounded-lg hover:bg-slate-300">Đóng</button>
             </div>
             <div className="p-8 md:p-12">
               <div className="text-center mb-8 border-b-2 border-black pb-4">
@@ -662,7 +663,7 @@ export default function MenuOptimizationModule() {
                 const ing = INGREDIENTS[dish.ing]; const stats = calcDishStats(id);
                 return (
                   <div key={idx} className="flex justify-between items-center p-3 bg-white rounded-lg border border-slate-200 shadow-sm">
-                    <div className="flex-1"><div className="font-bold text-slate-800 flex items-center gap-2">{dish.name}{MENU_CATALOG.MAIN[id]?.type === 'EXPENSIVE' && <span className="bg-red-100 text-red-600 text-[10px] px-1.5 py-0.5 rounded">Đắt</span>}</div><div className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Scale className="w-3 h-3"/> {ing.name} • Định lượng: {ing.raw}g (Hao hụt {ing.yieldRate*100}%)</div></div>
+                    <div className="flex-1"><div className="font-bold text-slate-800 flex items-center gap-2">{dish.name}{MENU_CATALOG.MAIN[id]?.type === 'EXPENSIVE' && <span className="bg-red-100 text-red-600 text-xs px-1.5 py-0.5 rounded">Đắt</span>}</div><div className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Scale className="w-3 h-3"/> {ing.name} • Định lượng: {ing.raw}g (Hao hụt {ing.yieldRate*100}%)</div></div>
                     <div className="text-right"><div className="text-sm font-bold text-amber-600">{formatCalo(stats.calo)}</div><div className="text-xs font-bold text-blue-600">{formatMoney(stats.cost)}</div></div>
                   </div>
                 );

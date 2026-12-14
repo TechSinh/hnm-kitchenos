@@ -88,7 +88,7 @@ export default function ChairmanDashboard() {
               <button
                 key={key}
                 onClick={() => setRange(key)}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                className={`max-md:min-h-11 rounded-md px-3 py-1.5 text-xs font-bold transition ${
                   range === key ? 'bg-sky-100 text-sky-800' : 'text-slate-500 hover:bg-slate-50'
                 }`}
               >
@@ -98,10 +98,10 @@ export default function ChairmanDashboard() {
           </div>
 
           {/* Nút xuất file */}
-          <button onClick={() => exportDashboardExcel(stats, RANGE_LABELS[range])} className="flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 shadow-sm">
+          <button onClick={() => exportDashboardExcel(stats, RANGE_LABELS[range])} className="max-md:min-h-11 flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 shadow-sm">
             <FileSpreadsheet size={14} /> Xuất Excel
           </button>
-          <button onClick={handlePrintPDF} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-sm">
+          <button onClick={handlePrintPDF} className="max-md:min-h-11 flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-sm">
             <Printer size={14} /> In PDF
           </button>
         </div>

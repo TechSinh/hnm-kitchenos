@@ -642,6 +642,9 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
       const { data, error } = await supabase.functions.invoke('gemini-analyze', {
         body: {
           action: 'AGENT_WAREHOUSE_REQUISITION_AUDIT',
+          // Kiosk chạy bằng khóa anon: function kiểm phiên PIN này (không có thì bị 401, đã có tóm tắt nội bộ dự phòng).
+          station_code: kioskSession?.station_code || null,
+          session_token: kioskSession?.session_token || null,
           expiry_within_days: 5,
           question:
             'Tóm tắt nhanh trạng thái phiếu xuất kho, thứ tự lô FEFO và cảnh báo mềm hạn dùng (không chặn chia suất ăn).',
@@ -714,7 +717,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
             <button
               type="button"
               onClick={() => setShowScanner(true)}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs"
             >
               <Camera className="w-4 h-4" />
               Quét mã QR/Lô
@@ -723,7 +726,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               type="button"
               onClick={handleRunWarehouseAi}
               disabled={aiLoading}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
             >
               <Sparkles className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
               {aiLoading ? 'AI đang đọc...' : 'AI Cảnh báo'}
@@ -732,7 +735,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               type="button"
               onClick={loadWarehouseData}
               disabled={loading}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               Tải lại
@@ -743,13 +746,13 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
         {aiReport && (
           <div className="rounded-xl bg-slate-50 border border-cyan-200 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black uppercase text-cyan-800">
+              <span className="text-xs font-black uppercase text-cyan-800">
                 AI Agent (Chỉ đọc • Cảnh báo mềm • Không chặn suất ăn)
               </span>
               <button
                 type="button"
                 onClick={() => setAiReport(null)}
-                className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+                className="text-xs font-bold text-slate-500 hover:text-slate-800"
               >
                 Ẩn
               </button>
@@ -769,7 +772,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                 >
                   <div className="font-bold">{al.message}</div>
                   {al.recommended_action && (
-                    <div className="text-[11px] opacity-90 mt-0.5">{al.recommended_action}</div>
+                    <div className="text-xs opacity-90 mt-0.5">{al.recommended_action}</div>
                   )}
                 </div>
               ))}
@@ -779,15 +782,15 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
 
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
-            <div className="text-[11px] font-semibold text-slate-500">Phiếu xuất</div>
+            <div className="text-xs font-semibold text-slate-500">Phiếu xuất</div>
             <div className="text-base font-black text-slate-900">{issues.length}</div>
           </div>
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5">
-            <div className="text-[11px] font-semibold text-amber-700">Chờ tổ nhận</div>
+            <div className="text-xs font-semibold text-amber-700">Chờ tổ nhận</div>
             <div className="text-base font-black text-amber-900">{pendingConfirmCount}</div>
           </div>
           <div className="rounded-xl bg-cyan-50 border border-cyan-200 p-2.5">
-            <div className="text-[11px] font-semibold text-cyan-700">Lô còn tồn</div>
+            <div className="text-xs font-semibold text-cyan-700">Lô còn tồn</div>
             <div className="text-base font-black text-cyan-900">{batches.length}</div>
           </div>
         </div>
@@ -796,7 +799,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
           <button
             type="button"
             onClick={() => setSubTab('ISSUES')}
-            className={`min-h-[42px] py-2 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 border transition ${
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 border transition ${
               subTab === 'ISSUES'
                 ? 'bg-cyan-600 text-white border-cyan-600'
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -808,7 +811,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
           <button
             type="button"
             onClick={() => setSubTab('FEFO')}
-            className={`min-h-[42px] py-2 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 border transition ${
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 border transition ${
               subTab === 'FEFO'
                 ? 'bg-cyan-600 text-white border-cyan-600'
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -820,7 +823,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
           <button
             type="button"
             onClick={() => setSubTab('RECEIVE')}
-            className={`min-h-[42px] py-2 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 border transition ${
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 border transition ${
               subTab === 'RECEIVE'
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -871,12 +874,12 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                           <strong>{iss.dept_code || 'Chung'}</strong>
                         </div>
                         {iss.notes && (
-                          <div className="text-[11px] text-slate-500 break-words">{iss.notes}</div>
+                          <div className="text-xs text-slate-500 break-words">{iss.notes}</div>
                         )}
                       </div>
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
                         <span
-                          className={`px-2 py-1 rounded-lg text-[10px] font-black ${
+                          className={`px-2 py-1 rounded-lg text-xs font-black ${
                             iss.confirmed_by_dept
                               ? 'bg-emerald-100 text-emerald-800'
                               : 'bg-amber-100 text-amber-800'
@@ -888,7 +891,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                           <button
                             type="button"
                             onClick={() => handleToggleIssueDetails(iss.id)}
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1"
+                            className="max-md:min-h-11 min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
                           >
                             {isExpanded ? (
                               <>
@@ -905,7 +908,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                               type="button"
                               disabled={confirmingIssueId === iss.id}
                               onClick={() => handleConfirmIssue(iss)}
-                              className="min-h-[34px] px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-black disabled:opacity-50"
+                              className="max-md:min-h-11 min-h-[34px] px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black disabled:opacity-50"
                             >
                               {confirmingIssueId === iss.id ? 'Đang xác nhận...' : 'Xác nhận giao'}
                             </button>
@@ -935,7 +938,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                                   <div className="font-bold text-slate-800 truncate">
                                     {li.item_name}
                                   </div>
-                                  <div className="text-[11px] text-slate-500 font-mono">
+                                  <div className="text-xs text-slate-500 font-mono">
                                     Lô: {li.batch_code}
                                   </div>
                                 </div>
@@ -959,7 +962,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
       {subTab === 'FEFO' && (
         <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3">
           <div className="space-y-2">
-            <label className="block text-[11px] font-bold uppercase text-slate-600">
+            <label className="block text-xs font-bold uppercase text-slate-600">
               Tìm &amp; chọn nguyên liệu kiểm tra thứ tự lô FEFO
             </label>
             <div className="relative">
@@ -972,7 +975,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-white outline-none focus:border-cyan-600"
               />
             </div>
-            <select
+            <select aria-label="Chọn giá trị lọc"
               value={selectedIngredientId}
               onChange={(e) => {
                 setSelectedIngredientId(e.target.value);
@@ -996,15 +999,15 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
             <div className="space-y-2.5">
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-2">
-                  <div className="text-[10px] text-slate-500">Tổng tồn dương</div>
+                  <div className="text-xs text-slate-500">Tổng tồn dương</div>
                   <div className="font-black text-slate-900">{fefoStatus.totalPositiveQty}</div>
                 </div>
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2">
-                  <div className="text-[10px] text-emerald-700">Khả dụng FEFO</div>
+                  <div className="text-xs text-emerald-700">Khả dụng FEFO</div>
                   <div className="font-black text-emerald-900">{fefoStatus.totalUsableQty}</div>
                 </div>
                 <div className="rounded-xl bg-rose-50 border border-rose-200 p-2">
-                  <div className="text-[10px] text-rose-700">Tồn quá hạn</div>
+                  <div className="text-xs text-rose-700">Tồn quá hạn</div>
                   <div className="font-black text-rose-900">{fefoStatus.expiredQty}</div>
                 </div>
               </div>
@@ -1026,7 +1029,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                       <div className="space-y-0.5">
                         <div className="font-bold">{al.message}</div>
                         {al.suggestedAction && (
-                          <div className="text-[11px] opacity-90">{al.suggestedAction}</div>
+                          <div className="text-xs opacity-90">{al.suggestedAction}</div>
                         )}
                       </div>
                     </div>
@@ -1046,7 +1049,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
                       <div className="font-bold text-slate-900">
                         #{rb.fefoRank} • Lô: <span className="font-mono">{rb.batchCode || rb.id}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-xs text-slate-500">
                         Kho: {rb.warehouse || 'N/A'} • HSD: {rb.expiryDate || 'Không ghi'}
                         {rb.daysToExpiry !== null ? ` (${rb.daysToExpiry} ngày)` : ''}
                       </div>
@@ -1072,7 +1075,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               <h3 className="text-xs font-black text-slate-900 uppercase">
                 Nhập nhanh hàng NCC vào kho
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Bấm &quot;Quét mã QR/Lô&quot; ở trên để tự điền mã lô hoặc mã NVL
               </p>
             </div>
@@ -1090,7 +1093,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               />
             </div>
 
-            <select
+            <select aria-label="Chọn giá trị lọc"
               required
               value={receiveForm.ingredientId}
               onChange={(e) =>
@@ -1110,7 +1113,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+            <label className="text-xs font-bold text-slate-700 space-y-1">
               <span>Số lượng nhập *</span>
               <input
                 type="number"
@@ -1127,9 +1130,9 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               />
             </label>
 
-            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+            <label className="text-xs font-bold text-slate-700 space-y-1">
               <span>Hạn sử dụng *</span>
-              <input
+              <input aria-label="Chọn ngày"
                 type="date"
                 required
                 value={receiveForm.expiryDate}
@@ -1142,7 +1145,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+            <label className="text-xs font-bold text-slate-700 space-y-1">
               <span>Mã lô (tự tạo nếu trống)</span>
               <input
                 type="text"
@@ -1155,7 +1158,7 @@ function WarehouseKioskView({ kioskSession, onSessionExpired }) {
               />
             </label>
 
-            <label className="text-[11px] font-bold text-slate-700 space-y-1">
+            <label className="text-xs font-bold text-slate-700 space-y-1">
               <span>Đơn giá nhập (đ)</span>
               <input
                 type="number"
@@ -1534,10 +1537,10 @@ export default function StationKiosk() {
 
           <div className="rounded-2xl bg-gradient-to-b from-amber-500/15 to-slate-900/90 border border-amber-500/40 p-3 space-y-2.5">
             <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5" /> Khối Kế toán &amp; Tổ Quản lý (TQL)
               </span>
-              <span className="text-[10px] font-bold text-amber-200/90">PIN kiểm soát</span>
+              <span className="text-xs font-bold text-amber-200/90">PIN kiểm soát</span>
             </div>
 
             {MANAGEMENT_STATIONS.map((st) => {
@@ -1560,7 +1563,7 @@ export default function StationKiosk() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-black text-xs sm:text-sm leading-snug">{st.label}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-xs font-black">
                         {st.badge}
                       </span>
                     </div>
@@ -1573,7 +1576,7 @@ export default function StationKiosk() {
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300 px-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-300 px-1">
               Khối Tổ bếp &amp; Trạm vận hành trực tiếp
             </div>
             <div className="space-y-2">
@@ -1586,7 +1589,7 @@ export default function StationKiosk() {
                     <div className="font-bold text-xs sm:text-sm text-white">
                       Tổ trưởng các tổ
                     </div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                    <div className="mt-0.5 text-xs leading-snug text-slate-300">
                       Một mục chung, chọn nghiệp vụ cần sử dụng
                     </div>
                   </div>
@@ -1601,7 +1604,7 @@ export default function StationKiosk() {
                         key={st.cardKey}
                         type="button"
                         onClick={() => handleOpenStationModal(st)}
-                        className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-left text-xs font-bold text-slate-100 transition hover:border-emerald-400 active:scale-[0.99]"
+                        className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-left text-xs font-bold text-slate-100 transition hover:border-emerald-400 active:scale-[0.99]"
                       >
                         <Icon className="h-4 w-4 shrink-0 text-emerald-300" />
                         <span>{actionLabel}</span>
@@ -1629,7 +1632,7 @@ export default function StationKiosk() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-xs sm:text-sm leading-snug">{st.label}</div>
-                      <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">{st.desc}</div>
+                      <div className="text-xs text-slate-300 mt-0.5 leading-snug">{st.desc}</div>
                     </div>
                     {active && <CheckCircle2 className="w-5 h-5 text-blue-400 shrink-0" />}
                   </button>
@@ -1648,7 +1651,7 @@ export default function StationKiosk() {
                     <activeStationMeta.icon className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    <div className="text-xs font-black uppercase tracking-wider text-amber-300">
                       Đang mở khóa phân hệ
                     </div>
                     <h2 className="text-sm sm:text-base font-black text-white leading-snug">
@@ -1659,7 +1662,7 @@ export default function StationKiosk() {
                 <button
                   type="button"
                   onClick={() => setAuthModalOpen(false)}
-                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                  className="max-md:min-h-11 max-md:min-w-11 p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
                   aria-label="Đóng"
                 >
                   <X className="w-4 h-4" />
@@ -1669,7 +1672,7 @@ export default function StationKiosk() {
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-slate-200 uppercase flex items-center gap-1.5">
+                    <label className="text-xs font-bold text-slate-200 uppercase flex items-center gap-1.5">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
                       1. Chọn họ tên người trực *
                     </label>
@@ -1680,7 +1683,7 @@ export default function StationKiosk() {
                           setCustomActorMode((prev) => !prev);
                           setActorName('');
                         }}
-                        className="text-[11px] font-bold text-amber-300 hover:underline flex items-center gap-1"
+                        className="text-xs font-bold text-amber-300 hover:underline flex items-center gap-1"
                       >
                         <UserPlus className="w-3 h-3" />
                         {customActorMode ? 'Chọn từ danh sách' : 'Người trực thay'}
@@ -1697,7 +1700,7 @@ export default function StationKiosk() {
                             key={fullName}
                             type="button"
                             onClick={() => setActorName(fullName)}
-                            className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                            className={`max-md:min-h-11 px-3 py-2 rounded-xl text-xs font-bold border transition ${
                               selected
                                 ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
                                 : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-slate-500'
@@ -1722,13 +1725,13 @@ export default function StationKiosk() {
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-bold text-slate-200 uppercase">
+                    <label className="block text-xs font-bold text-slate-200 uppercase">
                       2. Nhập mã PIN (4–6 số) *
                     </label>
                     <button
                       type="button"
                       onClick={() => setPinVisible((prev) => !prev)}
-                      className="text-[11px] font-bold text-slate-300 hover:text-white inline-flex items-center gap-1"
+                      className="text-xs font-bold text-slate-300 hover:text-white inline-flex items-center gap-1"
                     >
                       {pinVisible ? (
                         <>
@@ -1804,7 +1807,7 @@ export default function StationKiosk() {
                       <Delete className="w-5 h-5" />
                     </button>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+                  <div className="flex items-center justify-between text-xs text-slate-400 pt-0.5">
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3" /> Tự khóa khi rảnh{' '}
                       {Math.round((activeStationMeta.idleTimeoutMs || 900000) / 60000)} phút
@@ -1846,12 +1849,12 @@ export default function StationKiosk() {
               <span className="text-slate-500 mx-1.5">•</span>
               <span className="text-emerald-300 font-bold">{session.actor_name}</span>
               {session.is_supervisor && (
-                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">
+                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-xs font-black">
                   {session.supervisor_role} · KIỂM SOÁT
                 </span>
               )}
               {isWarehouseAccountantRole && (
-                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-400 text-slate-950 text-[10px] font-black">
+                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-400 text-slate-950 text-xs font-black">
                   KẾ TOÁN KHO
                 </span>
               )}
@@ -1861,7 +1864,7 @@ export default function StationKiosk() {
           <button
             type="button"
             onClick={() => handleLockStation(true)}
-            className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-black flex items-center gap-1 shrink-0"
+            className="max-md:min-h-11 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-black flex items-center gap-1 shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" /> Khóa ca
           </button>
@@ -1876,7 +1879,7 @@ export default function StationKiosk() {
                   key={t.code}
                   type="button"
                   onClick={() => handleSupervisorSwitchTab(t)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap transition ${
+                  className={`max-md:min-h-11 px-2.5 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition ${
                     active
                       ? 'bg-amber-400 text-slate-950'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1898,7 +1901,7 @@ export default function StationKiosk() {
                   key={t.key}
                   type="button"
                   onClick={() => handleWarehouseSwitchTab(t)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap transition ${
+                  className={`max-md:min-h-11 px-2.5 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition ${
                     active
                       ? 'bg-indigo-400 text-slate-950'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'

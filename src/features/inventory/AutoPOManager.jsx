@@ -127,7 +127,7 @@ export default function AutoPOManager() {
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
             <Calendar className="w-4 h-4 text-slate-500" />
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
@@ -139,7 +139,7 @@ export default function AutoPOManager() {
             type="button"
             onClick={fetchSuggest}
             disabled={loading}
-            className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-bold inline-flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50"
+            className="max-md:min-h-11 px-3.5 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-bold inline-flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Tính lại
           </button>
@@ -148,7 +148,7 @@ export default function AutoPOManager() {
             type="button"
             onClick={handleCreatePO}
             disabled={saving || data.length === 0}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold inline-flex items-center gap-2 hover:bg-blue-700 disabled:opacity-50"
+            className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg font-bold inline-flex items-center gap-2 hover:bg-blue-700 disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Tạo Đơn Mua Hàng
           </button>

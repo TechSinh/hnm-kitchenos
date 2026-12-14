@@ -64,7 +64,7 @@ export default function OperationsAlerts() {
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">Sự cố khẩn cấp</h3>
             <Link
-              className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              className="max-md:min-h-11 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
               to="/qa-incidents"
             >
               Xem sổ
@@ -84,7 +84,7 @@ export default function OperationsAlerts() {
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">Nhật ký kho ngày {todayVN}</h3>
             <Link
-              className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              className="max-md:min-h-11 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
               to="/storage-monitor"
             >
               Ghi nhật ký

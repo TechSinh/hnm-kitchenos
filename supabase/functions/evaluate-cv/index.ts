@@ -1,8 +1,17 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  // Đặt secret ALLOWED_ORIGIN (ví dụ https://<ten-mien>.vercel.app) để thu hẹp; chưa đặt thì giữ '*'.
+  'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') || '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
+function json(body: unknown, status: number) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
 }
 
 serve(async (req) => {
@@ -11,12 +20,33 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
+  // Hàm gọi OpenAI tốn tiền: bắt buộc phiên đăng nhập thật (không chấp nhận anon key) và role quản lý.
+  const authHeader = req.headers.get('Authorization') ?? ''
+  const userClient = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+    { global: { headers: { Authorization: authHeader } } },
+  )
+  const { data: userData, error: userErr } = await userClient.auth.getUser()
+  if (userErr || !userData?.user) {
+    return json({ success: false, error: 'Unauthorized' }, 401)
+  }
+  const { data: allowed, error: roleErr } = await userClient.rpc('has_any_role', {
+    allowed_roles: ['ADMIN', 'MANAGER'],
+  })
+  if (roleErr || allowed !== true) {
+    return json({ success: false, error: 'Forbidden' }, 403)
+  }
+
   try {
     // 1. Nhận dữ liệu từ Frontend
     const { cv_text, test_score, job_title, requirements } = await req.json()
 
     if (!cv_text || !job_title) {
       throw new Error("Thiếu thông tin CV hoặc Vị trí ứng tuyển")
+    }
+    if (String(cv_text).length > 30000) {
+      throw new Error("CV quá dài (tối đa 30.000 ký tự)")
     }
 
     const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY')

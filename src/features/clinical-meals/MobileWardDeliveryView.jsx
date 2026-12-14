@@ -7,6 +7,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { createKioskDb } from '../../lib/kioskDb';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Self-contained clinical meal sessions & diet code parser (replaces ./hospitalDietCatalog.mjs for single-file compilation)
 const CLINICAL_MEAL_SESSIONS = [
@@ -1166,7 +1167,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     const prevSlip = activeConfirmPayload.existingSlip;
     if (prevSlip && prevSlip.status === 'COMPLETED') {
       const warnMsg = `Khung giờ này đã được chốt giao lúc ${prevSlip.actual_time || '--:--'} bởi ${prevSlip.delivered_by || 'NV giao'}, người nhận ${prevSlip.received_by || '---'}. Bạn có chắc muốn ghi đè cập nhật mới không?`;
-      if (!window.confirm(warnMsg)) {
+      if (!(await confirmAction(warnMsg))) {
         return;
       }
     }
@@ -1384,7 +1385,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
       }`}
     >
       {card.alerts && card.alerts.length > 0 && !card.allVisibleDone && (
-        <div className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-950 space-y-1">
+        <div className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-950 space-y-1">
           <div className="font-black text-rose-800 flex items-center gap-1">
             <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
             <span>Biến động / Đổi món ({card.alerts.length}) — Kiểm tra khay:</span>
@@ -1395,7 +1396,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               return (
                 <div
                   key={al.id || iAl}
-                  className="rounded bg-white/90 border border-rose-200 px-2 py-0.5 text-[10px] flex flex-wrap items-center gap-1"
+                  className="rounded bg-white/90 border border-rose-200 px-2 py-0.5 text-xs flex flex-wrap items-center gap-1"
                 >
                   <span className={`rounded px-1 py-0.5 font-black ${dec.pillClass}`}>
                     {dec.shortLabel}
@@ -1429,20 +1430,20 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
             <h2 className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
               {card.deptName}
             </h2>
-            <span className="inline-flex items-center rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+            <span className="inline-flex items-center rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-xs font-bold text-slate-700">
               {card.primaryFloor}
             </span>
             {card.allVisibleDone ? (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-black text-white">
                 <CheckCircle2 className="w-2.5 h-2.5" /> Đã giao
               </span>
             ) : (
-              <span className="inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-white">
+              <span className="inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-xs font-black text-white">
                 Chờ giao
               </span>
             )}
           </div>
-          <p className="text-[10px] text-slate-500 mt-0.5 font-medium">
+          <p className="text-xs text-slate-500 mt-0.5 font-medium">
             Cả ngày: <strong>{card.totalAllMeals}</strong> · Đã giao:{' '}
             <strong className="text-emerald-700">{card.deliveredMeals}</strong> · Chờ:{' '}
             <strong className="text-amber-700">{card.pendingMeals}</strong>
@@ -1452,10 +1453,10 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
         <button
           type="button"
           onClick={() => openConfirmModal(card.deptName, 'ALL_SLOTS', null)}
-          className="shrink-0 rounded-xl bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-center text-white transition"
+          className="max-md:min-h-11 shrink-0 rounded-xl bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-center text-white transition"
         >
           <div className="text-sm font-black leading-none">{card.displayedMeals}</div>
-          <div className="text-[9px] font-bold uppercase text-emerald-400 mt-0.5">GIAO ĐỢT</div>
+          <div className="text-xs font-bold uppercase text-emerald-400 mt-0.5">GIAO ĐỢT</div>
         </button>
       </div>
 
@@ -1467,7 +1468,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               key={slot.slotCode}
               type="button"
               onClick={() => openConfirmModal(card.deptName, slot.slotCode, null)}
-              className={`w-full text-left rounded-xl border p-2 transition flex items-center justify-between gap-2 ${
+              className={`max-md:min-h-11 max-md:min-w-11 w-full text-left rounded-xl border p-2 transition flex items-center justify-between gap-2 ${
                 slot.isDone
                   ? 'border-emerald-200 bg-emerald-100/60'
                   : 'border-slate-200 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/40'
@@ -1476,7 +1477,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-1">
                   <span className="text-xs font-black text-slate-900">{slot.slotTitle}</span>
-                  <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[9px] font-bold ${sla.cls}`}>
+                  <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-bold ${sla.cls}`}>
                     {sla.text}
                   </span>
                   {slot.isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />}
@@ -1502,7 +1503,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                             openConfirmModal(card.deptName, slot.slotCode, codeKey);
                           }
                         }}
-                        className="rounded bg-white hover:bg-sky-100 border border-slate-200 hover:border-sky-300 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-800 hover:text-sky-900 cursor-pointer transition"
+                        className="rounded bg-white hover:bg-sky-100 border border-slate-200 hover:border-sky-300 px-1.5 py-0.5 text-xs font-mono font-bold text-slate-800 hover:text-sky-900 cursor-pointer transition"
                       >
                         {labelText}
                       </span>
@@ -1510,7 +1511,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   })}
                 </div>
                 {slot.slipInfo?.received_by && (
-                  <div className="text-[10px] font-bold text-emerald-800">
+                  <div className="text-xs font-bold text-emerald-800">
                     Nhận: {slot.slipInfo.received_by} ({slot.slipInfo.actual_time || ''})
                   </div>
                 )}
@@ -1542,11 +1543,11 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-xs sm:text-sm font-black truncate">Giao Nhận Bệnh Lý</h1>
-                <span className="rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-[10px] font-black text-emerald-300 shrink-0">
+                <span className="rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-xs font-black text-emerald-300 shrink-0">
                   {deliveryStats.deliveredMeals}/{deliveryStats.totalMeals} suất
                 </span>
               </div>
-              <p className="text-[10px] text-slate-300 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 Khoa chờ: <strong className="text-amber-300">{deliveryStats.pendingWards}/{deliveryStats.totalWards}</strong>
                 {verifiedCourierName ? ` · Giao: ${verifiedCourierName}` : ''}
               </p>
@@ -1561,13 +1562,13 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                 onChange={(e) => setKioskCourierName(e.target.value)}
                 title="Đổi nhanh tên người giao trong tổ (~10 người)"
                 placeholder="Người giao..."
-                className="min-h-[34px] w-[92px] sm:w-[110px] rounded-lg bg-slate-800 border border-emerald-600 px-2 py-1 text-[11px] font-extrabold text-emerald-300 outline-none focus:border-emerald-400"
+                className="min-h-[34px] w-[92px] sm:w-[110px] rounded-lg bg-slate-800 border border-emerald-600 px-2 py-1 text-xs font-extrabold text-emerald-300 outline-none focus:border-emerald-400"
               />
             ) : (
               <button
                 type="button"
                 onClick={() => openDeliveryAuthModal(hasValidCourierSession ? 'CHANGE_PASS' : 'LOGIN')}
-                className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
+                className={`max-md:min-h-11 min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-extrabold border ${
                   hasValidCourierSession
                     ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
                     : 'bg-amber-950 border-amber-500 text-amber-300'
@@ -1582,7 +1583,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
             <button
               type="button"
               onClick={() => setShowSearchBar((v) => !v)}
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border ${
+              className={`max-md:min-h-11 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border ${
                 showSearchBar || searchQuery
                   ? 'bg-sky-600 border-sky-500 text-white'
                   : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
@@ -1596,7 +1597,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               type="button"
               onClick={() => loadDeliveryData(false)}
               disabled={loading}
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700"
+              className="max-md:min-h-11 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700"
               aria-label="Làm mới"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -1605,20 +1606,20 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
         </div>
 
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] border border-slate-700 shrink-0">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-xs border border-slate-700 shrink-0">
             <Calendar className="w-3 h-3 text-sky-400 shrink-0" />
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent font-bold text-white outline-none w-[98px] text-[11px]"
+              className="bg-transparent font-bold text-white outline-none w-[98px] text-xs"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setSelectedSession('ALL')}
-            className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+            className={`max-md:min-h-11 min-h-[30px] rounded-lg px-2 py-1 text-xs font-extrabold whitespace-nowrap shrink-0 ${
               selectedSession === 'ALL'
                 ? 'bg-emerald-500 text-slate-950'
                 : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -1631,7 +1632,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               key={s.sessionCode}
               type="button"
               onClick={() => setSelectedSession(s.sessionCode)}
-              className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+              className={`max-md:min-h-11 min-h-[30px] rounded-lg px-2 py-1 text-xs font-extrabold whitespace-nowrap shrink-0 ${
                 selectedSession === s.sessionCode
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -1656,7 +1657,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   setActiveSelection(null);
                   setInspectedCode(null);
                 }}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-extrabold text-slate-800"
+                className="max-md:min-h-11 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-extrabold text-slate-800"
               >
                 <ArrowLeft className="w-4 h-4" /> Quay lại
               </button>
@@ -1665,7 +1666,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                 <button
                   type="button"
                   onClick={handleQuickAutoFill}
-                  className="min-h-[38px] inline-flex items-center gap-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1.5 text-xs font-extrabold text-amber-900"
+                  className="max-md:min-h-11 min-h-[38px] inline-flex items-center gap-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1.5 text-xs font-extrabold text-amber-900"
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-600" /> Điền chuẩn
                 </button>
@@ -1685,7 +1686,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   {activeConfirmPayload.alerts.map((al, iAl) => (
                     <span
                       key={al.id || iAl}
-                      className="inline-flex items-center gap-1 rounded-md bg-white border border-rose-200 px-2 py-0.5 text-[11px] font-bold text-rose-900"
+                      className="inline-flex items-center gap-1 rounded-md bg-white border border-rose-200 px-2 py-0.5 text-xs font-bold text-rose-900"
                     >
                       {al.delta > 0 ? `+${al.delta}` : al.delta} suất {al.patientName ? `(${al.patientName})` : ''}
                     </span>
@@ -1709,7 +1710,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                       key={labelText}
                       type="button"
                       onClick={() => handleInspectDietCode(codeKey, activeConfirmPayload.allSlotPatients || [])}
-                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-mono font-bold transition ${
+                      className={`max-md:min-h-11 rounded-lg border px-2.5 py-1.5 text-xs font-mono font-bold transition ${
                         isSelectedCode
                           ? 'bg-sky-700 text-white border-sky-800 shadow-sm'
                           : 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
@@ -1730,7 +1731,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     <button
                       type="button"
                       onClick={() => setInspectedCode(null)}
-                      className="text-[11px] font-bold text-sky-700 underline"
+                      className="text-xs font-bold text-sky-700 underline"
                     >
                       Đóng
                     </button>
@@ -1831,13 +1832,13 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               </label>
               {(deptReceiverSuggestions[activeConfirmPayload.deptName] || []).length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <span className="text-[11px] font-semibold text-slate-500">Gợi ý:</span>
+                  <span className="text-xs font-semibold text-slate-500">Gợi ý:</span>
                   {(deptReceiverSuggestions[activeConfirmPayload.deptName] || []).map((recName) => (
                     <button
                       key={recName}
                       type="button"
                       onClick={() => setReceivedBy(recName)}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      className={`max-md:min-h-11 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
                         receivedBy === recName
                           ? 'bg-emerald-600 text-white border-emerald-700'
                           : 'bg-slate-100 hover:bg-emerald-50 text-slate-800 border-slate-300'
@@ -1858,7 +1859,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     <button
                       type="button"
                       onClick={clearSignaturePad}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:underline"
                     >
                       <RotateCcw className="w-3 h-3" /> Xóa chữ ký
                     </button>
@@ -1882,7 +1883,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
               </div>
 
               {activeConfirmPayload.existingSlip?.status === 'COMPLETED' && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
                   Đã chốt trước đó lúc {activeConfirmPayload.existingSlip.actual_time || '--:--'} · NV giao: {activeConfirmPayload.existingSlip.delivered_by || '---'} · Nhận: {activeConfirmPayload.existingSlip.received_by || '---'}. Lưu lại sẽ cập nhật mới.
                 </div>
               )}
@@ -1912,7 +1913,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     key={fKey}
                     type="button"
                     onClick={() => setWardStatusFilter(fKey)}
-                    className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap transition ${
+                    className={`max-md:min-h-11 min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-extrabold whitespace-nowrap transition ${
                       wardStatusFilter === fKey
                         ? 'bg-slate-900 text-white'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1927,7 +1928,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                 <button
                   type="button"
                   onClick={() => setGroupMode('FLOOR')}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-extrabold transition ${
+                  className={`max-md:min-h-11 inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-extrabold transition ${
                     groupMode === 'FLOOR' ? 'bg-sky-600 text-white shadow-2xs' : 'text-slate-600'
                   }`}
                 >
@@ -1936,7 +1937,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                 <button
                   type="button"
                   onClick={() => setGroupMode('WARD')}
-                  className={`px-2 py-1 rounded-md text-[10px] font-extrabold transition ${
+                  className={`max-md:min-h-11 px-2 py-1 rounded-md text-xs font-extrabold transition ${
                     groupMode === 'WARD' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                   }`}
                 >
@@ -1961,7 +1962,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Xóa từ khóa"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                    className="max-md:min-h-11 max-md:min-w-11 absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2012,7 +2013,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900">Xác thực Ca Giao Nhận (GNBL01–GNBL10)</h3>
-                  <p className="text-[11px] text-slate-500">Quản lý phiên trực, mật khẩu và chuyển thiết bị</p>
+                  <p className="text-xs text-slate-500">Quản lý phiên trực, mật khẩu và chuyển thiết bị</p>
                 </div>
               </div>
               <button
@@ -2022,13 +2023,13 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   setCodeErrorModal('');
                 }}
                 aria-label="Đóng hộp thoại"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="max-md:min-h-11 max-md:min-w-11 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-extrabold">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-extrabold">
               <button
                 type="button"
                 onClick={() => {
@@ -2036,7 +2037,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   setCodeErrorModal('');
                   setConflictSessionInfo(null);
                 }}
-                className={`rounded-lg py-1.5 transition ${
+                className={`max-md:min-h-11 rounded-lg py-1.5 transition ${
                   authModalMode === 'LOGIN' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -2048,7 +2049,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   setAuthModalMode('CHANGE_PASS');
                   setCodeErrorModal('');
                 }}
-                className={`rounded-lg py-1.5 transition ${
+                className={`max-md:min-h-11 rounded-lg py-1.5 transition ${
                   authModalMode === 'CHANGE_PASS' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -2060,7 +2061,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   setAuthModalMode('RESET_PASS');
                   setCodeErrorModal('');
                 }}
-                className={`rounded-lg py-1.5 transition ${
+                className={`max-md:min-h-11 rounded-lg py-1.5 transition ${
                   authModalMode === 'RESET_PASS' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -2076,7 +2077,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     type="button"
                     disabled={authSubmitting}
                     onClick={(e) => handleSaveCodeModalSubmit(e, true)}
-                    className="w-full rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-[11px] font-black text-white transition"
+                    className="max-md:min-h-11 w-full rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-xs font-black text-white transition"
                   >
                     Thu hồi ca cũ ({conflictSessionInfo.device}) &amp; Vào ca {conflictSessionInfo.code}
                   </button>
@@ -2129,18 +2130,18 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     <button
                       type="button"
                       onClick={handleClearCourierSession}
-                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-700"
+                      className="max-md:min-h-11 inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-700"
                     >
                       <LogOut className="w-3.5 h-3.5" /> Thoát ca
                     </button>
                   ) : (
-                    <span className="text-[11px] text-slate-500">Kích hoạt lần đầu hoặc đăng nhập ca</span>
+                    <span className="text-xs text-slate-500">Kích hoạt lần đầu hoặc đăng nhập ca</span>
                   )}
 
                   <button
                     type="submit"
                     disabled={authSubmitting}
-                    className="min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white shadow-sm"
+                    className="max-md:min-h-11 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white shadow-sm"
                   >
                     {authSubmitting ? 'Đang xác thực...' : 'Xác nhận vào ca'}
                   </button>
@@ -2213,7 +2214,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     <button
                       type="button"
                       onClick={handleClearCourierSession}
-                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-700"
+                      className="max-md:min-h-11 inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-extrabold text-rose-700"
                     >
                       <LogOut className="w-3.5 h-3.5" /> Thoát ca
                     </button>
@@ -2221,7 +2222,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   <button
                     type="submit"
                     disabled={authSubmitting}
-                    className="ml-auto min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
+                    className="max-md:min-h-11 ml-auto min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
                   >
                     {authSubmitting ? 'Đang cập nhật...' : 'Lưu mật khẩu mới'}
                   </button>
@@ -2283,7 +2284,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                   <button
                     type="submit"
                     disabled={authSubmitting}
-                    className="min-h-[42px] rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
+                    className="max-md:min-h-11 min-h-[42px] rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
                   >
                     {authSubmitting ? 'Đang đặt lại...' : 'Đặt lại MK & Vào ca'}
                   </button>

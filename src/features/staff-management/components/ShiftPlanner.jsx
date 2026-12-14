@@ -6,6 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 // 🟢 Sửa: lùi 3 cấp
 import { vietnamDate } from '../../../utils/vietnamDate.mjs';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 const SHIFT_TYPES = [
   { code: 'CA_SANG', label: 'Ca Sáng (05h30 - 14h00)' },
@@ -69,7 +70,7 @@ export default function ShiftPlanner() {
   };
 
   const handleRemoveShift = async (scheduleId) => {
-    if (!window.confirm('Bạn có chắc muốn hủy phân ca này?')) return;
+    if (!(await confirmAction('Bạn có chắc muốn hủy phân ca này?'))) return;
     try {
       const { error } = await supabase.from('hnm_shift_schedules').delete().eq('schedule_id', scheduleId);
       if (error) throw error;
@@ -94,7 +95,7 @@ export default function ShiftPlanner() {
       <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-wrap gap-4 items-center">
         <div>
           <label className="text-xs font-bold text-slate-500 uppercase mr-2">Ngày làm việc:</label>
-          <input 
+          <input aria-label="Ngày làm việc" 
             type="date" 
             value={selectedDate} 
             onChange={(e) => setSelectedDate(e.target.value)} 
@@ -107,7 +108,7 @@ export default function ShiftPlanner() {
             <button 
               key={shift.code}
               onClick={() => setSelectedShift(shift.code)}
-              className={`px-4 py-1.5 text-sm font-bold rounded-md transition-all ${selectedShift === shift.code ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:bg-white/50'}`}
+              className={`max-md:min-h-11 px-4 py-1.5 text-sm font-bold rounded-md transition-all ${selectedShift === shift.code ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:bg-white/50'}`}
             >
               {shift.label}
             </button>
@@ -150,7 +151,7 @@ export default function ShiftPlanner() {
                         </span>
                       </td>
                       <td className="p-3 text-right">
-                        <button onClick={() => handleRemoveShift(schedule.schedule_id)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded">
+                        <button onClick={() => handleRemoveShift(schedule.schedule_id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-rose-500 hover:bg-rose-50 rounded">
                           <Trash2 size={16} />
                         </button>
                       </td>
@@ -179,7 +180,7 @@ export default function ShiftPlanner() {
                     <div className="font-bold text-sm text-slate-800">{emp.full_name}</div>
                     <div className="text-xs text-slate-500">{emp.position_title}</div>
                     {hasWarning && (
-                      <div className="mt-1 text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded flex items-center gap-1 w-max">
+                      <div className="mt-1 text-xs font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded flex items-center gap-1 w-max">
                         <AlertTriangle size={10}/> 
                         {isCertExpired && 'Hết hạn ATTP '}
                         {isHealthExpired && 'Hết hạn Sức khỏe '}
@@ -189,7 +190,7 @@ export default function ShiftPlanner() {
                   </div>
                   <button 
                     onClick={() => handleAssignShift(emp.employee_id)}
-                    className={`p-2 rounded-lg transition-colors ${hasWarning ? 'bg-slate-100 text-slate-400' : 'bg-blue-50 text-blue-600 hover:bg-blue-100'}`}
+                    className={`max-md:min-h-11 max-md:min-w-11 p-2 rounded-lg transition-colors ${hasWarning ? 'bg-slate-100 text-slate-400' : 'bg-blue-50 text-blue-600 hover:bg-blue-100'}`}
                     title="Thêm vào ca"
                   >
                     <Plus size={18}/>

@@ -6,6 +6,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const SHIFTS = [
   { code: 'SANG', name: 'Ca Sáng', time: '06:00 - 14:00', icon: Sun, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200', start: '06:00', end: '14:00' },
@@ -175,7 +176,7 @@ export default function ScheduleManager() {
 
   const handleDeleteShift = async (scheduleId, e) => {
     e.stopPropagation();
-    if (!window.confirm("Bạn có chắc muốn hủy ca trực này?")) return;
+    if (!(await confirmAction("Bạn có chắc muốn hủy ca trực này?"))) return;
 
     try {
       const { error } = await supabase.from('monthly_schedules').delete().eq('id', scheduleId);
@@ -210,21 +211,21 @@ export default function ScheduleManager() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => navigate('/attendance')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
+          <button onClick={() => navigate('/attendance')} className="min-h-11 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
             <UserCheck className="w-4 h-4 text-emerald-600" /> Xem Chấm công
           </button>
-          <button onClick={() => navigate('/staff')} className="px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
+          <button onClick={() => navigate('/staff')} className="min-h-11 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm transition-colors">
             <Users className="w-4 h-4 text-blue-600" /> Hồ sơ Nhân sự
           </button>
 
           <div className="flex items-center gap-2 bg-white border border-slate-300 rounded-lg p-1 shadow-sm ml-0 xl:ml-4">
-            <button onClick={() => changeWeek(-1)} className="p-1.5 hover:bg-slate-100 rounded transition-colors text-slate-600">
+            <button onClick={() => changeWeek(-1)} aria-label="Tuần trước" className="inline-flex h-11 w-11 items-center justify-center hover:bg-slate-100 rounded transition-colors text-slate-600">
               <ChevronLeft className="w-5 h-5" />
             </button>
             <div className="px-4 font-bold text-slate-700 min-w-[120px] text-center">
               {weekDays[0].dateDisplay} - {weekDays[6].dateDisplay}
             </div>
-            <button onClick={() => changeWeek(1)} className="p-1.5 hover:bg-slate-100 rounded transition-colors text-slate-600">
+            <button onClick={() => changeWeek(1)} aria-label="Tuần sau" className="inline-flex h-11 w-11 items-center justify-center hover:bg-slate-100 rounded transition-colors text-slate-600">
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
@@ -271,8 +272,9 @@ export default function ScheduleManager() {
                                 </div>
                                 <button 
                                   onClick={(e) => handleDeleteShift(as.id, e)}
-                                  className="text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-slate-400 hover:text-red-500 sm:h-7 sm:w-7 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition-opacity"
                                   title="Hủy ca trực"
+                                  aria-label="Hủy ca trực"
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
@@ -281,7 +283,7 @@ export default function ScheduleManager() {
 
                             <button 
                               onClick={() => handleAddShiftClick(day.dateStr, shift.code)}
-                              className="flex-1 min-h-[40px] border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center text-slate-400 hover:border-blue-400 hover:text-blue-500 hover:bg-blue-50 transition-all"
+                              aria-label="Thêm ca trực" className="flex-1 min-h-[44px] border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center text-slate-400 hover:border-blue-400 hover:text-blue-500 hover:bg-blue-50 transition-all"
                             >
                               <Plus className="w-4 h-4" />
                             </button>
@@ -305,7 +307,7 @@ export default function ScheduleManager() {
               <h3 className="font-bold text-lg flex items-center gap-2">
                 <CalendarIcon className="w-5 h-5 text-blue-400"/> Phân Ca Trực
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="hover:text-red-400 transition-colors">
+              <button onClick={() => setIsModalOpen(false)} aria-label="Đóng" className="inline-flex h-11 w-11 items-center justify-center hover:text-red-400 transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -335,10 +337,10 @@ export default function ScheduleManager() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">Chọn nhân viên</label>
-                <select 
+                <select aria-label="Chọn nhân viên" 
                   value={selectedEmployeeId}
                   onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
+                  aria-label="Chọn nhân viên" className="w-full min-h-11 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
                   required
                 >
                   <option value="">-- Chọn nhân viên --</option>
@@ -351,10 +353,10 @@ export default function ScheduleManager() {
               </div>
 
               <div className="pt-4 border-t flex justify-end gap-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="min-h-11 px-4 py-2 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition-colors">
                   Hủy
                 </button>
-                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 transition-colors shadow-sm">
+                <button type="submit" disabled={isSubmitting} className="min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700 transition-colors shadow-sm">
                   {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                   {isSubmitting ? 'Đang lưu...' : 'Xếp Ca'}
                 </button>

@@ -699,10 +699,15 @@ export default function HandoverAndLabelsPro({
       if (slipErr) throw slipErr;
 
       if (activeSlip.orderIds.length > 0) {
-        await supabase
+        const { error: orderStatusErr } = await supabase
           .from('hnm_therapeutic_orders')
           .update({ status: 'Delivered' })
           .in('id', activeSlip.orderIds);
+        if (orderStatusErr) {
+          toast.warning(
+            `Biên bản đã lưu nhưng chưa cập nhật được trạng thái "Đã giao" của y lệnh: ${orderStatusErr.message}`
+          );
+        }
       }
 
       toast.success(
@@ -722,7 +727,7 @@ export default function HandoverAndLabelsPro({
       <section className="rounded-2xl border-2 border-slate-300 bg-white p-4 sm:p-5 shadow-sm space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-100 pb-3.5">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-800">
               <ClipboardCheck className="w-3.5 h-3.5 text-sky-600" /> Bàn giao A4 · In tem hàng loạt · Đối soát HNM
             </div>
             <h3 className="text-base sm:text-lg font-black text-slate-900 mt-1">
@@ -740,7 +745,7 @@ export default function HandoverAndLabelsPro({
             <button
               type="button"
               onClick={handleBatchPrintLabels}
-              className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
+              className="max-md:min-h-11 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
             >
               <Tags className="w-4 h-4" /> In hàng loạt tem ({validOrders.length})
             </button>
@@ -748,7 +753,7 @@ export default function HandoverAndLabelsPro({
             <button
               type="button"
               onClick={() => handlePrintSlips(false)}
-              className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
+              className="max-md:min-h-11 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
             >
               <Printer className="w-4 h-4" /> In khoa này
             </button>
@@ -757,7 +762,7 @@ export default function HandoverAndLabelsPro({
               <button
                 type="button"
                 onClick={() => handlePrintSlips(true)}
-                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
+                className="max-md:min-h-11 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
               >
                 <Layers className="w-4 h-4" /> In tất cả {slipsByDept.length} phiếu
               </button>
@@ -767,7 +772,7 @@ export default function HandoverAndLabelsPro({
               type="button"
               onClick={handleConfirmAndSaveHandover}
               disabled={savingSlip || !activeSlip.rows.length}
-              className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
+              className="max-md:min-h-11 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition"
             >
               <FileCheck2 className="w-4 h-4" />{' '}
               {savingSlip ? 'Đang chốt...' : 'Chốt & Lưu bàn giao'}
@@ -839,7 +844,7 @@ export default function HandoverAndLabelsPro({
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-slate-100 text-[11px] font-extrabold uppercase text-slate-600">
+            <thead className="bg-slate-100 text-xs font-extrabold uppercase text-slate-600">
               <tr>
                 <th className="p-2.5 text-center w-12">STT</th>
                 <th className="p-2.5">Mã ký hiệu</th>
@@ -896,7 +901,7 @@ export default function HandoverAndLabelsPro({
           </table>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1">
             <Route className="w-3.5 h-3.5 text-sky-600" /> Tự sắp xếp theo Tầng → Buồng → Giường &amp; phân định rõ 6 khung giờ
           </span>
@@ -922,7 +927,7 @@ export default function HandoverAndLabelsPro({
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-slate-100 text-[11px] font-extrabold uppercase text-slate-600">
+            <thead className="bg-slate-100 text-xs font-extrabold uppercase text-slate-600">
               <tr>
                 <th className="p-2.5">Khoa phòng</th>
                 <th className="p-2.5">Khung giờ</th>

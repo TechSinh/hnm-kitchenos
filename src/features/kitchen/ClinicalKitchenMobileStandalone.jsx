@@ -200,6 +200,9 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState('');
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+  const [fetchFailed, setFetchFailed] = useState(false);
+  const [realtimeDown, setRealtimeDown] = useState(false);
 
   const [currentStaff, setCurrentStaff] = useState(() => readSessionUser());
   const [authModalMode, setAuthModalMode] = useState(null);
@@ -244,8 +247,12 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         if (batchRes.error) throw batchRes.error;
         setOrders((ordRes.data || []).filter((o) => !['Cancelled', 'CANCELLED'].includes(o.status)));
         setBatches(batchRes.data || []);
+        setLastUpdatedAt(Date.now());
+        setFetchFailed(false);
       } catch (err) {
-        toast.error('Lỗi tải danh sách nấu Bệnh lý: ' + (err?.message || 'Không xác định'));
+        setFetchFailed(true);
+        // Tải ngầm (silent) lỗi liên tục sẽ spam toast; chỉ báo toast khi người dùng chủ động tải.
+        if (!silent) toast.error('Lỗi tải danh sách nấu Bệnh lý: ' + (err?.message || 'Không xác định'));
       } finally {
         if (!silent) setLoading(false);
       }
@@ -267,7 +274,10 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
         { event: '*', schema: 'public', table: 'production_batches' },
         () => fetchKitchenData(true)
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') setRealtimeDown(false);
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setRealtimeDown(true);
+      });
     // Trạm Kiosk (anon) không nhận realtime sau khi khóa RLS → tải lại định kỳ
     const pollTimer = db.isKiosk ? window.setInterval(() => fetchKitchenData(true), 20000) : null;
     return () => {
@@ -807,6 +817,8 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
             kioskSession?.drive_folder_name ||
             kioskSession?.station_name ||
             'Bếp nấu bệnh lý',
+          station_code: kioskSession?.station_code || null,
+          session_token: kioskSession?.session_token || null,
           streamType: 'KITCHEN_DIET',
           streamLabel: 'Nhật ký Bếp nấu bệnh lý',
           reportDate: selectedDate,
@@ -841,11 +853,11 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-xs sm:text-sm font-black truncate">Bếp B1 · Chế Biến</h1>
-                <span className="rounded bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shrink-0">
+                <span className="rounded bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-xs font-black text-amber-300 shrink-0">
                   {totalMealsCount} suất
                 </span>
               </div>
-              <p className="text-[10px] text-slate-300 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 {visibleDietCards.length} nhóm ({totalMealsCount} suất) · {batches.length} mẻ/ngày · Ca:{' '}
                 <strong>{activeCookingCodes.join(', ') || 'Chưa gắn'}</strong>
               </p>
@@ -857,7 +869,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               <button
                 type="button"
                 onClick={() => openAuthModal(staffCode ? 'CHANGE_PASS' : 'LOGIN')}
-                className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold border ${
+                className={`max-md:min-h-11 min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-extrabold border ${
                   staffCode
                     ? 'bg-emerald-950 border-emerald-600 text-emerald-300'
                     : 'bg-amber-950 border-amber-500 text-amber-300'
@@ -872,7 +884,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
             <button
               type="button"
               onClick={() => setShowSearchBar((v) => !v)}
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border ${
+              className={`max-md:min-h-11 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border ${
                 showSearchBar || searchQuery
                   ? 'bg-sky-600 border-sky-500 text-white'
                   : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
@@ -886,7 +898,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               type="button"
               onClick={handleSyncKitchenLogToDrive}
               disabled={syncingDrive}
-              className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-[11px] font-black text-white"
+              className="max-md:min-h-11 min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-xs font-black text-white"
               title="Lưu biên bản Excel ngày lên 2 Google Drive"
             >
               <Cloud className="w-3.5 h-3.5" />
@@ -897,7 +909,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               type="button"
               onClick={() => fetchKitchenData(false)}
               disabled={loading}
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700"
+              className="max-md:min-h-11 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700"
               aria-label="Làm mới"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -905,21 +917,31 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
           </div>
         </div>
 
+        {(fetchFailed || (realtimeDown && !db.isKiosk)) && (
+          <div role="alert" className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+            {fetchFailed ? 'Không tải được dữ liệu mới' : 'Mất kết nối cập nhật tự động'}
+            {lastUpdatedAt ? `, dữ liệu cập nhật lần cuối lúc ${new Date(lastUpdatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.` : '.'} Bấm nút làm mới để tải lại.
+          </div>
+        )}
+        {lastUpdatedAt && !fetchFailed && !(realtimeDown && !db.isKiosk) && (
+          <p className="text-xs text-slate-400">Cập nhật lúc {new Date(lastUpdatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
+        )}
+
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] border border-slate-700 shrink-0">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-xs border border-slate-700 shrink-0">
             <Calendar className="w-3 h-3 text-amber-400 shrink-0" />
-            <input
+            <input aria-label="Chọn ngày"
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent font-bold text-white outline-none w-[98px] text-[11px]"
+              className="bg-transparent font-bold text-white outline-none w-[98px] text-xs"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setSelectedSession('ALL')}
-            className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+            className={`max-md:min-h-11 min-h-[30px] rounded-lg px-2 py-1 text-xs font-extrabold whitespace-nowrap shrink-0 ${
               selectedSession === 'ALL'
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -932,7 +954,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               key={s.sessionCode}
               type="button"
               onClick={() => setSelectedSession(s.sessionCode)}
-              className={`min-h-[30px] rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+              className={`max-md:min-h-11 min-h-[30px] rounded-lg px-2 py-1 text-xs font-extrabold whitespace-nowrap shrink-0 ${
                 selectedSession === s.sessionCode
                   ? 'bg-amber-400 text-slate-950'
                   : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -978,13 +1000,13 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 key={item.key}
                 type="button"
                 onClick={() => setStageFilter((prev) => (prev === item.key ? 'ALL' : item.key))}
-                className={`rounded-lg border px-2 py-1.5 flex items-center justify-center gap-1 text-xs transition shadow-2xs ${
+                className={`max-md:min-h-11 rounded-lg border px-2 py-1.5 flex items-center justify-center gap-1 text-xs transition shadow-2xs ${
                   isSelected
                     ? item.activeCls
                     : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <span className="text-[11px] font-bold">{item.label}:</span>
+                <span className="text-xs font-bold">{item.label}:</span>
                 <span className="font-black">{item.count}</span>
               </button>
             );
@@ -1007,7 +1029,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Xóa từ khóa"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                className="max-md:min-h-11 max-md:min-w-11 absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1044,11 +1066,11 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                       <span className="rounded bg-slate-900 text-amber-300 px-2 py-0.5 font-mono text-xs font-black">
                         {card.baseCode}
                       </span>
-                      <span className="rounded bg-sky-50 border border-sky-200 text-sky-900 px-1.5 py-0.5 text-[10px] font-bold">
+                      <span className="rounded bg-sky-50 border border-sky-200 text-sky-900 px-1.5 py-0.5 text-xs font-bold">
                         {card.sessionLabel}
                       </span>
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-black ${stMeta.badgeCls}`}
+                        className={`rounded border px-1.5 py-0.5 text-xs font-black ${stMeta.badgeCls}`}
                       >
                         {stMeta.label}
                       </span>
@@ -1058,7 +1080,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                       {card.groupName}
                     </div>
 
-                    <div className="text-[11px] text-slate-500 font-medium truncate">
+                    <div className="text-xs text-slate-500 font-medium truncate">
                       {card.station} · {deptArr.length} khoa
                     </div>
                   </div>
@@ -1066,7 +1088,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     <div className="text-right leading-none">
                       <span className="text-base font-black text-slate-900">{card.totalMeals}</span>
-                      <span className="text-[10px] font-bold text-slate-500 ml-1">suất</span>
+                      <span className="text-xs font-bold text-slate-500 ml-1">suất</span>
                     </div>
 
                     {stMeta.next ? (
@@ -1074,7 +1096,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                         type="button"
                         disabled={busyKey === card.key}
                         onClick={() => handleAdvanceStage(card)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
+                        className={`max-md:min-h-11 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1 shadow-2xs transition ${stMeta.actionCls}`}
                       >
                         <span>{busyKey === card.key ? 'Đang lưu...' : stMeta.actionLabel}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -1088,7 +1110,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                   </div>
                 </div>
 
-                <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px]">
+                <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-xs">
                   <button
                     type="button"
                     onClick={() => toggleExpandCard(card.key)}
@@ -1108,7 +1130,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 </div>
 
                 {isExpanded && (
-                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-[11px] text-slate-700 space-y-1">
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs text-slate-700 space-y-1">
                     <div>
                       <span className="font-bold text-slate-900">Khoa: </span>
                       {deptArr.length > 0 ? deptArr.join(', ') : 'Chưa rõ khoa'}
@@ -1150,7 +1172,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               <button
                 type="button"
                 onClick={() => setAuthModalMode(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="max-md:min-h-11 max-md:min-w-11 p-1 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1164,18 +1186,18 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 <button
                   type="button"
                   onClick={handleLogoutShift}
-                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-black text-white"
+                  className="max-md:min-h-11 inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-xs font-black text-white"
                 >
                   <LogOut className="w-3 h-3" /> Thoát ca
                 </button>
               </div>
             )}
 
-            <div className="flex gap-1.5 text-[11px] font-bold">
+            <div className="flex gap-1.5 text-xs font-bold">
               <button
                 type="button"
                 onClick={() => openAuthModal('LOGIN')}
-                className={`flex-1 py-1.5 rounded-lg border ${
+                className={`max-md:min-h-11 flex-1 py-1.5 rounded-lg border ${
                   authModalMode === 'LOGIN'
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-slate-100 text-slate-700'
@@ -1186,7 +1208,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               <button
                 type="button"
                 onClick={() => openAuthModal('CHANGE_PASS')}
-                className={`flex-1 py-1.5 rounded-lg border ${
+                className={`max-md:min-h-11 flex-1 py-1.5 rounded-lg border ${
                   authModalMode === 'CHANGE_PASS'
                     ? 'bg-sky-700 text-white border-sky-700'
                     : 'bg-slate-100 text-slate-700'
@@ -1199,7 +1221,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
               <button
                 type="button"
                 onClick={() => openAuthModal('FORGOT_PASS')}
-                className={`flex-1 py-1.5 rounded-lg border ${
+                className={`max-md:min-h-11 flex-1 py-1.5 rounded-lg border ${
                   authModalMode === 'FORGOT_PASS'
                     ? 'bg-amber-600 text-white border-amber-600'
                     : 'bg-slate-100 text-slate-700'
@@ -1241,7 +1263,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                     type="button"
                     disabled={authSubmitting}
                     onClick={() => handleLoginSubmit(null, true)}
-                    className="min-h-[38px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
+                    className="max-md:min-h-11 min-h-[38px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
                   >
                     {authSubmitting
                       ? 'Đang thu hồi ca cũ...'
@@ -1251,7 +1273,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 <button
                   type="submit"
                   disabled={authSubmitting}
-                  className="min-h-[40px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black"
+                  className="max-md:min-h-11 min-h-[40px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black"
                 >
                   {authSubmitting ? 'Đang xác thực...' : 'Xác nhận vào ca'}
                 </button>
@@ -1300,7 +1322,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 <button
                   type="submit"
                   disabled={authSubmitting}
-                  className="min-h-[40px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-black"
+                  className="max-md:min-h-11 min-h-[40px] w-full rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-black"
                 >
                   {authSubmitting ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
                 </button>
@@ -1342,7 +1364,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                 <button
                   type="submit"
                   disabled={authSubmitting}
-                  className="min-h-[40px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
+                  className="max-md:min-h-11 min-h-[40px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
                 >
                   {authSubmitting ? 'Đang xác minh...' : 'Xác minh SĐT & Đặt mật khẩu mới'}
                 </button>

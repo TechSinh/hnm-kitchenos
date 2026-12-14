@@ -18,6 +18,7 @@ import {
   Clock,
   TrendingUp,
   FileSpreadsheet,
+  RefreshCw,
   AlertCircle,
   PackagePlus,
   User,
@@ -45,6 +46,14 @@ import {
   Monitor,
   LayoutGrid,
   Compass,
+  Store,
+  CupSoda,
+  CakeSlice,
+  UtensilsCrossed,
+  FileSearch,
+  ClipboardCheck,
+  Flame,
+  Receipt,
 } from 'lucide-react';
 import { ROLES } from '../lib/roles';
 
@@ -77,11 +86,13 @@ const R_POS: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.CASHIER];
 const R_POS_WH: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.CASHIER, ROLES.WAREHOUSE];
 const R_KITCHEN: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.CHEF, ROLES.QA, ROLES.COURIER, ROLES.FINANCE];
 const R_WAREHOUSE: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAREHOUSE, ROLES.FINANCE];
+/** Như R_KITCHEN nhưng bỏ COURIER: shipper chỉ cần y lệnh/giao nhận, không cần sản xuất/BOM/thực đơn. Chỉ ẩn menu, route vẫn cho phép. */
+const R_KITCHEN_OPS: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.CHEF, ROLES.QA, ROLES.FINANCE];
 const R_QA: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.QA, ROLES.CHEF];
 const R_HR: readonly Role[] = [ROLES.ADMIN, ROLES.MANAGER, ROLES.FINANCE];
 
 /**
- * MENU v2 — Tinh gọn: 83 mục → 45 mục / 8 nhóm.
+ * MENU v2 — 88 mục / 8 nhóm (gom vào mục cha cho gọn mắt; số mục lá không giảm).
  *
  * NGUYÊN TẮC BẤT BIẾN:
  * 1. KHÔNG XÓA ROUTE. Mọi path cũ vẫn hoạt động → không gãy deep-link, QR, bookmark.
@@ -92,9 +103,15 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   {
     group: '1. ĐIỀU HÀNH',
     items: [
-      { name: 'Trung tâm điều hành', path: '/command-center', icon: Compass },
-      { name: 'Bảng điều khiển', path: '/', icon: LayoutDashboard },
-      { name: 'Dashboard Chủ tịch', path: '/dashboard-chairman', icon: Landmark, allowedRoles: R_EXEC },
+      {
+        name: 'Điều hành',
+        icon: Compass,
+        children: [
+          { name: 'Bảng điều khiển', path: '/', icon: LayoutDashboard },
+          { name: 'Tất cả phân hệ', path: '/command-center', icon: Compass },
+          { name: 'Dashboard Chủ tịch', path: '/dashboard-chairman', icon: Landmark, allowedRoles: R_EXEC },
+        ],
+      },
       { name: 'Duyệt yêu cầu', path: '/approvals', icon: ClipboardList, allowedRoles: R_EXEC },
       {
         name: 'Trạm Kiosk Mobile',
@@ -108,14 +125,14 @@ export const MENU_GROUPS: MenuGroupDef[] = [
     group: '2. BÁN HÀNG & POS',
     items: [
       {
-        name: 'Điểm bán (7 quầy)',
+        name: 'Điểm bán',
         icon: ShoppingCart,
         children: [
-          { name: 'Siêu thị T1', path: '/pos-mart', icon: ShoppingCart, allowedRoles: R_POS_WH },
+          { name: 'Siêu thị T1', path: '/pos-mart', icon: Store, allowedRoles: R_POS_WH },
           { name: 'Căng tin T2', path: '/pos-canteen', icon: ShoppingCart, allowedRoles: R_POS },
-          { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: Coffee, allowedRoles: R_POS },
-          { name: 'TeaBreak T2', path: '/pos-teabreak-t2', icon: Coffee, allowedRoles: R_POS },
-          { name: 'Căng tin T4', path: '/pos-canteen-t4', icon: ShoppingCart, allowedRoles: R_POS },
+          { name: 'Quầy nước T2', path: '/pos-beverage-t2', icon: CupSoda, allowedRoles: R_POS },
+          { name: 'TeaBreak T2', path: '/pos-teabreak-t2', icon: CakeSlice, allowedRoles: R_POS },
+          { name: 'Căng tin T4', path: '/pos-canteen-t4', icon: UtensilsCrossed, allowedRoles: R_POS },
           { name: 'Tổ Chay T4', path: '/pos-vegan-t4', icon: Leaf, allowedRoles: R_POS },
           { name: 'Phòng ăn YB', path: '/pos-doctor-yb', icon: Stethoscope, allowedRoles: R_POS },
         ],
@@ -129,17 +146,17 @@ export const MENU_GROUPS: MenuGroupDef[] = [
     group: '3. BẾP & SUẤT ĂN',
     items: [
       { name: 'Điều hành Bếp B1', path: '/b1-routing', icon: ChefHat, allowedRoles: R_KITCHEN },
-      { name: 'Sản xuất & Nấu ăn', path: '/kitchen-production', icon: ChefHat, allowedRoles: R_KITCHEN },
-      { name: 'Giám sát Hao hụt', path: '/waste', icon: AlertCircle, allowedRoles: R_KITCHEN },
+      { name: 'Sản xuất & Nấu ăn', path: '/kitchen-production', icon: Flame, allowedRoles: R_KITCHEN_OPS },
+      { name: 'Giám sát Hao hụt', path: '/waste', icon: AlertCircle, allowedRoles: R_KITCHEN_OPS },
       {
         name: 'Thực đơn & Định mức',
         icon: BookOpen,
         children: [
-          { name: 'Thực đơn & Dự trù NVL', path: '/menu-manager', icon: BookOpen, allowedRoles: R_KITCHEN },
-          { name: 'Định mức Nguyên liệu (BOM)', path: '/dishes-bom', icon: ClipboardList, allowedRoles: R_KITCHEN },
-          { name: 'Công thức Đồ uống', path: '/drinks', icon: Coffee, allowedRoles: R_KITCHEN },
-          { name: 'Tối ưu Thực đơn', path: '/menu-plan', icon: TrendingUp, allowedRoles: R_KITCHEN },
-          { name: 'Nhật ký Sơ chế', path: '/food-preparation', icon: Utensils, allowedRoles: R_KITCHEN },
+          { name: 'Thực đơn & Dự trù NVL', path: '/menu-manager', icon: BookOpen, allowedRoles: R_KITCHEN_OPS },
+          { name: 'Định mức Nguyên liệu (BOM)', path: '/dishes-bom', icon: ClipboardList, allowedRoles: R_KITCHEN_OPS },
+          { name: 'Công thức Đồ uống', path: '/drinks', icon: Coffee, allowedRoles: R_KITCHEN_OPS },
+          { name: 'Tối ưu Thực đơn', path: '/menu-plan', icon: TrendingUp, allowedRoles: R_KITCHEN_OPS },
+          { name: 'Nhật ký Sơ chế', path: '/food-preparation', icon: Utensils, allowedRoles: R_KITCHEN_OPS },
         ],
       },
       {
@@ -204,6 +221,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
         icon: Users,
         children: [
           { name: 'Nhà cung cấp', path: '/suppliers', icon: Users, allowedRoles: R_WAREHOUSE },
+          { name: 'Đánh giá Nhà cung cấp', path: '/supplier-rating', icon: Award, allowedRoles: R_QA },
           { name: 'Lịch sử Giá & Hợp đồng', path: '/pricing', icon: TrendingUp, allowedRoles: R_WAREHOUSE },
         ],
       },
@@ -221,28 +239,22 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   {
     group: '5. BÁO CÁO & TÀI CHÍNH',
     items: [
-      { name: 'Báo cáo Quản trị', path: '/management-reports', icon: BarChart3, allowedRoles: R_EXEC },
       {
-        name: 'Báo cáo nghiệp vụ',
+        name: 'Báo cáo',
         icon: FileSpreadsheet,
         children: [
+          { name: 'Báo cáo Quản trị', path: '/management-reports', icon: BarChart3, allowedRoles: R_EXEC },
           { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, allowedRoles: R_EXEC },
           { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: FileSpreadsheet, allowedRoles: R_EXEC },
           { name: 'Báo cáo Nhập – Xuất – Tồn', path: '/inventory-report', icon: FileSpreadsheet, allowedRoles: R_WAREHOUSE },
-        ],
-      },
-      {
-        name: 'Food Cost',
-        icon: PieChart,
-        children: [
-          { name: 'Kiểm soát Food Cost & RCA', path: '/food-cost', icon: PieChart, allowedRoles: R_EXEC },
+          { name: 'Food Cost: Báo cáo & RCA', path: '/food-cost', icon: PieChart, allowedRoles: R_EXEC },
           {
-            name: 'Dự báo Food Cost',
+            name: 'Food Cost: Dự báo & Theo dõi',
             path: '/food-cost-forecast',
             icon: TrendingUp,
             allowedRoles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.FINANCE, ROLES.CHEF, ROLES.QA],
           },
-          { name: 'Chi phí Mẻ nấu', path: '/kitchen-cost-report', icon: ChefHat, allowedRoles: R_EXEC },
+          { name: 'Chi phí Mẻ nấu', path: '/kitchen-cost-report', icon: Receipt, allowedRoles: R_EXEC },
         ],
       },
       { name: 'Đối soát & Công nợ NCC', path: '/debt', icon: Banknote, allowedRoles: R_EXEC },
@@ -253,31 +265,26 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   {
     group: '6. AN TOÀN THỰC PHẨM',
     items: [
-      { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardList, allowedRoles: R_QA },
+      { name: 'Kiểm thực 3 bước', path: '/qa-three-step', icon: ClipboardCheck, allowedRoles: R_QA },
       { name: 'Lưu mẫu HACCP', path: '/qa-haccp-samples', icon: Beaker, allowedRoles: R_QA },
       { name: 'Giám sát CCP', path: '/qa-ccp', icon: ShieldAlert, allowedRoles: R_QA },
       { name: 'Sự cố ATTP', path: '/qa-incidents', icon: AlertCircle, allowedRoles: R_QA },
       { name: 'Cơm & Thức ăn thừa T2/T4', path: '/qa-leftover-meals', icon: Scale, allowedRoles: R_QA },
+      // /qa-traceability (tra cứu 1 lô, 3 bước) không còn trong menu: Dashboard bao phủ; route giữ nguyên, còn link từ Y lệnh Suất ăn.
       {
         name: 'Truy xuất Nguồn gốc',
+        path: '/traceability',
         icon: GitPullRequest,
-        children: [
-          { name: 'Truy xuất (Nhập liệu)', path: '/qa-traceability', icon: GitPullRequest, allowedRoles: R_QA },
-          {
-            name: 'Dashboard Truy xuất',
-            path: '/traceability',
-            icon: GitPullRequest,
-            allowedRoles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAREHOUSE, ROLES.CHEF, ROLES.QA],
-          },
-        ],
+        allowedRoles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAREHOUSE, ROLES.CHEF, ROLES.QA],
       },
       {
-        name: 'Đánh giá & CSAT',
+        name: 'Kiểm tra & CSAT',
         icon: Award,
         children: [
-          { name: 'Đánh giá Nhà cung cấp', path: '/supplier-rating', icon: Award, allowedRoles: R_QA },
           { name: 'Kiểm tra & Kỷ luật', path: '/qa-inspection', icon: ShieldAlert, allowedRoles: R_QA },
           { name: 'Khảo sát Hài lòng (CSAT)', path: '/qa-survey', icon: HeartHandshake, allowedRoles: R_QA },
+          { name: 'Theo dõi CSAT', path: '/qa-csat', icon: BarChart3, allowedRoles: R_QA },
+          { name: 'Xem trước đánh giá SOP', path: '/qa-sop-preview', icon: FileSearch, allowedRoles: R_QA },
         ],
       },
     ],
@@ -289,7 +296,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
         name: 'Hồ sơ Nhân sự',
         icon: Users,
         children: [
-          { name: 'Quản lý Nhân sự', path: '/staff', icon: Users, allowedRoles: R_HR },
+          { name: 'Hồ sơ nhân sự', path: '/staff', icon: Users, allowedRoles: R_HR },
           { name: 'Tuyển dụng', path: '/recruitment', icon: Users, allowedRoles: R_HR },
         ],
       },
@@ -297,12 +304,18 @@ export const MENU_GROUPS: MenuGroupDef[] = [
         name: 'Lịch trực & Phân ca',
         icon: Calendar,
         children: [
-          { name: 'Lịch trực Tuần', path: '/schedule', icon: Calendar, allowedRoles: R_HR },
-          { name: 'Phân ca Ngày (TL.01)', path: '/hr/shift-planner', icon: Calendar, allowedRoles: R_HR },
+          { name: 'Lịch tuần', path: '/schedule', icon: Calendar, allowedRoles: R_HR },
+          { name: 'Phân ca theo ngày', path: '/hr/shift-planner', icon: Calendar, allowedRoles: R_HR },
         ],
       },
-      { name: 'Quản lý OT (Tăng ca)', path: '/hr/overtime', icon: Clock, allowedRoles: R_HR },
-      { name: 'Đối soát Công & Chốt sổ', path: '/hr/attendance', icon: ClipboardList, allowedRoles: R_HR },
+      {
+        name: 'Công & Lương',
+        icon: ClipboardList,
+        children: [
+          { name: 'Chấm công & chốt sổ', path: '/hr/attendance', icon: ClipboardList, allowedRoles: R_HR },
+          { name: 'Tăng ca (OT)', path: '/hr/overtime', icon: Clock, allowedRoles: R_HR },
+        ],
+      },
       {
         name: 'KPI & Đào tạo',
         icon: GraduationCap,
@@ -319,9 +332,9 @@ export const MENU_GROUPS: MenuGroupDef[] = [
         name: 'Lương & Thưởng',
         icon: Wallet,
         children: [
-          { name: 'Tính lương cơ bản & OT', path: '/payroll', icon: Calculator, allowedRoles: R_HR },
-          { name: 'Lương KPI (Đầu ra)', path: '/payroll-kpi', icon: Award, allowedRoles: R_HR },
-          { name: 'Quỹ thưởng KPI (TL.04)', path: '/hr/kpi-bonus', icon: Wallet, allowedRoles: R_HR },
+          { name: 'Bảng lương', path: '/payroll', icon: Calculator, allowedRoles: R_HR },
+          { name: 'Lương theo KPI', path: '/payroll-kpi', icon: Award, allowedRoles: R_HR },
+          { name: 'Quỹ thưởng', path: '/hr/kpi-bonus', icon: Wallet, allowedRoles: R_HR },
         ],
       },
     ],
@@ -336,6 +349,14 @@ export const MENU_GROUPS: MenuGroupDef[] = [
         children: [
           { name: 'Quản lý Tài liệu', path: '/documents', icon: FileText, allowedRoles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.QA, ROLES.FINANCE] },
           { name: 'Công văn & Văn bản', path: '/correspondences', icon: Mail, allowedRoles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.QA, ROLES.FINANCE] },
+        ],
+      },
+      {
+        name: 'Dữ liệu Nhân sự',
+        icon: Users,
+        children: [
+          { name: 'Nhập nhân sự từ Excel', path: '/staff/import', icon: FileSpreadsheet, allowedRoles: [ROLES.ADMIN] },
+          { name: 'Đồng bộ dữ liệu nhân sự', path: '/staff/sync', icon: RefreshCw, allowedRoles: [ROLES.ADMIN] },
         ],
       },
       { name: 'Thiết bị POS', path: '/pos-device-registry', icon: Monitor, allowedRoles: [ROLES.ADMIN] },

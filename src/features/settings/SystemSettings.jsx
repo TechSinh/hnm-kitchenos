@@ -223,7 +223,7 @@ export default function SystemSettings() {
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                         Mã định danh (UID)
                       </label>
-                      <input
+                      <input aria-label="Mã định danh (UID)"
                         type="text"
                         readOnly
                         value={session?.user?.id || ''}
@@ -234,7 +234,7 @@ export default function SystemSettings() {
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                         Thời gian đăng nhập cuối
                       </label>
-                      <input
+                      <input aria-label="Thời gian đăng nhập cuối"
                         type="text"
                         readOnly
                         value={
@@ -259,7 +259,7 @@ export default function SystemSettings() {
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                         Mật khẩu mới
                       </label>
-                      <input
+                      <input aria-label="Mật khẩu mới"
                         type="password"
                         required
                         value={passwordForm.newPassword}
@@ -274,7 +274,7 @@ export default function SystemSettings() {
                       <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                         Xác nhận mật khẩu
                       </label>
-                      <input
+                      <input aria-label="Xác nhận mật khẩu"
                         type="password"
                         required
                         value={passwordForm.confirmPassword}
@@ -288,7 +288,7 @@ export default function SystemSettings() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="mt-4 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center justify-center gap-2 transition disabled:opacity-50"
+                      className="max-md:min-h-11 mt-4 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center justify-center gap-2 transition disabled:opacity-50"
                     >
                       {loading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -326,7 +326,7 @@ export default function SystemSettings() {
                           <label className="text-xs font-bold text-slate-600 mb-1 block">
                             Tên cơ sở
                           </label>
-                          <input
+                          <input aria-label="Tên cơ sở"
                             type="text"
                             value={config.facility_name}
                             onChange={(e) =>
@@ -339,7 +339,7 @@ export default function SystemSettings() {
                           <label className="text-xs font-bold text-slate-600 mb-1 block">
                             Địa chỉ
                           </label>
-                          <input
+                          <input aria-label="Địa chỉ"
                             type="text"
                             value={config.address}
                             onChange={(e) => setConfig({ ...config, address: e.target.value })}
@@ -351,7 +351,7 @@ export default function SystemSettings() {
                           <label className="text-xs font-bold text-slate-600 mb-1 block">
                             Số điện thoại
                           </label>
-                          <input
+                          <input aria-label="Số điện thoại"
                             type="text"
                             value={config.phone}
                             onChange={(e) => setConfig({ ...config, phone: e.target.value })}
@@ -362,7 +362,7 @@ export default function SystemSettings() {
                           <label className="text-xs font-bold text-slate-600 mb-1 block">
                             Mã số thuế
                           </label>
-                          <input
+                          <input aria-label="Mã số thuế"
                             type="text"
                             value={config.tax_code}
                             onChange={(e) => setConfig({ ...config, tax_code: e.target.value })}
@@ -434,7 +434,7 @@ export default function SystemSettings() {
                       type="button"
                       onClick={handleSaveConfig}
                       disabled={loading || loadingConfig}
-                      className="px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg flex items-center gap-2 transition disabled:opacity-50"
+                      className="max-md:min-h-11 px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg flex items-center gap-2 transition disabled:opacity-50"
                     >
                       {loading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -463,7 +463,7 @@ export default function SystemSettings() {
                         <label className="text-xs font-bold text-slate-700 mb-1.5 block">
                           Ngân hàng thụ hưởng (Bank BIN / Code)
                         </label>
-                        <select
+                        <select aria-label="Ngân hàng thụ hưởng (Bank BIN / Code)"
                           value={bankConfig.bankId}
                           onChange={(e) => setBankConfig({ ...bankConfig, bankId: e.target.value })}
                           className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
@@ -483,7 +483,7 @@ export default function SystemSettings() {
                         <label className="text-xs font-bold text-slate-700 mb-1.5 block">
                           Số tài khoản thụ hưởng
                         </label>
-                        <input
+                        <input aria-label="Số tài khoản thụ hưởng"
                           type="text"
                           value={bankConfig.accountNo}
                           onChange={(e) => setBankConfig({ ...bankConfig, accountNo: e.target.value.trim() })}
@@ -496,7 +496,7 @@ export default function SystemSettings() {
                         <label className="text-xs font-bold text-slate-700 mb-1.5 block">
                           Tên chủ tài khoản (In hoa không dấu)
                         </label>
-                        <input
+                        <input aria-label="Tên chủ tài khoản (In hoa không dấu)"
                           type="text"
                           value={bankConfig.accountName}
                           onChange={(e) => setBankConfig({ ...bankConfig, accountName: e.target.value.toUpperCase() })}
@@ -513,7 +513,7 @@ export default function SystemSettings() {
                           saveBankConfig(bankConfig);
                           toast.success('Đã lưu cấu hình tài khoản VietQR thành công!');
                         }}
-                        className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center gap-2 shadow-md shadow-indigo-100 transition active:scale-95"
+                        className="max-md:min-h-11 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center gap-2 shadow-md shadow-indigo-100 transition active:scale-95"
                       >
                         <Save className="w-4 h-4" /> Lưu cấu hình VietQR
                       </button>

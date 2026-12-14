@@ -3,6 +3,7 @@ import { Upload, Download, FileSpreadsheet, Printer, FileUp, Calendar, Trash2 } 
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import ErrorBoundary from '../../components/ErrorBoundary';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const STORAGE_KEY = 'hnm_daily_meal_report_cache';
 
@@ -44,8 +45,8 @@ export default function DailyMealReport() {
     }
   }, [reportData, fileName, selectedDate]);
 
-  const handleClearData = () => {
-    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ dữ liệu báo cáo đang lưu?')) return;
+  const handleClearData = async () => {
+    if (!(await confirmAction('Bạn có chắc muốn xóa toàn bộ dữ liệu báo cáo đang lưu?'))) return;
     localStorage.removeItem(STORAGE_KEY);
     setReportData(null);
     setFileName('');
@@ -267,7 +268,7 @@ export default function DailyMealReport() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
               <Calendar className="w-4 h-4 text-slate-500" />
-              <input 
+              <input aria-label="Chọn ngày" 
                 type="date" 
                 lang="vi"
                 value={selectedDate}
@@ -276,10 +277,10 @@ export default function DailyMealReport() {
               />
             </div>
 
-            <input type="file" accept=".xlsx, .xls" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
+            <input aria-label="Chọn tệp" type="file" accept=".xlsx, .xls" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
             <button 
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-sm transition"
+              className="max-md:min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-sm transition"
             >
               <FileUp className="w-4 h-4" /> Import Excel
             </button>
@@ -287,7 +288,7 @@ export default function DailyMealReport() {
             {reportData && (
               <button 
                 onClick={handleClearData}
-                className="px-3 py-2 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-sm font-bold hover:bg-rose-100 flex items-center gap-2"
+                className="max-md:min-h-11 px-3 py-2 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-sm font-bold hover:bg-rose-100 flex items-center gap-2"
                 title="Xóa dữ liệu đã lưu"
               >
                 <Trash2 className="w-4 h-4" /> Xóa
@@ -297,7 +298,7 @@ export default function DailyMealReport() {
             <button 
               onClick={handleExportExcel}
               disabled={!reportData}
-              className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm transition ${
+              className={`max-md:min-h-11 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm transition ${
                 reportData ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
@@ -307,7 +308,7 @@ export default function DailyMealReport() {
             <button 
               onClick={() => window.print()}
               disabled={!reportData}
-              className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm transition ${
+              className={`max-md:min-h-11 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm transition ${
                 reportData ? 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
@@ -328,7 +329,7 @@ export default function DailyMealReport() {
             </p>
             <button 
               onClick={() => fileInputRef.current?.click()}
-              className="px-5 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-bold hover:bg-indigo-100 transition"
+              className="max-md:min-h-11 px-5 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-bold hover:bg-indigo-100 transition"
             >
               Chọn File Ngay
             </button>

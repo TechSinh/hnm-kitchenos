@@ -130,11 +130,11 @@ export default function KPIEvaluation() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Kỳ đánh giá</label>
-                <input type="month" value={form.period_month_year} onChange={(e) => setForm({ ...form, period_month_year: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm font-bold" />
+                <input aria-label="Kỳ đánh giá" type="month" value={form.period_month_year} onChange={(e) => setForm({ ...form, period_month_year: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm font-bold" />
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Nhân viên</label>
-                <select value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm">
+                <select aria-label="Nhân viên" value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm">
                   <option value="">-- Chọn NV --</option>
                   {employees.map(emp => <option key={emp.employee_id} value={emp.employee_id}>{emp.full_name}</option>)}
                 </select>
@@ -142,12 +142,12 @@ export default function KPIEvaluation() {
 
               <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border">
                 <div>
-                  <label className="text-[11px] font-bold text-blue-600 uppercase">Điểm KPI (70%)</label>
-                  <input type="number" min="0" max="100" value={form.kpi_score} onChange={(e) => setForm({ ...form, kpi_score: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm font-bold text-center" />
+                  <label className="text-xs font-bold text-blue-600 uppercase">Điểm KPI (70%)</label>
+                  <input aria-label="Điểm KPI (70%)" type="number" min="0" max="100" value={form.kpi_score} onChange={(e) => setForm({ ...form, kpi_score: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm font-bold text-center" />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-blue-600 uppercase">Điểm SLA (30%)</label>
-                  <input type="number" min="0" max="100" value={form.sla_score} onChange={(e) => setForm({ ...form, sla_score: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm font-bold text-center" />
+                  <label className="text-xs font-bold text-blue-600 uppercase">Điểm SLA (30%)</label>
+                  <input aria-label="Điểm SLA (30%)" type="number" min="0" max="100" value={form.sla_score} onChange={(e) => setForm({ ...form, sla_score: e.target.value })} className="w-full mt-1 p-2 border rounded-lg text-sm font-bold text-center" />
                 </div>
               </div>
 
@@ -170,7 +170,7 @@ export default function KPIEvaluation() {
                 </div>
               </div>
 
-              <button type="submit" disabled={saving} className={`w-full py-2.5 text-white rounded-lg font-bold flex justify-center gap-2 ${hasFatal ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
+              <button type="submit" disabled={saving} className={`max-md:min-h-11 w-full py-2.5 text-white rounded-lg font-bold flex justify-center gap-2 ${hasFatal ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
                 {saving ? <Loader2 className="animate-spin w-4 h-4"/> : <Plus className="w-4 h-4"/>} Chốt Đánh giá
               </button>
             </form>
@@ -186,7 +186,7 @@ export default function KPIEvaluation() {
             </p>
 
             <label className="text-xs font-bold text-slate-500 uppercase">Tháng đồng bộ</label>
-            <input
+            <input aria-label="Tháng đồng bộ"
               type="month"
               value={syncMonth}
               onChange={(e) => setSyncMonth(e.target.value)}
@@ -198,7 +198,7 @@ export default function KPIEvaluation() {
               type="button"
               onClick={() => setSyncMonth(form.period_month_year)}
               disabled={syncing}
-              className="mt-2 text-xs font-bold text-blue-600 hover:text-blue-800 underline disabled:opacity-50"
+              className="mt-2 max-md:min-h-11 text-xs font-bold text-blue-600 hover:text-blue-800 underline disabled:opacity-50"
             >
               Lấy đúng kỳ đang chọn ở phiếu bên trên ({form.period_month_year})
             </button>
@@ -207,7 +207,7 @@ export default function KPIEvaluation() {
               type="button"
               onClick={handleSyncToFund}
               disabled={syncing}
-              className="w-full mt-3 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold flex justify-center gap-2 disabled:opacity-60"
+              className="max-md:min-h-11 w-full mt-3 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold flex justify-center gap-2 disabled:opacity-60"
             >
               {syncing ? <Loader2 className="animate-spin w-4 h-4"/> : <RefreshCw className="w-4 h-4"/>}
               {syncing ? "Đang đồng bộ..." : "Đồng bộ sang quỹ TL.04"}

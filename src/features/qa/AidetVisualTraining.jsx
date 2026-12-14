@@ -99,35 +99,35 @@ export default function AidetVisualTraining() {
     <form onSubmit={submitCatalog} className="space-y-3 rounded border bg-white p-4">
       <h2 className="font-bold">Danh mục tình huống và poster</h2>
       <p>Tình huống: {scenarios.length}/30 · Poster: {posters.length}/15 (mục tiêu theo roadmap; chưa xác nhận nội dung chính thức).</p>
-      <label className="block">Loại<select disabled={busy} className={inputClass} value={catalog.kind} onChange={event => updateCatalog({ kind: event.target.value })}><option value="SCENARIO">Tình huống AIDET</option><option value="POSTER">Poster Visual A1</option></select></label>
+      <label className="block">Loại<select aria-label="Chọn giá trị lọc" disabled={busy} className={inputClass} value={catalog.kind} onChange={event => updateCatalog({ kind: event.target.value })}><option value="SCENARIO">Tình huống AIDET</option><option value="POSTER">Poster Visual A1</option></select></label>
       <label className="block">Mã<input disabled={busy} required maxLength={50} className={inputClass} value={catalog.code} onChange={event => updateCatalog({ code: event.target.value })} /></label>
       <label className="block">Tên<input disabled={busy} required maxLength={200} className={inputClass} value={catalog.title} onChange={event => updateCatalog({ title: event.target.value })} /></label>
       <label className="block">Nội dung hoặc vị trí tài liệu<textarea disabled={busy} required maxLength={4000} className={inputClass} value={catalog.description} onChange={event => updateCatalog({ description: event.target.value })} /></label>
-      <button disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white">Thêm vào danh mục</button>
-      <ul>{data.catalog.map(item => <li className="border-t py-2" key={item.id}><strong>{item.kind === 'SCENARIO' ? 'Tình huống' : 'Poster'} {item.code} — {item.title} {item.archived_at && '(Đã lưu trữ)'}</strong><p className="whitespace-pre-wrap">{item.description}</p>{!item.archived_at && <button type="button" disabled={busy || Boolean(editing)} className="rounded border px-3 py-1" onClick={() => editItem(item)}>Sửa / lưu trữ</button>}</li>)}</ul>
+      <button disabled={busy} className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white">Thêm vào danh mục</button>
+      <ul>{data.catalog.map(item => <li className="border-t py-2" key={item.id}><strong>{item.kind === 'SCENARIO' ? 'Tình huống' : 'Poster'} {item.code} — {item.title} {item.archived_at && '(Đã lưu trữ)'}</strong><p className="whitespace-pre-wrap">{item.description}</p>{!item.archived_at && <button type="button" disabled={busy || Boolean(editing)} className="max-md:min-h-11 rounded border px-3 py-1" onClick={() => editItem(item)}>Sửa / lưu trữ</button>}</li>)}</ul>
     </form>
     {editing && <form onSubmit={submitEdit} className="space-y-3 rounded border bg-white p-4">
       <h2 className="font-bold">Sửa hoặc lưu trữ danh mục</h2>
       <label className="block">Tên<input required maxLength={200} disabled={busy || editLocked} className={inputClass} value={editing.title} onChange={event => setEditing(current => ({ ...current, title: event.target.value }))} /></label>
       <label className="block">Nội dung<textarea required maxLength={4000} disabled={busy || editLocked} className={inputClass} value={editing.description} onChange={event => setEditing(current => ({ ...current, description: event.target.value }))} /></label>
       <label className="flex gap-2"><input type="checkbox" disabled={busy || editLocked} checked={editing.archive} onChange={event => setEditing(current => ({ ...current, archive: event.target.checked }))} />Lưu trữ mềm, không xóa lịch sử</label>
-      <button disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white">{editLocked ? 'Gửi lại cùng yêu cầu' : 'Lưu thay đổi'}</button>
-      <button type="button" disabled={busy} className="ml-2 rounded border px-4 py-2" onClick={() => { setEditing(null); setEditLocked(false); load().catch(failure => setError(`Không tải được dữ liệu: ${failure.message}`)); }}>Đóng và tải lại</button>
+      <button disabled={busy} className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white">{editLocked ? 'Gửi lại cùng yêu cầu' : 'Lưu thay đổi'}</button>
+      <button type="button" disabled={busy} className="max-md:min-h-11 ml-2 rounded border px-4 py-2" onClick={() => { setEditing(null); setEditLocked(false); load().catch(failure => setError(`Không tải được dữ liệu: ${failure.message}`)); }}>Đóng và tải lại</button>
     </form>}
     <form onSubmit={submitAidet} className="space-y-3 rounded border bg-white p-4">
       <h2 className="font-bold">Đánh giá giao tiếp AIDET</h2>
-      <label className="block">Nhân sự AIDET<select disabled={busy} className={inputClass} value={aidet.staffCode} onChange={event => updateAidet({ staffCode: event.target.value })}>{staffOptions}</select></label>
-      <label className="block">Tình huống<select disabled={busy} className={inputClass} value={aidet.scenario} onChange={event => updateAidet({ scenario: event.target.value })}><option value="">Chọn tình huống</option>{scenarios.map(item => <option key={item.id} value={item.id}>{item.code} — {item.title}</option>)}</select></label>
-      {aidetSteps.map((label, index) => <label key={label} className="block">{label}<select disabled={busy} className={inputClass} value={aidet.steps[index]} onChange={event => updateAidet({ steps: aidet.steps.map((value, i) => i === index ? event.target.value : value) })}><option value="">Chọn kết quả</option><option value="yes">Đạt</option><option value="no">Chưa đạt</option></select></label>)}
-      <button disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white">Lưu đánh giá AIDET</button>
+      <label className="block">Nhân sự AIDET<select aria-label="Chọn giá trị lọc" disabled={busy} className={inputClass} value={aidet.staffCode} onChange={event => updateAidet({ staffCode: event.target.value })}>{staffOptions}</select></label>
+      <label className="block">Tình huống<select aria-label="Chọn giá trị lọc" disabled={busy} className={inputClass} value={aidet.scenario} onChange={event => updateAidet({ scenario: event.target.value })}><option value="">Chọn tình huống</option>{scenarios.map(item => <option key={item.id} value={item.id}>{item.code} — {item.title}</option>)}</select></label>
+      {aidetSteps.map((label, index) => <label key={label} className="block">{label}<select aria-label="Chọn giá trị lọc" disabled={busy} className={inputClass} value={aidet.steps[index]} onChange={event => updateAidet({ steps: aidet.steps.map((value, i) => i === index ? event.target.value : value) })}><option value="">Chọn kết quả</option><option value="yes">Đạt</option><option value="no">Chưa đạt</option></select></label>)}
+      <button disabled={busy} className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white">Lưu đánh giá AIDET</button>
       <h3 className="font-semibold">Đánh giá gần đây</h3>
       {data.evaluations.map(item => <div className="border-t py-2" key={item.id}><p>{item.staff_code} · {data.catalog.find(entry => entry.id === item.scenario_id)?.title || 'Tình huống không khả dụng'} · {item.steps.filter(Boolean).length}/5 bước đạt · {new Date(item.created_at).toLocaleString('vi-VN')}</p><ul>{aidetSteps.map((label, index) => <li key={label}>{label}: {item.steps[index] ? 'Đạt' : 'Chưa đạt'}</li>)}</ul></div>)}
     </form>
     <form onSubmit={submitQuiz} className="space-y-3 rounded border bg-white p-4">
       <h2 className="font-bold">Ghi điểm bảo hộ Visual A1</h2>
-      <label className="block">Nhân sự Visual A1<select disabled={busy} className={inputClass} value={quiz.staffCode} onChange={event => updateQuiz({ staffCode: event.target.value })}>{staffOptions}</select></label>
+      <label className="block">Nhân sự Visual A1<select aria-label="Chọn giá trị lọc" disabled={busy} className={inputClass} value={quiz.staffCode} onChange={event => updateQuiz({ staffCode: event.target.value })}>{staffOptions}</select></label>
       <label className="block">Số câu đúng trên 10<input disabled={busy} type="number" min="0" max="10" step="1" className={inputClass} value={quiz.correct} onChange={event => updateQuiz({ correct: event.target.value })} /></label>
-      <button disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white">Lưu điểm Visual A1</button>
+      <button disabled={busy} className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white">Lưu điểm Visual A1</button>
       <h3 className="font-semibold">Điểm gần đây</h3>
       {data.quizzes.map(item => <p className="border-t py-2" key={item.id}>{item.staff_code} · {item.correct_answers}/10 · {resultLabels[item.result]} · {new Date(item.created_at).toLocaleString('vi-VN')}</p>)}
     </form>

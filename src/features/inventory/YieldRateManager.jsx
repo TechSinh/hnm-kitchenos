@@ -7,6 +7,7 @@ import {
   AlertTriangle, CheckCircle2, 
   Trash2, Edit2, Scale
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Ngưỡng cảnh báo: Nếu Yield Rate < 75% thì hiển thị cảnh báo đỏ
 const WARNING_THRESHOLD = 75; 
@@ -143,7 +144,7 @@ export default function YieldRateManager() {
 
   const handleDelete = async (id) => {
     if (!isAdmin) return toast.error('Bạn không có quyền xóa!');
-    if (!window.confirm('Bạn có chắc chắn muốn xóa định mức này?')) return;
+    if (!(await confirmAction('Bạn có chắc chắn muốn xóa định mức này?'))) return;
     try {
       const { error } = await supabase.from('hnm_dish_boms').delete().eq('id', id);
       if (error) throw error;
@@ -197,7 +198,7 @@ export default function YieldRateManager() {
         {isAdmin && (
           <button 
             onClick={() => handleOpenModal()}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
+            className="max-md:min-h-11 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
           >
             <Plus size={18} /> Thêm Định mức
           </button>
@@ -241,7 +242,7 @@ export default function YieldRateManager() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="p-4 font-semibold">Nguyên liệu</th>
                 <th className="p-4 font-semibold text-right">KL Ban đầu (Gross)</th>
@@ -281,16 +282,16 @@ export default function YieldRateManager() {
                     <td className="p-4">
                       {renderYieldBar(bom.yield_rate)}
                       {Number(bom.yield_rate) < WARNING_THRESHOLD && (
-                         <p className="text-[10px] text-red-500 font-semibold mt-1">Hao hụt vượt mức cho phép!</p>
+                         <p className="text-xs text-red-500 font-semibold mt-1">Hao hụt vượt mức cho phép!</p>
                       )}
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => handleOpenModal(bom)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Sửa">
+                        <button onClick={() => handleOpenModal(bom)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Sửa">
                           <Edit2 size={18} />
                         </button>
                         {isAdmin && (
-                          <button onClick={() => handleDelete(bom.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa">
+                          <button onClick={() => handleDelete(bom.id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa">
                             <Trash2 size={18} />
                           </button>
                         )}
@@ -321,7 +322,7 @@ export default function YieldRateManager() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Tên nguyên liệu <span className="text-red-500">*</span></label>
-                <input 
+                <input aria-label="Tên nguyên liệu" 
                   type="text" 
                   value={formData.material_name}
                   onChange={(e) => setFormData({...formData, material_name: e.target.value})}
@@ -333,7 +334,7 @@ export default function YieldRateManager() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Cân nặng Ban đầu (Gross) <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Cân nặng Ban đầu (Gross)" 
                     type="number" 
                     value={formData.gross_quantity}
                     onChange={(e) => setFormData({...formData, gross_quantity: e.target.value})}
@@ -343,7 +344,7 @@ export default function YieldRateManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Sau sơ chế (Net) <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Sau sơ chế (Net)" 
                     type="number" 
                     value={formData.net_quantity}
                     onChange={(e) => setFormData({...formData, net_quantity: e.target.value})}
@@ -355,7 +356,7 @@ export default function YieldRateManager() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Đơn vị tính (ĐVT)</label>
-                <select 
+                <select aria-label="Đơn vị tính (ĐVT)" 
                   value={formData.unit}
                   onChange={(e) => setFormData({...formData, unit: e.target.value})}
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
@@ -387,11 +388,11 @@ export default function YieldRateManager() {
             </div>
             
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">Hủy</button>
+              <button onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">Hủy</button>
               <button 
                 onClick={handleSave}
                 disabled={submitting || previewYieldRate === null}
-                className="px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-2"
+                className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-2"
               >
                 {submitting ? <Loader2 className="animate-spin" size={18} /> : null}
                 {submitting ? 'Đang lưu...' : 'Lưu Định mức'}

@@ -1,7 +1,7 @@
 
 [functions.review-document]
 enabled = true
-verify_jwt = false
+verify_jwt = true
 import_map = "./functions/review-document/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
@@ -12,7 +12,7 @@ entrypoint = "./functions/review-document/index.ts"
 
 [functions.evaluate-cv]
 enabled = true
-verify_jwt = false
+verify_jwt = true
 import_map = "./functions/evaluate-cv/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
@@ -21,6 +21,8 @@ entrypoint = "./functions/evaluate-cv/index.ts"
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/evaluate-cv/*.html" ]
 
+# Xac thuc nam trong code: user dang nhap (moi action) hoac phien PIN kiosk (chi action kiosk duoc phep).
+# verify_jwt khong du vi khoa anon cung la JWT hop le.
 [functions.gemini-analyze]
 enabled = true
 verify_jwt = false
@@ -31,3 +33,15 @@ entrypoint = "./functions/gemini-analyze/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/gemini-analyze/*.html" ]
+
+# Xac thuc nam trong code: user dang nhap hoac phien PIN kiosk (khoa anon mot minh bi tu choi).
+[functions.send-telegram]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-telegram/index.ts"
+
+# Xac thuc nam trong code: user dang nhap hoac phien PIN kiosk (apikey bat ky khong du).
+[functions.upload-drive-evidence]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/upload-drive-evidence/index.ts"

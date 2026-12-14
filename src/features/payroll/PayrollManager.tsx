@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { parseSalaryScaleRows, salaryScaleHeaders } from './salaryScaleImport.mjs';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 export default function PayrollManager() {
   const navigate = useNavigate();
@@ -91,7 +92,7 @@ export default function PayrollManager() {
   useEffect(() => { fetchData(); }, [selectedMonth]);
 
   const handleAutoCalculate = async () => {
-    if (!window.confirm(`Hệ thống sẽ quét Chấm công và Phiếu OT để tính lương tháng ${selectedMonth}. Tiếp tục?`)) return;
+    if (!(await confirmAction(`Hệ thống sẽ quét Chấm công và Phiếu OT để tính lương tháng ${selectedMonth}. Tiếp tục?`))) return;
     
     setIsCalculating(true);
     try {
@@ -125,7 +126,7 @@ export default function PayrollManager() {
   };
 
   const handleDeleteScale = async (id: string) => {
-    if (!window.confirm("Xóa bậc lương này?")) return;
+    if (!(await confirmAction("Xóa bậc lương này?"))) return;
     try { await supabase.from('hnm_salary_scales').delete().eq('id', id); toast.success("Đã xóa!"); fetchData(); }
     catch (err: any) { toast.error("Lỗi xóa: " + err.message); }
   };
@@ -158,7 +159,7 @@ export default function PayrollManager() {
           const worksheet = workbook.Sheets[sheetName];
           const newScales = parseSalaryScaleRows(XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true }));
           if (newScales.length > 0) {
-            if (!window.confirm(`Tệp có ${newScales.length} bậc lương. Dữ liệu trùng chức danh sẽ bị cập nhật.`)) return;
+            if (!(await confirmAction(`Tệp có ${newScales.length} bậc lương. Dữ liệu trùng chức danh sẽ bị cập nhật.`))) return;
             const { error } = await supabase.from('hnm_salary_scales').upsert(newScales, { onConflict: 'job_title' });
             if (error) throw error;
             toast.success(`Import thành công ${newScales.length} bậc lương!`);
@@ -188,14 +189,14 @@ export default function PayrollManager() {
           <p className="text-slate-500 mt-1 text-sm">Đồng bộ từ Chấm công & Cấu hình Bậc lương vị trí</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="px-4 py-2 border rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 shadow-sm" />
-          <button onClick={() => navigate('/attendance')} className="px-4 py-2 bg-white border rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 shadow-sm"><Clock className="w-4 h-4 text-emerald-600"/> Chấm công</button>
-          <button onClick={() => setIsImportModalOpen(true)} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-sm"><UploadCloud className="w-4 h-4"/> Import</button>
+          <input aria-label="Chọn tháng" type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="px-4 py-2 border rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 shadow-sm" />
+          <button onClick={() => navigate('/attendance')} className="max-md:min-h-11 px-4 py-2 bg-white border rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 shadow-sm"><Clock className="w-4 h-4 text-emerald-600"/> Chấm công</button>
+          <button onClick={() => setIsImportModalOpen(true)} className="max-md:min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-sm"><UploadCloud className="w-4 h-4"/> Import</button>
           
           <button 
             onClick={handleAutoCalculate} 
             disabled={isCalculating} 
-            className={`px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm transition ${
+            className={`max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm transition ${
               isCalculating ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700'
             }`}
           >
@@ -249,7 +250,7 @@ export default function PayrollManager() {
                       <td className="px-4 py-3 text-center font-bold text-amber-600">{p.ot_hours}h</td>
                       <td className="px-4 py-3 text-right text-emerald-600">+{formatVND(p.ot_amount)}</td>
                       <td className="px-4 py-3 text-right font-black text-blue-600 text-base">{formatVND(p.net_salary)}</td>
-                      <td className="px-4 py-3 text-center"><button onClick={() => { setSelectedPayroll(p); setIsPayrollModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"><ChevronRight className="w-5 h-5" /></button></td>
+                      <td className="px-4 py-3 text-center"><button onClick={() => { setSelectedPayroll(p); setIsPayrollModalOpen(true); }} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-blue-600 hover:bg-blue-50 rounded"><ChevronRight className="w-5 h-5" /></button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -263,7 +264,7 @@ export default function PayrollManager() {
         <div className="bg-white rounded-2xl border shadow-sm overflow-hidden animate-fadeIn">
           <div className="p-4 border-b bg-slate-50 flex justify-between items-center">
             <h3 className="font-bold text-slate-800">Danh mục Bậc lương</h3>
-            <button onClick={() => { setEditingScale(null); setScaleForm({ job_title: '', base_salary: 0, allowance: 0, insurance_rate: 10.5 }); setIsScaleModalOpen(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 flex items-center gap-2 shadow-sm"><Plus className="w-4 h-4" /> Thêm Bậc lương</button>
+            <button onClick={() => { setEditingScale(null); setScaleForm({ job_title: '', base_salary: 0, allowance: 0, insurance_rate: 10.5 }); setIsScaleModalOpen(true); }} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 flex items-center gap-2 shadow-sm"><Plus className="w-4 h-4" /> Thêm Bậc lương</button>
           </div>
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-800 text-white"><tr><th className="px-4 py-4">Chức danh</th><th className="px-4 py-4 text-right">Thu nhập thỏa thuận</th><th className="px-4 py-4 text-right">Tổng PC, Hỗ trợ</th><th className="px-4 py-4 text-center">Thao tác</th></tr></thead>
@@ -273,7 +274,7 @@ export default function PayrollManager() {
                   <td className="px-4 py-3 font-bold text-slate-800">{scale.job_title}</td>
                   <td className="px-4 py-3 text-right text-blue-600 font-semibold">{formatVND(scale.base_salary)}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{formatVND(scale.allowance)}</td>
-                  <td className="px-4 py-3 text-center"><button onClick={() => { setEditingScale(scale); setScaleForm(scale); setIsScaleModalOpen(true); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit className="w-4 h-4"/></button><button onClick={() => handleDeleteScale(scale.id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button></td>
+                  <td className="px-4 py-3 text-center"><button onClick={() => { setEditingScale(scale); setScaleForm(scale); setIsScaleModalOpen(true); }} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1"><Edit className="w-4 h-4"/></button><button onClick={() => handleDeleteScale(scale.id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4"/></button></td>
                 </tr>
               ))}
             </tbody>
@@ -286,10 +287,10 @@ export default function PayrollManager() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
             <div className="bg-slate-800 px-5 py-4 flex justify-between items-center text-white"><h3 className="font-bold text-lg">{editingScale ? 'Sửa Bậc lương' : 'Thêm Bậc lương'}</h3><button onClick={() => setIsScaleModalOpen(false)}><X className="w-5 h-5" /></button></div>
             <form onSubmit={handleSaveScale} className="p-6 space-y-4">
-              <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Chức danh</label><input type="text" required value={scaleForm.job_title} onChange={e => setScaleForm({...scaleForm, job_title: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" /></div>
-              <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Thu nhập thỏa thuận</label><input type="number" required value={scaleForm.base_salary} onChange={e => setScaleForm({...scaleForm, base_salary: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" /></div>
-              <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Tổng PC, Hỗ trợ</label><input type="number" value={scaleForm.allowance} onChange={e => setScaleForm({...scaleForm, allowance: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" /></div>
-              <div className="pt-4 flex justify-end gap-2"><button type="button" onClick={() => setIsScaleModalOpen(false)} className="px-4 py-2 border rounded-lg font-semibold">Hủy</button><button type="submit" className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg">Lưu</button></div>
+              <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Chức danh</label><input aria-label="Chức danh" type="text" required value={scaleForm.job_title} onChange={e => setScaleForm({...scaleForm, job_title: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" /></div>
+              <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Thu nhập thỏa thuận</label><input aria-label="Thu nhập thỏa thuận" type="number" required value={scaleForm.base_salary} onChange={e => setScaleForm({...scaleForm, base_salary: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" /></div>
+              <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Tổng PC, Hỗ trợ</label><input aria-label="Tổng PC, Hỗ trợ" type="number" value={scaleForm.allowance} onChange={e => setScaleForm({...scaleForm, allowance: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" /></div>
+              <div className="pt-4 flex justify-end gap-2"><button type="button" onClick={() => setIsScaleModalOpen(false)} className="max-md:min-h-11 px-4 py-2 border rounded-lg font-semibold">Hủy</button><button type="submit" className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg">Lưu</button></div>
             </form>
           </div>
         </div>
@@ -303,8 +304,8 @@ export default function PayrollManager() {
               <div className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center bg-slate-50 hover:bg-slate-100 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
                 {isProcessingFile ? <div className="text-blue-600"><RefreshCw className="w-10 h-10 animate-spin mx-auto mb-3" /><p className="font-semibold">Đang xử lý...</p></div> : <><UploadCloud className="w-12 h-12 text-slate-400 mx-auto mb-3" /><p className="font-bold text-slate-700">Click để chọn file Excel (.xlsx)</p></>}
               </div>
-              <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx" className="hidden" />
-              <button type="button" onClick={downloadSalaryTemplate} className="mt-4 w-full rounded-lg border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">Tải mẫu Excel</button>
+              <input aria-label="Chọn tệp" type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx" className="hidden" />
+              <button type="button" onClick={downloadSalaryTemplate} className="max-md:min-h-11 mt-4 w-full rounded-lg border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">Tải mẫu Excel</button>
             </div>
           </div>
         </div>

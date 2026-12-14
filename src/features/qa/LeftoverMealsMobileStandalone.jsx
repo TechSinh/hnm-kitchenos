@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 import { useAuth } from '../../contexts/AuthContext';
 
 const KIOSK_SESSION_STORAGE_KEY = 'hnm_kiosk_session_v2';
@@ -316,6 +317,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
   const user = auth?.user || null;
   const signOut = auth?.signOut;
 
+  const submitKeyRef = useRef(null);
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const formOpenedAtRef = useRef(0);
@@ -641,6 +643,8 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       if (finalUrl) uploadedUrls.push(finalUrl);
 
       const driveRes = await uploadToGoogleDriveEdge({
+        station_code: kioskSession?.station_code || null,
+        session_token: kioskSession?.session_token || null,
         file: uploadFile,
         fileName: driveFileName,
         driveFolderName:
@@ -688,7 +692,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
       `👤 *Người gửi:* ${payload.reported_by} · *Lúc:* ${submitTimeStr} · *Nơi nhận:* ${recInfo.label}\n` +
       `📝 *Món / Ghi chú:* ${metaInfo.cleanDishNote}`;
 
-    await sendTelegramMessage(msg);
+    await sendTelegramMessage(msg, { kioskSession });
   };
 
   const handleSubmit = async (e) => {
@@ -790,6 +794,11 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
 
       const hasKioskToken = Boolean(kioskSession?.session_token && kioskSession?.station_code);
       if (hasKioskToken) {
+        // Cùng báo cáo gửi lại (mạng lỗi, bấm lại) -> cùng khoá; sửa cân/khu vực/người báo cáo -> khoá mới.
+        const clientRequestId = getIdempotencyKey(
+          submitKeyRef,
+          JSON.stringify([reportDate, floorCode, mealSession, safeCategory, fixedNet, finalReporter, streamType])
+        );
         const { data: rpcRes, error } = await supabase.rpc('fn_kiosk_create_leftover_meal', {
           p_station_code: kioskSession.station_code,
           p_session_token: kioskSession.session_token,
@@ -805,6 +814,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           p_sub_reason: subReasonLabel || null,
           p_drive_file_url: null,
           p_drive_file_path: null,
+          p_client_request_id: clientRequestId,
         });
         if (error) {
           if (isSessionExpiredMessage(error.message)) {
@@ -820,6 +830,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           }
           throw new Error(rpcRes.error || 'Không lưu được báo cáo thức ăn thừa');
         }
+        clearIdempotencyKey(submitKeyRef);
       } else {
         const { error } = await supabase.from('hnm_leftover_meals').insert([payload]);
         if (error) throw error;
@@ -898,7 +909,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           </div>
           <div className="min-w-0">
             <h1 className="text-sm font-black truncate">Báo Cáo Cơm &amp; Thức Ăn Thừa</h1>
-            <p className="text-[11px] text-slate-300 truncate">
+            <p className="text-xs text-slate-300 truncate">
               {reportDate.split('-').reverse().join('/')} · {reportedBy} ·{' '}
               {getStreamShortLabel(streamType)}
             </p>
@@ -909,7 +920,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
           <button
             type="button"
             onClick={() => signOut()}
-            className="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1 shrink-0"
+            className="max-md:min-h-11 min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1 shrink-0"
             title="Đăng xuất"
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -941,7 +952,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <button
                 type="button"
                 onClick={() => setReportDate(todayIso())}
-                className="min-h-[38px] px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-extrabold text-indigo-800 whitespace-nowrap"
+                className="max-md:min-h-11 min-h-[38px] px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-extrabold text-indigo-800 whitespace-nowrap"
               >
                 Hôm nay
               </button>
@@ -959,7 +970,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             role="tab"
             aria-selected={activeStageTab === 'STAGE_1'}
             onClick={() => setActiveStageTab('STAGE_1')}
-            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
+            className={`max-md:min-h-11 min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
               activeStageTab === 'STAGE_1'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -974,7 +985,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             role="tab"
             aria-selected={activeStageTab === 'STAGE_2_3'}
             onClick={() => setActiveStageTab('STAGE_2_3')}
-            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
+            className={`max-md:min-h-11 min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
               activeStageTab === 'STAGE_2_3'
                 ? 'bg-emerald-700 text-white shadow-xs'
                 : 'text-emerald-800 hover:bg-emerald-50'
@@ -992,7 +1003,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 <h2 className="text-xs sm:text-sm font-black">
                   Chặng 2 &amp; 3: Trạng thái duyệt báo cáo ({reportDate.split('-').reverse().join('/')})
                 </h2>
-                <p className="text-[11px] text-slate-300">
+                <p className="text-xs text-slate-300">
                   Theo dõi lượt đã được duyệt / xác nhận từ Chặng 2 (CSKH/QC) &amp; Chặng 3 (Kế toán/TQLĐ)
                 </p>
               </div>
@@ -1001,7 +1012,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               </span>
             </div>
 
-            <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-[11px] font-bold">
+            <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-xs font-bold">
               {[
                 ['ALL', `Tất cả (${todayTotalsByStream.ALL}kg)`],
                 ['TYPE_1_CANTEEN', `L1 Căng tin (${todayTotalsByStream.TYPE_1_CANTEEN}kg)`],
@@ -1012,7 +1023,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                   key={fKey}
                   type="button"
                   onClick={() => setActiveStreamFilter(fKey)}
-                  className={`rounded-lg px-2 py-1 whitespace-nowrap shrink-0 transition ${
+                  className={`max-md:min-h-11 rounded-lg px-2 py-1 whitespace-nowrap shrink-0 transition ${
                     activeStreamFilter === fKey
                       ? 'bg-slate-900 text-white'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1045,14 +1056,14 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                     )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="rounded bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-black text-emerald-900 inline-flex items-center gap-1">
+                        <span className="rounded bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-xs font-black text-emerald-900 inline-flex items-center gap-1">
                           <CheckCheck className="h-3 w-3" />
                           Đã duyệt (Chặng 2 &amp; 3)
                         </span>
                         <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-black text-amber-950">
                           {Number(item.weight_kg || 0).toFixed(1)} kg
                         </span>
-                        <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-900">
+                        <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-xs font-extrabold text-indigo-900">
                           {getStreamShortLabel(stCode)}
                         </span>
                       </div>
@@ -1060,13 +1071,13 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                         {getFloorShortLabel(item.floor_code)} · {getSessionShortLabel(item.meal_session)} ·{' '}
                         {getCategoryLabel(item.leftover_category)}
                       </div>
-                      <div className="text-[11px] text-slate-600">
+                      <div className="text-xs text-slate-600">
                         Người gửi: <strong>{item.reported_by}</strong> · Ngày{' '}
                         <strong>{reportDate.split('-').reverse().join('/')}</strong>
                         {item.created_at ? ` · Lúc ${formatTimeVi(item.created_at)}` : ''}
                       </div>
                       {cleanDisplayNote && (
-                        <div className="text-[11px] text-slate-700 break-words">
+                        <div className="text-xs text-slate-700 break-words">
                           {cleanDisplayNote}
                         </div>
                       )}
@@ -1080,7 +1091,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                   <p className="text-xs font-bold text-slate-700">
                     Chưa có lượt báo cáo nào được duyệt ở Chặng 2 &amp; 3 trong ngày {reportDate.split('-').reverse().join('/')}.
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Tổng lượt đã gửi ngày này: {myTodayRecords.length} lượt.
                   </p>
                 </div>
@@ -1104,7 +1115,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <UserCheck className="h-3.5 w-3.5 text-emerald-600" /> Nhân sự phụ trách *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={reportedBy}
                 onChange={(e) => handleReporterSelectChange(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1121,7 +1132,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Layers className="h-3.5 w-3.5 text-indigo-600" /> Nhóm luồng báo cáo *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={streamType}
                 onChange={(e) => handleStreamChange(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-900"
@@ -1140,7 +1151,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Building2 className="h-3.5 w-3.5 text-sky-600" /> Khu vực / Tầng *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={floorCode}
                 onChange={(e) => handleFloorChange(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1157,7 +1168,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5 text-amber-600" /> Khung bữa *
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={mealSession}
                 onChange={(e) => setMealSession(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1215,7 +1226,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             <span className="font-bold text-slate-700 flex items-center gap-1">
               <ClipboardList className="h-3.5 w-3.5 text-purple-600" /> Phân loại dư thừa *
             </span>
-            <select
+            <select aria-label="Chọn giá trị lọc"
               value={leftoverCategory}
               onChange={(e) => {
                 const nextCat = e.target.value;
@@ -1252,7 +1263,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 <span className="font-bold text-sky-950 flex items-center gap-1">
                   <Sparkles className="h-3.5 w-3.5 text-sky-700" /> Phân định nguyên nhân bệnh lý
                 </span>
-                <select
+                <select aria-label="Chọn giá trị lọc"
                   value={therapeuticOrigin}
                   onChange={(e) => setTherapeuticOrigin(e.target.value)}
                   className="min-h-[40px] w-full rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900"
@@ -1292,7 +1303,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Send className="h-3.5 w-3.5 text-sky-600" /> Nơi nhận báo cáo
               </span>
-              <select
+              <select aria-label="Chọn giá trị lọc"
                 value={recipientCode}
                 onChange={(e) => setRecipientCode(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 bg-white"
@@ -1312,7 +1323,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               {evidenceFiles.length > 0 ? `(${evidenceFiles.length} ảnh)` : '(chọn được nhiều ảnh)'}
             </span>
 
-            <input
+            <input aria-label="Chọn tệp"
               ref={cameraInputRef}
               type="file"
               accept="image/*"
@@ -1320,7 +1331,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               className="sr-only"
               onChange={handleFilePicked}
             />
-            <input
+            <input aria-label="Chọn tệp"
               ref={galleryInputRef}
               type="file"
               accept="image/*"
@@ -1373,7 +1384,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                     <button
                       type="button"
                       onClick={() => handleRemovePhotoAt(idx)}
-                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center shadow"
+                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow"
                       title="Xóa ảnh này"
                     >
                       ×
@@ -1400,10 +1411,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
               Đã gửi hôm nay ({filteredTodayRecords.length} lượt ·{' '}
               {todayTotalsByStream[activeStreamFilter] ?? todayTotalsByStream.ALL} kg)
             </h2>
-            <span className="text-[10px] text-slate-500">Kế toán + QA + Telegram</span>
+            <span className="text-xs text-slate-500">Kế toán + QA + Telegram</span>
           </div>
 
-          <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-[11px] font-bold">
+          <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1 overflow-x-auto text-xs font-bold">
             {[
               ['ALL', `Tất cả (${todayTotalsByStream.ALL}kg)`],
               ['TYPE_1_CANTEEN', `L1 Căng tin (${todayTotalsByStream.TYPE_1_CANTEEN}kg)`],
@@ -1414,7 +1425,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                 key={fKey}
                 type="button"
                 onClick={() => setActiveStreamFilter(fKey)}
-                className={`rounded-lg px-2 py-1 whitespace-nowrap shrink-0 transition ${
+                className={`max-md:min-h-11 rounded-lg px-2 py-1 whitespace-nowrap shrink-0 transition ${
                   activeStreamFilter === fKey
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1457,10 +1468,10 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                       <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-black text-amber-950">
                         {Number(item.weight_kg || 0).toFixed(1)} kg
                       </span>
-                      <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-900">
+                      <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-xs font-extrabold text-sky-900">
                         {getSessionShortLabel(item.meal_session)}
                       </span>
-                      <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-900">
+                      <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-xs font-extrabold text-indigo-900">
                         {getStreamShortLabel(stCode)}
                       </span>
                     </div>
@@ -1468,24 +1479,24 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                       {getFloorShortLabel(item.floor_code)} ·{' '}
                       {getCategoryLabel(item.leftover_category)}
                     </div>
-                    <div className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
+                    <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
                       <span>
                         <strong>{item.reported_by}</strong> · Ngày{' '}
                         <strong>{reportDate.split('-').reverse().join('/')}</strong>
                         {item.created_at ? ` · Lúc ${formatTimeVi(item.created_at)}` : ''}
                       </span>
                       {isItemApprovedStage23(item) ? (
-                        <span className="rounded bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[10px] font-extrabold">
+                        <span className="rounded bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-xs font-extrabold">
                           Đã duyệt
                         </span>
                       ) : (
-                        <span className="rounded bg-amber-50 border border-amber-200 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                        <span className="rounded bg-amber-50 border border-amber-200 text-amber-800 px-1.5 py-0.5 text-xs font-bold">
                           Chờ duyệt Chặng 2&amp;3
                         </span>
                       )}
                     </div>
                     {cleanDisplayNote && (
-                      <div className="text-[11px] text-slate-700 break-words">
+                      <div className="text-xs text-slate-700 break-words">
                         {cleanDisplayNote}
                       </div>
                     )}
@@ -1496,7 +1507,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
                             key={u}
                             type="button"
                             onClick={() => setZoomImageUrl(u)}
-                            className="rounded-lg overflow-hidden border border-slate-200 inline-flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-50"
+                            className="max-md:min-h-11 rounded-lg overflow-hidden border border-slate-200 inline-flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
                           >
                             <img
                               src={u}
@@ -1533,7 +1544,7 @@ export default function LeftoverMealsMobileStandalone({ defaultFloor = 'FLOOR_2'
             <button
               type="button"
               onClick={() => setZoomImageUrl('')}
-              className="absolute -top-10 right-0 p-2 rounded-full bg-white/20 text-white"
+              className="max-md:min-h-11 max-md:min-w-11 absolute -top-10 right-0 p-2 rounded-full bg-white/20 text-white"
               aria-label="Đóng"
             >
               <X className="h-5 w-5" />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { toast } from 'sonner';
 
 type ProfitLossReport = {
   net_profit: number;
@@ -25,7 +26,7 @@ export default function PLReport() {
     });
     
     if (error) {
-      alert("Lỗi: " + error.message);
+      toast.error("Lỗi: " + error.message);
     } else {
       setData(result);
     }
@@ -42,7 +43,7 @@ export default function PLReport() {
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 mb-6 flex items-end gap-4">
           <div>
             <label className="text-sm font-medium text-slate-700 block mb-1">Chọn ngày chốt sổ</label>
-            <input 
+            <input aria-label="Chọn ngày chốt sổ" 
               type="date" 
               value={reportDate} 
               onChange={e => setReportDate(e.target.value)}
@@ -52,7 +53,7 @@ export default function PLReport() {
           <button 
             onClick={handleCalculate} 
             disabled={loading}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-6 rounded-lg transition"
+            className="max-md:min-h-11 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-6 rounded-lg transition"
           >
             {loading ? 'Đang tính...' : '📊 Tính Lãi / Lỗ'}
           </button>

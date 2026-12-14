@@ -58,7 +58,7 @@ export default function DietTable({ data, departments, onEdit, onDelete }: Props
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-sm">
       <table className="w-full text-left text-sm text-slate-600">
-        <thead className="bg-slate-100/90 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 border-b">
+        <thead className="bg-slate-100/90 text-xs font-extrabold uppercase tracking-wider text-slate-600 border-b">
           <tr>
             <th className="px-4 py-3.5 w-32">Mã CĐ</th>
             <th className="px-4 py-3.5">Tên Chế Độ Ăn</th>
@@ -117,16 +117,18 @@ export default function DietTable({ data, departments, onEdit, onDelete }: Props
                     <button
                       type="button"
                       onClick={() => onEdit({ ...item, unit_price: unitPrice, kitchen_station: station })}
-                      className="rounded-lg border border-slate-200 p-1.5 text-blue-600 hover:bg-blue-50 transition"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg sm:h-9 sm:w-9 border border-slate-200 text-blue-600 hover:bg-blue-50 transition"
                       title="Sửa chế độ ăn"
+                      aria-label="Sửa chế độ ăn"
                     >
                       <Edit size={15} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onDelete(item)}
-                      className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg sm:h-9 sm:w-9 border border-rose-200 text-rose-600 hover:bg-rose-50 transition"
                       title="Xóa chế độ ăn"
+                      aria-label="Xóa chế độ ăn"
                     >
                       <Trash2 size={15} />
                     </button>

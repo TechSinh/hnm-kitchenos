@@ -1,6 +1,7 @@
 // src/components/PeriodClosingPanel.tsx
 import { useState } from 'react';
 import { closePeriod } from '../services/documentLifecycle'; // 🛑 ĐÃ SỬA THÀNH ../
+import { confirmAction } from './ui/ConfirmDialog';
 
 interface Props {
   branchId: string;
@@ -15,7 +16,7 @@ export default function PeriodClosingPanel({ branchId, userId }: Props) {
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
   const handleClose = async () => {
-    if (!confirm(`Bạn có chắc chắn muốn KHÓA SỔ kỳ Tháng ${month}/${year}? Mọi thao tác ghi sổ trong kỳ này sẽ bị chặn.`)) return;
+    if (!(await confirmAction(`Bạn có chắc chắn muốn KHÓA SỔ kỳ Tháng ${month}/${year}? Mọi thao tác ghi sổ trong kỳ này sẽ bị chặn.`))) return;
     
     setLoading(true); setMessage(null);
     try {
@@ -40,7 +41,7 @@ export default function PeriodClosingPanel({ branchId, userId }: Props) {
       <div className="flex gap-4">
         <div className="flex-1">
           <label className="block text-sm font-medium mb-1 text-gray-700">Tháng</label>
-          <select value={month} onChange={(e) => setMonth(Number(e.target.value))} className="w-full border rounded p-2">
+          <select aria-label="Tháng" value={month} onChange={(e) => setMonth(Number(e.target.value))} className="w-full border rounded p-2">
             {Array.from({ length: 12 }, (_, i) => i + 1).map(m => (
               <option key={m} value={m}>Tháng {m}</option>
             ))}
@@ -48,7 +49,7 @@ export default function PeriodClosingPanel({ branchId, userId }: Props) {
         </div>
         <div className="flex-1">
           <label className="block text-sm font-medium mb-1 text-gray-700">Năm</label>
-          <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full border rounded p-2" />
+          <input aria-label="Năm" type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full border rounded p-2" />
         </div>
       </div>
 
@@ -58,7 +59,7 @@ export default function PeriodClosingPanel({ branchId, userId }: Props) {
         </div>
       )}
 
-      <button onClick={handleClose} disabled={loading} className="w-full py-2 bg-gray-800 text-white rounded font-medium hover:bg-gray-900 disabled:opacity-50">
+      <button onClick={handleClose} disabled={loading} className="max-md:min-h-11 w-full py-2 bg-gray-800 text-white rounded font-medium hover:bg-gray-900 disabled:opacity-50">
         {loading ? 'Đang xử lý...' : 'Khóa sổ kỳ này'}
       </button>
     </div>

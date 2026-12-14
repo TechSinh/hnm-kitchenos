@@ -3,6 +3,7 @@ import { useDocumentLifecycle } from '@/hooks/useDocumentLifecycle';
 import { useUserRole } from '@/hooks/useUserRole';
 import { DocumentAuditLog } from './DocumentAuditLog';
 import type { DocumentStatus } from '@/types/document';
+import { toast } from 'sonner';
 
 const STATUS_STYLE: Record<DocumentStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700', PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
@@ -20,7 +21,7 @@ export function DocumentLifecyclePanel({ documentId, userId, branchId }: { docum
   if (!doc && !loading) return <div className="p-4 text-gray-500">Không tải được chứng từ.</div>;
 
   const handleAction = async () => {
-    if (!reason.trim()) { alert('Vui lòng nhập lý do.'); return; }
+    if (!reason.trim()) { toast.warning('Vui lòng nhập lý do.'); return; }
     try {
       if (actionType === 'REVERSE') await reverse(reason.trim(), userId, branchId);
       if (actionType === 'REJECT')  await reject(reason.trim(), userId, branchId);
@@ -42,23 +43,23 @@ export function DocumentLifecyclePanel({ documentId, userId, branchId }: { docum
       <div className="flex gap-2 flex-wrap">
         {/* DÀNH CHO ACCOUNTANT (Tạo nháp & Gửi duyệt) */}
         {doc?.status === 'DRAFT' && ['ADMIN', 'MANAGER', 'ACCOUNTANT'].includes(role) && (
-          <button onClick={() => submit(userId, branchId)} disabled={loading} className="px-4 py-2 bg-yellow-600 text-white rounded">Gửi duyệt</button>
+          <button onClick={() => submit(userId, branchId)} disabled={loading} className="max-md:min-h-11 px-4 py-2 bg-yellow-600 text-white rounded">Gửi duyệt</button>
         )}
         {doc?.status === 'DRAFT' && ['ADMIN', 'MANAGER'].includes(role) && (
-          <button onClick={() => post(userId, branchId)} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded">Ghi sổ trực tiếp</button>
+          <button onClick={() => post(userId, branchId)} disabled={loading} className="max-md:min-h-11 px-4 py-2 bg-green-600 text-white rounded">Ghi sổ trực tiếp</button>
         )}
 
         {/* DÀNH CHO MANAGER/ADMIN (Duyệt & Từ chối) */}
         {doc?.status === 'PENDING_APPROVAL' && ['ADMIN', 'MANAGER'].includes(role) && (
           <>
-            <button onClick={() => post(userId, branchId)} disabled={loading} className="px-4 py-2 bg-green-600 text-white rounded">Duyệt & Ghi sổ</button>
-            <button onClick={() => setActionType('REJECT')} className="px-4 py-2 bg-orange-600 text-white rounded">Từ chối</button>
+            <button onClick={() => post(userId, branchId)} disabled={loading} className="max-md:min-h-11 px-4 py-2 bg-green-600 text-white rounded">Duyệt & Ghi sổ</button>
+            <button onClick={() => setActionType('REJECT')} className="max-md:min-h-11 px-4 py-2 bg-orange-600 text-white rounded">Từ chối</button>
           </>
         )}
 
         {/* DÀNH CHO MANAGER/ADMIN (Huỷ chứng từ) */}
         {doc?.status === 'POSTED' && ['ADMIN', 'MANAGER'].includes(role) && (
-          <button onClick={() => setActionType('REVERSE')} className="px-4 py-2 bg-red-600 text-white rounded">Huỷ chứng từ</button>
+          <button onClick={() => setActionType('REVERSE')} className="max-md:min-h-11 px-4 py-2 bg-red-600 text-white rounded">Huỷ chứng từ</button>
         )}
 
         {/* VIEWER: Không thấy nút nào cả, chỉ xem lịch sử */}
@@ -66,13 +67,13 @@ export function DocumentLifecyclePanel({ documentId, userId, branchId }: { docum
           <span className="text-sm text-gray-500 italic p-2">Bạn chỉ có quyền xem chứng từ.</span>
         )}
         
-        <button onClick={() => setShowHistory(!showHistory)} className="px-4 py-2 border text-gray-700 rounded ml-auto">{showHistory ? 'Ẩn lịch sử' : 'Xem lịch sử'}</button>
+        <button onClick={() => setShowHistory(!showHistory)} className="max-md:min-h-11 px-4 py-2 border text-gray-700 rounded ml-auto">{showHistory ? 'Ẩn lịch sử' : 'Xem lịch sử'}</button>
       </div>
 
       {actionType && (
         <div className="border-t pt-3 space-y-2">
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="w-full border rounded p-2 text-sm" placeholder="Nhập lý do..." />
-          <button onClick={handleAction} className="px-4 py-2 bg-red-600 text-white rounded">Xác nhận</button>
+          <button onClick={handleAction} className="max-md:min-h-11 px-4 py-2 bg-red-600 text-white rounded">Xác nhận</button>
         </div>
       )}
 

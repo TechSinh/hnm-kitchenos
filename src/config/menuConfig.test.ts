@@ -44,11 +44,17 @@ describe('menuConfig v2 — cấu trúc tinh gọn', () => {
     expect(MENU_BY_PATH['/hr/khp-bonus']).toBeUndefined();
   });
 
-  it('Trung tâm điều hành nằm trong nhóm Điều hành', () => {
+  it('Trung tâm điều hành nằm trong nhóm Điều hành (mục cha Điều hành, P2)', () => {
     expect(MENU_BY_PATH['/command-center']).toBeDefined();
     const g = MENU_GROUPS[0];
     expect(g.group).toContain('ĐIỀU HÀNH');
-    expect(g.items.some((e) => 'path' in e && e.path === '/command-center')).toBe(true);
+    const chaDieuHanh = g.items.find((e) => !('path' in e) && e.name === 'Điều hành');
+    expect(chaDieuHanh, 'thiếu mục cha Điều hành').toBeDefined();
+    expect(
+      chaDieuHanh && 'children' in chaDieuHanh
+        ? chaDieuHanh.children.some((c) => c.path === '/command-center')
+        : false
+    ).toBe(true);
   });
 });
 
@@ -74,6 +80,20 @@ describe('phân quyền menu — lọc theo vai trò', () => {
   it('CASHIER không thấy quản trị hệ thống', () => {
     expect(canAccessMenuItem(MENU_BY_PATH['/settings'], ROLES.CASHIER)).toBe(false);
     expect(canAccessMenuItem(MENU_BY_PATH['/audit-logs'], ROLES.CASHIER)).toBe(false);
+  });
+
+  it('COURIER không thấy sản xuất/BOM/thực đơn, vẫn thấy giao nhận và y lệnh', () => {
+    for (const p of ['/kitchen-production', '/waste', '/menu-manager', '/dishes-bom', '/drinks', '/menu-plan', '/food-preparation']) {
+      expect(canAccessMenuItem(MENU_BY_PATH[p], ROLES.COURIER), p).toBe(false);
+    }
+    for (const p of ['/ward-delivery', '/meal-distribution', '/clinical-meals']) {
+      expect(canAccessMenuItem(MENU_BY_PATH[p], ROLES.COURIER), p).toBe(true);
+    }
+  });
+
+  it('/qa-traceability không còn trong menu (route giữ nguyên, còn link từ Y lệnh)', () => {
+    expect(MENU_BY_PATH['/qa-traceability']).toBeUndefined();
+    expect(MENU_BY_PATH['/traceability']).toBeDefined();
   });
 
   it('mỗi vai trò đều thấy ít hơn ADMIN (trừ chính ADMIN)', () => {

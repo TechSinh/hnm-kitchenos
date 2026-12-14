@@ -87,7 +87,7 @@ export default function DeliveryHandoverInfoModal({
               <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
               <span>Thông tin Tổ giao &amp; Bàn giao suất ăn</span>
             </h3>
-            <p className="text-[11px] sm:text-xs text-emerald-100 mt-0.5 truncate">
+            <p className="text-xs sm:text-xs text-emerald-100 mt-0.5 truncate">
               BN: <strong>{meal.patient_name}</strong> · Mã ĐT: <span className="font-mono">{meal.patient_pid}</span>
             </p>
           </div>
@@ -95,7 +95,7 @@ export default function DeliveryHandoverInfoModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-emerald-800/80 hover:bg-emerald-700 text-white border border-emerald-700/80 transition"
+            className="max-md:min-h-11 shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-emerald-800/80 hover:bg-emerald-700 text-white border border-emerald-700/80 transition"
           >
             <X className="w-5 h-5" />
           </button>
@@ -104,37 +104,37 @@ export default function DeliveryHandoverInfoModal({
         <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm overflow-y-auto flex-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
             <div>
-              <span className="text-[11px] font-bold uppercase text-slate-400">Nhân viên giao (Tổ giao / HNM)</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Nhân viên giao (Tổ giao / HNM)</span>
               <div className="font-black text-slate-900 mt-0.5">
                 {matchedSlip?.delivered_by || 'Đã xác nhận giao (chưa ghi tên cá nhân)'}
               </div>
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase text-slate-400">Người nhận tại khoa</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Người nhận tại khoa</span>
               <div className="font-black text-emerald-800 mt-0.5">
                 {cleanReceiver}
               </div>
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase text-slate-400">Giờ giao thực tế</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Giờ giao thực tế</span>
               <div className="font-mono font-bold text-slate-800 mt-0.5">
                 {matchedSlip?.actual_time || meal.time || '---'}
               </div>
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase text-slate-400">Nhiệt độ bàn giao</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Nhiệt độ bàn giao</span>
               <div className="font-bold text-rose-700 mt-0.5">
                 {matchedSlip?.delivery_temp || '65°C'}
               </div>
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase text-slate-400">Khoa phòng &amp; Tầng/Buồng</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Khoa phòng &amp; Tầng/Buồng</span>
               <div className="font-bold text-slate-800 mt-0.5">
                 {mealDept} {matchedSlip?.floor_label ? `(${matchedSlip.floor_label})` : ''}
               </div>
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase text-slate-400">Khung giờ &amp; Chế độ</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Khung giờ &amp; Chế độ</span>
               <div className="font-bold text-sky-800 mt-0.5">
                 {meal.meal_session} · {meal.hospital_diet_code} (SL: {meal.quantity})
               </div>
@@ -143,7 +143,7 @@ export default function DeliveryHandoverInfoModal({
 
           {(sigSrc || hasDigitalTag) && (
             <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
-              <div className="text-[11px] font-bold uppercase text-slate-500">
+              <div className="text-xs font-bold uppercase text-slate-500">
                 Chữ ký điện tử người nhận tại khoa
               </div>
               {sigSrc ? (
@@ -178,7 +178,7 @@ export default function DeliveryHandoverInfoModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
+            className="max-md:min-h-11 w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold hover:bg-slate-800"
           >
             Đóng
           </button>

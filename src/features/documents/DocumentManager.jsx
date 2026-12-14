@@ -8,6 +8,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const DEPARTMENTS = ['Ban Giám Đốc', 'Bộ phận Bếp', 'Bộ phận Kho', 'Phòng Kế Toán', 'Quầy Thu Ngân', 'Toàn Công Ty'];
 const DOC_TYPES = ['QT (Quy trình)', 'HD (Hướng dẫn)', 'QC (Quy chuẩn)', 'BM (Biểu mẫu)', 'Khác'];
@@ -204,6 +205,7 @@ export default function DocumentManager() {
 
       const { data, error } = await supabase.functions.invoke('gemini-analyze', {
         body: {
+          action: 'ANALYZE_DOCUMENT',
           file_url: resolvedUrl,
           file_type: resolvedType,
           file_name: file?.name || 'document'
@@ -334,7 +336,7 @@ export default function DocumentManager() {
 
   const handleDeleteFolder = async (folderId) => {
     if (!isAdmin) return toast.error('Chỉ Admin mới có quyền xóa thư mục!');
-    if (!window.confirm('XÓA THƯ MỤC NÀY? Toàn bộ file bên trong cũng sẽ bị xóa!')) return;
+    if (!(await confirmAction('XÓA THƯ MỤC NÀY? Toàn bộ file bên trong cũng sẽ bị xóa!'))) return;
     try {
       const { error } = await supabase.from('document_folders').delete().eq('id', folderId);
       if (error) throw error;
@@ -392,7 +394,7 @@ export default function DocumentManager() {
 
   const handleDeleteFile = async (fileId, fileUrl) => {
     if (!isAdmin) return toast.error('Chỉ Admin mới có quyền xóa file!');
-    if (!window.confirm('Xóa file này?')) return;
+    if (!(await confirmAction('Xóa file này?'))) return;
     try {
       const objectPath = extractStorageObjectPath(fileUrl, STORAGE_BUCKET);
       if (objectPath) {
@@ -439,7 +441,7 @@ export default function DocumentManager() {
                 e.stopPropagation();
                 setExpandedFolders(prev => ({ ...prev, [folder.id]: !prev[folder.id] }));
               }}
-              className={`p-0.5 rounded hover:bg-slate-200 ${!hasChildren ? 'invisible' : ''}`}
+              className={`max-md:min-h-11 max-md:min-w-11 p-0.5 rounded hover:bg-slate-200 ${!hasChildren ? 'invisible' : ''}`}
             >
               {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
             </button>
@@ -450,7 +452,7 @@ export default function DocumentManager() {
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); handleDeleteFolder(folder.id); }}
-              className="p-1 text-rose-500 hover:bg-rose-100 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+              className="max-md:min-h-11 max-md:min-w-11 p-1 text-rose-500 hover:bg-rose-100 rounded opacity-0 group-hover:opacity-100 transition-opacity"
               title="Xóa thư mục"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -566,10 +568,10 @@ export default function DocumentManager() {
                       <div className="flex items-center justify-end gap-1">
                         {doc.file_url && (
                           <>
-                            <button type="button" onClick={() => window.open(doc.file_url, '_blank')} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Xem trước">
+                            <button type="button" onClick={() => window.open(doc.file_url, '_blank')} className="max-md:min-h-11 max-md:min-w-11 p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Xem trước">
                               <Eye className="w-4 h-4" />
                             </button>
-                            <a href={doc.file_url} target="_blank" rel="noreferrer" className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Tải xuống">
+                            <a href={doc.file_url} target="_blank" rel="noreferrer" className="max-md:min-h-11 max-md:min-w-11 p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Tải xuống">
                               <Download className="w-4 h-4" />
                             </a>
                           </>
@@ -584,7 +586,7 @@ export default function DocumentManager() {
                                 setSelectedDocFile(null);
                                 setShowDocModal(true);
                               }}
-                              className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                              className="max-md:min-h-11 max-md:min-w-11 p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
                               title="Sửa"
                             >
                               <Edit className="w-4 h-4" />
@@ -592,12 +594,19 @@ export default function DocumentManager() {
                             <button
                               type="button"
                               onClick={async () => {
-                                if (window.confirm('Xóa văn bản này?')) {
-                                  const objectPath = extractStorageObjectPath(doc.file_url, STORAGE_BUCKET);
-                                  if (objectPath) {
-                                    await supabase.storage.from(STORAGE_BUCKET).remove([objectPath]);
+                                if ((await confirmAction('Xóa văn bản này?'))) {
+                                  try {
+                                    const objectPath = extractStorageObjectPath(doc.file_url, STORAGE_BUCKET);
+                                    if (objectPath) {
+                                      const { error: removeErr } = await supabase.storage.from(STORAGE_BUCKET).remove([objectPath]);
+                                      if (removeErr) throw removeErr;
+                                    }
+                                    const { error: deleteErr } = await supabase.from('hnm_documents_repository').delete().eq('id', doc.id);
+                                    if (deleteErr) throw deleteErr;
+                                    toast.success('Đã xóa văn bản.');
+                                  } catch (err) {
+                                    toast.error('Lỗi xóa văn bản: ' + (err?.message || 'Lỗi không xác định'));
                                   }
-                                  await supabase.from('hnm_documents_repository').delete().eq('id', doc.id);
                                   fetchDocuments();
                                 }
                               }}
@@ -624,7 +633,7 @@ export default function DocumentManager() {
             <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
               <h3 className="font-bold text-slate-800 flex items-center gap-2"><FolderOpen className="w-4 h-4 text-blue-500" /> Cây Thư mục</h3>
               {isAdmin && (
-                <button type="button" onClick={() => setIsCreateFolderModalOpen(true)} className="p-1.5 bg-blue-100 text-blue-600 hover:bg-blue-200 rounded-lg transition-colors" title="Tạo thư mục mới">
+                <button type="button" onClick={() => setIsCreateFolderModalOpen(true)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 bg-blue-100 text-blue-600 hover:bg-blue-200 rounded-lg transition-colors" title="Tạo thư mục mới">
                   <FolderPlus className="w-4 h-4" />
                 </button>
               )}
@@ -643,12 +652,12 @@ export default function DocumentManager() {
               </h3>
               {isAdmin && selectedFolder && (
                 <div>
-                  <input type="file" ref={storageFileRef} onChange={handleUploadStorageFile} className="hidden" />
+                  <input aria-label="Chọn tệp" type="file" ref={storageFileRef} onChange={handleUploadStorageFile} className="hidden" />
                   <button
                     type="button"
                     onClick={() => storageFileRef.current?.click()}
                     disabled={uploadingFile}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-all disabled:opacity-50"
+                    className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-all disabled:opacity-50"
                   >
                     {uploadingFile ? <RefreshCw className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />} Tải File lên
                   </button>
@@ -687,17 +696,17 @@ export default function DocumentManager() {
                           <div className="text-xs text-slate-500 font-medium">{formatSize(file.file_size)}</div>
 
                           <div className="mt-auto pt-4 flex items-center justify-center gap-2 w-full border-t border-slate-100">
-                            <button type="button" onClick={() => handleAIAnalyze(file)} className="p-2 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors" title="AI Phân tích">
+                            <button type="button" onClick={() => handleAIAnalyze(file)} className="max-md:min-h-11 max-md:min-w-11 p-2 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors" title="AI Phân tích">
                               <Brain className="w-4 h-4" />
                             </button>
-                            <button type="button" onClick={() => window.open(previewUrl, '_blank')} className="p-2 bg-slate-50 text-slate-700 rounded-lg hover:bg-slate-100 transition-colors" title="Xem trước">
+                            <button type="button" onClick={() => window.open(previewUrl, '_blank')} className="max-md:min-h-11 max-md:min-w-11 p-2 bg-slate-50 text-slate-700 rounded-lg hover:bg-slate-100 transition-colors" title="Xem trước">
                               <Eye className="w-4 h-4" />
                             </button>
-                            <a href={previewUrl} target="_blank" rel="noreferrer" className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors" title="Tải xuống">
+                            <a href={previewUrl} target="_blank" rel="noreferrer" className="max-md:min-h-11 max-md:min-w-11 p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors" title="Tải xuống">
                               <Download className="w-4 h-4" />
                             </a>
                             {isAdmin && (
-                              <button type="button" onClick={() => handleDeleteFile(file.id, file.file_url)} className="p-2 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition-colors" title="Xóa file">
+                              <button type="button" onClick={() => handleDeleteFile(file.id, file.file_url)} className="max-md:min-h-11 max-md:min-w-11 p-2 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition-colors" title="Xóa file">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             )}
@@ -724,7 +733,7 @@ export default function DocumentManager() {
             <form onSubmit={handleCreateFolder} className="p-5 space-y-4">
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-1">Tên thư mục</label>
-                <input
+                <input aria-label="Tên thư mục"
                   type="text"
                   required
                   value={newFolderName}
@@ -734,8 +743,8 @@ export default function DocumentManager() {
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setIsCreateFolderModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-xl font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
-                <button type="submit" className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700">Tạo thư mục</button>
+                <button type="button" onClick={() => setIsCreateFolderModalOpen(false)} className="max-md:min-h-11 px-4 py-2 border border-slate-300 rounded-xl font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
+                <button type="submit" className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700">Tạo thư mục</button>
               </div>
             </form>
           </div>
@@ -748,7 +757,7 @@ export default function DocumentManager() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-fadeIn flex flex-col max-h-[85vh]">
             <div className="bg-gradient-to-r from-purple-700 to-indigo-800 px-5 py-4 flex justify-between items-center text-white shrink-0">
               <h3 className="font-bold text-lg flex items-center gap-2"><Brain className="w-5 h-5" /> Google Gemini AI Phân tích</h3>
-              <button type="button" onClick={() => setAiAnalyzingFile(null)} className="hover:text-red-400 p-1"><X className="w-5 h-5" /></button>
+              <button type="button" onClick={() => setAiAnalyzingFile(null)} className="max-md:min-h-11 max-md:min-w-11 hover:text-red-400 p-1"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="p-6 flex-1 overflow-y-auto">
@@ -759,7 +768,7 @@ export default function DocumentManager() {
                     <button
                       type="button"
                       onClick={() => handleAIAnalyze(aiAnalyzingFile)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors text-xs"
+                      className="max-md:min-h-11 flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors text-xs"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Phân tích lại
@@ -769,7 +778,7 @@ export default function DocumentManager() {
                     <button
                       type="button"
                       onClick={copyToClipboard}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors text-xs"
+                      className="max-md:min-h-11 flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors text-xs"
                     >
                       {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                       {isCopied ? 'Đã chép' : 'Sao chép kết quả'}
@@ -806,41 +815,41 @@ export default function DocumentManager() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold mb-1">Mã văn bản *</label>
-                  <input type="text" required value={docForm.doc_code} onChange={e => setDocForm({ ...docForm, doc_code: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Mã văn bản" type="text" required value={docForm.doc_code} onChange={e => setDocForm({ ...docForm, doc_code: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Loại văn bản *</label>
-                  <select value={docForm.doc_type} onChange={e => setDocForm({ ...docForm, doc_type: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                  <select aria-label="Loại văn bản" value={docForm.doc_type} onChange={e => setDocForm({ ...docForm, doc_type: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none">
                     {DOC_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-bold mb-1">Tên văn bản *</label>
-                  <input type="text" required value={docForm.title} onChange={e => setDocForm({ ...docForm, title: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Tên văn bản" type="text" required value={docForm.title} onChange={e => setDocForm({ ...docForm, title: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Phiên bản</label>
-                  <input type="text" value={docForm.version} onChange={e => setDocForm({ ...docForm, version: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Phiên bản" type="text" value={docForm.version} onChange={e => setDocForm({ ...docForm, version: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Trạng thái</label>
-                  <select value={docForm.approval_status} onChange={e => setDocForm({ ...docForm, approval_status: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                  <select aria-label="Trạng thái" value={docForm.approval_status} onChange={e => setDocForm({ ...docForm, approval_status: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none">
                     <option value="Draft">Bản nháp</option>
                     <option value="Approved">Đã duyệt</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Ngày hiệu lực</label>
-                  <input type="date" value={docForm.effective_date} onChange={e => setDocForm({ ...docForm, effective_date: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Ngày hiệu lực" type="date" value={docForm.effective_date} onChange={e => setDocForm({ ...docForm, effective_date: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Bộ phận</label>
-                  <select value={docForm.department} onChange={e => setDocForm({ ...docForm, department: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                  <select aria-label="Bộ phận" value={docForm.department} onChange={e => setDocForm({ ...docForm, department: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none">
                     {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
                 <div className="md:col-span-2 border-2 border-dashed border-slate-300 rounded-xl p-6 text-center cursor-pointer bg-slate-50 hover:bg-slate-100 transition-colors" onClick={() => docFileRef.current?.click()}>
-                  <input type="file" ref={docFileRef} onChange={(e) => setSelectedDocFile(e.target.files?.[0] || null)} className="hidden" />
+                  <input aria-label="Chọn tệp" type="file" ref={docFileRef} onChange={(e) => setSelectedDocFile(e.target.files?.[0] || null)} className="hidden" />
                   {selectedDocFile ? (
                     <p className="text-blue-600 font-bold">{selectedDocFile.name}</p>
                   ) : docForm.file_url ? (
@@ -851,12 +860,12 @@ export default function DocumentManager() {
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-bold mb-1">Nội dung văn bản (Tùy chọn)</label>
-                  <textarea rows="6" value={docForm.content_text} onChange={e => setDocForm({ ...docForm, content_text: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none resize-y font-mono text-sm" placeholder="Nhập nội dung văn bản hoặc quy trình..."></textarea>
+                  <textarea aria-label="Nội dung văn bản (Tùy chọn)" rows="6" value={docForm.content_text} onChange={e => setDocForm({ ...docForm, content_text: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none resize-y font-mono text-sm" placeholder="Nhập nội dung văn bản hoặc quy trình..."></textarea>
                 </div>
               </div>
               <div className="pt-4 border-t border-slate-200 flex justify-end gap-3">
-                <button type="button" onClick={() => setShowDocModal(false)} className="px-5 py-2 border border-slate-300 rounded-xl font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
-                <button type="submit" disabled={savingDoc} className="px-5 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 flex items-center gap-2 disabled:opacity-50 shadow-sm">
+                <button type="button" onClick={() => setShowDocModal(false)} className="max-md:min-h-11 px-5 py-2 border border-slate-300 rounded-xl font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
+                <button type="submit" disabled={savingDoc} className="max-md:min-h-11 px-5 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 flex items-center gap-2 disabled:opacity-50 shadow-sm">
                   {savingDoc ? <RefreshCw className="w-4 h-4 animate-spin" /> : null}
                   {savingDoc ? 'Đang lưu...' : 'Lưu Văn bản'}
                 </button>

@@ -6,6 +6,7 @@ import {
   Clock, FileSignature, Box, Printer,
   UploadCloud
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const INITIAL_FORM_DATA = {
   step_type: 1,
@@ -37,8 +38,8 @@ function CriteriaToggle({ label, field, formData, setFormData }) {
     <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
       <span className="text-sm font-semibold text-slate-700">{label}</span>
       <div className="flex gap-1">
-        <button type="button" onClick={() => setFormData({ ...formData, [field]: true })} className={`px-3 py-1 rounded text-xs font-bold transition ${formData[field] ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Đạt</button>
-        <button type="button" onClick={() => setFormData({ ...formData, [field]: false })} className={`px-3 py-1 rounded text-xs font-bold transition ${!formData[field] ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Lỗi</button>
+        <button type="button" onClick={() => setFormData({ ...formData, [field]: true })} className={`max-md:min-h-11 px-3 py-1 rounded text-xs font-bold transition ${formData[field] ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Đạt</button>
+        <button type="button" onClick={() => setFormData({ ...formData, [field]: false })} className={`max-md:min-h-11 px-3 py-1 rounded text-xs font-bold transition ${!formData[field] ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-500'}`}>Lỗi</button>
       </div>
     </div>
   );
@@ -222,7 +223,7 @@ export default function ThreeStepInspector() {
   };
 
   const handleDisposeSample = async (id) => {
-    if (!window.confirm('Xác nhận hủy mẫu lưu sau ít nhất 24 giờ?')) return;
+    if (!(await confirmAction('Xác nhận hủy mẫu lưu sau ít nhất 24 giờ?'))) return;
     const disposalKey = disposalKeys[id] || crypto.randomUUID();
     if (!disposalKeys[id]) setDisposalKeys((keys) => ({ ...keys, [id]: disposalKey }));
     try {
@@ -237,9 +238,9 @@ export default function ThreeStepInspector() {
 
   const getStepBadge = (step) => {
     switch (step) {
-      case 1: return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700">Bước 1: Trước chế biến</span>;
-      case 2: return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Bước 2: Trong chế biến</span>;
-      case 3: return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-100 text-purple-700">Bước 3: Trước khi ăn</span>;
+      case 1: return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700">Bước 1: Trước chế biến</span>;
+      case 2: return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">Bước 2: Trong chế biến</span>;
+      case 3: return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-700">Bước 3: Trước khi ăn</span>;
       default: return null;
     }
   };
@@ -265,7 +266,7 @@ export default function ThreeStepInspector() {
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><ClipboardCheck className="text-emerald-600" /> Sổ Kiểm thực 3 Bước &amp; Lưu mẫu</h1>
           <p className="text-sm text-slate-500 mt-1">Tuân thủ QĐ 1246/QĐ-BYT (Lưu mẫu 24h, nhiệt độ 2-8°C)</p>
         </div>
-        <button onClick={handleOpenModal} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 transition"><Plus size={18} /> Ghi nhận Kiểm thực</button>
+        <button onClick={handleOpenModal} className="max-md:min-h-11 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 transition"><Plus size={18} /> Ghi nhận Kiểm thực</button>
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden no-print">
@@ -274,7 +275,7 @@ export default function ThreeStepInspector() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input type="text" placeholder="Tìm tên món, mã hộp, người ký..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" />
           </div>
-          <select value={filterStep} onChange={(e) => setFilterStep(e.target.value)} className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 outline-none">
+          <select aria-label="Chọn giá trị lọc" value={filterStep} onChange={(e) => setFilterStep(e.target.value)} className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 outline-none">
             <option value="ALL">Tất cả các bước</option>
             <option value="1">Bước 1: Trước chế biến</option>
             <option value="2">Bước 2: Trong chế biến</option>
@@ -284,7 +285,7 @@ export default function ThreeStepInspector() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
               <tr>
                 <th className="p-4 font-semibold">Món ăn &amp; Bước</th>
                 <th className="p-4 font-semibold">Thông tin Lưu mẫu</th>
@@ -325,22 +326,22 @@ export default function ThreeStepInspector() {
                       {item.step_type === 3 ? (
                         <>
                           <div className="flex items-center gap-2 text-slate-700 text-xs font-semibold mb-1"><Clock size={14} /> {new Date(item.expiry_time).toLocaleString('vi-VN')}</div>
-                          <div className={`text-[10px] font-bold ${isExpired ? 'text-red-500' : 'text-blue-500'}`}>{isExpired ? 'Đã hết hạn' : 'Đang lưu'}</div>
+                          <div className={`text-xs font-bold ${isExpired ? 'text-red-500' : 'text-blue-500'}`}>{isExpired ? 'Đã hết hạn' : 'Đang lưu'}</div>
                         </>
                       ) : '-'}
                     </td>
                     <td className="p-4 text-center">
                       {item.step_type === 3 ? (
-                        item.status === 'Disposed' ? <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">Đã hủy</span> : isExpired ? <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Chờ hủy</span> : <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Đang lưu</span>
+                        item.status === 'Disposed' ? <span className="px-2 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500">Đã hủy</span> : isExpired ? <span className="px-2 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">Chờ hủy</span> : <span className="px-2 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Đang lưu</span>
                       ) : '-'}
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex flex-col items-center gap-2">
-                        <div className="flex items-center gap-1 text-[11px] text-slate-500 italic"><FileSignature size={12} /> {item.inspector_signature}</div>
+                        <div className="flex items-center gap-1 text-xs text-slate-500 italic"><FileSignature size={12} /> {item.inspector_signature}</div>
                         <div className="flex gap-2">
-                          <button onClick={() => setPrintTarget(item)} className="px-3 py-1 bg-blue-50 text-blue-600 text-[11px] font-bold rounded-lg border border-blue-200 hover:bg-blue-100 flex items-center gap-1"><Printer size={12} /> In</button>
+                          <button onClick={() => setPrintTarget(item)} className="max-md:min-h-11 px-3 py-1 bg-blue-50 text-blue-600 text-xs font-bold rounded-lg border border-blue-200 hover:bg-blue-100 flex items-center gap-1"><Printer size={12} /> In</button>
                           {item.status === 'Storing' && isExpired && item.step_type === 3 && (
-                            <button onClick={() => handleDisposeSample(item.id)} className="px-3 py-1 bg-red-50 text-red-600 text-[11px] font-bold rounded-lg border border-red-200 hover:bg-red-100">Hủy mẫu</button>
+                            <button onClick={() => handleDisposeSample(item.id)} className="max-md:min-h-11 px-3 py-1 bg-red-50 text-red-600 text-xs font-bold rounded-lg border border-red-200 hover:bg-red-100">Hủy mẫu</button>
                           )}
                         </div>
                       </div>
@@ -364,7 +365,7 @@ export default function ThreeStepInspector() {
             <div className="p-6 space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Mẻ sản xuất Bếp B1 <span className="text-red-500">*</span></label>
-                <select value={formData.production_batch_id} onChange={(e) => {
+                <select aria-label="Mẻ sản xuất Bếp B1" value={formData.production_batch_id} onChange={(e) => {
                     const batch = productionBatches.find((item) => item.batch_id === e.target.value);
                     setFormData({ ...formData, production_batch_id: e.target.value, dish_name: batch?.dish_name || formData.dish_name });
                   }} disabled={loadingBatches} required className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
@@ -376,9 +377,9 @@ export default function ThreeStepInspector() {
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-2">Bước kiểm thực <span className="text-red-500">*</span></label>
                 <div className="grid grid-cols-3 gap-2">
-                  <button onClick={() => setFormData({...formData, step_type: 1})} className={`py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 1 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 1 (Trước CB)</button>
-                  <button onClick={() => setFormData({...formData, step_type: 2})} className={`py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 2 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 2 (Trong CB)</button>
-                  <button onClick={() => setFormData({...formData, step_type: 3})} className={`py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 3 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 3 (Trước ăn)</button>
+                  <button onClick={() => setFormData({...formData, step_type: 1})} className={`max-md:min-h-11 py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 1 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 1 (Trước CB)</button>
+                  <button onClick={() => setFormData({...formData, step_type: 2})} className={`max-md:min-h-11 py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 2 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 2 (Trong CB)</button>
+                  <button onClick={() => setFormData({...formData, step_type: 3})} className={`max-md:min-h-11 py-2 rounded-xl border-2 text-xs font-bold transition ${formData.step_type === 3 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>Bước 3 (Trước ăn)</button>
                 </div>
               </div>
 
@@ -394,7 +395,7 @@ export default function ThreeStepInspector() {
                   {(!formData.sensory || !formData.coldTemperature || !formData.documents || !formData.expiry) && (
                     <div className="mt-3">
                       <label className="block text-xs font-bold text-red-600 mb-1">Lý do Không đạt (*)</label>
-                      <textarea value={formData.rejectReason} onChange={e => setFormData({...formData, rejectReason: e.target.value})} placeholder="VD: Thịt có mùi hôi, tem mác bị rách..." className="w-full border border-red-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-red-500 outline-none bg-red-50" rows="2" />
+                      <textarea aria-label="Lý do Không đạt (*)" value={formData.rejectReason} onChange={e => setFormData({...formData, rejectReason: e.target.value})} placeholder="VD: Thịt có mùi hôi, tem mác bị rách..." className="w-full border border-red-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-red-500 outline-none bg-red-50" rows="2" />
                     </div>
                   )}
                 </div>
@@ -405,7 +406,7 @@ export default function ThreeStepInspector() {
                   <h4 className="font-bold text-slate-700 text-sm mb-2">Kiểm tra trong chế biến</h4>
                   <div className="grid grid-cols-2 gap-4">
                     <label className="text-sm font-semibold">Nhóm món
-                      <select className="w-full rounded-xl border p-2 mt-1" value={formData.foodType} onChange={e => setFormData({ ...formData, foodType: e.target.value })}>
+                      <select aria-label="Chọn giá trị lọc" className="w-full rounded-xl border p-2 mt-1" value={formData.foodType} onChange={e => setFormData({ ...formData, foodType: e.target.value })}>
                         <option value="MEAT_FISH">Thịt / cá</option><option value="SOUP">Canh / súp</option>
                       </select>
                     </label>
@@ -432,13 +433,13 @@ export default function ThreeStepInspector() {
                 {imagePreview ? (
                   <div className="relative inline-block">
                     <img src={imagePreview} alt="Preview" className="h-32 object-cover rounded-lg shadow-md border border-slate-300" />
-                    <button onClick={() => { setImageFile(null); setImagePreview(''); }} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow hover:bg-red-600"><X size={14}/></button>
+                    <button onClick={() => { setImageFile(null); setImagePreview(''); }} className="max-md:min-h-11 max-md:min-w-11 absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow hover:bg-red-600"><X size={14}/></button>
                   </div>
                 ) : (
                   <label className="cursor-pointer flex flex-col items-center justify-center text-slate-500 hover:text-emerald-600 transition">
                     <UploadCloud size={32} className="mb-2" />
                     <span className="text-xs font-semibold">Bấm để tải ảnh lên</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                    <input aria-label="Chọn tệp" type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
                   </label>
                 )}
               </div>
@@ -447,28 +448,28 @@ export default function ThreeStepInspector() {
                 <div className="grid grid-cols-3 gap-4 border-t pt-4 bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-1">Mã hộp lưu mẫu <span className="text-red-500">*</span></label>
-                    <input type="text" value={formData.sample_box_code} onChange={(e) => setFormData({...formData, sample_box_code: e.target.value})} placeholder="VD: HOP-01" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" required />
+                    <input aria-label="Mã hộp lưu mẫu" type="text" value={formData.sample_box_code} onChange={(e) => setFormData({...formData, sample_box_code: e.target.value})} placeholder="VD: HOP-01" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" required />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-1">Khối lượng (g/ml) <span className="text-red-500">*</span></label>
-                    <input type="number" value={formData.sample_weight_ml} onChange={(e) => setFormData({...formData, sample_weight_ml: e.target.value})} placeholder=">= 100g" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" required />
+                    <input aria-label="Khối lượng (g/ml)" type="number" value={formData.sample_weight_ml} onChange={(e) => setFormData({...formData, sample_weight_ml: e.target.value})} placeholder=">= 100g" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" required />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-1">Nhiệt độ bảo quản (°C)</label>
-                    <input type="number" value={formData.storage_temp} onChange={(e) => setFormData({...formData, storage_temp: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+                    <input aria-label="Nhiệt độ bảo quản (°C)" type="number" value={formData.storage_temp} onChange={(e) => setFormData({...formData, storage_temp: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
                   </div>
                 </div>
               )}
 
               <div className="border-t pt-4">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Người kiểm thực (Ký tên) <span className="text-red-500">*</span></label>
-                <input type="text" value={formData.inspector_signature} onChange={(e) => setFormData({...formData, inspector_signature: e.target.value})} placeholder="VD: Nguyễn Văn A" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700" required />
+                <input aria-label="Người kiểm thực (Ký tên)" type="text" value={formData.inspector_signature} onChange={(e) => setFormData({...formData, inspector_signature: e.target.value})} placeholder="VD: Nguyễn Văn A" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700" required />
               </div>
             </div>
 
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3 sticky bottom-0">
-              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
-              <button onClick={handleSave} disabled={submitting} className="px-6 py-2 text-sm font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2">
+              <button onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
+              <button onClick={handleSave} disabled={submitting} className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2">
                 {submitting && <Loader2 className="animate-spin" size={18} />} Lưu Sổ
               </button>
             </div>
@@ -479,8 +480,8 @@ export default function ThreeStepInspector() {
       {printTarget && (
         <div id="print-modal" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="no-print fixed top-4 right-4 flex gap-2 z-50">
-            <button onClick={() => setPrintTarget(null)} className="px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"><X className="w-5 h-5" /> Đóng</button>
-            <button onClick={handlePrint} className="px-4 py-2 bg-blue-600 text-white rounded-lg shadow-lg font-semibold hover:bg-blue-700 transition flex items-center gap-2 animate-bounce"><Printer className="w-5 h-5" /> In Ngay</button>
+            <button onClick={() => setPrintTarget(null)} className="max-md:min-h-11 px-4 py-2 bg-slate-700 text-white rounded-lg shadow-lg font-semibold hover:bg-slate-600 transition flex items-center gap-2"><X className="w-5 h-5" /> Đóng</button>
+            <button onClick={handlePrint} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg shadow-lg font-semibold hover:bg-blue-700 transition flex items-center gap-2 animate-bounce"><Printer className="w-5 h-5" /> In Ngay</button>
           </div>
 
           <div className="bg-white w-full max-w-[210mm] min-h-[297mm] p-10 md:p-16 shadow-2xl text-slate-900 my-8" id="printable-area">

@@ -4,6 +4,7 @@ import { useDepartments } from '../hooks/useDepartments';
 import DepartmentTable from '../components/DepartmentTable';
 import DepartmentFormModal from '../components/DepartmentFormModal';
 import { Department } from '../types';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 // 🟢 DÙNG EXPORT DEFAULT
 export default function DepartmentsPage() {
@@ -45,7 +46,7 @@ export default function DepartmentsPage() {
   };
 
   const handleDelete = async (item: Department) => {
-    if (window.confirm(`Bạn có chắc chắn muốn xóa ${item.department_name || 'khoa phòng này'}?`)) {
+    if ((await confirmAction(`Bạn có chắc chắn muốn xóa ${item.department_name || 'khoa phòng này'}?`))) {
       await deleteDepartment(item.id);
     }
   };
@@ -59,7 +60,7 @@ export default function DepartmentsPage() {
         </div>
         <button
           onClick={() => handleOpenModal()}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="max-md:min-h-11 inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
         >
           <Plus size={18} />
           Thêm Khoa Phòng

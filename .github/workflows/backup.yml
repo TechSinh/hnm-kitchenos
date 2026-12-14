@@ -14,26 +14,27 @@ jobs:
     timeout-minutes: 30
     env:
       BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_ZIP_PASSWORD: ${{ secrets.BACKUP_ZIP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cài pg_dump 17
+      - name: Cài pg_dump 17 và 7-Zip
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-17
+          sudo apt-get install -y postgresql-client-17 p7zip-full
 
-      - name: Dump
+      - name: Dump và nén mã hóa
         run: |
           export PATH="/usr/lib/postgresql/17/bin:$PATH"
           ./scripts/backup-prod.sh
 
-      - name: Lưu file sao lưu (GitHub giữ 30 ngày)
+      - name: Lưu file đã mã hóa (GitHub giữ 14 ngày)
         uses: actions/upload-artifact@v4
         with:
-          name: hnm-backup
-          path: backup-out/*.dump
-          retention-days: 30
+          name: hnm-backup-encrypted
+          path: backup-out/*.zip
+          retention-days: 14
           if-no-files-found: error

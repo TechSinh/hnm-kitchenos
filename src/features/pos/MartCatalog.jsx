@@ -30,22 +30,33 @@ import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { readMenuCache, writeMenuCache, posCatalogCacheKey } from './posMenuCache';
+
+const MART_CACHE_KEY = posCatalogCacheKey('mart-products');
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
 export default function MartCatalog() {
-  const { pendingCount, syncError, syncing, flush } = usePosOutbox();
+  const { pendingCount, needsReviewCount, syncError, syncing, flush, requeueReview } = usePosOutbox();
+  const online = useOnlineStatus();
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [cart, setCart] = useState([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
+  useEffect(() => {
+    if (!online) setPaymentMethod('CASH');
+  }, [online]);
   const [amountReceived, setAmountReceived] = useState('');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState(null);
   const checkoutRequest = useRef(null);
 
+  // Danh mục đã lưu trên máy hiện ngay, kể cả khi mất mạng.
+  const martCache = useMemo(() => readMenuCache(undefined, MART_CACHE_KEY), []);
   // 1. Lấy danh mục chuẩn từ bảng hnm_products (đồng bộ 100% với ProductManager)
   const {
     data: products = [],
@@ -54,6 +65,8 @@ export default function MartCatalog() {
     refetch,
   } = useQuery({
     queryKey: ['pos-mart-hnm-products'],
+    initialData: martCache?.items,
+    initialDataUpdatedAt: martCache?.savedAt,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('hnm_products')
@@ -61,7 +74,7 @@ export default function MartCatalog() {
         .eq('status', 'ACTIVE')
         .order('product_name');
       if (error) throw error;
-      return (data || []).map((p) => ({
+      const mapped = (data || []).map((p) => ({
         id: p.id,
         name: p.product_name || 'Sản phẩm',
         sku: p.product_code || '---',
@@ -70,6 +83,8 @@ export default function MartCatalog() {
         unit: p.unit || 'Cái',
         category: p.category || 'Khác',
       }));
+      writeMenuCache(mapped, undefined, undefined, MART_CACHE_KEY);
+      return mapped;
     },
   });
 
@@ -106,8 +121,16 @@ export default function MartCatalog() {
     });
   };
 
-  const clearCart = () => {
-    if (cart.length > 0 && window.confirm('Xóa toàn bộ giỏ hàng?')) {
+  const { confirm, confirmDialog } = useConfirm();
+  const clearCart = async () => {
+    if (cart.length === 0) return;
+    const ok = await confirm({
+      title: 'Xóa toàn bộ giỏ hàng?',
+      description: `${cart.length} dòng hàng sẽ bị bỏ.`,
+      confirmLabel: 'Xóa giỏ',
+      tone: 'danger',
+    });
+    if (ok) {
       setCart([]);
       setCheckoutError(null);
       checkoutRequest.current = null;
@@ -207,6 +230,7 @@ export default function MartCatalog() {
   return (
     <ErrorBoundary>
       <div className="flex flex-col md:flex-row h-[calc(100vh-64px)] bg-slate-100 overflow-hidden font-sans relative">
+        {confirmDialog}
         {/* NÚT XEM GIỎ HÀNG NỔI TRÊN MOBILE */}
         <div className="md:hidden fixed bottom-4 right-4 z-40">
           <button
@@ -224,16 +248,16 @@ export default function MartCatalog() {
 
         {/* CỘT TRÁI: SẢN PHẨM */}
         <div className="flex-1 flex flex-col h-full bg-white shadow-[4px_0_15px_-3px_rgba(0,0,0,0.1)] z-10 min-w-0">
-          {pendingCount > 0 || syncError ? (
-            <div className="px-4 pt-3">
-              <PosOutboxStatus
-                pendingCount={pendingCount}
-                syncError={syncError}
-                syncing={syncing}
-                onSync={() => void flush()}
-              />
-            </div>
-          ) : null}
+          <div className="px-4 pt-3">
+            <PosOutboxStatus
+              pendingCount={pendingCount}
+              needsReviewCount={needsReviewCount}
+              syncError={syncError}
+              syncing={syncing}
+              onSync={() => void flush()}
+              onRequeueReview={() => void requeueReview()}
+            />
+          </div>
 
           <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-3 bg-white shrink-0">
             <div className="relative flex-1">
@@ -254,7 +278,7 @@ export default function MartCatalog() {
             <button
               type="button"
               onClick={() => setIsMobileCartOpen(true)}
-              className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 shrink-0"
+              className="md:hidden flex min-h-11 items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 shrink-0"
             >
               <ShoppingCart size={16} />
               <span>{cartItemsCount} món</span>
@@ -314,11 +338,11 @@ export default function MartCatalog() {
                     <h3 className="font-bold text-slate-800 text-xs sm:text-sm line-clamp-2 mb-1 leading-tight">
                       {product.name}
                     </h3>
-                    <p className="text-[10px] sm:text-xs text-slate-400 mb-1.5 font-mono truncate">Mã: {product.sku}</p>
+                    <p className="text-xs sm:text-xs text-slate-400 mb-1.5 font-mono truncate">Mã: {product.sku}</p>
                     <div className="mt-auto flex justify-between items-end gap-1">
                       <div className="min-w-0">
                         <p className="text-blue-600 font-black text-xs sm:text-sm truncate">{formatMoney(product.price)}</p>
-                        <p className="text-[10px] text-slate-400 truncate">
+                        <p className="text-xs text-slate-400 truncate">
                           Tồn: {product.stock_quantity} {product.unit}
                         </p>
                       </div>
@@ -353,7 +377,7 @@ export default function MartCatalog() {
                 <button
                   type="button"
                   onClick={() => setIsMobileCartOpen(false)}
-                  className="p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
+                  className="max-md:min-h-11 max-md:min-w-11 p-1.5 hover:bg-slate-700 rounded-lg text-slate-300 hover:text-white transition md:hidden"
                 >
                   <X size={20} />
                 </button>
@@ -485,7 +509,7 @@ export default function MartCatalog() {
                   </div>
                   <div>
                     <h2 className="font-bold text-base leading-tight">Thanh toán Siêu thị T1</h2>
-                    <p className="text-[11px] text-slate-400 font-medium">Bán lẻ & Tiện ích HNM</p>
+                    <p className="text-xs text-slate-400 font-medium">Bán lẻ & Tiện ích HNM</p>
                   </div>
                 </div>
                 <button
@@ -501,7 +525,7 @@ export default function MartCatalog() {
               <div className="p-5 overflow-y-auto space-y-4">
                 {/* Khối Cần Thu To Rõ Chuẩn F&B */}
                 <div className="bg-gradient-to-br from-blue-50 via-indigo-50/40 to-slate-50 border border-blue-100/80 rounded-2xl p-4 text-center shadow-inner">
-                  <span className="inline-block text-[11px] font-black tracking-widest uppercase text-blue-600/80 bg-blue-100/60 px-3 py-0.5 rounded-full mb-1">
+                  <span className="inline-block text-xs font-black tracking-widest uppercase text-blue-600/80 bg-blue-100/60 px-3 py-0.5 rounded-full mb-1">
                     Số tiền cần thu
                   </span>
                   <div className="text-4xl font-black text-blue-700 tracking-tight">
@@ -526,6 +550,9 @@ export default function MartCatalog() {
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('QR_TRANSFER')}
+                  disabled={!online}
+                  title={online ? undefined : 'Chuyển khoản cần kết nối mạng. Đang offline chỉ nhận tiền mặt.'}
+                  style={online ? undefined : { opacity: 0.4, cursor: 'not-allowed' }}
                     className={`p-3.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'QR_TRANSFER'
                         ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 shadow-sm shadow-indigo-100 font-bold scale-[1.01]'
@@ -540,7 +567,7 @@ export default function MartCatalog() {
                 {/* Nội dung tương ứng với Phương thức */}
                 {paymentMethod === 'QR_TRANSFER' ? (
                   <div className="flex flex-col items-center p-4 bg-slate-50 border border-slate-200 rounded-2xl animate-fadeIn">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-2">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 mb-2">
                       <Sparkles size={12} /> Tự động điền số tiền {formatMoney(cartTotal)}
                     </div>
                     
@@ -555,7 +582,7 @@ export default function MartCatalog() {
 
                     <div className="mt-3 text-center">
                       <p className="text-xs font-bold text-slate-800">{getBankConfig().accountName}</p>
-                      <p className="text-[11px] text-slate-500 font-mono">
+                      <p className="text-xs text-slate-500 font-mono">
                         STK: <span className="font-bold text-slate-700">{getBankConfig().accountNo}</span> ({getBankConfig().bankId})
                       </p>
                     </div>
@@ -566,7 +593,7 @@ export default function MartCatalog() {
                       <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                         Khách đưa (VNĐ)
                       </label>
-                      <input
+                      <input aria-label="Khách đưa (VNĐ)"
                         type="number"
                         value={amountReceived}
                         onChange={(e) => setAmountReceived(e.target.value)}
@@ -583,7 +610,7 @@ export default function MartCatalog() {
                           key={amount}
                           type="button"
                           onClick={() => setAmountReceived(String(amount))}
-                          className="py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
+                          className="max-md:min-h-11 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700 transition active:scale-95"
                         >
                           {amount >= 1000 ? `${amount / 1000}K` : amount}
                         </button>
@@ -591,7 +618,7 @@ export default function MartCatalog() {
                       <button
                         type="button"
                         onClick={() => setAmountReceived(String(cartTotal))}
-                        className="col-span-2 py-2.5 bg-blue-100 hover:bg-blue-200 rounded-xl text-xs font-black text-blue-700 transition active:scale-95"
+                        className="max-md:min-h-11 col-span-2 py-2.5 bg-blue-100 hover:bg-blue-200 rounded-xl text-xs font-black text-blue-700 transition active:scale-95"
                       >
                         Vừa đủ tiền
                       </button>

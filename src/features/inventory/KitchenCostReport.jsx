@@ -76,7 +76,7 @@ export default function KitchenCostReport() {
           </h1>
           <p className="text-slate-500 text-sm mt-1">Thống kê chi phí nguyên liệu cho các mẻ nấu</p>
         </div>
-        <button onClick={handleExportExcel} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm">
+        <button onClick={handleExportExcel} className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 flex items-center gap-2 shadow-sm">
           <Download className="w-4 h-4" /> Xuất Excel
         </button>
       </div>
@@ -110,9 +110,9 @@ export default function KitchenCostReport() {
         {/* Bộ lọc */}
         <div className="p-4 border-b bg-slate-50 flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="flex items-center gap-2">
-            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
+            <input aria-label="Chọn ngày" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
             <span className="text-slate-500">đến</span>
-            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
+            <input aria-label="Chọn ngày" type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" />
           </div>
           <div className="relative w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />

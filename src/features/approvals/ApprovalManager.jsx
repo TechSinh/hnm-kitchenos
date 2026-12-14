@@ -1,15 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   CheckCircle, XCircle, FileText, Search, Plus, 
   Clock, RefreshCw, Eye, ShieldCheck, X, Send, Filter
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
+
+// Khớp fn_decide_approval trên DB: ADMIN, MANAGER, FINANCE, KETOAN được duyệt.
+const APPROVER_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'KETOAN'];
 
 export default function ApprovalManager() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canDecide, setCanDecide] = useState(false);
+  const createKeyRef = useRef(null);
   
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
@@ -37,7 +43,9 @@ export default function ApprovalManager() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single();
-        setIsAdmin(roleData?.role === 'ADMIN');
+        const role = String(roleData?.role || '').trim().toUpperCase();
+        setIsAdmin(role === 'ADMIN');
+        setCanDecide(APPROVER_ROLES.includes(role));
       }
 
       // 2. Lấy danh sách đề xuất
@@ -70,24 +78,19 @@ export default function ApprovalManager() {
 
     setIsSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      // Sinh mã đề xuất tự động: DX-YYYY-XXXX (Random 4 số)
-      const dateStr = new Date().getFullYear();
-      const randomStr = Math.floor(1000 + Math.random() * 9000);
-      const requestCode = `DX-${dateStr}-${randomStr}`;
-
-      const { error } = await supabase.from('hnm_approval_requests').insert([{
-        request_code: requestCode,
-        title: formData.title,
-        request_type: formData.request_type,
-        amount: Number(formData.amount),
-        description: formData.description,
-        status: 'Pending',
-        created_by: user?.id
-      }]);
-
+      // Mã đề xuất do server sinh (DX-YYYY-NNNN); khoá idempotency chống tạo trùng khi bấm lại/mạng chập chờn.
+      const amount = Number(formData.amount);
+      const key = getIdempotencyKey(createKeyRef, JSON.stringify([formData.title, formData.request_type, amount, formData.description]));
+      const { data, error } = await supabase.rpc('fn_create_approval_request', {
+        p_title: formData.title,
+        p_request_type: formData.request_type,
+        p_amount: amount,
+        p_description: formData.description,
+        p_idempotency_key: key,
+      });
+      const requestCode = data?.request_code;
       if (error) throw error;
+      clearIdempotencyKey(createKeyRef);
 
       toast.success(`Đã tạo đề xuất ${requestCode} thành công!`);
       setIsCreateModalOpen(false);
@@ -105,29 +108,19 @@ export default function ApprovalManager() {
   // ==========================================
   const handleProcessAction = async (e) => {
     e.preventDefault();
-    if (!isAdmin) return toast.error("Chỉ Admin mới có quyền duyệt!");
+    if (!canDecide) return toast.error("Bạn không có quyền duyệt đề xuất!");
     if (actionType === 'REJECT' && !feedbackNote.trim()) {
       return toast.error("Vui lòng nhập lý do từ chối!");
     }
 
     setIsSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       const newStatus = actionType === 'APPROVE' ? 'Approved' : 'Rejected';
-      
-      // Gộp ý kiến phản hồi vào cột description để lưu trữ
-      const updatedDescription = selectedReq.description 
-        ? `${selectedReq.description}\n\n[Phản hồi Admin]: ${feedbackNote || 'Đã duyệt'}` 
-        : `[Phản hồi Admin]: ${feedbackNote || 'Đã duyệt'}`;
-
-      const { error } = await supabase
-        .from('hnm_approval_requests')
-        .update({ 
-          status: newStatus, 
-          description: updatedDescription,
-          approved_by: user?.id 
-        })
-        .eq('id', selectedReq.id);
+      const { error } = await supabase.rpc('fn_decide_approval', {
+        p_id: selectedReq.id,
+        p_decision: newStatus,
+        p_note: feedbackNote || (actionType === 'APPROVE' ? 'Đã duyệt' : null),
+      });
 
       if (error) throw error;
 
@@ -178,7 +171,7 @@ export default function ApprovalManager() {
         {isAdmin && (
           <button 
             onClick={() => setIsCreateModalOpen(true)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
+            className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" /> Tạo đề xuất mới
           </button>
@@ -224,7 +217,7 @@ export default function ApprovalManager() {
         </div>
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-slate-500" />
-          <select 
+          <select aria-label="Chọn giá trị lọc" 
             value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
             className="px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-sm font-semibold"
           >
@@ -233,7 +226,7 @@ export default function ApprovalManager() {
             <option value="Approved">Đã duyệt</option>
             <option value="Rejected">Từ chối</option>
           </select>
-          <button onClick={checkAdminAndFetch} className="p-2 ml-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-600 transition-colors" title="Làm mới">
+          <button onClick={checkAdminAndFetch} className="max-md:min-h-11 max-md:min-w-11 p-2 ml-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-600 transition-colors" title="Làm mới">
             <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
@@ -280,23 +273,23 @@ export default function ApprovalManager() {
                       <div className="flex items-center justify-end gap-2">
                         <button 
                           onClick={() => { setSelectedReq(req); setActionType('VIEW'); setIsActionModalOpen(true); }}
-                          className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Xem chi tiết"
+                          className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Xem chi tiết"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
                         
                         {/* CHỈ ADMIN MỚI THẤY NÚT DUYỆT/TỪ CHỐI */}
-                        {isAdmin && req.status === 'Pending' && (
+                        {canDecide && req.status === 'Pending' && (
                           <>
                             <button 
                               onClick={() => { setSelectedReq(req); setActionType('APPROVE'); setFeedbackNote(''); setIsActionModalOpen(true); }} 
-                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Phê duyệt"
+                              className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Phê duyệt"
                             >
                               <CheckCircle className="w-4 h-4" />
                             </button>
                             <button 
                               onClick={() => { setSelectedReq(req); setActionType('REJECT'); setFeedbackNote(''); setIsActionModalOpen(true); }} 
-                              className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Từ chối"
+                              className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Từ chối"
                             >
                               <XCircle className="w-4 h-4" />
                             </button>
@@ -324,12 +317,12 @@ export default function ApprovalManager() {
             <form onSubmit={handleCreateRequest} className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-1">Tiêu đề đề xuất <span className="text-red-500">*</span></label>
-                <input type="text" required value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} placeholder="VD: Xin cấp phép sửa máy xay..." className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                <input aria-label="Tiêu đề đề xuất" type="text" required value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} placeholder="VD: Xin cấp phép sửa máy xay..." className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-bold text-slate-700 mb-1">Loại đề xuất</label>
-                  <select value={formData.request_type} onChange={e => setFormData({...formData, request_type: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                  <select aria-label="Loại đề xuất" value={formData.request_type} onChange={e => setFormData({...formData, request_type: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                     <option value="Chi phí">Chi phí sửa chữa</option>
                     <option value="Mua sắm">Mua sắm thiết bị</option>
                     <option value="Nhân sự">Nhân sự / Tuyển dụng</option>
@@ -338,17 +331,17 @@ export default function ApprovalManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-700 mb-1">Số tiền (VNĐ) <span className="text-red-500">*</span></label>
-                  <input type="number" required value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} placeholder="VD: 1000000" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input aria-label="Số tiền (VNĐ)" type="number" required value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} placeholder="VD: 1000000" className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
               </div>
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-1">Mô tả chi tiết / Lý do</label>
-                <textarea rows="3" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="Mô tả rõ lý do, tình trạng hư hỏng..." className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none"></textarea>
+                <textarea aria-label="Mô tả chi tiết / Lý do" rows="3" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="Mô tả rõ lý do, tình trạng hư hỏng..." className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none"></textarea>
               </div>
               
               <div className="pt-4 flex justify-end gap-2 border-t">
-                <button type="button" onClick={() => setIsCreateModalOpen(false)} className="px-4 py-2 border rounded-lg font-semibold">Hủy</button>
-                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700">
+                <button type="button" onClick={() => setIsCreateModalOpen(false)} className="max-md:min-h-11 px-4 py-2 border rounded-lg font-semibold">Hủy</button>
+                <button type="submit" disabled={isSubmitting} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg flex items-center gap-2 hover:bg-blue-700">
                   {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Send className="w-4 h-4"/>} Gửi Đề xuất
                 </button>
               </div>
@@ -399,6 +392,14 @@ export default function ApprovalManager() {
                     {selectedReq.description || 'Không có mô tả chi tiết.'}
                   </div>
                 </div>
+                {selectedReq.decision_note && (
+                  <div className="col-span-2">
+                    <div className="text-xs text-slate-500 uppercase font-semibold mb-1">Phản hồi người duyệt</div>
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700 whitespace-pre-wrap">
+                      {selectedReq.decision_note}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Vùng nhập phản hồi (Chỉ hiện khi Duyệt/Từ chối) */}
@@ -415,8 +416,8 @@ export default function ApprovalManager() {
                     ></textarea>
                   </div>
                   <div className="flex justify-end gap-2">
-                    <button type="button" onClick={() => setIsActionModalOpen(false)} className="px-4 py-2 border rounded-lg font-semibold">Hủy</button>
-                    <button type="submit" disabled={isSubmitting} className={`px-5 py-2 text-white font-bold rounded-lg flex items-center gap-2 ${actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'}`}>
+                    <button type="button" onClick={() => setIsActionModalOpen(false)} className="max-md:min-h-11 px-4 py-2 border rounded-lg font-semibold">Hủy</button>
+                    <button type="submit" disabled={isSubmitting} className={`max-md:min-h-11 px-5 py-2 text-white font-bold rounded-lg flex items-center gap-2 ${actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'}`}>
                       {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                       Xác nhận {actionType === 'APPROVE' ? 'Duyệt' : 'Từ chối'}
                     </button>

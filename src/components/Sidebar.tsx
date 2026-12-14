@@ -120,17 +120,17 @@ function MenuLeafLink({
           to={item.path}
           end={item.path === '/'}
           onClick={onNavigate}
-          className={`group flex flex-1 items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 pr-8 font-medium transition-all ${
+          className={`group flex min-h-11 flex-1 items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 pr-8 font-medium md:min-h-0 transition-all ${
             isNested ? 'text-[12.5px]' : 'text-[13px]'
           } ${
             isActive
-              ? 'border-blue-400/20 bg-blue-500/15 text-blue-200 shadow-inner shadow-blue-950/20'
+              ? 'border-brand-400/20 bg-brand-500/15 text-brand-200 shadow-inner shadow-slate-950/20'
               : 'text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-white'
           }`}
         >
           <Icon
             className={`h-4 w-4 shrink-0 ${
-              isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-200'
+              isActive ? 'text-brand-300' : 'text-ink-on-dark-muted group-hover:text-ink-on-dark'
             }`}
           />
           <span className="truncate">{item.name}</span>
@@ -145,9 +145,9 @@ function MenuLeafLink({
             }}
             title={isPinned ? 'Bỏ ghim menu' : 'Ghim lên đầu Sidebar'}
             aria-label={isPinned ? `Bỏ ghim ${item.name}` : `Ghim ${item.name}`}
-            className={`absolute right-1.5 rounded-lg p-1 transition-opacity ${
+            className={`max-md:min-h-11 max-md:min-w-11 absolute right-1.5 rounded-lg p-1 transition-opacity max-md:hidden ${
               isPinned
-                ? 'text-cyan-400 opacity-100 hover:bg-white/10'
+                ? 'text-brand-400 opacity-100 hover:bg-white/10'
                 : 'text-slate-500 opacity-0 hover:bg-white/10 hover:text-slate-200 group-hover/row:opacity-100'
             }`}
           >
@@ -299,23 +299,23 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
           type="button"
           aria-label="Đóng menu điều hướng"
           onClick={() => setIsOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-nav-bg/60 backdrop-blur-sm md:hidden"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-nav-border bg-nav-bg text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${
           isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible md:visible'
         }`}
       >
         <div className="flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-blue-950/50">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-400 shadow-lg shadow-slate-950/50">
               <ChefHat className="h-5 w-5 text-white" />
             </div>
             <div>
               <h1 className="text-white font-bold text-sm leading-tight">HNM KITCHENOS</h1>
-              <p className="text-[10px] font-medium text-slate-400">Vận hành bếp &amp; dịch vụ</p>
+              <p className="text-xs font-medium text-slate-400">Vận hành bếp &amp; dịch vụ</p>
             </div>
           </div>
         </div>
@@ -328,7 +328,8 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm menu..."
-              className="w-full rounded-xl border border-white/10 bg-white/5 py-2 pl-9 pr-3 text-[13px] text-slate-200 placeholder:text-slate-500 focus:border-cyan-400/40 focus:outline-none"
+              aria-label="Tìm menu"
+              className="min-h-11 w-full rounded-xl border border-white/10 bg-white/5 py-2 pl-9 pr-3 text-[13px] md:min-h-0 text-slate-200 placeholder:text-slate-500 focus:border-brand-400/40 focus:outline-none"
             />
           </div>
         </div>
@@ -339,7 +340,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
         >
           {!keyword && pinnedItems.length > 0 && (
             <div className="mb-2 pb-2 border-b border-white/10">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-cyan-400">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-brand-400">
                 <Pin className="h-3 w-3" />
                 <span>Đã ghim ({pinnedItems.length}/{MAX_PINNED_ITEMS})</span>
               </div>
@@ -371,7 +372,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.group)}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
+                  className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs md:min-h-0 font-bold uppercase tracking-[0.12em] text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
                 >
                   <span>{group.group}</span>
                   {groupOpen ? (
@@ -412,9 +413,9 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
                             <button
                               type="button"
                               onClick={() => toggleSubmenu(entry.name)}
-                              className="group flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium text-slate-400 transition-all hover:border-white/5 hover:bg-white/5 hover:text-white"
+                              className="group flex min-h-11 w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium md:min-h-0 text-slate-400 transition-all hover:border-white/5 hover:bg-white/5 hover:text-white"
                             >
-                              <ParentIcon className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-slate-200" />
+                              <ParentIcon className="h-4 w-4 shrink-0 text-ink-on-dark-muted group-hover:text-ink-on-dark" />
                               <span className="flex-1 text-left">{entry.name}</span>
                               {parentOpen ? (
                                 <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
@@ -448,16 +449,16 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
           })}
         </nav>
 
-        <div className="shrink-0 border-t border-white/10 bg-slate-950 p-4">
+        <div className="shrink-0 border-t border-white/10 bg-nav-bg p-4">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-blue-300/20 bg-gradient-to-br from-blue-600 to-indigo-700 text-lg font-bold text-white">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-brand-300/20 bg-gradient-to-br from-brand-600 to-brand-700 text-lg font-bold text-white">
               <User className="h-5 w-5" />
             </div>
             <div className="flex-1 overflow-hidden">
               <div className="truncate text-sm font-bold capitalize text-white">
                 {userProfile.name}
               </div>
-              <div className="truncate text-[10px] font-semibold uppercase text-blue-400">
+              <div className="truncate text-xs font-semibold uppercase text-brand-400">
                 {userProfile.roleLabel}
               </div>
             </div>
@@ -465,7 +466,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
 
           <button
             onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:border-rose-300/20 hover:bg-rose-500/10 hover:text-rose-200"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:border-rose-300/20 hover:bg-rose-500/10 hover:text-rose-200"
           >
             <LogOut className="h-4 w-4" /> Đăng xuất
           </button>

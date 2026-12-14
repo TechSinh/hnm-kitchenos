@@ -8,7 +8,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button: React.FC<ButtonProps> = ({ 
-  children, variant = 'primary', size = 'md', isLoading, className = '', ...props 
+  children, variant = 'primary', size = 'md', isLoading, className = '', disabled, type = 'button', ...props
 }) => {
   const baseStyle = "inline-flex items-center justify-center font-bold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed";
   
@@ -21,13 +21,13 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizes = {
-    sm: "px-3 py-1.5 text-xs",
-    md: "px-4 py-2 text-sm",
+    sm: "px-3 py-1.5 text-xs max-md:min-h-11",
+    md: "px-4 py-2 text-sm max-md:min-h-11",
     lg: "px-6 py-3 text-base",
   };
 
   return (
-    <button className={`${baseStyle} ${variants[variant]} ${sizes[size]} ${className}`} disabled={isLoading || props.disabled} {...props}>
+    <button type={type} className={`${baseStyle} ${variants[variant]} ${sizes[size]} ${className}`} {...props} disabled={isLoading || disabled} aria-busy={isLoading || undefined}>
       {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
       {children}
     </button>

@@ -1,0 +1,60 @@
+name: E2E Smoke (nightly)
+
+# Smoke E2E chi chay ban dem / thu cong, khong chan merge hang ngay.
+# Can secrets E2E_* va .env.e2e.local tuong duong neu co; thieu thi job canh bao ro, khong gia lap xanh.
+on:
+  schedule:
+    - cron: '30 18 * * *' # 01:30 gio VN
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke E2E (playwright.config.ts, cong 5173)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: '1'
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Cai trinh duyet Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Khoi dong dev server nen
+        run: |
+          nohup npm run dev > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:5173 >/dev/null && break || sleep 2; done
+          curl -sf http://localhost:5173 >/dev/null && echo "dev server san sang" || (cat /tmp/vite.log; exit 1)
+      - name: Kiem tra cau hinh that
+        id: cfg
+        env:
+          SUPABASE_URL_SECRET: ${{ secrets.VITE_SUPABASE_URL }}
+        run: |
+          if [ -z "$SUPABASE_URL_SECRET" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Thieu secret VITE_SUPABASE_URL: E2E KHONG CHAY (khong gia lap xanh)."
+            echo "### E2E KHONG CHAY: thieu secret VITE_SUPABASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Chay smoke
+        if: steps.cfg.outputs.ready == 'true'
+        # Khong dung continue-on-error va khong pipe qua tail: spec do thi job do.
+        run: npx playwright test --project=chromium
+      - name: Luu bao cao
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-report
+          path: playwright-report/
+          if-no-files-found: warn
+          retention-days: 7

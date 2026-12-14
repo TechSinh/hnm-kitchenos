@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // HÀM TRÍCH XUẤT CHI TIẾT THAY ĐỔI
 const getChangeDetails = (log) => {
@@ -106,15 +107,15 @@ export default function AuditLogManager() {
     onError: (err) => toast.error('Lỗi xóa nhật ký: ' + err.message),
   });
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (!selectedIds.length) return;
-    if (window.confirm(`Bạn có chắc chắn muốn xóa ${selectedIds.length} bản ghi nhật ký này?\nThao tác này không thể hoàn tác!`)) {
+    if ((await confirmAction(`Bạn có chắc chắn muốn xóa ${selectedIds.length} bản ghi nhật ký này?\nThao tác này không thể hoàn tác!`))) {
       deleteMutation.mutate(selectedIds);
     }
   };
 
-  const handleDeleteOne = (id) => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa bản ghi nhật ký này?')) {
+  const handleDeleteOne = async (id) => {
+    if ((await confirmAction('Bạn có chắc chắn muốn xóa bản ghi nhật ký này?'))) {
       deleteMutation.mutate([id]);
     }
   };
@@ -204,7 +205,7 @@ export default function AuditLogManager() {
         <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
           <Filter size={18} className="text-slate-400" />
           
-          <select 
+          <select aria-label="Chọn giá trị lọc" 
             value={filterAction} 
             onChange={e => setFilterAction(e.target.value)}
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100 font-semibold text-slate-700 min-w-[150px]"
@@ -215,7 +216,7 @@ export default function AuditLogManager() {
             <option value="DELETE">Xóa (DELETE)</option>
           </select>
 
-          <select 
+          <select aria-label="Chọn giá trị lọc" 
             value={filterTable} 
             onChange={e => setFilterTable(e.target.value)}
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-100 font-semibold text-slate-700 min-w-[150px]"
@@ -227,7 +228,7 @@ export default function AuditLogManager() {
           </select>
 
           {(searchTerm || filterAction !== 'ALL' || filterTable !== 'ALL') && (
-            <button onClick={resetFilters} className="flex items-center gap-1 text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 px-3 py-2 rounded-lg transition">
+            <button onClick={resetFilters} className="max-md:min-h-11 flex items-center gap-1 text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 px-3 py-2 rounded-lg transition">
               <XCircle size={14} /> Xóa bộ lọc
             </button>
           )}

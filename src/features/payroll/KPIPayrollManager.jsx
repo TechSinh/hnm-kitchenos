@@ -7,6 +7,7 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ';
 
@@ -36,7 +37,7 @@ export default function KPIPayrollManager() {
   };
 
   const handleSavePayroll = async (staff) => {
-    if (!window.confirm(`Chốt lương tháng ${month} cho ${staff.full_name}?`)) return;
+    if (!(await confirmAction(`Chốt lương tháng ${month} cho ${staff.full_name}?`))) return;
     
     setIsSaving(true);
     try {
@@ -75,13 +76,13 @@ export default function KPIPayrollManager() {
             
             <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
               <Calendar size={18} className="text-slate-400 ml-2" />
-              <input 
+              <input aria-label="Chọn tháng" 
                 type="month" 
                 value={month} 
                 onChange={(e) => setMonth(e.target.value)}
                 className="font-bold text-slate-700 outline-none bg-transparent py-1"
               />
-              <button onClick={handleCalculate} disabled={loading} className="px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:opacity-50 transition ml-2">
+              <button onClick={handleCalculate} disabled={loading} className="max-md:min-h-11 px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 disabled:opacity-50 transition ml-2">
                 Tính KPI
               </button>
             </div>
@@ -120,7 +121,7 @@ export default function KPIPayrollManager() {
                           <td className="p-3 font-bold text-slate-800">
                             {staff.full_name}
                             {isViolated && (
-                              <div className="text-[10px] text-red-600 font-bold flex items-center gap-1 mt-0.5">
+                              <div className="text-xs text-red-600 font-bold flex items-center gap-1 mt-0.5">
                                 <AlertTriangle size={10} /> Vi phạm ATTP / Kỷ luật
                               </div>
                             )}
@@ -141,7 +142,7 @@ export default function KPIPayrollManager() {
                             <button 
                               onClick={() => handleSavePayroll(staff)}
                               disabled={isSaving}
-                              className="px-3 py-1.5 bg-emerald-50 text-emerald-600 font-bold rounded-lg hover:bg-emerald-100 transition disabled:opacity-50 flex items-center gap-1 mx-auto"
+                              className="max-md:min-h-11 px-3 py-1.5 bg-emerald-50 text-emerald-600 font-bold rounded-lg hover:bg-emerald-100 transition disabled:opacity-50 flex items-center gap-1 mx-auto"
                             >
                               <Save size={14} /> Chốt
                             </button>

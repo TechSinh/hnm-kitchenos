@@ -3,6 +3,7 @@ import { Clock, Play, Square, AlertTriangle, CheckCircle, ReceiptText, X } from 
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePosOutbox } from '../../hooks/usePosOutbox';
 
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingState from '../../components/LoadingState';
@@ -14,6 +15,8 @@ const formatMoney = (val) => `${Math.round(Number(val) || 0).toLocaleString('vi-
 export default function CanteenShift() {
   const { user } = useAuth();
   const userId = user?.id;
+  // Đơn tiền mặt còn nằm trong hàng đợi của máy này chưa có trong sổ: đóng ca bây giờ sẽ chốt thiếu doanh thu.
+  const { pendingCount: outboxPending, needsReviewCount: outboxNeedsReview } = usePosOutbox();
   const [currentShift, setCurrentShift] = useState(null);
   const [pastShifts, setPastShifts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -100,6 +103,14 @@ export default function CanteenShift() {
   const handleCloseShift = async (e) => {
     e.preventDefault();
     if (processing || !currentShift?.id || !user?.id) return;
+    if (outboxPending > 0) {
+      toast.error(
+        outboxNeedsReview > 0
+          ? `Còn ${outboxPending} giao dịch chưa lên máy chủ (${outboxNeedsReview} bị từ chối). Báo quản lý đối soát trước khi đóng ca.`
+          : `Còn ${outboxPending} giao dịch tiền mặt chưa đồng bộ. Kết nối mạng và đồng bộ xong rồi mới đóng ca.`,
+      );
+      return;
+    }
     setProcessing(true);
     try {
       const { data: shiftSales, error: salesError } = await supabase
@@ -203,7 +214,7 @@ export default function CanteenShift() {
               <button
                 type="button"
                 onClick={() => setShowOpenModal(true)}
-                className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 flex items-center gap-2 shadow-lg shadow-blue-200 transition-all hover:-translate-y-0.5"
+                className="min-h-11 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 flex items-center gap-2 shadow-lg shadow-blue-200 transition-all hover:-translate-y-0.5"
               >
                 <Play className="w-4 h-4 fill-white" /> Mở ca mới
               </button>
@@ -255,7 +266,7 @@ export default function CanteenShift() {
                   <button
                     type="button"
                     onClick={() => setShowCloseModal(true)}
-                    className="px-6 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-bold hover:bg-rose-700 flex items-center gap-2 shadow-lg shadow-rose-900/50 transition-all hover:-translate-y-0.5"
+                    className="max-md:min-h-11 px-6 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-bold hover:bg-rose-700 flex items-center gap-2 shadow-lg shadow-rose-900/50 transition-all hover:-translate-y-0.5"
                   >
                     <Square className="w-4 h-4 fill-white" /> Kết thúc & Đóng ca
                   </button>
@@ -366,7 +377,7 @@ export default function CanteenShift() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Tiền mặt đầu ca (VNĐ)
                 </label>
-                <input
+                <input aria-label="Tiền mặt đầu ca (VNĐ)"
                   required
                   type="number"
                   min="0"
@@ -415,7 +426,7 @@ export default function CanteenShift() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Tiền mặt thực tế đếm được (VNĐ) <span className="text-red-500">*</span>
                 </label>
-                <input
+                <input aria-label="Tiền mặt thực tế đếm được (VNĐ)"
                   required
                   type="number"
                   min="0"
@@ -431,7 +442,7 @@ export default function CanteenShift() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Ghi chú (Nếu có chênh lệch)
                 </label>
-                <textarea
+                <textarea aria-label="Ghi chú (Nếu có chênh lệch)"
                   value={shiftNotes}
                   onChange={(e) => setShiftNotes(e.target.value)}
                   rows={2}

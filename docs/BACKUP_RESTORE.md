@@ -6,16 +6,17 @@ Vì vậy bản dump hằng ngày dưới đây là bản sao lưu duy nhất. K
 ## 1. Cách hoạt động (bản gọn)
 
 - `.github/workflows/backup.yml` chạy lúc 02:00 sáng giờ VN mỗi ngày (và chạy tay được).
-- `scripts/backup-prod.sh` chạy `pg_dump` (chỉ đọc), tạo 2 file: `hnm_public_*.dump` (cấu trúc, hàm, policy, dữ liệu) và `hnm_auth_*.dump` (tài khoản đăng nhập).
-- GitHub giữ file 30 ngày ở mục Actions, phần Artifacts của mỗi lần chạy.
-- Bản này **không mã hóa và không đẩy ra Drive**, phù hợp giai đoạn test. Repo phải để **Private**. Trước khi dùng dữ liệu thật (bệnh nhân, tài chính), nâng lên bản có mã hóa (age) và lưu ra Drive (xem lịch sử PR #3, commit đầu tiên).
+- `scripts/backup-prod.sh` chạy `pg_dump` (chỉ đọc), tạo 2 file: `hnm_public_*.dump` (cấu trúc, hàm, policy, dữ liệu) và `hnm_auth_*.dump` (tài khoản đăng nhập), rồi nén thành một file `.zip` **mã hóa AES-256** (mật khẩu là secret `BACKUP_ZIP_PASSWORD`, giữ thêm một bản ngoài GitHub để giải nén).
+- GitHub giữ file 14 ngày ở mục Actions, phần Artifacts (`hnm-backup-encrypted`) của mỗi lần chạy.
+- Bản này **không đẩy ra Drive**. Repo phải để **Private**. Mật khẩu zip nên dài từ 20 ký tự, vì ai có quyền đọc repo đều tải được file zip.
 - Bản dump **không** chứa file trong Supabase Storage.
 
 ## 2. Cài đặt một lần (chỉ 1 bước)
 
 1. Supabase Dashboard, bấm **Connect**, chọn **Session pooler**, sao chép chuỗi. Dạng: `postgresql://postgres.<mã project>:<mật khẩu>@aws-0-<vùng>.pooler.supabase.com:5432/postgres`. Không dùng Direct vì Direct chỉ có IPv6, GitHub Actions có thể không kết nối được.
 2. GitHub, repo `hnm-kitchenos`, Settings, Secrets and variables, Actions, **New repository secret**: tên `BACKUP_DATABASE_URL`, dán chuỗi vào.
-3. Tab Actions, chọn "Backup Supabase", bấm **Run workflow**. Chạy xong, mở lần chạy đó, cuối trang có mục Artifacts `hnm-backup`.
+3. Cùng chỗ đó, thêm secret thứ hai: tên `BACKUP_ZIP_PASSWORD`, giá trị là mật khẩu nén zip (từ 20 ký tự, lưu thêm một bản ngoài GitHub).
+4. Tab Actions, chọn "Backup Supabase", bấm **Run workflow**. Chạy xong, mở lần chạy đó, cuối trang có mục Artifacts `hnm-backup-encrypted`.
 
 ## 3. Thử khôi phục (mỗi tháng một lần)
 

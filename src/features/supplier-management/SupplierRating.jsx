@@ -179,7 +179,7 @@ export default function SupplierRating() {
 
       <label className="block rounded border bg-white p-3 text-sm">
         Nha cung cap
-        <select
+        <select aria-label="Chọn giá trị lọc"
           disabled={busy}
           className={inputStyle}
           value={supplier}
@@ -215,7 +215,7 @@ export default function SupplierRating() {
         <button
           disabled={busy}
           onClick={() => save('ncr')}
-          className="rounded bg-amber-700 px-4 py-2 text-white"
+          className="max-md:min-h-11 rounded bg-amber-700 px-4 py-2 text-white"
         >
           Ghi NCR
         </button>
@@ -233,7 +233,7 @@ export default function SupplierRating() {
         <button
           disabled={busy}
           onClick={() => save('assessment')}
-          className="rounded bg-blue-700 px-4 py-2 text-white"
+          className="max-md:min-h-11 rounded bg-blue-700 px-4 py-2 text-white"
         >
           Luu danh gia
         </button>

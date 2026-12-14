@@ -1,5 +1,6 @@
 ﻿// src/features/staff-management/pages/StaffPage.jsx
 import { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Plus,
   Edit,
@@ -15,12 +16,14 @@ import {
   Loader2,
   ShieldAlert,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { isAdminRole } from '../../../lib/roles';
 import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 import { useStaff } from '../hooks/useStaff';
+import { confirmAction } from '../../../components/ui/ConfirmDialog';
 
 const oneYearLaterIso = () => {
   const d = new Date();
@@ -225,7 +228,7 @@ export default function StaffPage() {
 
   const deleteStaff = async (employeeId, fullName) => {
     if (!isAdmin) return toast.error('Chỉ Admin mới có quyền xóa nhân sự!');
-    if (!window.confirm(`Bạn có chắc muốn xóa nhân sự "${fullName}" (${employeeId})?`)) return;
+    if (!(await confirmAction(`Bạn có chắc muốn xóa nhân sự "${fullName}" (${employeeId})?`))) return;
     try {
       const { error } = await supabase
         .from('hnm_employees')
@@ -266,25 +269,39 @@ export default function StaffPage() {
           <button
             type="button"
             onClick={() => fetchStaff()}
-            className="flex items-center gap-2 rounded-lg bg-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-300 transition"
+            className="max-md:min-h-11 flex items-center gap-2 rounded-lg bg-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-300 transition"
           >
             <RefreshCw size={16} /> Tải lại
           </button>
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
+            className="max-md:min-h-11 flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
           >
             <Download size={16} /> Xuất Excel
           </button>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={openCreate}
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
-            >
-              <Plus size={18} /> Thêm Nhân Sự
-            </button>
+            <>
+              <Link
+                to="/staff/import"
+                className="max-md:min-h-11 flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                <Upload size={16} /> Nhập Excel
+              </Link>
+              <Link
+                to="/staff/sync"
+                className="max-md:min-h-11 flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                <RefreshCw size={16} /> Đồng bộ dữ liệu
+              </Link>
+              <button
+                type="button"
+                onClick={openCreate}
+                className="max-md:min-h-11 flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
+              >
+                <Plus size={18} /> Thêm Nhân Sự
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -325,7 +342,7 @@ export default function StaffPage() {
         </div>
 
         <div className="relative">
-          <select
+          <select aria-label="Chọn giá trị lọc"
             value={filterDept}
             onChange={(e) => setFilterDept(e.target.value)}
             className="appearance-none rounded-lg border border-slate-300 py-2 pl-3 pr-9 text-sm bg-white focus:border-blue-500 outline-none"
@@ -343,7 +360,7 @@ export default function StaffPage() {
           />
         </div>
 
-        <select
+        <select aria-label="Chọn giá trị lọc"
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
           className="rounded-lg border border-slate-300 py-2 px-3 text-sm bg-white focus:border-blue-500 outline-none"
@@ -422,7 +439,7 @@ export default function StaffPage() {
                           ATTP: {formatDateVi(staff.food_safety_cert_expiry_date)}
                         </div>
                         {(isKskExpired || isAttpExpired) && (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
                             <ShieldAlert size={11} /> Chặn phân ca
                           </span>
                         )}
@@ -458,7 +475,7 @@ export default function StaffPage() {
                             <button
                               type="button"
                               onClick={() => openEdit(staff)}
-                              className="p-1.5 text-amber-600 hover:bg-amber-100 rounded transition"
+                              className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-amber-600 hover:bg-amber-100 rounded transition"
                               title="Sửa hồ sơ"
                             >
                               <Edit size={18} />
@@ -466,7 +483,7 @@ export default function StaffPage() {
                             <button
                               type="button"
                               onClick={() => deleteStaff(staff.employee_id, staff.full_name)}
-                              className="p-1.5 text-red-600 hover:bg-red-100 rounded transition"
+                              className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-600 hover:bg-red-100 rounded transition"
                               title="Xóa nhân sự"
                             >
                               <Trash2 size={18} />
@@ -489,8 +506,11 @@ export default function StaffPage() {
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-4 border-b bg-slate-900 text-white">
               <h3 className="text-lg font-bold">
-                {editingStaff ? `Sửa Nhân Sự (${editingStaff.employee_id})` : 'Thêm Nhân Sự Mới'}
+                {editingStaff ? `Sửa nhân sự · ${editingStaff.employee_id}` : 'Thêm nhân sự mới'}
               </h3>
+              <p className="text-xs text-slate-300">
+                {editingStaff ? 'Mã nhân viên không đổi khi sửa. Kiểm tra kỹ trước khi lưu.' : 'Điền thông tin đợt đầu, có thể sửa sau.'}
+              </p>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -506,7 +526,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Mã NV (employee_id) *
                   </label>
-                  <input
+                  <input aria-label="Mã NV (employee_id)"
                     required
                     disabled={Boolean(editingStaff)}
                     placeholder="VD: HNM-001"
@@ -522,7 +542,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Họ và tên *
                   </label>
-                  <input
+                  <input aria-label="Họ và tên"
                     required
                     placeholder="VD: Nguyễn Văn A"
                     value={formData.full_name}
@@ -535,7 +555,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Bộ phận (department_id) *
                   </label>
-                  <input
+                  <input aria-label="Bộ phận (department_id)"
                     required
                     list="hnm-dept-datalist"
                     placeholder="VD: BEP_B1, KHO, POS_T2..."
@@ -554,7 +574,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Chức danh (position_title) *
                   </label>
-                  <input
+                  <input aria-label="Chức danh (position_title)"
                     required
                     placeholder="VD: Bếp chính, Phụ bếp, Thu ngân..."
                     value={formData.position_title}
@@ -567,7 +587,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Loại hợp đồng *
                   </label>
-                  <select
+                  <select aria-label="Loại hợp đồng"
                     value={formData.contract_type}
                     onChange={(e) => setFormData({ ...formData, contract_type: e.target.value })}
                     className="w-full border rounded-lg p-2.5 text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500"
@@ -584,7 +604,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Trạng thái
                   </label>
-                  <select
+                  <select aria-label="Trạng thái"
                     value={formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                     className="w-full border rounded-lg p-2.5 text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500"
@@ -598,7 +618,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Hạn Khám sức khỏe (KSK) *
                   </label>
-                  <input
+                  <input aria-label="Hạn Khám sức khỏe (KSK)"
                     type="date"
                     required
                     value={formData.health_cert_expiry_date}
@@ -613,7 +633,7 @@ export default function StaffPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1 uppercase">
                     Hạn chứng chỉ ATTP *
                   </label>
-                  <input
+                  <input aria-label="Hạn chứng chỉ ATTP"
                     type="date"
                     required
                     value={formData.food_safety_cert_expiry_date}
@@ -645,14 +665,14 @@ export default function StaffPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-5 py-2 border rounded-lg hover:bg-slate-50 font-medium text-sm"
+                  className="max-md:min-h-11 px-5 py-2 border rounded-lg hover:bg-slate-50 font-medium text-sm"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-bold text-sm flex items-center gap-2 disabled:opacity-50"
+                  className="max-md:min-h-11 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-bold text-sm flex items-center gap-2 disabled:opacity-50"
                 >
                   {saving && <Loader2 size={16} className="animate-spin" />}
                   {saving ? 'Đang lưu...' : 'Lưu Hồ sơ'}

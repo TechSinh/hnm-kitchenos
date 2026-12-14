@@ -168,7 +168,7 @@ export default function BarcodeScanner({ onScanSuccess, onClose }) {
           <button
             type="button"
             onClick={handleCloseClick}
-            className="p-1.5 hover:bg-slate-700 rounded-lg"
+            className="max-md:min-h-11 max-md:min-w-11 p-1.5 hover:bg-slate-700 rounded-lg"
             aria-label="Đóng"
           >
             <X className="w-5 h-5" />
@@ -198,7 +198,7 @@ export default function BarcodeScanner({ onScanSuccess, onClose }) {
               onClick={() =>
                 setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
               }
-              className="py-2.5 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5"
+              className="max-md:min-h-11 py-2.5 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5"
             >
               <SwitchCamera className="w-4 h-4" />
               Đổi camera
@@ -207,14 +207,14 @@ export default function BarcodeScanner({ onScanSuccess, onClose }) {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              className="max-md:min-h-11 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
             >
               <ImagePlus className="w-4 h-4" />
               Chọn ảnh mã
             </button>
           </div>
 
-          <input
+          <input aria-label="Chọn tệp"
             ref={fileInputRef}
             type="file"
             accept="image/*"

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { Save, AlertOctagon, Search, Loader2, ClipboardList, Lock, Send, CheckCircle2 } from 'lucide-react';
 import { loadCompletePages } from '../dishes/loadCompletePages.mjs';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 type BatchRow = {
   id: string;
@@ -67,8 +68,8 @@ export default function StocktakeManager() {
   const [submitting, setSubmitting] = useState(false);
   const [approving, setApproving] = useState(false);
 
-  const canSubmit = role === 'ADMIN' || role === 'WAREHOUSE';
-  const canApprove = role === 'ADMIN' || role === 'TQL_DU_AN';
+  const canSubmit = role === 'KHO' || role === 'ADMIN' || role === 'MANAGER';
+  const canApprove = role === 'ADMIN' || role === 'MANAGER' || role === 'FINANCE' || role === 'KETOAN';
 
   const fetchBatches = async () => {
     setLoading(true);
@@ -255,7 +256,7 @@ export default function StocktakeManager() {
   const submitStocktake = async () => {
     if (!session) return toast.warning('Chưa có phiếu kiểm kê nháp.');
     if (submitting || approving) return; // chặn bấm đúp trên UI
-    if (!canSubmit) return toast.error('Chỉ ADMIN hoặc PHỤ TRÁCH KHO được gửi duyệt.');
+    if (!canSubmit) return toast.error('Chỉ KHO, ADMIN hoặc MANAGER được gửi duyệt.');
 
     setSubmitting(true);
     try {
@@ -277,11 +278,22 @@ export default function StocktakeManager() {
     }
   };
 
+  const { confirm, confirmDialog } = useConfirm();
+
   // Duyệt: SUBMITTED -> APPROVED, điều chỉnh tồn kho thật ở DB.
   const approveStocktake = async () => {
     if (!session) return toast.warning('Chưa có phiếu kiểm kê.');
     if (submitting || approving) return; // chặn bấm đúp trên UI
-    if (!canApprove) return toast.error('Chỉ ADMIN hoặc TQL_DU_AN được duyệt phiếu kiểm kê.');
+    if (!canApprove) return toast.error('Chỉ ADMIN, MANAGER, FINANCE hoặc KETOAN được duyệt phiếu kiểm kê.');
+
+    const confirmed = await confirm({
+      title: `Duyệt phiếu kiểm kê ${session.stocktake_code}?`,
+      description: 'Tồn kho thật sẽ được điều chỉnh theo số đếm và không hoàn tác được. Kiểm tra chênh lệch trước khi duyệt.',
+      confirmLabel: 'Duyệt và điều chỉnh tồn',
+      cancelLabel: 'Chưa duyệt',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     setApproving(true);
     try {
@@ -310,6 +322,7 @@ export default function StocktakeManager() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
+      {confirmDialog}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -320,7 +333,7 @@ export default function StocktakeManager() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <select aria-label="Chọn giá trị lọc"
             value={warehouse}
             onChange={(e) => setWarehouse(e.target.value)}
             disabled={Boolean(session)}
@@ -333,7 +346,7 @@ export default function StocktakeManager() {
               </option>
             ))}
           </select>
-          <button onClick={openNewStocktake} disabled={stocktakeSchemaUnavailable || draftSaving || !warehouse || Boolean(session)} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
+          <button onClick={openNewStocktake} disabled={stocktakeSchemaUnavailable || draftSaving || !warehouse || Boolean(session)} className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 shadow-sm">
             {draftSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ClipboardList className="w-4 h-4" />}
             Tạo phiếu kiểm kê nháp
           </button>
@@ -369,7 +382,7 @@ export default function StocktakeManager() {
             <button
               onClick={saveCounts}
               disabled={stocktakeSchemaUnavailable || savingCounts || !allCountsValid || session.status !== 'DRAFT'}
-              className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+              className="max-md:min-h-11 px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
             >
               {savingCounts ? <Loader2 className="w-4 h-4 animate-spin" /> : stocktakeSchemaUnavailable ? <Lock className="w-4 h-4" /> : <Save className="w-4 h-4" />}
               {stocktakeSchemaUnavailable ? 'Chốt điều chỉnh đang khóa' : 'Lưu số đếm vào phiếu'}
@@ -378,7 +391,7 @@ export default function StocktakeManager() {
               <button
                 onClick={submitStocktake}
                 disabled={stocktakeSchemaUnavailable || submitting || approving || session.status !== 'DRAFT'}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Gửi duyệt
@@ -388,7 +401,7 @@ export default function StocktakeManager() {
               <button
                 onClick={approveStocktake}
                 disabled={stocktakeSchemaUnavailable || submitting || approving || session.status !== 'SUBMITTED'}
-                className="px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {approving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 Duyệt phiếu

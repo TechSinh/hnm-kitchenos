@@ -156,9 +156,9 @@ export default function AttendanceManager() {
           <p className="text-slate-500 mt-1 text-sm">Hôm nay, {new Date().toLocaleDateString('vi-VN')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => navigate('/schedule')} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm"><CalendarDays className="w-4 h-4 text-blue-600" /> Lịch trực</button>
-          <button onClick={() => navigate('/payroll')} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm"><Banknote className="w-4 h-4 text-emerald-600" /> Bảng lương</button>
-          <button onClick={fetchData} className="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold hover:bg-slate-700 flex items-center gap-2 shadow-sm"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới</button>
+          <button onClick={() => navigate('/schedule')} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm"><CalendarDays className="w-4 h-4 text-blue-600" /> Lịch trực</button>
+          <button onClick={() => navigate('/payroll')} className="max-md:min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 flex items-center gap-2 shadow-sm"><Banknote className="w-4 h-4 text-emerald-600" /> Bảng lương</button>
+          <button onClick={fetchData} className="max-md:min-h-11 px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold hover:bg-slate-700 flex items-center gap-2 shadow-sm"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới</button>
         </div>
       </div>
 
@@ -185,7 +185,7 @@ export default function AttendanceManager() {
           <form onSubmit={handleCheckInOut} className="space-y-5">
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Chọn nhân viên</label>
-              <select value={selectedEmployeeId} onChange={(e) => setSelectedEmployeeId(e.target.value)} className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 font-semibold text-slate-800" required>
+              <select aria-label="Chọn nhân viên" value={selectedEmployeeId} onChange={(e) => setSelectedEmployeeId(e.target.value)} className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 font-semibold text-slate-800" required>
                 <option value="">-- Tìm tên nhân viên --</option>
                 {employees.map(emp => {
                   const log = getEmployeeLog(emp.id);

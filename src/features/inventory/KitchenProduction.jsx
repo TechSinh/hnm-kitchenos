@@ -115,7 +115,7 @@ export default function KitchenProduction() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase">Chọn Món Ăn / Mẻ Nấu</label>
-            <select value={selectedDish} onChange={e=>setSelectedDish(e.target.value)} className="w-full mt-1 p-2 border rounded-lg font-bold text-slate-800">
+            <select aria-label="Chọn Món Ăn / Mẻ Nấu" value={selectedDish} onChange={e=>setSelectedDish(e.target.value)} className="w-full mt-1 p-2 border rounded-lg font-bold text-slate-800">
               <option value="">-- Chọn món từ thực đơn --</option>
               {dishes.map(d => {
                 const hasApproved = bomVersions.some(v => v.dish_id === d.dish_id && v.status === 'APPROVED');
@@ -129,7 +129,7 @@ export default function KitchenProduction() {
           </div>
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase">Số lượng suất / Mẻ</label>
-            <input type="number" min="1" value={servings} onChange={e=>setServings(e.target.value)} className="w-full mt-1 p-2 border rounded-lg font-bold text-blue-600" />
+            <input aria-label="Số lượng suất / Mẻ" type="number" min="1" value={servings} onChange={e=>setServings(e.target.value)} className="w-full mt-1 p-2 border rounded-lg font-bold text-blue-600" />
           </div>
         </div>
         
@@ -160,7 +160,7 @@ export default function KitchenProduction() {
 
         <div>
           <label className="text-xs font-bold text-slate-500 uppercase">Ghi chú (Người nấu, ca trực...)</label>
-          <input type="text" value={notes} onChange={e=>setNotes(e.target.value)} className="w-full mt-1 p-2 border rounded-lg" placeholder="VD: Ca sáng, Bếp chính Hoa..." />
+          <input aria-label="Ghi chú (Người nấu, ca trực...)" type="text" value={notes} onChange={e=>setNotes(e.target.value)} className="w-full mt-1 p-2 border rounded-lg" placeholder="VD: Ca sáng, Bếp chính Hoa..." />
         </div>
 
         <button onClick={handleCook} disabled={loading || calculatedItems.length === 0} className="w-full py-3 bg-orange-600 text-white rounded-lg font-bold flex justify-center gap-2 hover:bg-orange-700 disabled:opacity-50">

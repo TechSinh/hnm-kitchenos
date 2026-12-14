@@ -94,7 +94,7 @@ export default function DietFormModal({
               <h2 className="text-base font-bold">
                 {initialData ? 'Cập nhật Chế Độ Ăn Bệnh Lý' : 'Thêm Chế Độ Ăn Bệnh Lý'}
               </h2>
-              <p className="text-[11px] text-slate-300">
+              <p className="text-xs text-slate-300">
                 Khai báo mã chế độ, đơn giá & tổ bếp phụ trách khớp phiếu báo ăn
               </p>
             </div>
@@ -112,7 +112,7 @@ export default function DietFormModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Mã Chế Độ *</label>
-                <input
+                <input aria-label="Mã Chế Độ"
                   required
                   name="diet_code"
                   value={formData.diet_code}
@@ -123,7 +123,7 @@ export default function DietFormModal({
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Tên Chế Độ *</label>
-                <input
+                <input aria-label="Tên Chế Độ"
                   required
                   name="diet_name"
                   value={formData.diet_name}
@@ -142,7 +142,7 @@ export default function DietFormModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Đơn giá (đ) *</label>
-                <input
+                <input aria-label="Đơn giá (đ)"
                   required
                   type="number"
                   min="0"
@@ -156,7 +156,7 @@ export default function DietFormModal({
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Tổ bếp phụ trách *</label>
-                <select
+                <select aria-label="Tổ bếp phụ trách"
                   name="kitchen_station"
                   value={formData.kitchen_station}
                   onChange={handleChange}
@@ -175,7 +175,7 @@ export default function DietFormModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Khoa Phòng Liên Kết</label>
-              <select
+              <select aria-label="Khoa Phòng Liên Kết"
                 name="department_id"
                 value={formData.department_id || ''}
                 onChange={handleChange}
@@ -191,7 +191,7 @@ export default function DietFormModal({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Trạng thái</label>
-              <select
+              <select aria-label="Trạng thái"
                 name="status"
                 value={formData.status || 'Active'}
                 onChange={handleChange}
@@ -205,7 +205,7 @@ export default function DietFormModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Mô tả chi tiết / Định mức</label>
-            <textarea
+            <textarea aria-label="Mô tả chi tiết / Định mức"
               name="description"
               value={formData.description || ''}
               onChange={handleChange}
@@ -219,14 +219,14 @@ export default function DietFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+              className="max-md:min-h-11 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2 text-sm font-bold text-white shadow disabled:opacity-50"
+              className="max-md:min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2 text-sm font-bold text-white shadow disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {isSubmitting ? 'Đang lưu...' : 'Lưu lại'}

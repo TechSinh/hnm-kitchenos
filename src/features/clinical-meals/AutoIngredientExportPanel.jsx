@@ -71,7 +71,7 @@ function CollapsibleSection({ title, subtitle, isOpen, onToggle, badge, children
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-left"
+        className="max-md:min-h-11 w-full flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-left"
       >
         <div className="flex items-center gap-2 min-w-0">
           {isOpen ? (
@@ -392,7 +392,7 @@ export default function AutoIngredientExportPanel({
           <button
             type="button"
             onClick={handleSaveWorkspace}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            className="max-md:min-h-11 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             title="Lưu trạng thái cửa sổ làm việc tại đây"
           >
             <Save className="h-3.5 w-3.5 text-emerald-700" />
@@ -403,7 +403,7 @@ export default function AutoIngredientExportPanel({
             type="button"
             disabled={isRunning}
             onClick={() => runExportFlow({ triggerType: 'manual' })}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="max-md:min-h-11 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" />
             {isRunning ? 'Đang xuất...' : 'Xuất ngay'}
@@ -412,7 +412,7 @@ export default function AutoIngredientExportPanel({
           <button
             type="button"
             onClick={togglePanelCollapsed}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+            className="max-md:min-h-11 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
           >
             {workspace.isPanelCollapsed ? 'Mở rộng' : 'Thu gọn'}
           </button>
@@ -440,7 +440,7 @@ export default function AutoIngredientExportPanel({
           <button
             type="button"
             onClick={() => setStatusBanner(null)}
-            className="text-[11px] underline opacity-80 hover:opacity-100"
+            className="text-xs underline opacity-80 hover:opacity-100"
           >
             Ẩn
           </button>
@@ -455,7 +455,7 @@ export default function AutoIngredientExportPanel({
             isOpen={workspace.openSections.schedule}
             onToggle={() => toggleSection('schedule')}
             badge={
-              <span className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
                 <Clock className="h-3 w-3 text-emerald-600" />
                 {nextRunText}
               </span>
@@ -494,7 +494,7 @@ export default function AutoIngredientExportPanel({
                   <button
                     type="button"
                     onClick={handleAddTime}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="max-md:min-h-11 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <Plus className="h-3.5 w-3.5" /> Thêm giờ
                   </button>
@@ -511,7 +511,7 @@ export default function AutoIngredientExportPanel({
                         key={wd.value}
                         type="button"
                         onClick={() => toggleWeekday(wd.value)}
-                        className={`rounded px-2 py-0.5 text-xs font-semibold border ${
+                        className={`max-md:min-h-11 rounded px-2 py-0.5 text-xs font-semibold border ${
                           active
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-white text-slate-600 border-slate-300'
@@ -532,7 +532,7 @@ export default function AutoIngredientExportPanel({
                         key={code}
                         type="button"
                         onClick={() => toggleWindowCode(code)}
-                        className={`rounded px-2 py-0.5 text-xs font-semibold border ${
+                        className={`max-md:min-h-11 rounded px-2 py-0.5 text-xs font-semibold border ${
                           active
                             ? 'bg-sky-600 text-white border-sky-600'
                             : 'bg-white text-slate-600 border-slate-300'
@@ -559,7 +559,7 @@ export default function AutoIngredientExportPanel({
                   <span className="font-semibold text-slate-600">
                     Ngày nguyên liệu xuất
                   </span>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={config.targetDayOffset}
                     onChange={(e) =>
                       setConfig((prev) => ({
@@ -646,7 +646,7 @@ export default function AutoIngredientExportPanel({
                 </label>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
                 <span>
                   Trình duyệt cần giữ tab KitchenOS đang mở để tự động tải `.xlsx`.
                 </span>
@@ -667,7 +667,7 @@ export default function AutoIngredientExportPanel({
             isOpen={workspace.openSections.history}
             onToggle={() => toggleSection('history')}
             badge={
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+              <span className="inline-flex items-center gap-1 text-xs text-slate-600">
                 <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
                 {filteredLogs.length} dòng
               </span>
@@ -682,7 +682,7 @@ export default function AutoIngredientExportPanel({
                     onClick={() =>
                       setWorkspace((prev) => ({ ...prev, historyFilter: f.value }))
                     }
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold border ${
+                    className={`max-md:min-h-11 rounded-md px-2.5 py-1 text-xs font-semibold border ${
                       workspace.historyFilter === f.value
                         ? 'bg-slate-800 text-white border-slate-800'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'

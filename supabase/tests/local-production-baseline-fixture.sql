@@ -1699,3 +1699,50 @@ alter table public.zz_archived_purchase_orders_20261116 add column if not exists
 alter table public.zz_archived_purchase_orders_20261116 add column if not exists master02_request jsonb;
 create unique index if not exists purchase_orders_master02_key_idx ON public.zz_archived_purchase_orders_20261116 USING btree (master02_key) WHERE (master02_key IS NOT NULL);
 create unique index if not exists purchase_orders_receipt_idempotency_key_idx ON public.zz_archived_purchase_orders_20261116 USING btree (receipt_idempotency_key) WHERE (receipt_idempotency_key IS NOT NULL);
+
+-- Bảng hnm_approval_requests đúng như production đo 2026-12-12 (7 cột, 0 dòng); phục vụ migration 20261212020000.
+create table if not exists public.hnm_approval_requests (
+  id uuid primary key default gen_random_uuid(),
+  request_code character varying(50) not null,
+  title character varying(255) not null,
+  creator_name character varying(255),
+  amount numeric default 0,
+  status character varying(50) default 'PENDING',
+  created_at timestamp with time zone not null default timezone('utc', now())
+);
+
+-- Bảng staff và hnm_staff_profiles (production đo 2026-12-13: staff 0 dòng, 5 cột lương, hnm_staff_profiles 10 dòng);
+-- phục vụ migration 20261213140000. Chỉ giữ các cột migration dùng; production còn nhiều cột khác.
+create table if not exists public.staff (
+  id uuid primary key default gen_random_uuid(),
+  staff_code text,
+  full_name text,
+  position text,
+  department text,
+  job_title text,
+  role text,
+  position_code text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  status text,
+  base_salary numeric default 0,
+  net_income numeric default 0,
+  agree_income numeric default 0,
+  allowances numeric default 0,
+  ot_total_amount numeric default 0
+);
+create table if not exists public.hnm_staff_profiles (
+  id uuid primary key default gen_random_uuid(),
+  employee_code text,
+  full_name text,
+  department text,
+  job_title text,
+  base_salary numeric,
+  status text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  role text,
+  user_id uuid,
+  skill_qualification_level integer,
+  health_cert_expiry date
+);

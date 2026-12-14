@@ -5,6 +5,8 @@ import {
   Send, Inbox, Plus, Search, Loader2, X,
   CheckCircle2, Clock, Trash2, FileText
 } from 'lucide-react';
+import { confirmAction } from '../../components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 const INITIAL_FORM_DATA = {
   doc_type: 'IN',
@@ -63,7 +65,7 @@ export default function CorrespondenceManager() {
     if (isSaving) return;
 
     if (!formData.doc_number || !formData.title || !formData.sender_receiver) {
-      alert('LỖI: Vui lòng nhập đầy đủ Số ký hiệu, Trích yếu và Nơi gửi/nhận.');
+      toast.error('LỖI: Vui lòng nhập đầy đủ Số ký hiệu, Trích yếu và Nơi gửi/nhận.');
       return;
     }
 
@@ -97,28 +99,28 @@ export default function CorrespondenceManager() {
 
       if (dbError) throw dbError;
 
-      alert('THÀNH CÔNG: Đã lưu công văn vào hệ thống!');
+      toast.success('THÀNH CÔNG: Đã lưu công văn vào hệ thống!');
       setIsModalOpen(false);
       setFormData(INITIAL_FORM_DATA);
       setSelectedFile(null);
       fetchDocs();
     } catch (err) {
       console.error("LỖI:", err);
-      alert("LỖI: " + err.message);
+      toast.error("LỖI: " + err.message);
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!isAdmin) return alert('Bạn không có quyền xóa!');
-    if (!window.confirm('Xóa công văn này?')) return;
+    if (!isAdmin) return toast.warning('Bạn không có quyền xóa!');
+    if (!(await confirmAction('Xóa công văn này?'))) return;
     try {
       const { error } = await supabase.from('hnm_correspondences').delete().eq('id', id);
       if (error) throw error;
       fetchDocs();
     } catch (err) {
-      alert('Lỗi khi xóa: ' + err.message);
+      toast.error('Lỗi khi xóa: ' + err.message);
     }
   };
 
@@ -134,7 +136,7 @@ export default function CorrespondenceManager() {
           type="button"
           onClick={openModal}
           disabled={isSaving}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition flex items-center gap-2 disabled:opacity-50"
+          className="max-md:min-h-11 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition flex items-center gap-2 disabled:opacity-50"
         >
           <Plus size={18} /> Thêm Công văn
         </button>
@@ -158,7 +160,7 @@ export default function CorrespondenceManager() {
         </div>
 
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b">
+          <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b">
             <tr>
               <th className="p-4">Số ký hiệu / Ngày</th>
               <th className="p-4">Trích yếu nội dung</th>
@@ -200,7 +202,7 @@ export default function CorrespondenceManager() {
                     )}
                   </td>
                   <td className="p-4 text-center">
-                    <button type="button" onClick={() => handleDelete(doc.id)} className="text-red-500 hover:bg-red-50 p-2 rounded">
+                    <button type="button" onClick={() => handleDelete(doc.id)} className="max-md:min-h-11 max-md:min-w-11 text-red-500 hover:bg-red-50 p-2 rounded">
                       <Trash2 size={18} />
                     </button>
                   </td>
@@ -222,15 +224,15 @@ export default function CorrespondenceManager() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-semibold mb-1">Số ký hiệu *</label>
-                <input type="text" value={formData.doc_number} onChange={e => setFormData({ ...formData, doc_number: e.target.value })} className="w-full border rounded-xl px-3 py-2" placeholder="VD: 123/CV-BVBM" />
+                <input aria-label="Số ký hiệu" type="text" value={formData.doc_number} onChange={e => setFormData({ ...formData, doc_number: e.target.value })} className="w-full border rounded-xl px-3 py-2" placeholder="VD: 123/CV-BVBM" />
               </div>
               <div>
                 <label className="block text-sm font-semibold mb-1">Trích yếu nội dung *</label>
-                <input type="text" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} className="w-full border rounded-xl px-3 py-2" placeholder="VD: V/v cung cấp suất ăn..." />
+                <input aria-label="Trích yếu nội dung" type="text" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} className="w-full border rounded-xl px-3 py-2" placeholder="VD: V/v cung cấp suất ăn..." />
               </div>
               <div>
                 <label className="block text-sm font-semibold mb-1">Nơi gửi/nhận *</label>
-                <input type="text" value={formData.sender_receiver} onChange={e => setFormData({ ...formData, sender_receiver: e.target.value })} className="w-full border rounded-xl px-3 py-2" placeholder="VD: BV Bạch Mai" />
+                <input aria-label="Nơi gửi/nhận" type="text" value={formData.sender_receiver} onChange={e => setFormData({ ...formData, sender_receiver: e.target.value })} className="w-full border rounded-xl px-3 py-2" placeholder="VD: BV Bạch Mai" />
               </div>
               
               <div>
@@ -249,8 +251,8 @@ export default function CorrespondenceManager() {
               </div>
               
               <div className="pt-4 border-t flex justify-end gap-3 mt-6">
-                <button type="button" onClick={() => setIsModalOpen(false)} disabled={isSaving} className="px-5 py-2 border rounded-xl font-bold disabled:opacity-50">Hủy</button>
-                <button type="button" onClick={handleSave} disabled={isSaving} className="px-6 py-2 text-white bg-blue-600 rounded-xl font-bold flex items-center gap-2 disabled:opacity-50">
+                <button type="button" onClick={() => setIsModalOpen(false)} disabled={isSaving} className="max-md:min-h-11 px-5 py-2 border rounded-xl font-bold disabled:opacity-50">Hủy</button>
+                <button type="button" onClick={handleSave} disabled={isSaving} className="max-md:min-h-11 px-6 py-2 text-white bg-blue-600 rounded-xl font-bold flex items-center gap-2 disabled:opacity-50">
                   {isSaving ? <Loader2 className="animate-spin" size={16} /> : null}
                   {isSaving ? 'Đang lưu...' : 'Lưu Công văn'}
                 </button>

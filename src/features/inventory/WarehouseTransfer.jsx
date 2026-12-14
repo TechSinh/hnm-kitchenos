@@ -75,7 +75,7 @@ export default function WarehouseTransfer() {
       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 max-w-2xl space-y-4">
         <div>
           <label className="text-xs font-bold text-slate-500 uppercase">Nguyên liệu</label>
-          <select value={form.ingredient_id} onChange={e=>setForm({...form, ingredient_id: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+          <select aria-label="Nguyên liệu" value={form.ingredient_id} onChange={e=>setForm({...form, ingredient_id: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
             <option value="">-- Chọn NVL --</option>
             {ingredients.map(i => <option key={i.ingredient_id} value={i.ingredient_id}>{i.item_name}</option>)}
           </select>
@@ -84,14 +84,14 @@ export default function WarehouseTransfer() {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase">Từ Kho (Nguồn)</label>
-            <select value={form.from_wh} onChange={e=>setForm({...form, from_wh: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+            <select aria-label="Từ Kho (Nguồn)" value={form.from_wh} onChange={e=>setForm({...form, from_wh: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
               <option value="">-- Chọn Kho --</option>
               {warehouses.map(w => <option key={w} value={w}>{w}</option>)}
             </select>
           </div>
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase">Đến Kho (Đích)</label>
-            <select value={form.to_wh} onChange={e=>setForm({...form, to_wh: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+            <select aria-label="Đến Kho (Đích)" value={form.to_wh} onChange={e=>setForm({...form, to_wh: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
               <option value="">-- Chọn Kho --</option>
               {warehouses.map(w => <option key={w} value={w}>{w}</option>)}
             </select>
@@ -100,12 +100,12 @@ export default function WarehouseTransfer() {
 
         <div>
           <label className="text-xs font-bold text-slate-500 uppercase">Số lượng chuyển</label>
-          <input type="number" min="0.1" step="0.1" value={form.qty} onChange={e=>setForm({...form, qty: e.target.value})} className="w-full mt-1 p-2 border rounded-lg font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Nhập số lượng..." />
+          <input aria-label="Số lượng chuyển" type="number" min="0.1" step="0.1" value={form.qty} onChange={e=>setForm({...form, qty: e.target.value})} className="w-full mt-1 p-2 border rounded-lg font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Nhập số lượng..." />
         </div>
 
         <div>
           <label className="text-xs font-bold text-slate-500 uppercase">Ghi chú</label>
-          <input type="text" value={form.notes} onChange={e=>setForm({...form, notes: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Lý do chuyển..." />
+          <input aria-label="Ghi chú" type="text" value={form.notes} onChange={e=>setForm({...form, notes: e.target.value})} className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Lý do chuyển..." />
         </div>
 
         <button onClick={handleTransfer} disabled={saving} className="w-full py-3 bg-blue-600 text-white rounded-lg font-bold flex justify-center items-center gap-2 hover:bg-blue-700 disabled:opacity-50 mt-4 transition">

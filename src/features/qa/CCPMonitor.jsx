@@ -198,7 +198,7 @@ export default function CCPMonitor() {
         </div>
         <button 
           onClick={handleOpenModal}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
+          className="max-md:min-h-11 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
         >
           <Plus size={18} /> Ghi nhận Nhiệt độ
         </button>
@@ -243,7 +243,7 @@ export default function CCPMonitor() {
           
           <div className="flex items-center gap-2">
             <Filter size={18} className="text-slate-500" />
-            <select 
+            <select aria-label="Chọn giá trị lọc" 
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -258,7 +258,7 @@ export default function CCPMonitor() {
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="p-4 font-semibold">Thời gian</th>
                 <th className="p-4 font-semibold">Điểm kiểm soát</th>
@@ -305,15 +305,15 @@ export default function CCPMonitor() {
                     </td>
                     <td className="p-4">
                       {log.is_compliant ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
                           <CheckCircle2 size={12}/> Đạt chuẩn
                         </span>
                       ) : (
                         <div className="flex flex-col items-start gap-1">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-100 text-red-700 border border-red-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700 border border-red-200">
                             <AlertTriangle size={12}/> Vi phạm
                           </span>
-                          <span className="text-[10px] text-red-600 max-w-[200px] whitespace-normal leading-tight italic">
+                          <span className="text-xs text-red-600 max-w-[200px] whitespace-normal leading-tight italic">
                             KP: {log.corrective_action}
                           </span>
                         </div>
@@ -346,7 +346,7 @@ export default function CCPMonitor() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Chọn Điểm kiểm soát <span className="text-red-500">*</span></label>
-                <select 
+                <select aria-label="Chọn Điểm kiểm soát" 
                   value={formData.checkpoint_name}
                   onChange={handleCheckpointChange}
                   className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
@@ -355,7 +355,7 @@ export default function CCPMonitor() {
                     <option key={cp.name} value={cp.name}>{cp.name}</option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   Ngưỡng nhiệt độ tiêu chuẩn: <strong>{formData.target_min}°C</strong> đến <strong>{formData.target_max}°C</strong>
                 </p>
               </div>
@@ -365,7 +365,7 @@ export default function CCPMonitor() {
                   <label className="block text-sm font-semibold text-slate-700 mb-1">
                     Mẻ Bếp B1{formData.checkpoint_name === BATCH_CCP_CHECKPOINT && <span className="text-red-500"> *</span>}
                   </label>
-                  <select
+                  <select aria-label="Chọn giá trị lọc"
                     value={formData.production_batch_id}
                     onChange={(e) => setFormData({ ...formData, production_batch_id: e.target.value })}
                     disabled={loadingBatches || batchLoadError}
@@ -388,7 +388,7 @@ export default function CCPMonitor() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Nhiệt độ thực tế đo được (°C) <span className="text-red-500">*</span></label>
-                <input 
+                <input aria-label="Nhiệt độ thực tế đo được (°C)" 
                   type="number" 
                   step="0.1"
                   value={formData.recorded_value}
@@ -406,7 +406,7 @@ export default function CCPMonitor() {
                     <AlertTriangle size={18} /> CẢNH BÁO: Nhiệt độ vượt ngưỡng an toàn!
                   </div>
                   <label className="block text-sm font-semibold text-red-800 mb-1">Hành động khắc phục (Bắt buộc) <span className="text-red-500">*</span></label>
-                  <textarea 
+                  <textarea aria-label="Hành động khắc phục (Bắt buộc)" 
                     rows={2}
                     value={formData.corrective_action}
                     onChange={(e) => setFormData({...formData, corrective_action: e.target.value})}
@@ -418,7 +418,7 @@ export default function CCPMonitor() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Người thực hiện</label>
-                <input 
+                <input aria-label="Người thực hiện" 
                   type="text" 
                   value={formData.recorded_by_name}
                   readOnly
@@ -428,11 +428,11 @@ export default function CCPMonitor() {
             </div>
             
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
+              <button onClick={() => setIsModalOpen(false)} className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Hủy</button>
               <button 
                 onClick={handleSave}
                 disabled={submitting || (isViolation && !formData.corrective_action.trim())}
-                className="px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {submitting && <Loader2 className="animate-spin" size={18} />} Lưu Nhật ký
               </button>

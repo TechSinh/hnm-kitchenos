@@ -1,0 +1,63 @@
+name: QA Gate
+
+on:
+  push:
+    # ci-qa-gate-verify là nhánh làm việc hiện tại; không liệt kê thì push lên đó không chạy cổng.
+    branches: [main, master, 'ci/**', ci-qa-gate-verify]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+# Huỷ lần chạy cũ khi có commit mới trên cùng nhánh — tiết kiệm phút CI
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Cổng kiểm định 6 lớp
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      CI: '1'
+      # Build cần biến Vite. Ưu tiên secret; thiếu thì dùng giá trị giả để build vẫn chạy.
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Cài phụ thuộc
+        run: npm ci
+
+      - name: Chạy cổng kiểm định
+        run: node qa/gate.mjs
+        # gate.mjs tự exit 1 nếu có lớp đỏ -> job đỏ -> chặn merge
+
+      - name: Lưu báo cáo kiểm định
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bao-cao-qa
+          path: |
+            qa/out/BAO_CAO_QA.md
+            qa/out/ket-qua.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Tóm tắt kết quả lên trang PR
+        if: always()
+        run: |
+          if [ -f qa/out/BAO_CAO_QA.md ]; then
+            cat qa/out/BAO_CAO_QA.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Không tạo được báo cáo QA." >> "$GITHUB_STEP_SUMMARY"
+          fi

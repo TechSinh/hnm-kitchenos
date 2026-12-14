@@ -29,7 +29,7 @@ export default function FoodCostGauge({ ratio = 0 }) {
       <div className="flex justify-between items-start">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-slate-600">Tỷ lệ giá vốn</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Mục tiêu: &lt; 35%</p>
+          <p className="text-xs text-slate-400 mt-0.5">Mục tiêu: &lt; 35%</p>
         </div>
         <div className="bg-slate-50 p-1.5 rounded-lg text-slate-400">
           <Target size={16} />

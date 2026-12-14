@@ -9,7 +9,7 @@ type Tile = MenuLeafItem & { group: string };
 
 /**
  * Trung tâm điều hành — màn lưới thẻ.
- * Mục đích: giảm tải sidebar 83 mục. Chỉ hiển thị mục user có quyền (canAccessMenuItem),
+ * Mục đích: lối vào phụ cho sidebar 88 mục (tự sinh từ MENU_GROUPS, không phải trang riêng). Chỉ hiển thị mục user có quyền (canAccessMenuItem),
  * click thẳng vào route cũ → không phát sinh route mới, không gãy phân quyền.
  */
 export default function CommandCenter() {
@@ -39,7 +39,7 @@ export default function CommandCenter() {
   return (
     <div className="mx-auto max-w-7xl">
       <header className="mb-6">
-        <h1 className="text-xl font-bold text-slate-900">Trung tâm điều hành</h1>
+        <h1 className="text-xl font-bold text-slate-900">Tất cả phân hệ</h1>
         <p className="mt-1 text-sm text-slate-600">
           {total} phân hệ khả dụng cho vai trò hiện tại. Chọn thẻ để vào thẳng nghiệp vụ.
         </p>
@@ -48,7 +48,7 @@ export default function CommandCenter() {
       <div className="space-y-8">
         {groups.map((g) => (
           <section key={g.group}>
-            <h2 className="mb-3 border-l-4 border-blue-500 pl-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600">
+            <h2 className="mb-3 border-l-4 border-blue-500 pl-3 text-xs font-bold uppercase tracking-[0.14em] text-slate-600">
               {g.group}
             </h2>
             {/* Container-based, KHÔNG dùng breakpoint viewport: sidebar ăn 270px nên sm/lg sẽ bóp thẻ */}

@@ -13,6 +13,7 @@ import {
   listScores, calculateEmployeeScore, listIncidents, createIncident,
   getFundSummary, createPayout, formatVND,
 } from '../../services/kpiBonusService';
+import { confirmAction, promptAction } from '../../components/ui/ConfirmDialog';
 
 type Tab = 'periods' | 'scores' | 'incidents';
 
@@ -170,7 +171,7 @@ export default function KPIBonusDashboard() {
   };
 
   const handleSettle = async (p: KPIPeriod) => {
-    if (!confirm(`Chốt kỳ ${p.period_code}? Sau khi chốt KHÔNG thể giải ngân cho đến khi ADMIN mở khóa.`)) return;
+    if (!(await confirmAction(`Chốt kỳ ${p.period_code}? Sau khi chốt KHÔNG thể giải ngân cho đến khi ADMIN mở khóa.`))) return;
     setB(`settle-${p.period_id}`, true);
     try {
       await settlePeriod(p.period_id);
@@ -185,8 +186,14 @@ export default function KPIBonusDashboard() {
   };
 
   const handleUnlock = async (p: KPIPeriod) => {
-    const reason = prompt(`Nhập LÝ DO mở khóa kỳ ${p.period_code} (bắt buộc):`);
-    if (!reason || !reason.trim()) return;
+    const reason = await promptAction({
+      title: `Mở khóa kỳ ${p.period_code}?`,
+      description: 'Lý do mở khóa được ghi lại để đối soát.',
+      label: 'Lý do mở khóa (bắt buộc)',
+      confirmLabel: 'Mở khóa',
+      tone: 'danger',
+    });
+    if (!reason) return;
     setB(`unlock-${p.period_id}`, true);
     try {
       await unlockPeriod(p.period_id, reason.trim());
@@ -264,13 +271,16 @@ export default function KPIBonusDashboard() {
       toast.warning('Nhân viên không đủ điều kiện thưởng (điểm < 70 hoặc có điểm liệt)');
       return;
     }
-    const amountStr = prompt(`Nhập số tiền thưởng cho ${s.employee_name} (VNĐ):`, '500000');
+    const amountStr = await promptAction({
+      title: `Thưởng cho ${s.employee_name}`,
+      label: 'Số tiền thưởng (VNĐ)',
+      defaultValue: '500000',
+      inputType: 'number',
+      confirmLabel: 'Tạo phiếu thưởng',
+      validate: (value) => (Number(value) > 0 ? null : 'Số tiền phải lớn hơn 0'),
+    });
     if (!amountStr) return;
     const amount = Number(amountStr);
-    if (!amount || amount <= 0) {
-      toast.warning('Số tiền phải > 0');
-      return;
-    }
     setB(`pay-${s.score_id}`, true);
     try {
       await createPayout({
@@ -318,7 +328,7 @@ export default function KPIBonusDashboard() {
         <button
           onClick={loadOverview}
           disabled={loading}
-          className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm flex items-center gap-2 hover:bg-slate-50"
+          className="max-md:min-h-11 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm flex items-center gap-2 hover:bg-slate-50"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
         </button>
@@ -362,7 +372,7 @@ export default function KPIBonusDashboard() {
             <form onSubmit={handleCreatePeriod} className="space-y-3">
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Tên kỳ</label>
-                <input
+                <input aria-label="Tên kỳ"
                   type="text"
                   value={newPeriod.period_name}
                   onChange={(e) => setNewPeriod({ ...newPeriod, period_name: e.target.value })}
@@ -373,7 +383,7 @@ export default function KPIBonusDashboard() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Loại</label>
-                  <select
+                  <select aria-label="Loại"
                     value={newPeriod.period_type}
                     onChange={(e) => setNewPeriod({ ...newPeriod, period_type: e.target.value as 'MONTH' | 'QUARTER' | 'YEAR' })}
                     className="w-full mt-1 p-2 border border-slate-300 rounded-lg text-sm"
@@ -385,7 +395,7 @@ export default function KPIBonusDashboard() {
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Doanh thu (VNĐ)</label>
-                  <input
+                  <input aria-label="Doanh thu (VNĐ)"
                     type="number"
                     value={newPeriod.revenue_base}
                     onChange={(e) => setNewPeriod({ ...newPeriod, revenue_base: Number(e.target.value) })}
@@ -396,7 +406,7 @@ export default function KPIBonusDashboard() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Từ ngày</label>
-                  <input
+                  <input aria-label="Từ ngày"
                     type="date"
                     value={newPeriod.start_date}
                     onChange={(e) => setNewPeriod({ ...newPeriod, start_date: e.target.value })}
@@ -405,7 +415,7 @@ export default function KPIBonusDashboard() {
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Đến ngày</label>
-                  <input
+                  <input aria-label="Đến ngày"
                     type="date"
                     value={newPeriod.end_date}
                     onChange={(e) => setNewPeriod({ ...newPeriod, end_date: e.target.value })}
@@ -416,7 +426,7 @@ export default function KPIBonusDashboard() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">% Quỹ</label>
-                  <input
+                  <input aria-label="% Quỹ"
                     type="number"
                     step="0.01"
                     value={newPeriod.fund_rate_percent}
@@ -426,7 +436,7 @@ export default function KPIBonusDashboard() {
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Sàn (VNĐ)</label>
-                  <input
+                  <input aria-label="Sàn (VNĐ)"
                     type="number"
                     value={newPeriod.fund_min_amount}
                     onChange={(e) => setNewPeriod({ ...newPeriod, fund_min_amount: Number(e.target.value) })}
@@ -437,7 +447,7 @@ export default function KPIBonusDashboard() {
               <button
                 type="submit"
                 disabled={isB('create')}
-                className="w-full py-2.5 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="max-md:min-h-11 w-full py-2.5 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isB('create') ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                 Tạo kỳ
@@ -488,14 +498,14 @@ export default function KPIBonusDashboard() {
                                   <button
                                     onClick={() => handleCalculateFund(p)}
                                     disabled={isB(`calc-${p.period_id}`)}
-                                    className="px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 flex items-center gap-1"
+                                    className="max-md:min-h-11 px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 flex items-center gap-1"
                                   >
                                     <Calculator className="w-3 h-3" /> Tính quỹ
                                   </button>
                                   <button
                                     onClick={() => handleSettle(p)}
                                     disabled={isB(`settle-${p.period_id}`)}
-                                    className="px-2 py-1 text-xs bg-amber-50 text-amber-700 rounded border border-amber-200 hover:bg-amber-100 flex items-center gap-1"
+                                    className="max-md:min-h-11 px-2 py-1 text-xs bg-amber-50 text-amber-700 rounded border border-amber-200 hover:bg-amber-100 flex items-center gap-1"
                                   >
                                     <Lock className="w-3 h-3" /> Chốt kỳ
                                   </button>
@@ -505,7 +515,7 @@ export default function KPIBonusDashboard() {
                                 <button
                                   onClick={() => handleUnlock(p)}
                                   disabled={isB(`unlock-${p.period_id}`)}
-                                  className="px-2 py-1 text-xs bg-rose-50 text-rose-700 rounded border border-rose-200 hover:bg-rose-100 flex items-center gap-1"
+                                  className="max-md:min-h-11 px-2 py-1 text-xs bg-rose-50 text-rose-700 rounded border border-rose-200 hover:bg-rose-100 flex items-center gap-1"
                                 >
                                   <Unlock className="w-3 h-3" /> Mở khóa
                                 </button>
@@ -528,7 +538,7 @@ export default function KPIBonusDashboard() {
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-3 items-end">
             <div>
               <label className="text-xs font-bold text-slate-500 uppercase">Chọn kỳ</label>
-              <select
+              <select aria-label="Chọn kỳ"
                 value={selectedPeriodId}
                 onChange={(e) => setSelectedPeriodId(e.target.value)}
                 className="block mt-1 p-2 border border-slate-300 rounded-lg text-sm min-w-[220px]"
@@ -544,7 +554,7 @@ export default function KPIBonusDashboard() {
             <form onSubmit={handleCalcScore} className="flex flex-wrap gap-2 items-end">
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Nhân viên</label>
-                <select
+                <select aria-label="Nhân viên"
                   value={scoreForm.employee_id}
                   onChange={(e) => setScoreForm({ employee_id: e.target.value })}
                   className="block mt-1 p-2 border border-slate-300 rounded-lg text-sm min-w-[220px]"
@@ -560,7 +570,7 @@ export default function KPIBonusDashboard() {
               <button
                 type="submit"
                 disabled={isB('calc-score')}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+                className="max-md:min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {isB('calc-score') ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calculator className="w-4 h-4" />}
                 Tính điểm
@@ -612,7 +622,7 @@ export default function KPIBonusDashboard() {
                           <button
                             onClick={() => handlePayout(s)}
                             disabled={isB(`pay-${s.score_id}`) || !s.bonus_eligible}
-                            className={`px-2 py-1 text-xs rounded border flex items-center gap-1 mx-auto ${
+                            className={`max-md:min-h-11 px-2 py-1 text-xs rounded border flex items-center gap-1 mx-auto ${
                               s.bonus_eligible
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                                 : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
@@ -640,7 +650,7 @@ export default function KPIBonusDashboard() {
             <form onSubmit={handleCreateIncident} className="space-y-3">
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Nhân viên</label>
-                <select
+                <select aria-label="Nhân viên"
                   value={incForm.employee_id}
                   onChange={(e) => setIncForm({ ...incForm, employee_id: e.target.value })}
                   className="w-full mt-1 p-2 border border-slate-300 rounded-lg text-sm"
@@ -656,7 +666,7 @@ export default function KPIBonusDashboard() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Loại</label>
-                  <select
+                  <select aria-label="Loại"
                     value={incForm.incident_type}
                     onChange={(e) => setIncForm({ ...incForm, incident_type: e.target.value })}
                     className="w-full mt-1 p-2 border border-slate-300 rounded-lg text-sm"
@@ -671,7 +681,7 @@ export default function KPIBonusDashboard() {
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase">Mức độ</label>
-                  <select
+                  <select aria-label="Mức độ"
                     value={incForm.severity}
                     onChange={(e) => setIncForm({ ...incForm, severity: e.target.value })}
                     className="w-full mt-1 p-2 border border-slate-300 rounded-lg text-sm"
@@ -685,7 +695,7 @@ export default function KPIBonusDashboard() {
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Điểm trừ</label>
-                <input
+                <input aria-label="Điểm trừ"
                   type="number"
                   min="0"
                   value={incForm.penalty_points}
@@ -695,7 +705,7 @@ export default function KPIBonusDashboard() {
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Mã lô liên quan (nếu có)</label>
-                <input
+                <input aria-label="Mã lô liên quan (nếu có)"
                   type="text"
                   value={incForm.related_batch_code}
                   onChange={(e) => setIncForm({ ...incForm, related_batch_code: e.target.value })}
@@ -705,7 +715,7 @@ export default function KPIBonusDashboard() {
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase">Mô tả</label>
-                <textarea
+                <textarea aria-label="Mô tả"
                   value={incForm.description}
                   onChange={(e) => setIncForm({ ...incForm, description: e.target.value })}
                   rows={3}
@@ -715,7 +725,7 @@ export default function KPIBonusDashboard() {
               <button
                 type="submit"
                 disabled={isB('create-inc')}
-                className="w-full py-2.5 bg-rose-600 text-white rounded-lg font-bold text-sm hover:bg-rose-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="max-md:min-h-11 w-full py-2.5 bg-rose-600 text-white rounded-lg font-bold text-sm hover:bg-rose-700 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isB('create-inc') ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertTriangle className="w-4 h-4" />}
                 Ghi sự kiện

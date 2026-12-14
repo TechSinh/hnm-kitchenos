@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>LEDGER HNM KitchenOS</title>
+<meta name="claude:search" content="Bảng theo dõi tiến độ thay đổi của dự án HNM KitchenOS. Mỗi dòng là một phiếu việc với ba trạng thái tách rời: có file, đã commit, đã apply production. Giao diện bảng có lọc theo trạng thái, kiểu sổ cái hoặc bảng kanban gọn.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f7f7f5;--ink:#1f2328;--mute:#6b7280;--line:#e2e2de;--ok:#1a7f4b;--okbg:#e3f4ea;--no:#8a8f98;--nobg:#eeeeec;--warn:#9a5b00;--warnbg:#fdf0d5;--card:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--ink:#e6e8eb;--mute:#9aa1ab;--line:#2b2f35;--ok:#5fd193;--okbg:#17352a;--no:#8a909a;--nobg:#23272c;--warn:#f0b955;--warnbg:#3a2e12;--card:#1d2024}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 20px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-bottom:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px;border-radius:999px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.id{font-weight:700;font-variant-numeric:tabular-nums}
+.title{flex:1;min-width:220px}
+.st{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pill{font-size:12.5px;padding:3px 9px;border-radius:6px;display:inline-flex;gap:6px;align-items:center}
+.pill b{font-weight:700}.ok{background:var(--okbg);color:var(--ok)}.no{background:var(--nobg);color:var(--no)}.warn{background:var(--warnbg);color:var(--warn)}
+.note{margin-top:8px;color:var(--mute);font-size:13.5px}
+code{font:12.5px ui-monospace,Consolas,monospace;background:var(--nobg);padding:1px 5px;border-radius:4px}
+h2{font-size:15px;margin:28px 0 8px}ul{margin:0;padding-left:20px;color:var(--mute);font-size:14px}
+.flow{counter-reset:s;list-style:none;padding:0}.flow li{counter-increment:s;margin:4px 0;color:var(--ink)}.flow li:before{content:counter(s)". ";font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Sổ theo dõi thay đổi — HNM KitchenOS</h1>
+<p class="sub">Cập nhật 2026-12-12 · nhánh <code>ci-qa-gate-verify</code> · nguồn: <code>docs/LEDGER.md</code> trong repo (bản này chỉ để xem)</p>
+<div class="legend"><span><b>F</b> có file trong thư mục</span><span><b>C</b> đã commit</span><span><b>P</b> đã apply production</span></div>
+<div class="bar" id="bar"></div>
+<div id="list"></div>
+
+<h2>Quy trình DB một đường duy nhất</h2>
+<ol class="flow">
+<li>Viết file migration mới trong <code>supabase/migrations/</code></li>
+<li>Test: <code>npm run check:migrations</code>; có khoá/đồng thời thì thử Postgres thật 2 kết nối</li>
+<li>Duyệt (theo uỷ quyền thường trực của người dùng, trừ việc không thể hoàn tác hoặc đụng nghiệp vụ)</li>
+<li>Apply, kiểm trước và kiểm sau bằng SQL chỉ đọc</li>
+<li>Ghi sổ</li>
+</ol>
+<h2>Phân vai</h2>
+<ul><li>Người dùng: deploy, chốt nghiệp vụ, tự kiểm các thư mục bị chặn đọc</li><li>Claude Code: viết migration/code/test, review, apply theo uỷ quyền, ghi sổ</li><li>Hermes: truy vấn production chỉ đọc, quét hàng loạt</li></ul>
+</main>
+<script>
+const T=[
+{id:'T-0001',t:'P0 idempotency PO / thức ăn thừa',f:1,c:'579ec0fc',p:1,n:'Production ghi version 20261212055951, lệch tên file (xem T-0002). 3 truy vấn kiểm đạt.',g:'done'},
+{id:'T-0002',t:'Sửa lệch version trên production (T-0001, T-0003)',f:0,c:0,p:0,n:'UPDATE trên bảng schema_migrations; chưa làm.',g:'todo'},
+{id:'T-0003',t:'Hàm dọn bảng nhớ idempotency (giữ 30 ngày)',f:1,c:'4afa7447',p:1,n:'Đã apply 2026-12-12, version 20261212062418. Chỉ tạo hàm, chưa có lịch (pg_cron chưa cài).',g:'done'},
+{id:'T-0004',t:'Hermes nhiệm vụ 1: role, RPC thiếu idempotency, hnm_approval_requests',f:1,c:0,p:0,n:'Đã đối chiếu SQL sống: Hermes sai 2 điểm (anon exec, search_path fn_consume_batch).',g:'done'},
+{id:'T-0005',t:'approval_requests: ghi qua RPC, tạo idempotent, duyệt có kiểm role',f:1,c:'9fce9608',p:0,n:'Lần apply bị từ chối ở bước xác nhận quyền; production không đổi. UI hiện tạo đề xuất đang lỗi (ghi cột không tồn tại). Apply migration TRƯỚC, deploy frontend SAU.',g:'blocked'},
+{id:'T-0006',t:'Bảo mật: fn_approve_leftover_meal_with_pin, fn_verify_meal_sample_stage (anon dùng PIN)',f:0,c:0,p:0,n:'Chờ T-0005.',g:'todo'},
+{id:'T-0007',t:'Nhánh kiosk không session token chưa chống trùng',f:0,c:0,p:0,n:'',g:'todo'},
+{id:'T-0008',t:'Dọn hàm cũ: receive_purchase_order(uuid,varchar), create_po_from_requisition, receive_po_and_create_debt',f:0,c:0,p:0,n:'',g:'todo'},
+{id:'T-0009',t:'Kiểm HNM_Database_Backup/, evidence/ đang bị git track',f:0,c:0,p:0,n:'Người dùng tự kiểm (bị chặn đọc). Đề xuất .gitignore + git rm --cached.',g:'todo'},
+{id:'T-0010',t:'20261210100000_standardize_stocktake_approval chưa apply',f:1,c:1,p:0,n:'Siết role gửi duyệt: xem UI trước khi apply.',g:'todo'},
+{id:'T-0011',t:'Thêm set search_path cho 5 hàm secdef (tiền/siêu thị)',f:0,c:0,p:0,n:'fn_record_supplier_payment, fn_supermarket_import/sale/transaction, record_hospital_payment.',g:'todo'},
+{id:'T-0012',t:'Idempotency cho hàm thanh toán và kho còn lại',f:0,c:0,p:0,n:'Ưu tiên record_hospital_payment và fn_record_supplier_payment (tiền).',g:'todo'}
+];
+const L={all:'Tất cả',done:'Đã xong',blocked:'Đang kẹt',todo:'Chưa làm'};let cur='all';
+const bar=document.getElementById('bar'),list=document.getElementById('list');
+function pill(k,v,extra){const on=!!v;return `<span class="pill ${on?'ok':'no'}"><b>${k}</b>${on?'✔':'—'}${on&&typeof v==='string'?' <code>'+v+'</code>':''}${extra||''}</span>`}
+function render(){
+ bar.innerHTML=Object.keys(L).map(k=>`<button aria-pressed="${k===cur}" data-k="${k}">${L[k]} (${k==='all'?T.length:T.filter(x=>x.g===k).length})</button>`).join('');
+ list.innerHTML=T.filter(x=>cur==='all'||x.g===cur).map(x=>`<div class="row"><div class="top"><span class="id">${x.id}</span><span class="title">${x.t}</span>${x.g==='blocked'?'<span class="pill warn"><b>Kẹt</b></span>':''}</div><div class="st">${pill('F',x.f)}${pill('C',x.c)}${pill('P',x.p)}</div>${x.n?`<div class="note">${x.n}</div>`:''}</div>`).join('');
+ bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=b.dataset.k;render()});
+}
+render();
+</script>
+</body>
+</html>

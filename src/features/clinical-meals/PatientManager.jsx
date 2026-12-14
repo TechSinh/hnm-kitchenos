@@ -8,6 +8,7 @@ import { subscribeWithRetry } from '../../lib/realtimeRetry';import {
   CheckCircle2, Clock, Truck, XCircle, FileText, 
   Utensils, UploadCloud, Download, RefreshCw, Trash2, CheckSquare
 } from 'lucide-react';
+import { confirmAction, promptAction } from '../../components/ui/ConfirmDialog';
 
 // Đã xóa Interface vì đây là file JSX (JavaScript thuần)
 
@@ -159,7 +160,7 @@ export default function PatientManager() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa suất ăn này?')) return;
+    if (!(await confirmAction('Bạn có chắc chắn muốn xóa suất ăn này?'))) return;
     try {
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().eq('id', id);
       if (error) throw error;
@@ -237,7 +238,7 @@ export default function PatientManager() {
           rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
         }
         const uniqueRows = normalizePatientImport(rows);
-        if (!window.confirm(`Đã kiểm tra ${uniqueRows.length} y lệnh. Việc ghi có thể cập nhật y lệnh hiện có và không thực hiện trong một giao dịch. Tiếp tục?`)) return;
+        if (!(await confirmAction(`Đã kiểm tra ${uniqueRows.length} y lệnh. Việc ghi có thể cập nhật y lệnh hiện có và không thực hiện trong một giao dịch. Tiếp tục?`))) return;
         const { data: existingRows, error: fetchError } = await supabase
           .from('hnm_therapeutic_orders')
           .select('id,patient_pid,order_date,meal_session,diet_code');
@@ -302,7 +303,7 @@ export default function PatientManager() {
       const workbook = XLSX.read(new Uint8Array(await response.arrayBuffer()), { type: 'array' });
       const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
       const normalizedRows = normalizePatientImport(rows);
-      if (!window.confirm(`Đã kiểm tra ${normalizedRows.length} y lệnh. Việc ghi không thực hiện trong một giao dịch. Tiếp tục?`)) return;
+      if (!(await confirmAction(`Đã kiểm tra ${normalizedRows.length} y lệnh. Việc ghi không thực hiện trong một giao dịch. Tiếp tục?`))) return;
 
       const { data: existingRows, error: fetchError } = await supabase
         .from('hnm_therapeutic_orders')
@@ -370,7 +371,7 @@ export default function PatientManager() {
 
   const handleBulkDelete = async () => {
     if (!isAdmin || selectedIds.length === 0) return;
-    if (!window.confirm(`Xóa ${selectedIds.length} suất ăn đã chọn? Thao tác không thể hoàn tác.`)) return;
+    if (!(await confirmAction(`Xóa ${selectedIds.length} suất ăn đã chọn? Thao tác không thể hoàn tác.`))) return;
     setDeleting(true);
     try {
       const { error } = await supabase.from('hnm_therapeutic_orders').delete().in('id', selectedIds);
@@ -387,7 +388,15 @@ export default function PatientManager() {
 
   const handleDeleteAll = async () => {
     if (!isAdmin) return toast.error('Chức năng này chỉ dành cho quản trị viên');
-    const confirmation = window.prompt('Nhập XOA TAT CA để xác nhận xóa toàn bộ suất ăn:');
+    const confirmation = await promptAction({
+      title: 'Xóa TOÀN BỘ suất ăn bệnh lý?',
+      description: 'Thao tác này xóa mọi y lệnh trong hệ thống và không thể hoàn tác.',
+      label: 'Gõ XOA TAT CA để xác nhận',
+      placeholder: 'XOA TAT CA',
+      confirmLabel: 'Xóa toàn bộ',
+      tone: 'danger',
+      validate: (value) => (value === 'XOA TAT CA' ? null : 'Phải gõ đúng: XOA TAT CA'),
+    });
     if (confirmation !== 'XOA TAT CA') return;
     setDeleting(true);
     try {
@@ -460,7 +469,7 @@ export default function PatientManager() {
             type="button"
             onClick={fetchOrders}
             disabled={loading}
-            className="bg-white hover:bg-slate-50 text-slate-700 px-3 py-2.5 rounded-xl border border-slate-300 transition"
+            className="max-md:min-h-11 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2.5 rounded-xl border border-slate-300 transition"
             title="Làm mới dữ liệu"
           >
             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
@@ -468,11 +477,11 @@ export default function PatientManager() {
           <button
             type="button"
             onClick={handleExport}
-            className="bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm border border-slate-300 transition flex items-center gap-2"
+            className="max-md:min-h-11 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm border border-slate-300 transition flex items-center gap-2"
           >
             <Download size={18} /> Xuất Excel
           </button>
-          <input
+          <input aria-label="Chọn tệp"
             ref={fileInputRef}
             type="file"
             accept=".csv,.xlsx,.xls"
@@ -483,7 +492,7 @@ export default function PatientManager() {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={importing}
-            className="bg-white hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-xl font-bold text-sm border border-slate-300 transition flex items-center gap-2 disabled:opacity-50"
+            className="max-md:min-h-11 bg-white hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-xl font-bold text-sm border border-slate-300 transition flex items-center gap-2 disabled:opacity-50"
           >
             {importing ? <Loader2 className="animate-spin" size={18} /> : <UploadCloud size={18} />}
             {importing ? 'Đang import...' : 'Tải file Excel/CSV lên'}
@@ -492,7 +501,7 @@ export default function PatientManager() {
             type="button"
             onClick={handleGoogleSheetSync}
             disabled={importing}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-2 disabled:opacity-50"
+            className="max-md:min-h-11 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-2 disabled:opacity-50"
           >
             <UploadCloud size={18} />
             Đồng bộ Google Sheets
@@ -502,14 +511,14 @@ export default function PatientManager() {
               type="button"
               onClick={handleDeleteAll}
               disabled={deleting || orders.length === 0}
-              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-2 disabled:opacity-50"
+              className="max-md:min-h-11 bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-2 disabled:opacity-50"
             >
               <Trash2 size={18} /> Xóa toàn bộ
             </button>
           )}
           <button 
             onClick={() => handleOpenModal()}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
+            className="max-md:min-h-11 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm shadow-blue-200 transition flex items-center gap-2"
           >
             <Plus size={18} /> Thêm Suất ăn
           </button>
@@ -535,7 +544,7 @@ export default function PatientManager() {
             href={`https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/edit`}
             target="_blank"
             rel="noreferrer"
-            className="mt-1 inline-block text-sm font-bold text-blue-600 hover:underline break-all"
+            className="mt-1 inline-flex items-center max-md:min-h-11 text-sm font-bold text-blue-600 hover:underline break-all"
           >
             Mở sheet nguồn
           </a>
@@ -580,7 +589,7 @@ export default function PatientManager() {
           
           <div className="flex items-center gap-2">
             <Filter size={18} className="text-slate-500" />
-            <select 
+            <select aria-label="Chọn giá trị lọc" 
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               className="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -600,13 +609,13 @@ export default function PatientManager() {
               <CheckSquare size={18} /> Đã chọn {selectedIds.length} suất ăn
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setSelectedIds([])} className="px-3 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-lg">
+              <button onClick={() => setSelectedIds([])} className="max-md:min-h-11 px-3 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-lg">
                 Bỏ chọn
               </button>
               <button
                 onClick={handleBulkDelete}
                 disabled={deleting}
-                className="px-3 py-2 text-sm font-bold text-white bg-red-600 rounded-lg flex items-center gap-2 disabled:opacity-50"
+                className="max-md:min-h-11 px-3 py-2 text-sm font-bold text-white bg-red-600 rounded-lg flex items-center gap-2 disabled:opacity-50"
               >
                 <Trash2 size={16} /> Xóa đã chọn
               </button>
@@ -617,7 +626,7 @@ export default function PatientManager() {
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
               <tr>
                 {isAdmin && (
                   <th className="p-4 w-12 text-center">
@@ -688,10 +697,10 @@ export default function PatientManager() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => handleOpenModal(order)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded transition" title="Sửa">
+                        <button onClick={() => handleOpenModal(order)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded transition" title="Sửa">
                           <FileText size={18} />
                         </button>
-                        <button onClick={() => handleDelete(order.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa">
+                        <button onClick={() => handleDelete(order.id)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Xóa">
                           <XCircle size={18} />
                         </button>
                       </div>
@@ -723,7 +732,7 @@ export default function PatientManager() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Mã bệnh nhân (PID) <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Mã bệnh nhân (PID)" 
                     type="text" 
                     value={formData.patient_pid}
                     onChange={(e) => setFormData({...formData, patient_pid: e.target.value})}
@@ -733,7 +742,7 @@ export default function PatientManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Tên bệnh nhân <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Tên bệnh nhân" 
                     type="text" 
                     value={formData.patient_name}
                     onChange={(e) => setFormData({...formData, patient_name: e.target.value})}
@@ -743,7 +752,7 @@ export default function PatientManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Khoa lâm sàng <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Khoa lâm sàng" 
                     type="text" 
                     value={formData.department}
                     onChange={(e) => setFormData({...formData, department: e.target.value})}
@@ -753,7 +762,7 @@ export default function PatientManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Phòng / Giường <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Phòng / Giường" 
                     type="text" 
                     value={formData.room_bed}
                     onChange={(e) => setFormData({...formData, room_bed: e.target.value})}
@@ -767,7 +776,7 @@ export default function PatientManager() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Chế độ ăn (Diet Code) <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Chế độ ăn (Diet Code)" 
                     type="text" 
                     value={formData.diet_code}
                     onChange={(e) => setFormData({...formData, diet_code: e.target.value})}
@@ -777,7 +786,7 @@ export default function PatientManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Buổi ăn <span className="text-red-500">*</span></label>
-                  <select 
+                  <select aria-label="Buổi ăn" 
                     value={formData.meal_session}
                     onChange={(e) => setFormData({...formData, meal_session: e.target.value})}
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
@@ -790,7 +799,7 @@ export default function PatientManager() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1">Ngày đặt <span className="text-red-500">*</span></label>
-                  <input 
+                  <input aria-label="Ngày đặt" 
                     type="date" 
                     value={formData.order_date}
                     onChange={(e) => setFormData({...formData, order_date: e.target.value})}
@@ -803,14 +812,14 @@ export default function PatientManager() {
             <div className="p-4 bg-slate-50 border-t flex justify-end gap-3">
               <button 
                 onClick={() => setIsModalOpen(false)} 
-                className="px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition"
+                className="max-md:min-h-11 px-5 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition"
               >
                 Hủy
               </button>
               <button 
                 onClick={handleSaveOrder}
                 disabled={submitting}
-                className="px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-2"
+                className="max-md:min-h-11 px-6 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition flex items-center gap-2"
               >
                 {submitting ? <Loader2 className="animate-spin" size={18} /> : null}
                 {submitting ? 'Đang lưu...' : (editingId ? 'Lưu thay đổi' : 'Thêm mới')}
