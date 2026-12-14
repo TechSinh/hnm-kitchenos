@@ -59,7 +59,7 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 
 ## Báo cáo cuối việc
 - Khi kết thúc một việc (không phải mỗi lượt trò chuyện), in khối 6 dòng:
-  VIỆC: <đã làm gì> · PHIẾU: <T-xxxx mới> · NHÁNH: <branch> · COMMIT: <hash nếu có>
+  VIỆC: đã làm gì · PHIẾU: T-xxxx mới · NHÁNH: tên nhánh đang làm · COMMIT: mã hash nếu có
   CÒN TREO LỚN: <tối đa 3, mỗi mục kèm docs/LEDGER.md:dòng hoặc TODO_P0.md:dòng>
   CÒN TREO NHỎ: <tối đa 3, mỗi mục kèm file:dòng>
   ANH PHẢI TỰ LÀM: <chỉ việc ngoài quyền, xem mục "Việc Claude Code không được làm">
@@ -77,8 +77,8 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Khi đưa lựa chọn: xếp phương án tối ưu nhất lên đầu, ghi "(khuyên dùng)" và một câu lý do. Không để người dùng tự chọn khi chưa nói phương án nào tốt hơn.
 
 ## Việc Claude Code không được làm (cần người dùng tự làm)
-- Apply migration lên production khi chưa có cụm `áp prod` trong phiên. Deploy Vercel,
-  đổi biến môi trường trên dashboard.
+- Apply migration lên production khi chưa có cụm `áp prod` trong phiên.
+- Deploy Vercel, đổi biến môi trường trên dashboard, đặt secret trên Vercel.
 - `git push --force`, push lên `main`, xoá nhánh.
 - Sửa `.env*`, `.env.e2e.local`, đổi mật khẩu tài khoản thử.
 - Commit/push ngoài ba trường hợp uỷ quyền thường trực nêu ở mục "Tiến độ". Commit code
