@@ -6,7 +6,8 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 ## Stack
 - React 18 + Vite + TypeScript (một phần còn JSX), Tailwind, TanStack Query, React Router 7.
 - Supabase (chỉ một dự án production, ref `kbdiptqwriexfdmepofr`). Không còn staging.
-- Deploy: Vercel, từ nhánh `ci-qa-gate-verify`. Chỉ deploy production, deploy Edge Function hay đặt secret khi người dùng duyệt rõ trong phiên (ví dụ gõ "lên production").
+- Deploy: Vercel, từ nhánh `ci-qa-gate-verify`. Claude Code không tự deploy và không đặt
+  secret; người dùng tự deploy trên dashboard Vercel.
 
 ## Cấu trúc cần biết
 - `src/features/<module>/`: mỗi module một thư mục (inventory, pos, kitchen, clinical-meals, qa, finance, payroll, staff-management, dishes, reports, debt, dashboard, b1-routing).
@@ -49,6 +50,23 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Nguồn sự thật về tiến độ: `docs/LEDGER.md`. Đọc nó trước khi bắt đầu việc mới.
 - Xong mỗi việc (một task T-xxxx hoặc một bước deploy/migration): cập nhật `docs/LEDGER.md`, commit riêng với message `docs: ledger - <việc>`, rồi push thường lên nhánh đang làm, để Hermes đọc được tiến độ.
 - Không gộp dòng LEDGER vào commit code chưa qua test. Push bị từ chối thì báo, không force push.
+- Uỷ quyền thường trực gồm: cập nhật LEDGER, commit code đã qua /xong và QA sạch, push nhánh
+  đang làm. Apply production chỉ khi người dùng gõ đúng cụm `áp prod` trong phiên đó; mỗi lần
+  chỉ một file migration, chạy xong phải truy vấn kiểm và ghi kết quả vào LEDGER. Không dùng
+  `supabase db push` cho nhiều file một lượt. Bước ghi version bằng
+  `supabase migration repair --status applied <timestamp>` cho đúng file đó nằm trong cùng
+  lần `áp prod`.
+
+## Báo cáo cuối việc
+- Khi kết thúc một việc (không phải mỗi lượt trò chuyện), in khối 6 dòng:
+  VIỆC: <đã làm gì> · PHIẾU: <T-xxxx mới> · NHÁNH: <branch> · COMMIT: <hash nếu có>
+  CÒN TREO LỚN: <tối đa 3, mỗi mục kèm docs/LEDGER.md:dòng hoặc TODO_P0.md:dòng>
+  CÒN TREO NHỎ: <tối đa 3, mỗi mục kèm file:dòng>
+  ANH PHẢI TỰ LÀM: <chỉ việc ngoài quyền, xem mục "Việc Claude Code không được làm">
+  BƯỚC TIẾP: <1 việc + câu lệnh ngắn để làm tiếp>
+- Không có gì ở mục nào thì ghi "không có". Không bịa mục treo: mỗi dòng phải dẫn được
+  file:dòng, không dẫn được thì bỏ.
+- Không in khối này khi người dùng chỉ hỏi một câu hoặc đang trao đổi giữa việc.
 
 ## Xác minh và báo cáo
 - Chỉ khẳng định điều đã kiểm bằng lệnh trong phiên này, và ghi kèm lệnh đã chạy.
@@ -57,6 +75,16 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Thấy dấu hiệu secret (key, token, `service_role`) trong file bị chặn đọc: chỉ báo tên file và từ khóa khớp, không đọc hay in nội dung, để người dùng tự kiểm.
 - Thấy dữ liệu thật, backup hay session bị track trong git: đề xuất thêm vào `.gitignore` và `git rm --cached`, chờ duyệt mới làm.
 - Khi đưa lựa chọn: xếp phương án tối ưu nhất lên đầu, ghi "(khuyên dùng)" và một câu lý do. Không để người dùng tự chọn khi chưa nói phương án nào tốt hơn.
+
+## Việc Claude Code không được làm (cần người dùng tự làm)
+- Apply migration lên production khi chưa có cụm `áp prod` trong phiên. Deploy Vercel,
+  đổi biến môi trường trên dashboard.
+- `git push --force`, push lên `main`, xoá nhánh.
+- Sửa `.env*`, `.env.e2e.local`, đổi mật khẩu tài khoản thử.
+- Commit/push ngoài ba trường hợp uỷ quyền thường trực nêu ở mục "Tiến độ". Commit code
+  chưa qua /xong hoặc QA chưa sạch thì phải hỏi trước.
+- Quyết định nghiệp vụ: giá, định mức, phân quyền, ai được duyệt gì.
+Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đúng câu lệnh người dùng cần gõ.
 
 ## Đọc file dài bằng Ollama (máy nhà)
 - File > 300 dòng (log, kết quả test, SOP, SPEC): chạy `node scripts/ask-ollama.mjs <file> "câu hỏi"` thay vì đọc cả file.
