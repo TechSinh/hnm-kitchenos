@@ -6,6 +6,11 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
 serve(async (req) => {
+  // Hàm này chỉ do Database Webhook gọi (verify_jwt = false), nên bắt buộc kèm bí mật dùng chung.
+  const expected = Deno.env.get('REVIEW_WEBHOOK_SECRET')
+  if (!expected || req.headers.get('x-webhook-secret') !== expected) {
+    return new Response('Unauthorized', { status: 401 })
+  }
   try {
     const { record } = await req.json() // Database webhook gửi dữ liệu sang
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
