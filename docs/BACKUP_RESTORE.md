@@ -19,15 +19,16 @@ Vì vậy bản dump hằng ngày dưới đây là bản sao lưu duy nhất. K
 
 ## 3. Thử khôi phục (mỗi tháng một lần)
 
-Mục đích: chứng minh bản dump khôi phục được và đo thời gian thật.
+Mục đích: chứng minh bản dump khôi phục được và đo thời gian thật. Chạy hoàn toàn trên GitHub, không cần cài gì trên máy.
 
-1. Tạo project Supabase mới tên `hnm-restore-test` (gói Free). **Không dùng project production.**
-2. Tải artifact `hnm-backup` mới nhất từ tab Actions, giải nén ra `hnm_public_XXXX.dump`.
-3. Khôi phục vào project test (dùng chuỗi Session pooler của project test):
-   `pg_restore --no-owner --no-privileges --clean --if-exists -d "<chuỗi kết nối project test>" hnm_public.dump`
-   Có thể gặp vài cảnh báo về vai trò hoặc extension; ghi lại chúng, không bỏ qua.
-4. Mở SQL Editor của project test, chạy `supabase/tests/restore-verify.sql`. So số dòng với số liệu lúc dump. Cột `con_hay_mat` phải toàn `con`.
-5. Ghi vào bảng bên dưới: ngày, thời gian khôi phục, kết quả, vấn đề gặp phải. Rồi xóa project test.
+Cài một lần:
+1. Tạo project Supabase mới tên `hnm-restore-test` (gói Free), đặt mật khẩu database và lưu lại. **Không dùng project production.**
+2. Trong project đó bấm **Connect**, chọn **Session pooler**, sao chép chuỗi, thay `[YOUR-PASSWORD]` bằng mật khẩu.
+3. GitHub Secrets: thêm `RESTORE_DATABASE_URL` với chuỗi đó.
+
+Mỗi lần thử: tab Actions, chọn "Restore test", bấm **Run workflow**. Workflow tự tải bản dump mới nhất, khôi phục, chạy `supabase/tests/restore-verify.sql`, in kết quả ở phần Summary của lần chạy. Workflow từ chối chạy nếu chuỗi trỏ vào production.
+
+Đọc kết quả: cột `con_hay_mat` phải toàn `con`; số dòng các bảng phải khớp production; ghi lại "thời gian khôi phục". Ghi vào bảng bên dưới rồi có thể xóa project test (hoặc giữ lại cho lần sau).
 
 | Ngày thử | File dump | Thời gian khôi phục | Kết quả | Ghi chú |
 |---|---|---|---|---|
