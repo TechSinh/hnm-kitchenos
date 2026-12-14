@@ -24,6 +24,7 @@ try {
   await run(await readFile(resolve('supabase', 'migrations', '20261109035000_training_catalog_management.sql'), 'utf8'));
   await run(await readFile(resolve('supabase', 'migrations', '20261109036000_visual_quiz.sql'), 'utf8'));
   await run(await readFile(resolve('supabase', 'migrations', '20261214000000_visual_quiz_list_manager_chef.sql'), 'utf8'));
+  await run(await readFile(resolve('supabase', 'migrations', '20261214010000_visual_quiz_hide_answer_from_non_qa.sql'), 'utf8'));
   const catalogKey = '80000000-0000-0000-0000-000000000001';
   const catalog = `select fn_add_training_catalog('${catalogKey}','SCENARIO','S01','Tình huống','Nội dung')`;
   await run(catalog); await run(catalog);
@@ -89,11 +90,14 @@ try {
   // MANAGER, CHEF và tên cũ BEP xem được danh sách nhưng không được ghi/nộp bài
   for (const role of ['MANAGER', 'CHEF', 'BEP']) {
     await run(`select set_config('test.role','${role}',false)`);
-    assert.ok((await db.query('select * from fn_list_visual_quiz_questions()')).rows.length > 0, role);
+    const listed = (await db.query('select * from fn_list_visual_quiz_questions()')).rows;
+    assert.ok(listed.length > 0, role);
+    assert.ok(listed.every(row => row.correct_index === null && row.prompt), `${role} không được thấy đáp án đúng`);
     await rejects(`select fn_save_visual_quiz_question(gen_random_uuid(),'${questionIds[0]}',2,'X',array['A','B','C','D'],1,false)`, /ADMIN hoặc QA/);
     await rejects(`select fn_submit_visual_quiz(gen_random_uuid(),'NV01','${JSON.stringify(answers)}'::jsonb)`, /ADMIN hoặc QA/);
   }
   await run(`select set_config('test.role','QA',false)`);
+  assert.ok((await db.query('select * from fn_list_visual_quiz_questions()')).rows.every(row => Number.isInteger(row.correct_index)), 'QA phải thấy đáp án đúng');
   assert.equal((await scalar('select count(*)::int as n from hnm_visual_a1_scores')).n, 6);
   console.log('Module 8: kiểm thử ngưỡng, checklist, chống trùng và phân quyền đạt.');
 } finally {
