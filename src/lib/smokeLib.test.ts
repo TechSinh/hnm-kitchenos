@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyRequest, diffMenu, isRoleGateError } from './smokeLib';
+import { classifyRequest, classifyRoute, diffMenu, isRoleGateError } from './smokeLib';
 import { MENU_LEAVES } from '../config/menuConfig';
 import { canAccessMenuItem } from './access';
 
@@ -47,5 +47,27 @@ describe('menu theo role dùng cho smoke test', () => {
   });
   it('ADMIN thấy nhiều hơn CASHIER', () => {
     expect(paths('ADMIN').length).toBeGreaterThan(paths('CASHIER').length);
+  });
+});
+
+describe('smoke-lib: phân loại kết quả mở route', () => {
+  const base = { route: '/settings', finalPath: '/settings', denied: false, inMenu: false, hasMenuItem: true };
+  it('menu ẩn, AdminRoute chuyển về "/" thì KHÔNG phải "route vẫn mở"', () => {
+    expect(classifyRoute({ ...base, finalPath: '/' })).toEqual({});
+  });
+  it('menu ẩn mà route mở thật thì cảnh báo', () => {
+    expect(classifyRoute(base).warn).toMatch(/vẫn mở/);
+  });
+  it('menu hiện mà bị chuyển hướng đi chỗ khác thì LỖI', () => {
+    expect(classifyRoute({ ...base, inMenu: true, finalPath: '/' }).err).toMatch(/chuyển hướng sang \//);
+  });
+  it('menu hiện mà bị chặn chữ thì LỖI', () => {
+    expect(classifyRoute({ ...base, inMenu: true, denied: true }).err).toMatch(/từ chối/);
+  });
+  it('menu hiện, mở đúng route (kể cả dấu / cuối) thì sạch', () => {
+    expect(classifyRoute({ ...base, inMenu: true, finalPath: '/settings/' })).toEqual({});
+  });
+  it('bị đẩy về /login luôn là lỗi', () => {
+    expect(classifyRoute({ ...base, finalPath: '/login' }).err).toMatch(/login/);
   });
 });

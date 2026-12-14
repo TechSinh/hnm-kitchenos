@@ -9,7 +9,7 @@ import { chromium, type Page } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
 import { MENU_LEAVES } from '../src/config/menuConfig';
 import { canAccessMenuItem } from '../src/lib/access';
-import { classifyRequest, diffMenu, isRoleGateError } from '../src/lib/smokeLib';
+import { classifyRequest, classifyRoute, diffMenu, isRoleGateError } from '../src/lib/smokeLib';
 
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
 const WORKERS = Number(arg('workers', '4'));
@@ -113,10 +113,15 @@ async function runRole(name: string, browser: Awaited<ReturnType<typeof chromium
         await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
         const body = (await page.locator('body').innerText()).trim();
         const denied = DENIED.test(body);
-        const inMenu = visible.has(route);
-        if (new URL(page.url()).pathname.startsWith('/login')) errs.push('bị đẩy về /login');
-        else if (denied && inMenu) errs.push('menu hiện nhưng route chặn "Truy cập bị từ chối"');
-        else if (!denied && !inMenu && MENU_LEAVES.some((l) => l.path === route)) warns.push('menu ẩn nhưng route vẫn mở (chủ ý nếu chỉ ẩn menu)');
+        const { err, warn } = classifyRoute({
+          route,
+          finalPath: new URL(page.url()).pathname,
+          denied,
+          inMenu: visible.has(route),
+          hasMenuItem: MENU_LEAVES.some((l) => l.path === route),
+        });
+        if (err) errs.push(err);
+        if (warn) warns.push(warn);
         if (!denied && body.length < 20) errs.push('trang trống');
         if (/something went wrong|đã xảy ra lỗi|Application error/i.test(body)) errs.push('ErrorBoundary hiện lỗi');
       } catch (e) {

@@ -38,3 +38,26 @@ export function diffMenu(expected: readonly string[], actual: readonly string[])
 export function isRoleGateError(text: string): boolean {
   return /Không đủ quyền|Chỉ (ADMIN|MANAGER|QA|FINANCE|CHEF|KHO|WAREHOUSE)/i.test(text);
 }
+
+const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+
+/**
+ * Kết quả mở 1 route. finalPath là đường dẫn SAU khi router chuyển hướng:
+ * AdminRoute chuyển về "/" mà không hiện chữ gì nên phải so đường dẫn, không chỉ đọc nội dung.
+ */
+export function classifyRoute(o: {
+  route: string;
+  finalPath: string;
+  denied: boolean; // trang hiện "Truy cập bị từ chối"
+  inMenu: boolean; // role này thấy mục menu của route
+  hasMenuItem: boolean; // route có mục menu (với bất kỳ role nào)
+}): { err?: string; warn?: string } {
+  if (norm(o.finalPath).startsWith('/login')) return { err: 'bị đẩy về /login' };
+  const redirected = norm(o.finalPath) !== norm(o.route);
+  if (o.inMenu && o.denied) return { err: 'menu hiện nhưng route chặn "Truy cập bị từ chối"' };
+  if (o.inMenu && redirected) return { err: `menu hiện nhưng route bị chuyển hướng sang ${o.finalPath}` };
+  if (!o.inMenu && o.hasMenuItem && !o.denied && !redirected) {
+    return { warn: 'menu ẩn nhưng route vẫn mở (chủ ý nếu chỉ ẩn menu)' };
+  }
+  return {};
+}
