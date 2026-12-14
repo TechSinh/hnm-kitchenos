@@ -18,3 +18,5 @@ Anh điền việc bên dưới, mỗi việc một dòng. Chạy `/dem` để l
 Ghi chú đêm 2026-12-15: việc 7-11 dừng vì cần anh quyết hoặc cần truy vấn production, đã ghi ở `docs/CHO_ANH.md`.
 
 Cập nhật 2026-12-15 (lần 2): việc 7-9 đã có nhánh phương án + bảng chọn ở `docs/CHO_ANH.md` ("Bảng chọn việc 7-9"); việc 11 xong (`.gitignore` đã thêm `scripts/__pycache__/`); việc 10 giữ nguyên theo yêu cầu.
+
+Cập nhật lần 3: 7B và 9B đã sẵn duyệt trong nhánh `opt/*` (chưa áp); 8B chờ danh sách kho; lint đã hết lỗi.
