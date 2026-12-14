@@ -34,9 +34,11 @@ for (const role of roles) {
     await page.fill('input[type="email"]', role.email);
     await page.fill('input[type="password"]', pass);
     
-    // 3. Click nút đăng nhập và đồng thời chờ chuyển hướng an toàn (không bị treo)
+    // 3. Click nút đăng nhập và chờ chuyển hướng; không rời /login nghĩa là đăng nhập thất bại
     await Promise.all([
-      page.waitForURL(url => !url.pathname.includes('/login'), { timeout: 15000 }).catch(() => {}),
+      page.waitForURL(url => !url.pathname.includes('/login'), { timeout: 15000 }).catch(() => {
+        throw new Error(`Đăng nhập thất bại cho ${role.email} (vẫn ở /login). Kiểm tra ${role.passEnv} trong .env.e2e.local.`);
+      }),
       page.click('button[type="submit"]')
     ]);
 

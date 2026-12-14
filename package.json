@@ -15,6 +15,7 @@
     "test:all": "npm run test && npm run test:node",
     "qa": "node qa/gate.mjs",
     "qa:fast": "node qa/gate.mjs --fast",
+    "smoke:menus": "node scripts/smoke-menus.mjs",
     "test:ui": "vitest --ui",
     "test:e2e": "playwright test && npm run cleanup:test",
     "test:e2e:install": "playwright install chromium",
