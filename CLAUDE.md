@@ -35,6 +35,14 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Mọi yêu cầu đều áp dụng skill ponytail:ponytail, kể cả khi tôi không gõ /ponytail.
 - Việc mới: /dac-ta → code → mở phiên mới chạy /review-ca-vang. Migration: /kiem-migration trước khi áp prod. Làm tốt: /postmortem.
 
+## Cách trả lời khi anh Sinh dùng điện thoại
+1. Lệnh cần chạy: em TỰ CHẠY bằng tool của em, hỏi anh 1 câu "Chạy nhé?" nếu lệnh ghi/xoá/đẩy dữ liệu. Không bắt anh copy lệnh rồi dán lại.
+2. Chỉ khi bắt buộc anh tự chạy trên máy (cần mật khẩu, cửa sổ đăng nhập...): viết lệnh PowerShell (không phải bash), KHÔNG có dấu "!" ở đầu, gộp thành 1 khối duy nhất, dán thẳng vào PowerShell là chạy được. Ghi rõ "Dán vào PowerShell".
+3. Cuối mỗi câu trả lời có 1 dòng riêng:
+   👉 Khuyên dùng: <phương án tốt nhất, 1 câu> — anh chỉ cần trả lời "ok" là em làm.
+   Nếu có phương án khác thì liệt kê ngắn bên dưới, phương án tốt nhất luôn đứng đầu.
+4. Câu trả lời ngắn, đọc vừa màn hình điện thoại; dòng lệnh dài thì xuống dòng, không để tràn ngang.
+
 ## Nhánh git
 - Nhánh làm việc hiện tại: `ci-qa-gate-verify`, cho đến khi người dùng gộp vào `main`.
 - Không checkout nhánh khác khi còn thay đổi chưa commit. Không tạo, xóa hay đổi tên nhánh nếu không được yêu cầu.
