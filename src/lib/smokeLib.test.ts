@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyRequest, classifyRoute, diffMenu, isRoleGateError } from './smokeLib';
+import { classifyRequest, classifyRoute, clampWorkers, diffMenu, isRoleGateError } from './smokeLib';
 import { MENU_LEAVES } from '../config/menuConfig';
 import { canAccessMenuItem } from './access';
 
@@ -69,5 +69,18 @@ describe('smoke-lib: phân loại kết quả mở route', () => {
   });
   it('bị đẩy về /login luôn là lỗi', () => {
     expect(classifyRoute({ ...base, finalPath: '/login' }).err).toMatch(/login/);
+  });
+});
+
+describe('smoke-lib: giới hạn tải', () => {
+  it('hạ về trần 4 khi xin quá nhiều, trừ khi force', () => {
+    expect(clampWorkers(6)).toBe(4);
+    expect(clampWorkers(6, true)).toBe(6);
+  });
+  it('giá trị sai hoặc âm về 1, số lẻ làm tròn xuống', () => {
+    expect(clampWorkers(NaN)).toBe(1);
+    expect(clampWorkers(0)).toBe(1);
+    expect(clampWorkers(-3)).toBe(1);
+    expect(clampWorkers(2.9)).toBe(2);
   });
 });

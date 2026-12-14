@@ -61,3 +61,11 @@ export function classifyRoute(o: {
   }
   return {};
 }
+
+export const MAX_WORKERS = 4;
+
+/** Số tab chạy song song: sai/âm về 1, vượt trần thì hạ xuống trần (trừ khi force). Production chỉ có pool kết nối nhỏ. */
+export function clampWorkers(requested: number, force = false): number {
+  const n = Number.isFinite(requested) && requested >= 1 ? Math.floor(requested) : 1;
+  return force ? n : Math.min(n, MAX_WORKERS);
+}

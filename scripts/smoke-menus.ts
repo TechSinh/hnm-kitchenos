@@ -2,17 +2,24 @@
 // Dùng: npm run dev (cổng 5173), rồi
 //   npm run smoke:menus                      # admin
 //   npm run smoke:menus -- --role=all        # mọi role có session trong tests/.auth/
-//   npm run smoke:menus -- --role=kho --workers=6
+//   npm run smoke:menus -- --role=kho --workers=3
+// GIỚI HẠN TẢI (chạy trên production thật, pool kết nối API nhỏ; từng làm cạn pool, PGRST003 + 504):
+//   mặc định 2 tab, trần 4 tab (--force-load để bỏ trần), nghỉ --delay=300ms sau mỗi trang, nghỉ 5s giữa các role.
 // Tạo session: npx playwright test --project=setup -g "authenticate as <role>"
 // Không tạo/sửa tài khoản. Mọi request ghi tới Supabase bị chặn (xem src/lib/smokeLib.ts).
 import { chromium, type Page } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
 import { MENU_LEAVES } from '../src/config/menuConfig';
 import { canAccessMenuItem } from '../src/lib/access';
-import { classifyRequest, classifyRoute, diffMenu, isRoleGateError } from '../src/lib/smokeLib';
+import { classifyRequest, classifyRoute, clampWorkers, diffMenu, isRoleGateError, MAX_WORKERS } from '../src/lib/smokeLib';
 
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
-const WORKERS = Number(arg('workers', '4'));
+const FORCE = process.argv.includes('--force-load');
+const REQUESTED = Number(arg('workers', '2'));
+const WORKERS = clampWorkers(REQUESTED, FORCE);
+if (WORKERS !== REQUESTED) console.warn(`⚠️  --workers=${REQUESTED} bị hạ xuống ${WORKERS} (trần ${MAX_WORKERS}, bỏ trần bằng --force-load)`);
+const DELAY = Math.max(0, Number(arg('delay', '300')) || 0);
+const ROLE_PAUSE_MS = 5000;
 const BASE = arg('base', 'http://localhost:5173');
 const WANT = arg('role', 'admin');
 
@@ -131,6 +138,7 @@ async function runRole(name: string, browser: Awaited<ReturnType<typeof chromium
       // Trang bị chặn request ghi/RPC lạ thì lỗi console có thể do chính việc chặn: hạ xuống cảnh báo.
       (curBlocked > before ? warns : errs).push(...consoleErrs);
       results.push({ route, errs, warns, ms: Date.now() - t0 });
+      await page.waitForTimeout(DELAY);
     }
     await page.close();
   }
@@ -142,7 +150,8 @@ async function runRole(name: string, browser: Awaited<ReturnType<typeof chromium
 const browser = await chromium.launch();
 const t = Date.now();
 let bad = 0, missingRoles = 0;
-for (const name of names) {
+for (const [i, name] of names.entries()) {
+  if (i > 0) await new Promise((r) => setTimeout(r, ROLE_PAUSE_MS));
   if (!ROLE_OF[name]) { console.error(`Role lạ: ${name}. Có: ${Object.keys(ROLE_OF).join(', ')}`); process.exit(2); }
   const r = await runRole(name, browser);
   if (r.missing) {
