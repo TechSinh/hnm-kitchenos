@@ -1,65 +1,160 @@
-// Smoke test nhanh mọi menu: headless, chạy song song, dùng session admin có sẵn.
-// Dùng: npm run dev (cổng 5173) rồi `node scripts/smoke-menus.mjs [--workers=4] [--role=admin]`
-// Chỉ ĐỌC (mở trang), không click/ghi dữ liệu. Cần chạy `npx playwright test --project=setup` một lần để có session.
-import { chromium } from '@playwright/test';
+// Smoke test nhanh mọi menu theo từng role. Chỉ ĐỌC: mở trang, đọc sidebar, bấm mở/đóng nhóm menu.
+// Dùng: npm run dev (cổng 5173), rồi
+//   npm run smoke:menus                      # admin
+//   npm run smoke:menus -- --role=all        # mọi role có session trong tests/.auth/
+//   npm run smoke:menus -- --role=kho --workers=6
+// Tạo session: npx playwright test --project=setup -g "authenticate as <role>"
+// Không tạo/sửa tài khoản. Mọi request ghi tới Supabase bị chặn (xem src/lib/smokeLib.ts).
+import { chromium, type Page } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
+import { MENU_LEAVES } from '../src/config/menuConfig';
+import { canAccessMenuItem } from '../src/lib/access';
+import { classifyRequest, diffMenu, isRoleGateError } from '../src/lib/smokeLib';
 
-const arg = (k, d) => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
-const WORKERS = Number(arg('workers', 4));
-const ROLE = arg('role', 'admin');
+const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
+const WORKERS = Number(arg('workers', '4'));
 const BASE = arg('base', 'http://localhost:5173');
-const state = `tests/.auth/${ROLE}.json`;
-if (!existsSync(state)) {
-  console.error(`Thiếu ${state}. Chạy: npx playwright test --project=setup`);
-  process.exit(2);
-}
+const WANT = arg('role', 'admin');
 
-// Lấy route từ App.tsx, bỏ route đăng nhập/công khai và wildcard.
+// Tên file session -> vai trò chuẩn (theo src/lib/roles.ts). role lấy từ bảng user_roles (chutich@ là MANAGER).
+const ROLE_OF: Record<string, string> = {
+  admin: 'ADMIN', manager: 'MANAGER', finance: 'FINANCE', ketoan: 'FINANCE', kho: 'WAREHOUSE',
+  chef: 'CHEF', thungan: 'CASHIER', qa: 'QA', viewer: 'VIEWER', chutich: 'MANAGER',
+};
+const names = WANT === 'all' ? Object.keys(ROLE_OF) : [WANT];
+
 const src = readFileSync('src/App.tsx', 'utf8');
 const SKIP = new Set(['/login', '/survey', '/kiosk', '*']);
-const routes = [...new Set([...src.matchAll(/path="([^"]+)"/g)].map(m => m[1]))]
-  .filter(p => !SKIP.has(p) && !p.includes(':'));
+const routes = [...new Set([...src.matchAll(/path="([^"]+)"/g)].map((m) => m[1]))].filter(
+  (p) => !SKIP.has(p) && !p.includes(':'),
+);
+const readRpc = new Set<string>(JSON.parse(readFileSync('scripts/smoke-read-rpc.json', 'utf8')));
+const IGNORE = [/favicon/i, /ResizeObserver/i, /net::ERR_FAILED/i];
+const DENIED = /Truy cập bị từ chối/;
 
-// Lỗi mạng/console đã biết là nhiễu có thể thêm vào đây.
-const IGNORE = [/favicon/i, /ResizeObserver/i];
+type Result = { route: string; errs: string[]; warns: string[]; ms: number };
 
-const browser = await chromium.launch();
-const ctx = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } });
-const results = [];
-const queue = [...routes];
-
-async function worker() {
-  const page = await ctx.newPage();
-  while (queue.length) {
-    const route = queue.shift();
-    const errs = [];
-    const onConsole = m => m.type() === 'error' && !IGNORE.some(r => r.test(m.text())) && errs.push(`console: ${m.text().slice(0, 200)}`);
-    const onPageErr = e => errs.push(`crash: ${e.message.slice(0, 200)}`);
-    const onResp = r => r.status() >= 400 && r.url().includes('/rest/v1/') && errs.push(`http ${r.status()}: ${r.url().split('?')[0].split('/rest/v1/')[1]}`);
-    page.on('console', onConsole); page.on('pageerror', onPageErr); page.on('response', onResp);
-    const t0 = Date.now();
-    try {
-      await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 15000 });
-      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-      if (new URL(page.url()).pathname.startsWith('/login')) errs.push('bị đẩy về /login (mất session hoặc không có quyền)');
-      const body = (await page.locator('body').innerText()).trim();
-      if (body.length < 20) errs.push('trang trống');
-      if (/something went wrong|đã xảy ra lỗi|Application error/i.test(body)) errs.push('ErrorBoundary hiện lỗi');
-    } catch (e) {
-      errs.push(`không tải được: ${e.message.split('\n')[0]}`);
-    }
-    page.off('console', onConsole); page.off('pageerror', onPageErr); page.off('response', onResp);
-    results.push({ route, errs, ms: Date.now() - t0 });
-    console.log(`${errs.length ? '❌' : '✅'} ${route} (${Date.now() - t0}ms)`);
+/** Mở mọi nhóm/mục cha của sidebar (chỉ đổi trạng thái giao diện) rồi lấy các path link. */
+async function sidebarPaths(page: Page): Promise<string[]> {
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 15000 });
+  await page.waitForSelector('nav[aria-label="Điều hướng chính"] a', { timeout: 10000 });
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => {
+      document.querySelectorAll('nav[aria-label="Điều hướng chính"] button:not([aria-label])').forEach((b) => {
+        const last = b.querySelector('svg:last-of-type');
+        if (last?.getAttribute('class')?.includes('chevron-right')) (b as HTMLElement).click();
+      });
+    });
+    await page.waitForTimeout(150);
   }
-  await page.close();
+  return page.evaluate(() => [
+    ...new Set(
+      [...document.querySelectorAll('nav[aria-label="Điều hướng chính"] a[href]')].map((a) => new URL((a as HTMLAnchorElement).href).pathname),
+    ),
+  ]);
 }
 
-const t = Date.now();
-await Promise.all(Array.from({ length: WORKERS }, worker));
-await browser.close();
+async function runRole(name: string, browser: Awaited<ReturnType<typeof chromium.launch>>) {
+  const role = ROLE_OF[name];
+  const state = `tests/.auth/${name}.json`;
+  if (!existsSync(state)) return { name, role, missing: true as const };
 
-const bad = results.filter(r => r.errs.length);
-console.log(`\n${routes.length} menu, ${bad.length} lỗi, ${((Date.now() - t) / 1000).toFixed(1)}s`);
-for (const r of bad) { console.log(`\n${r.route}`); r.errs.slice(0, 5).forEach(e => console.log(`  - ${e}`)); }
-process.exit(bad.length ? 1 : 0);
+  const ctx = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } });
+  const blocked: { write: number; rpc: Set<string> } = { write: 0, rpc: new Set() };
+  let curBlocked = 0;
+  await ctx.route(/\/(rest|functions|storage)\/v1\//, (route) => {
+    const r = route.request();
+    const { verdict, rpc } = classifyRequest(r.method(), r.url(), readRpc);
+    if (verdict === 'allow') return route.continue();
+    curBlocked++;
+    if (verdict === 'block-rpc' && rpc) blocked.rpc.add(rpc);
+    else blocked.write++;
+    return route.abort('failed');
+  });
+
+  const visible = new Set(MENU_LEAVES.filter((l) => canAccessMenuItem(l, role)).map((l) => l.path));
+  const results: Result[] = [];
+  const sideErrs: string[] = [];
+
+  // 1) Sidebar thật phải khớp cấu hình theo role
+  const p0 = await ctx.newPage();
+  try {
+    const { missing, extra } = diffMenu([...visible], await sidebarPaths(p0));
+    if (missing.length) sideErrs.push(`sidebar thiếu: ${missing.join(' ')}`);
+    if (extra.length) sideErrs.push(`sidebar thừa: ${extra.join(' ')}`);
+  } catch (e) {
+    sideErrs.push(`không đọc được sidebar: ${(e as Error).message.split('\n')[0]}`);
+  }
+  await p0.close();
+
+  // 2) Mở từng route
+  const queue = [...routes];
+  async function worker() {
+    const page = await ctx.newPage();
+    while (queue.length) {
+      const route = queue.shift()!;
+      const errs: string[] = [];
+      const warns: string[] = [];
+      const consoleErrs: string[] = [];
+      const before = curBlocked;
+      const onConsole = (m: import('@playwright/test').ConsoleMessage) =>
+        m.type() === 'error' && !IGNORE.some((r) => r.test(m.text())) && consoleErrs.push(`console: ${m.text().slice(0, 200)}`);
+      const onPageErr = (e: Error) => errs.push(`crash: ${e.message.slice(0, 200)}`);
+      const onResp = async (r: import('@playwright/test').Response) => {
+        if (r.status() < 400 || !r.url().includes('/rest/v1/')) return;
+        const tag = r.url().split('?')[0].split('/rest/v1/')[1];
+        const body = await r.text().catch(() => '');
+        errs.push(isRoleGateError(body) ? `CỔNG QUYỀN chặn ${tag} (HTTP ${r.status()})` : `http ${r.status()}: ${tag}`);
+      };
+      page.on('console', onConsole); page.on('pageerror', onPageErr); page.on('response', onResp);
+      const t0 = Date.now();
+      try {
+        await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+        const body = (await page.locator('body').innerText()).trim();
+        const denied = DENIED.test(body);
+        const inMenu = visible.has(route);
+        if (new URL(page.url()).pathname.startsWith('/login')) errs.push('bị đẩy về /login');
+        else if (denied && inMenu) errs.push('menu hiện nhưng route chặn "Truy cập bị từ chối"');
+        else if (!denied && !inMenu && MENU_LEAVES.some((l) => l.path === route)) warns.push('menu ẩn nhưng route vẫn mở (chủ ý nếu chỉ ẩn menu)');
+        if (!denied && body.length < 20) errs.push('trang trống');
+        if (/something went wrong|đã xảy ra lỗi|Application error/i.test(body)) errs.push('ErrorBoundary hiện lỗi');
+      } catch (e) {
+        errs.push(`không tải được: ${(e as Error).message.split('\n')[0]}`);
+      }
+      page.off('console', onConsole); page.off('pageerror', onPageErr); page.off('response', onResp);
+      // Trang bị chặn request ghi/RPC lạ thì lỗi console có thể do chính việc chặn: hạ xuống cảnh báo.
+      (curBlocked > before ? warns : errs).push(...consoleErrs);
+      results.push({ route, errs, warns, ms: Date.now() - t0 });
+    }
+    await page.close();
+  }
+  await Promise.all(Array.from({ length: WORKERS }, worker));
+  await ctx.close();
+  return { name, role, missing: false as const, results, sideErrs, blocked, visible: visible.size };
+}
+
+const browser = await chromium.launch();
+const t = Date.now();
+let bad = 0, missingRoles = 0;
+for (const name of names) {
+  if (!ROLE_OF[name]) { console.error(`Role lạ: ${name}. Có: ${Object.keys(ROLE_OF).join(', ')}`); process.exit(2); }
+  const r = await runRole(name, browser);
+  if (r.missing) {
+    missingRoles++;
+    console.log(`\n⛔ ${name}: chưa có session (tests/.auth/${name}.json). Chạy: npx playwright test --project=setup -g "authenticate as ${name}"`);
+    continue;
+  }
+  const fails = r.results.filter((x) => x.errs.length);
+  const warns = r.results.filter((x) => x.warns.length);
+  bad += fails.length + (r.sideErrs.length ? 1 : 0);
+  console.log(`\n=== ${name} (${r.role}): menu thấy ${r.visible}, ${r.results.length} route, ${fails.length} lỗi, ${r.sideErrs.length ? 'sidebar LỆCH' : 'sidebar khớp'} ===`);
+  r.sideErrs.forEach((e) => console.log(`  ❌ ${e}`));
+  for (const f of fails) { console.log(`  ❌ ${f.route}`); f.errs.slice(0, 4).forEach((e) => console.log(`       - ${e}`)); }
+  for (const w of warns) { console.log(`  ⚠️  ${w.route}`); w.warns.slice(0, 2).forEach((e) => console.log(`       - ${e}`)); }
+  if (r.blocked.write) console.log(`  🛡️  đã chặn ${r.blocked.write} request ghi`);
+  if (r.blocked.rpc.size) console.log(`  🛡️  RPC chưa phân loại (bị chặn, thêm vào scripts/smoke-read-rpc.json nếu là hàm đọc): ${[...r.blocked.rpc].join(', ')}`);
+}
+await browser.close();
+console.log(`\n${names.length} role, ${bad} lỗi, ${missingRoles} thiếu session, ${((Date.now() - t) / 1000).toFixed(1)}s`);
+process.exit(bad ? 1 : missingRoles ? 2 : 0);
