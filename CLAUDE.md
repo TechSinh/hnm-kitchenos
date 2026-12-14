@@ -101,3 +101,9 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 - Kết quả là gợi ý chưa kiểm: chỉ đọc lại các dòng được dẫn trước khi kết luận hay sửa code.
 - Không dùng cho code cần sửa, migration hay SQL: những thứ đó tự đọc.
 - Script báo không gọi được Ollama thì đọc file theo cách thường.
+## Chế độ đêm
+- Không dừng giữa chừng để hỏi. Việc cần anh Sinh quyết, cần `supabase`/`vercel`/`npm install`, hoặc chưa kiểm được thì không đoán: ghi vào `docs/CHO_ANH.md` (việc gì, vì sao dừng, đề xuất khuyên dùng) rồi làm việc kế tiếp.
+- Chỉ làm trên nhánh `ci-qa-gate-verify`. Không đụng `main`, không deploy, không chạy migration lên production, kể cả qua MCP Supabase (`execute_sql`, `apply_migration`).
+- Xong mỗi việc: cập nhật `docs/LEDGER.md`, commit, push như mục "Tiến độ". Code chưa qua QA sạch thì không commit: ghi vào `docs/CHO_ANH.md` thay vì hỏi.
+- Hết việc: ghi tóm tắt sáng (tối đa 15 dòng) lên đầu `docs/CHO_ANH.md` rồi dừng.
+- Danh sách việc: `docs/VIEC_DEM.md`. Chạy bằng `/dem`.

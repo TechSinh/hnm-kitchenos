@@ -7,7 +7,6 @@
       "Bash(git checkout:*)",
       "Bash(git push:*)",
       "Bash(git add:*)",
-      "Bash(npm install:*)",
       "Bash(npm run:*)",
       "Bash(npx:*)",
       "Bash(node:*)",
@@ -56,7 +55,8 @@
     ],
     "ask": [
       "Bash(vercel:*)",
-      "Bash(supabase:*)"
+      "Bash(supabase:*)",
+      "Bash(npm install:*)"
     ]
   },
   "hooks": {
