@@ -1,14 +1,44 @@
 # Việc cần anh Sinh (chế độ đêm)
 
-## Tóm tắt sáng 2026-12-15
-- Sẵn sàng triển khai: **CÓ** cho nhánh `ci-qa-gate-verify`, vì nhánh KHÔNG có code hay migration mới so với `main`.
-- Lệch giả định của yêu cầu đêm: production đã chạy code này từ 2026-12-14 (merge PR #2, `3a324e95`, LEDGER T-0099). Nhánh hơn `main` 19 commit, toàn tài liệu + 1 file test (`git diff --stat origin/main HEAD -- src supabase`).
-- Đã kiểm: `npm run qa` 6/6 XANH (116,6 giây, 67 test file, exit 0). Không có lỗi để sửa.
-- Đã kiểm: code gọi RPC kiosk/PIN đã rẽ nhánh theo phiên kiosk, không cần sửa. Hàm bị thu hồi hẳn không có nơi gọi trong `src/`.
-- Không có gì để áp: salary-protection + HR_MANAGER đã apply (T-0031); ALLOWED_ORIGIN anh đã bỏ (T-0052); `evaluate-cv`, `review-document` chủ ý chưa deploy (T-0021). Lệnh + quay lui: `docs/TRIEN_KHAI_SANG.md`.
-- Còn chặn (đều là quyết định của anh, không chặn việc gộp): POS trừ kho `20261213130000` hoãn (chưa có file hoàn tác, chưa chốt kho bị trừ); PR #6/#8 chưa duyệt.
-- CHƯA XÁC MINH: Vercel có tự deploy khi `main` đổi không; mật khẩu 9 tài khoản thử đã đổi chưa; production hôm nay (không truy vấn Supabase/Vercel đêm nay vì cần hỏi).
-- Cần anh làm sáng nay: đọc `docs/TRIEN_KHAI_SANG.md`, gộp PR vào `main` (bước 5), tick `docs/VIEC_DEM.md` 7-12 theo ý anh.
+## Tóm tắt sáng 2026-12-15 (cập nhật lần 2)
+- Sẵn sàng triển khai: **CÓ** cho nhánh `ci-qa-gate-verify` (chỉ tài liệu, biểu mẫu, test; không có code chạy hay migration mới so với `main`). `npm run qa` 6/6 XANH hai lần (sau cùng 111 giây, 67 test file).
+- PHÁT HIỆN QUAN TRỌNG (việc 7): `20261213130000` cuối file `grant execute ... to authenticated` cho `fn_create_pos_transaction`, trong khi `20261109032000` đã thu hồi quyền đó (POS chỉ được gọi qua `fn_create_pos_transaction_device`). Áp nguyên văn có thể mở lại đường gọi thẳng, bỏ qua kiểm thiết bị. CHƯA XÁC MINH quyền hiện tại trên production (không truy vấn). Nhánh 7B sửa việc này.
+- Đã chuẩn bị 6 nhánh phương án (local, chưa push): bảng ở mục "Bảng chọn việc 7-9" bên dưới. Anh chỉ cần chọn.
+- Đã thêm test kiosk (hàm bọc PIN: phiên, module trạm, quyền anon); nhập/xuất kho đã có test sẵn (xem mục test).
+- Đã sửa `TRIEN_KHAI_SANG.md`: bản CLI Supabase ở máy dùng `--remote`, không có `--linked`/`--project-ref`; `gh run view --log` cần mã run.
+- Việc 10 giữ nguyên: không truy vấn production.
+- CHƯA XÁC MINH: Vercel có tự deploy khi `main` đổi không; mật khẩu 9 tài khoản thử; quyền production của hàm POS; syntax các lệnh có ghi (chỉ kiểm bằng `--help`).
+
+## Bảng chọn việc 7-9
+Nhánh đều tách từ `ci-qa-gate-verify` (`ab037831`), nằm local, KHÔNG gộp vào đâu, không đụng `main`. Muốn xem trên điện thoại: `git push -u origin <tên nhánh>` (em chưa push vì push nhánh mới nằm ngoài ủy quyền thường trực).
+
+### Việc 7 - áp migration POS trừ kho `20261213130000`
+| Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
+|---|---|---|---|---|
+| 7-0 Hoãn (hiện trạng) | không cần | POS không trừ kho | Không có | Nếu chưa có BOM thật |
+| 7A Áp nguyên văn + có file hoàn tác | `opt/viec7-a-undo` (`1cd3cc30`): thêm `docs/rollback/20261213130000_...undo.sql`, đã thử vòng áp-hoàn tác trên PGlite | POS trừ kho theo BOM (production hiện 0 BOM nên chỉ ghi `NO_BOM`) | Mở lại quyền gọi thẳng `fn_create_pos_transaction` cho `authenticated` (xem phát hiện) | Không |
+| 7B Áp + migration giữ quyền chỉ qua thiết bị | `opt/viec7-b-device-only-grants` (`834d5b71`, gồm 7A): thêm `20261215000000_pos_base_rpc_device_only_grants.sql`, test PGlite và `check:migrations` đạt | Như 7A, nhưng giữ khóa thiết bị | Áp hai file lần lượt, mỗi file một lần; giữa hai lần có khoảng hở ngắn nếu áp tách | **Khuyên dùng nếu áp** |
+
+### Việc 8 - POS được trừ những kho nào
+| Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
+|---|---|---|---|---|
+| 8A Mọi kho còn hạn (bản hiện tại) | không cần | Trừ lô ở bất kỳ kho | Trừ nhầm kho không phục vụ POS | Nếu chỉ có 1 kho bán |
+| 8B Chỉ kho trong danh sách | `opt/viec8-kho-whitelist` (`27ab62b5`): `docs/drafts-migration-hermes/NHAP_pos_deduct_kho_whitelist.sql`, chỗ trống `<<DANH_SACH_KHO>>` | Lô ngoài danh sách bị bỏ qua; món chỉ có hàng ở kho ngoài sẽ ghi `SHORTAGE` (đơn vẫn bán) | Tên kho phải khớp chính xác; em chưa biết hết tên kho (LEDGER chỉ ghi `Kho mát / Đông`); bản nháp CHƯA chạy test | **Khuyên dùng**, sau khi anh cho danh sách kho |
+
+### Việc 9 - PR #6 và #8 (bản nháp của dự án iPhone)
+| Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
+|---|---|---|---|---|
+| 9A Lấy nguyên PR #8 (siết 5 nhóm policy) | `opt/viec9-a-pr8-as-is` (`f921f75d`): 2 file nháp | Hạn chế ai ghi chi trả NCC, sửa khảo sát, sửa mẫu suất ăn; nhật ký chỉ ghi `user_id` chính mình | Danh sách vai trò là đề xuất chưa duyệt; mục 5 có thể vỡ nếu server ghi `audit_logs` thay người khác (T-0084 CHƯA XÁC MINH) | Không |
+| 9B Chỉ phần không đổi quyền của #8 (mục 4 và 6) | `opt/viec9-b-pr8-safe-subset` (`9c4df214`): bản rút gọn + file hoàn tác | Bỏ 1 policy trùng; thêm trigger chỉ ghi nhật ký sửa phiếu bàn giao | Thấp: trigger lỗi không chặn nghiệp vụ. Chưa chạy `/kiem-migration`, chưa thử PGlite | **Khuyên dùng** |
+| 9C Lấy PR #6 (item master v3 + 15 mã đạm) | `opt/viec9-c-pr6-item-master` (`3bf2d4f3`): 4 file nháp | Thêm bảng/mã SKU chuẩn | Em CHƯA đọc nội dung #6; thuộc quyết định danh mục của anh | Chỉ khi anh muốn chuẩn hóa SKU |
+| 9-0 Bỏ cả hai | không cần | Không đổi | Các policy mở vẫn mở | Không |
+
+Cả ba nhánh việc 9 chỉ đặt bản nháp vào `docs/drafts-migration-hermes/` (không phải migration). Muốn dùng thật: chuyển vào `supabase/migrations/` với timestamp mới, `/kiem-migration`, rồi `áp prod`.
+
+## Test đã thêm đêm nay
+- `supabase/tests/kiosk-security-pglite.mjs` mục 11: hàm bọc `fn_kiosk_approve_leftover_meal` và `fn_kiosk_verify_meal_sample_stage` (token rỗng/sai, token trạm khác, sai module bị từ chối, đúng module lọt qua cổng, anon chỉ gọi được hàm bọc). Trước đó không file test nào nhắc tới hai hàm này (`grep -c` toàn `supabase/tests/*.mjs`).
+- Nhập kho/xuất kho: đã có sẵn `ingredient-receipt-v2-pglite.mjs`, `inventory-guards-pglite.mjs`, `inventory-primary-ledger-pglite.mjs`, mục "nhập kho — gửi lại không nhân đôi tồn" trong test kiosk, và `src/features/inventory/{receiptRecovery,exportRecovery}.test.mjs`. Em không thêm trùng.
+- Giới hạn: chạy trên PGlite, không thay Supabase thật; chưa chạy thử "phá có chủ ý" cho test mới.
 
 ## Dừng đêm 2026-12-15 (chi tiết)
 1. **Bước 3 của yêu cầu: "RPC kiosk/PIN đã bị thu hồi quyền"** — không sửa code. Vì sao: `LeftoverMealsTracker.jsx:269-274` và `MealSampleMobileStandalone.jsx:576-581` đã gọi hàm bọc khi có phiên kiosk; hàm gốc chỉ còn cho `authenticated` (`20261212140000`). Người chưa đăng nhập và không có phiên kiosk sẽ gặp `permission denied` rồi toast lỗi (đúng ý thiết kế). CHƯA XÁC MINH quyền `anon` hiện tại của `fn_dept_confirm_receipt` (cần truy vấn production, đêm nay không làm). Khuyên dùng: không đổi gì.
