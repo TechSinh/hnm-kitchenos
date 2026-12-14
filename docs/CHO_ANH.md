@@ -15,3 +15,8 @@
 2. **Bước 4: "chuẩn bị migration salary-protection/HR_MANAGER"** — không viết migration mới vì đã apply (T-0031). Khuyên dùng: giữ nguyên; việc còn lại là thử tay trigger lương bằng tài khoản MANAGER thật.
 3. **Bước 4: `review-document`** — không chuẩn bị deploy vì schema `document_metadata` thiếu cột nó ghi (T-0021). Cần anh quyết: duyệt tay hay AI duyệt, rồi mới viết migration. Khuyên dùng: bỏ qua đợt này.
 4. **Bước 4: ALLOWED_ORIGIN** — cần tên miền production chính xác, em không đoán. Anh đã bỏ ở T-0052. Khuyên dùng: giữ `*`.
+5. **Việc 7-9 (POS trừ kho, danh sách kho, PR #6/#8)** — dừng vì quyết định nghiệp vụ của anh và T-0022 đang hoãn (LEDGER T-0100). Khuyên dùng: để sau khi nhập xong dữ liệu nhân sự và BOM.
+6. **Việc 10 (mật khẩu 9 tài khoản thử)** — CHƯA XÁC MINH đã đổi chưa; kiểm cần truy vấn production/đăng nhập thử nên đêm nay không làm, và không đoán. Khuyên dùng: anh đổi tay trên Supabase Auth rồi báo em ghi LEDGER.
+7. **Việc 11 (`.gitignore`)** — theo CLAUDE.md phải chờ anh duyệt. Đề xuất: thêm `scripts/__pycache__/` và một mẫu cho bản lương đã điền (cần anh chốt tên thư mục/tên file lương thật, em không đoán). Khuyên dùng: duyệt thêm `scripts/__pycache__/` ngay.
+8. **Đã sửa đêm nay (việc 12)** — ô Đơn vị trong biểu mẫu thành cảnh báo + 16 đơn vị; form 03 hiện "THIẾU BOM". CHƯA XÁC MINH bằng Excel thật (máy không có LibreOffice, chỉ so chuỗi công thức và chạy 11 test).
+9. **Còn lỗ hổng cũ từ review T-0101** (chưa sửa, nhẹ): công thức `Tỷ lệ khớp = 1-ABS(lệch%)` coi xuất dư và xuất thiếu như nhau (cần kế toán xác nhận); khóa ô không có mật khẩu; số hàng cố định; `openpyxl` chưa khai báo ở requirements.

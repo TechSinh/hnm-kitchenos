@@ -13,4 +13,6 @@ Anh điền việc bên dưới, mỗi việc một dòng. Chạy `/dem` để l
 - [ ] 9. Duyệt hoặc bỏ PR #6 và PR #8 (docs/LEDGER.md:155) - quyết định nghiệp vụ của anh
 - [ ] 10. Đổi lại mật khẩu 9 tài khoản thử `@hnm.vn` (docs/LEDGER.md:135) - CHƯA XÁC MINH đã đổi chưa
 - [ ] 11. Thêm `docs/biểu-mẫu/` (file lương đã điền) và `scripts/__pycache__/` vào `.gitignore` (docs/LEDGER.md:172, mục 6 và 7) - chờ anh duyệt
-- [ ] 12. Sửa biểu mẫu xlsx theo review: ô "Đơn vị" đang chặn cứng 6 đơn vị (`scripts/build-bieumau.py:21`), form 03 không báo khi BOM = 0 (`:399`)
+- [x] 12. Sửa biểu mẫu xlsx theo review: ô "Đơn vị" thành cảnh báo + 16 đơn vị, form 03 báo THIẾU BOM khi BOM = 0 (`scripts/build-bieumau.py`); 11 test Python đạt
+
+Ghi chú đêm 2026-12-15: việc 7-11 dừng vì cần anh quyết hoặc cần truy vấn production, đã ghi ở `docs/CHO_ANH.md`.
