@@ -34,6 +34,7 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Trả lời ngắn: nói đã sửa gì, ở file nào, còn gì cần kiểm tra.
 - Mọi yêu cầu đều áp dụng skill ponytail:ponytail, kể cả khi tôi không gõ /ponytail.
 - Việc mới: /dac-ta → code → mở phiên mới chạy /review-ca-vang. Migration: /kiem-migration trước khi áp prod. Làm tốt: /postmortem.
+- Máy nhà (Windows) đã cài Docker, không cần hỏi lại; cần thì tự chạy docker --version để kiểm.
 
 ## Cách trả lời khi anh Sinh dùng điện thoại
 1. Lệnh cần chạy: em TỰ CHẠY bằng tool của em, hỏi anh 1 câu "Chạy nhé?" nếu lệnh ghi/xoá/đẩy dữ liệu. Không bắt anh copy lệnh rồi dán lại.
