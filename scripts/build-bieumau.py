@@ -17,7 +17,7 @@ LOGO = Path(__file__).resolve().parent / 'assets' / 'logo-hnm.jpg'
 SALARY_SCALE_HEADERS = ['Chức danh', 'Thu nhập thỏa thuận', 'Tổng các khoản PC, Hỗ trợ', 'Tỷ lệ bảo hiểm (%)']  # = salaryScaleImport.mjs:2
 PAYROLL_HEADERS = ['', 'TT', 'Mã NV', 'Họ và tên', 'Chức danh', 'Tổng thu nhập', 'Công tính lương',
                    'Ngày thường', 'Tổng tiền thêm giờ', 'Tổng các khoản PC', 'TN thực lĩnh']  # = ImportStaffExcel.jsx:71-111
-UNITS = '"kg,g,lít,ml,cái,gói"'
+UNITS = '"kg,g,lít,ml,cái,gói,chai,hộp,thùng,lon,bó,quả,vỉ,túi,bao,can"'
 SERIAL_2000 = '36526'  # 01/01/2000, ngày nhỏ nhất chấp nhận
 
 THIN = Side(style='thin', color='999999')
@@ -34,7 +34,7 @@ ERR = {
     'int': ('Số lượng', 'Nhập số không âm.'),
     'pct': ('Phần trăm', 'Nhập số từ 0 đến 100, không gõ ký hiệu %.'),
     'date': ('Ngày', 'Nhập ngày đúng dạng ngày/tháng/năm, từ năm 2000 trở đi.'),
-    'list': ('Đơn vị', 'Chọn trong danh sách: kg, g, lít, ml, cái, gói.'),
+    'list': ('Đơn vị', 'Chọn trong danh sách. Đơn vị khác danh sách: bấm Có để giữ, nhưng ghi rõ ở ô Tên nguyên liệu.'),
 }
 
 
@@ -54,7 +54,7 @@ def add_validation(ws, kind, rng, custom=None):
         dv = DataValidation(type='custom', formula1=custom[0], allow_blank=True, showErrorMessage=True,
                             errorTitle='Giá trị không hợp lệ', error=custom[1])
     elif kind == 'list':
-        dv = DataValidation(type='list', formula1=UNITS, allow_blank=True, showErrorMessage=True,
+        dv = DataValidation(type='list', formula1=UNITS, allow_blank=True, showErrorMessage=True, errorStyle='warning',  # cảnh báo, không chặn: SKU thật có đơn vị ngoài danh sách
                             errorTitle=ERR['list'][0], error=ERR['list'][1])
     elif kind == 'date':
         dv = DataValidation(type='date', operator='greaterThanOrEqual', formula1=SERIAL_2000, allow_blank=True,
@@ -249,7 +249,7 @@ def recon_extra(ws, x):
     k, d = lt['khop'], lt['dat']
     rg = lambda c: f'{c}{x["first"]}:{c}{x["last"]}'
     put(ws, r, 1, 'Số ngày đã nhập:', bold=True)
-    put(ws, r, 5, f'=COUNT({rg(k)})', calc=True)
+    put(ws, r, 5, f'=COUNTIF({rg(d)},"?*")', calc=True)  # đếm cả ngày THIẾU BOM (khớp rỗng)
     put(ws, r + 1, 1, 'Số ngày đạt (khớp từ 95%):', bold=True)
     put(ws, r + 1, 5, f'=COUNTIF({rg(d)},"Đạt")', calc=True)
     put(ws, r + 2, 1, 'Tỷ lệ ngày đạt:', bold=True)
@@ -398,7 +398,7 @@ FORMS = {
             col('Lệch (đ)', 'money', 13, 'lech', 135000, 'Thực tế trừ định mức.', 'Tự tính.', 'Không có.', f='=IF(OR({gb}{r}="",{gx}{r}=""),"",{gx}{r}-{gb}{r})'),
             col('Lệch (%) theo tiền', 'pct%', 12, 'lp', 0.0556, 'Lệch chia giá trị định mức.', 'Tự tính.', 'Không có.', f='=IF(OR({gb}{r}="",{gx}{r}="",{gb}{r}=0),"",({gx}{r}-{gb}{r})/{gb}{r})'),
             col('Tỷ lệ khớp', 'pct%', 12, 'khop', 0.9444, '100% trừ phần trăm lệch.', 'Tự tính.', 'Không có.', f='=IF({lp}{r}="","",1-ABS({lp}{r}))'),
-            col('Đạt (≥95%)', 'text', 12, 'dat', 'Không đạt', 'Đạt nếu khớp từ 95%.', 'Tự tính.', 'Không có.', f='=IF({khop}{r}="","",IF({khop}{r}>=0.95,"Đạt","Không đạt"))'),
+            col('Đạt (≥95%)', 'text', 12, 'dat', 'Không đạt', 'Đạt nếu khớp từ 95%.', 'Tự tính.', 'Không có.', f='=IF(AND({gb}{r}<>"",{gx}{r}<>"",{gb}{r}=0,{gx}{r}>0),"THIẾU BOM",IF({khop}{r}="","",IF({khop}{r}>=0.95,"Đạt","Không đạt")))'),
             col('Nguyên nhân lệch', 'text', 26, None, 'Hao hụt cao', 'Lý do lệch.', 'Ghi ngắn gọn.', 'Để trống khi lệch.'),
             col('Ghi chú', 'text', 20, None, '', 'Ghi chú thêm.', 'Tùy ý.', 'Không có.'),
         ]),
