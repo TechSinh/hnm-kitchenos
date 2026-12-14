@@ -5,7 +5,7 @@
   - Lint: `npm run lint` hết lỗi (0 lỗi, 227 cảnh báo cũ) bằng khai báo `globals.node` cho `qa/**`, `scripts/**` và escape BOM ở `scripts/audit-readonly-check.mjs:13` (commit `2b5471df`, đã trên `ci-qa-gate-verify`). `npm run qa` 6/6 XANH.
   - 9B sẵn duyệt: nhánh `opt/viec9-b-pr8-safe-subset` (`b9a14e34`) có migration thật `20261215010000_dedupe_work_shifts_audit_handover.sql` + file hoàn tác + test PGlite `audit-handover-pglite.mjs` (đạt), `check:migrations` đạt, `npm run qa` 6/6 XANH. Em thêm 1 điều kiện an toàn so với bản nháp: chỉ bỏ policy trùng ở `work_shifts` khi còn policy INSERT khác.
   - 7B: đã sẵn (`opt/viec7-b-device-only-grants`, `834d5b71`).
-  - 8B CHƯA làm được: cần anh cho danh sách kho (tên khớp chính xác `hnm_inventory_batches.warehouse`); em không đoán và không truy vấn production.
+  - 8B đã sẵn duyệt với 4 kho anh báo (Kho mát, Kho đông lạnh, Kho khô, Kho gia vị): nhánh `opt/viec8-kho-whitelist` (`14891ebe`), migration `20261215020000_pos_deduct_warehouse_whitelist.sql` + hoàn tác + test (đã thử phá có chủ ý). CHƯA XÁC MINH tên kho khớp từng chữ với cột `warehouse` trên production (dữ liệu thử trong repo ghi `Kho mát / Đông`): trước khi áp, anh chạy truy vấn chỉ đọc `select warehouse, count(*) from hnm_inventory_batches group by 1;`. Nếu tên lệch, mọi đơn sẽ ghi `SHORTAGE` (vẫn bán được, không trừ kho).
 - Chưa chạy `/kiem-migration` cho 7B và 9B (quy trình bắt buộc trước khi áp). Áp thật vẫn cần anh gõ `áp prod`, mỗi lần một file.
 - Sẵn sàng triển khai: **CÓ** cho nhánh `ci-qa-gate-verify` (chỉ tài liệu, biểu mẫu, test; không có code chạy hay migration mới so với `main`). `npm run qa` 6/6 XANH hai lần (sau cùng 111 giây, 67 test file).
 - PHÁT HIỆN QUAN TRỌNG (việc 7): `20261213130000` cuối file `grant execute ... to authenticated` cho `fn_create_pos_transaction`, trong khi `20261109032000` đã thu hồi quyền đó (POS chỉ được gọi qua `fn_create_pos_transaction_device`). Áp nguyên văn có thể mở lại đường gọi thẳng, bỏ qua kiểm thiết bị. CHƯA XÁC MINH quyền hiện tại trên production (không truy vấn). Nhánh 7B sửa việc này.
@@ -29,7 +29,7 @@ Nhánh đều tách từ `ci-qa-gate-verify` (`ab037831`), nằm local, KHÔNG g
 | Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
 |---|---|---|---|---|
 | 8A Mọi kho còn hạn (bản hiện tại) | không cần | Trừ lô ở bất kỳ kho | Trừ nhầm kho không phục vụ POS | Nếu chỉ có 1 kho bán |
-| 8B Chỉ kho trong danh sách | `opt/viec8-kho-whitelist` (`27ab62b5`): `docs/drafts-migration-hermes/NHAP_pos_deduct_kho_whitelist.sql`, chỗ trống `<<DANH_SACH_KHO>>` | Lô ngoài danh sách bị bỏ qua; món chỉ có hàng ở kho ngoài sẽ ghi `SHORTAGE` (đơn vẫn bán) | Tên kho phải khớp chính xác; em chưa biết hết tên kho (LEDGER chỉ ghi `Kho mát / Đông`); bản nháp CHƯA chạy test | **Khuyên dùng**, sau khi anh cho danh sách kho |
+| 8B Chỉ kho trong danh sách (ĐÃ SẴN DUYỆT, 4 kho anh báo) | `opt/viec8-kho-whitelist` (`14891ebe`): migration `20261215020000_...`, hoàn tác, test PGlite | Lô ngoài danh sách bị bỏ qua; món chỉ có hàng ở kho ngoài sẽ ghi `SHORTAGE` (đơn vẫn bán) | Tên kho phải khớp chính xác; em chưa biết hết tên kho (LEDGER chỉ ghi `Kho mát / Đông`); bản nháp CHƯA chạy test | **Khuyên dùng**, sau khi anh cho danh sách kho |
 
 ### Việc 9 - PR #6 và #8 (bản nháp của dự án iPhone)
 | Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
