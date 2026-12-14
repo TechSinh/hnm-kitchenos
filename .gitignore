@@ -76,3 +76,6 @@ notebook-sync-out/
 
 # Khóa phụ thuộc Deno sinh ra khi chạy deno check cho edge function (không commit)
 deno.lock
+
+# Python bytecode (test_bieumau.py)
+scripts/__pycache__/
