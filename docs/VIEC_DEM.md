@@ -2,4 +2,15 @@
 
 Anh điền việc bên dưới, mỗi việc một dòng. Chạy `/dem` để làm.
 
-- [ ] 
+- [x] 1. Đọc LEDGER mới nhất và git status; liệt kê việc còn mở (xem mục 7-12 bên dưới)
+- [x] 2. Chạy đủ QA trên ci-qa-gate-verify: `npm run qa` 6/6 XANH, không có lỗi để sửa (docs/TRIEN_KHAI_SANG.md, mục cuối)
+- [x] 3. Rà code gọi RPC kiosk/PIN: `LeftoverMealsTracker.jsx:269` và `MealSampleMobileStandalone.jsx:576` đã rẽ nhánh theo phiên kiosk; hàm bị thu hồi hoàn toàn (`link_real_batch_to_production`, `fn_canonicalize_dish_bom`...) không có nơi gọi trong `src/`. Không cần sửa code
+- [x] 4. Chuẩn bị (không áp): salary-protection/HR_MANAGER đã apply từ T-0031; ALLOWED_ORIGIN anh đã quyết bỏ (T-0052); edge function chủ ý không deploy (T-0021). Lệnh áp/quay lui nằm ở docs/TRIEN_KHAI_SANG.md bước 3, 4
+- [x] 5. Viết docs/TRIEN_KHAI_SANG.md
+- [x] 6. Ghi tóm tắt sáng lên đầu docs/CHO_ANH.md
+- [ ] 7. Viết `docs/rollback/20261213130000_pos_hnm_fefo_deduction.undo.sql` trước khi áp (docs/LEDGER.md:70). Hoãn theo docs/LEDGER.md:171, chỉ làm khi anh mở lại T-0022
+- [ ] 8. Chốt danh sách kho bị POS trừ (docs/LEDGER.md:70) - quyết định nghiệp vụ của anh
+- [ ] 9. Duyệt hoặc bỏ PR #6 và PR #8 (docs/LEDGER.md:155) - quyết định nghiệp vụ của anh
+- [ ] 10. Đổi lại mật khẩu 9 tài khoản thử `@hnm.vn` (docs/LEDGER.md:135) - CHƯA XÁC MINH đã đổi chưa
+- [ ] 11. Thêm `docs/biểu-mẫu/` (file lương đã điền) và `scripts/__pycache__/` vào `.gitignore` (docs/LEDGER.md:172, mục 6 và 7) - chờ anh duyệt
+- [ ] 12. Sửa biểu mẫu xlsx theo review: ô "Đơn vị" đang chặn cứng 6 đơn vị (`scripts/build-bieumau.py:21`), form 03 không báo khi BOM = 0 (`:399`)
