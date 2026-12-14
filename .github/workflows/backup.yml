@@ -1,0 +1,39 @@
+name: Backup Supabase
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 02:00 sáng giờ VN (UTC+7)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài pg_dump 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Dump
+        run: |
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          ./scripts/backup-prod.sh
+
+      - name: Lưu file sao lưu (GitHub giữ 30 ngày)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hnm-backup
+          path: backup-out/*.dump
+          retention-days: 30
+          if-no-files-found: error
