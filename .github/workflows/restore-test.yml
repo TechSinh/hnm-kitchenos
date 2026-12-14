@@ -1,0 +1,75 @@
+name: Restore test (thử khôi phục)
+
+# Chạy TAY. Khôi phục bản dump mới nhất vào project Supabase THỬ NGHIỆM,
+# rồi chạy supabase/tests/restore-verify.sql và in kết quả.
+# KHÔNG BAO GIỜ trỏ RESTORE_DATABASE_URL vào production.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RESTORE_DATABASE_URL: ${{ secrets.RESTORE_DATABASE_URL }}
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      GH_TOKEN: ${{ github.token }}
+      PROD_REF: kbdiptqwriexfdmepofr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chốt an toàn, không cho khôi phục vào production
+        run: |
+          if [ -z "$RESTORE_DATABASE_URL" ]; then
+            echo "Thiếu secret RESTORE_DATABASE_URL (chuỗi kết nối project THỬ NGHIỆM)"; exit 1
+          fi
+          if [ "$RESTORE_DATABASE_URL" = "$BACKUP_DATABASE_URL" ] || echo "$RESTORE_DATABASE_URL" | grep -q "$PROD_REF"; then
+            echo "DỪNG: RESTORE_DATABASE_URL đang trỏ vào production. Không khôi phục."; exit 1
+          fi
+          echo "OK: chuỗi khôi phục không phải production"
+
+      - name: Cài pg_restore và psql 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Tải bản dump mới nhất
+        run: |
+          RUN_ID="$(gh run list --workflow backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [ -n "$RUN_ID" ] || { echo "Chưa có lần backup nào thành công"; exit 1; }
+          echo "Dùng bản backup của lần chạy $RUN_ID"
+          gh run download "$RUN_ID" --name hnm-backup --dir dump
+          ls -l dump
+
+      - name: Khôi phục và đo thời gian
+        run: |
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          F="$(ls dump/hnm_public_*.dump | head -1)"
+          START=$(date +%s)
+          set +e
+          pg_restore --no-owner --no-privileges --clean --if-exists -d "$RESTORE_DATABASE_URL" "$F" 2> restore.log
+          CODE=$?
+          set -e
+          END=$(date +%s)
+          {
+            echo "### Kết quả khôi phục"
+            echo "- Thời gian khôi phục: $((END-START)) giây"
+            echo "- pg_restore mã thoát: $CODE (0 là sạch; khác 0 xem cảnh báo bên dưới)"
+            echo "- Số dòng cảnh báo/lỗi: $(wc -l < restore.log)"
+            echo '```'; tail -n 30 restore.log; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 30 restore.log || true
+
+      - name: Chạy kiểm tra sau khôi phục
+        run: |
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          psql "$RESTORE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/restore-verify.sql | tee verify.txt
+          { echo "### Kết quả kiểm tra (restore-verify.sql)"; echo '```'; cat verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
