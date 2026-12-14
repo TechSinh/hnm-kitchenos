@@ -1,0 +1,49 @@
+name: Backup Supabase
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 02:00 sáng giờ VN (UTC+7)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+      RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài công cụ (pg_dump 17, age, rclone)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17 age rclone
+
+      - name: Dump và mã hóa
+        run: |
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          ./scripts/backup-prod.sh
+
+      - name: Đẩy lên Google Drive
+        run: |
+          mkdir -p ~/.config/rclone
+          echo "$RCLONE_CONF_B64" | base64 -d > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+          DOW="$(TZ=Asia/Ho_Chi_Minh date +%u)"   # 7 = Chủ nhật
+          DOM="$(TZ=Asia/Ho_Chi_Minh date +%d)"
+          rclone copy backup-out gdrive:HNM_Backup/daily
+          if [ "$DOW" = "7" ]; then rclone copy backup-out gdrive:HNM_Backup/weekly; fi
+          if [ "$DOM" = "01" ]; then rclone copy backup-out gdrive:HNM_Backup/monthly; fi
+          # Giữ 14 ngày (daily), 56 ngày (weekly), 180 ngày (monthly)
+          rclone delete gdrive:HNM_Backup/daily   --min-age 14d
+          rclone delete gdrive:HNM_Backup/weekly  --min-age 56d
+          rclone delete gdrive:HNM_Backup/monthly --min-age 180d
+          rm -f ~/.config/rclone/rclone.conf
