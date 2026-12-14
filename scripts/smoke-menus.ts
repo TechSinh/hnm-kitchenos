@@ -118,6 +118,11 @@ async function runRole(name: string, browser: Awaited<ReturnType<typeof chromium
       try {
         await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 15000 });
         await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+        // Guard đang tải vai trò hiện "Đang kiểm tra quyền truy cập..." (chưa chặn, chưa chuyển hướng): chờ xong rồi mới phân loại.
+        const settled = await page
+          .waitForFunction(() => !document.body.innerText.includes('Đang kiểm tra quyền truy cập'), undefined, { timeout: 12000 })
+          .then(() => true, () => false);
+        if (!settled) errs.push('kẹt ở "Đang kiểm tra quyền truy cập" quá 12s (app tự bỏ cuộc sau 10s: vai trò không tải được)');
         const body = (await page.locator('body').innerText()).trim();
         const denied = DENIED.test(body);
         const { err, warn } = classifyRoute({
