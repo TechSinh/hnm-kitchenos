@@ -107,3 +107,6 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 - Xong mỗi việc: cập nhật `docs/LEDGER.md`, commit, push như mục "Tiến độ". Code chưa qua QA sạch thì không commit: ghi vào `docs/CHO_ANH.md` thay vì hỏi.
 - Hết việc: ghi tóm tắt sáng (tối đa 15 dòng) lên đầu `docs/CHO_ANH.md` rồi dừng.
 - Danh sách việc: `docs/VIEC_DEM.md`. Chạy bằng `/dem`.
+- Giữ ngữ cảnh gọn: việc phải đọc nhiều file, log hay kết quả test dài thì giao cho subagent, chỉ nhận về tóm tắt. File trên 300 dòng thì dùng `ask-ollama` như quy tắc cũ.
+- Xong mỗi việc: tick `[x]` trong `docs/VIEC_DEM.md` và ghi 1 dòng tiến độ vào LEDGER, để khi ngữ cảnh bị nén hay `/clear` vẫn làm tiếp đúng chỗ.
+- Khi Ctx Used vượt 55%: ghi trạng thái hiện tại vào đầu `docs/CHO_ANH.md`, rồi chỉ làm tiếp qua subagent.
