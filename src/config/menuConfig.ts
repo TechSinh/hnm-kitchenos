@@ -244,6 +244,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
         icon: FileSpreadsheet,
         children: [
           { name: 'Báo cáo Quản trị', path: '/management-reports', icon: BarChart3, allowedRoles: R_EXEC },
+          { name: 'Báo cáo Doanh thu', path: '/revenue-report', icon: BarChart3, allowedRoles: R_EXEC },
           { name: 'Báo cáo Tài chính', path: '/finance', icon: Banknote, allowedRoles: R_EXEC },
           { name: 'Báo cáo Suất ăn (Pivot)', path: '/daily-meal-report', icon: FileSpreadsheet, allowedRoles: R_EXEC },
           { name: 'Báo cáo Nhập – Xuất – Tồn', path: '/inventory-report', icon: FileSpreadsheet, allowedRoles: R_WAREHOUSE },

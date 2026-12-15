@@ -125,6 +125,7 @@ const SatisfactionSurvey = lazy(() => import('./features/qa/SatisfactionSurvey')
 const CsatMonitor = lazy(() => import('./features/qa/CsatMonitor'));
 const AidetVisualTraining = lazy(() => import('./features/qa/AidetVisualTraining'));
 const ManagementReports = lazy(() => import('./features/reports/ManagementReports'));
+const RevenueReport = lazy(() => import('./features/reports/RevenueReport'));
 const PublicSurvey = lazy(() => import('./features/qa/PublicSurvey'));
 const CorrespondenceManager = lazy(() => import('./features/documents/CorrespondenceManager'));
 
@@ -293,6 +294,7 @@ export default function App() {
                       </Route>
                       <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
                         <Route path="/management-reports" element={<ManagementReports />} />
+                        <Route path="/revenue-report" element={<RevenueReport />} />
                       </Route>
 
                       {/* CÀI ĐẶT & ADMIN */}
