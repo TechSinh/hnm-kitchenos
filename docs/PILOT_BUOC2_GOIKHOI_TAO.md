@@ -76,7 +76,7 @@ Tỉ lệ khớp, phút chốt sổ trước/sau, giá trị tồn nhóm A, đi�
 ## Hiệu chỉnh ngày 13/12/2026 (sau khi đối chiếu production, chỉ đọc)
 
 1. **Nơi nhập tồn:** mục 2 ghi nhập vào `inventory_batches`. Từ T-0017 sổ chính là bộ `hnm_*`, nên pilot nhập vào **`hnm_inventory_batches`** (cùng `hnm_ingredients`, 398 mã dạng text như `NL001`). Bộ `inventory_batches` chỉ là dự phòng.
-2. **Tên kho (ĐÃ CHỐT 13/12/2026, người dùng chọn):** pilot dùng mã kho hiện có **`KHO_CHINH`** ("Kho mát / Đông"), không tạo mã "Hầm B1". Mọi chỗ ghi "Hầm B1" ở phần trên đọc là `KHO_CHINH`; cột `Kho` trong `PILOT_BANG_NHAP_TON_15SKU.csv` đã đổi theo.
+2. **Tên kho (ĐÃ CHỐT 13/12/2026, người dùng chọn):** pilot dùng mã kho hiện có **`KHO_CHINH`** ("Kho mát / Đông"), không tạo mã "Hầm B1". Mọi chỗ ghi "Hầm B1" ở phần trên đọc là `KHO_CHINH`; cột `Kho` trong `docs/biểu-mẫu/01_KHO_NHAP_TON_15SKU.xlsx` có sẵn `KHO_CHINH` (T-0082 thay các bảng CSV cũ bằng bộ biểu mẫu `.xlsx`).
 3. **Hiện trạng dữ liệu (đo 13/12):** BOM 0 dòng, 1 lô tồn, 0 phiếu xuất, 0 phiếu kiểm kê, 25 món `dishes` đang bán chưa có BOM. Nghĩa là baseline ở mục 4 phải do kho/bếp đo tay, hệ thống chưa có số để lấy.
 4. **Việc chỉ kho/bếp làm được:** chọn 15 SKU (theo xuất kho 30 ngày, hệ thống không có số này) và 5 món bán chạy; cân thử và ký biên bản định mức.
 5. **Điều kiện trước khi nhập:** sao lưu có mã hóa + lịch sao lưu (xem `RUNBOOK_BACKUP_RESTORE.md`, bản sao lưu 13/12 chưa mã hóa).

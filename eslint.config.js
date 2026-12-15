@@ -120,4 +120,10 @@ export default [
       },
     },
   },
+
+  // Script chạy bằng Node (cổng QA, công cụ vận hành): cần biến Node như process
+  {
+    files: ['qa/**/*.mjs', 'scripts/**/*.{js,mjs}'],
+    languageOptions: { globals: { ...globals.node } },
+  },
 ];

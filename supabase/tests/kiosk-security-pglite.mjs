@@ -281,5 +281,50 @@ assert.equal((await one(`select public.fn_admin_upsert_station('THU_KHO', 'Thủ
 assert.equal((await one(`select public.fn_station_get_tasks('THU_KHO', $1) as r`, [kho.session_token])).r.success, false);
 console.log('  Đạt: đổi PIN trạm cần quyền quản trị và thu hồi toàn bộ phiên cũ của trạm.');
 
+// 11. Hàm bọc PIN cho kiosk (20261212130000): phải có phiên đúng trạm, đúng module, rồi mới tới hàm gốc
+{
+  const FAKE = '99999999-9999-4999-8999-999999999999';
+  const approve = (station, token) => q(`select public.fn_kiosk_approve_leftover_meal($1, $2, $3::uuid, 'KE_TOAN', 'Kế toán A', '000000') as r`, [station, token, FAKE]);
+  const verify = (station, token) => q(`select public.fn_kiosk_verify_meal_sample_stage($1, $2, $3::uuid, 'STAGE_2_CSKH_VERIFIED', 'CSKH A', '000000', '') as r`, [station, token, FAKE]);
+  const outcome = async (fn) => { try { return (await fn())[0].r; } catch (e) { return { raised: e.message }; } };
+
+  const soat = await login('DOI_SOAT_THUC_AN_THUA', '9999', 'Tổ QL Ca 2', '10.0.0.31');
+  const mau = await login('SUAT_AN_MAU', '1234', 'Tổ suất ăn mẫu', '10.0.0.32');
+  const bao = await login('BAO_COM_TO_TRUONG', '1234', 'Tổ trưởng Tổ Cơm', '10.0.0.33');
+
+  // token rỗng hoặc sai: lỗi phiên, không bao giờ tới hàm gốc
+  await expectError(`select public.fn_kiosk_approve_leftover_meal('DOI_SOAT_THUC_AN_THUA', '', '${FAKE}'::uuid, 'KE_TOAN', 'x', '000000')`, /Phiên làm việc/);
+  await expectError(`select public.fn_kiosk_approve_leftover_meal('DOI_SOAT_THUC_AN_THUA', 'token-sai', '${FAKE}'::uuid, 'KE_TOAN', 'x', '000000')`, /Phiên làm việc/);
+  await expectError(`select public.fn_kiosk_verify_meal_sample_stage('SUAT_AN_MAU', 'token-sai', '${FAKE}'::uuid, 'STAGE_2_CSKH_VERIFIED', 'x', '000000', '')`, /Phiên làm việc/);
+
+  // token của trạm này không dùng được cho trạm khác
+  await expectError(`select public.fn_kiosk_approve_leftover_meal('SUAT_AN_MAU', '${soat.session_token}', '${FAKE}'::uuid, 'KE_TOAN', 'x', '000000')`, /Phiên làm việc/);
+
+  // sai module: bị từ chối bằng thông báo riêng, không phải lỗi hàm gốc
+  const wrongApprove = await outcome(() => approve('BAO_COM_TO_TRUONG', bao.session_token));
+  assert.equal(wrongApprove.success, false);
+  assert.match(wrongApprove.error, /không được phép duyệt thức ăn thừa/);
+  const wrongVerify = await outcome(() => verify('BAO_COM_TO_TRUONG', bao.session_token));
+  assert.equal(wrongVerify.success, false);
+  assert.match(wrongVerify.error, /không được phép xác nhận suất ăn mẫu/);
+
+  // đúng module: lọt qua cổng, hàm gốc xử lý (bản ghi giả nên báo lỗi của hàm gốc, KHÔNG phải lỗi quyền trạm)
+  const okApprove = await outcome(() => approve('DOI_SOAT_THUC_AN_THUA', soat.session_token));
+  assert.doesNotMatch(JSON.stringify(okApprove), /không được phép duyệt thức ăn thừa|Phiên làm việc/);
+  const okVerify = await outcome(() => verify('SUAT_AN_MAU', mau.session_token));
+  assert.doesNotMatch(JSON.stringify(okVerify), /không được phép xác nhận suất ăn mẫu|Phiên làm việc/);
+
+  // quyền gọi: anon chỉ gọi được hàm bọc, hàm gốc chỉ authenticated
+  const priv = await one(`select
+    has_function_privilege('anon','public.fn_kiosk_approve_leftover_meal(text,text,uuid,text,text,text)','execute') w1,
+    has_function_privilege('anon','public.fn_kiosk_verify_meal_sample_stage(text,text,uuid,text,text,text,text)','execute') w2,
+    has_function_privilege('anon','public.fn_approve_leftover_meal_with_pin(uuid,text,text,text)','execute') b1,
+    has_function_privilege('anon','public.fn_verify_meal_sample_stage(uuid,text,text,text,text)','execute') b2,
+    has_function_privilege('authenticated','public.fn_approve_leftover_meal_with_pin(uuid,text,text,text)','execute') a1,
+    has_function_privilege('authenticated','public.fn_verify_meal_sample_stage(uuid,text,text,text,text)','execute') a2`);
+  assert.deepEqual(priv, { w1: true, w2: true, b1: false, b2: false, a1: true, a2: true });
+  console.log('  Đạt: hàm bọc PIN kiosk kiểm phiên, kiểm module trạm, và quyền anon chỉ ở hàm bọc.');
+}
+
 await db.close();
 console.log('Kiểm thử bảo mật Kiosk trên PGlite: ĐẠT (không thay thế kiểm tra trên Supabase thật).');

@@ -10,7 +10,7 @@ function parseEnv(text) {
     if (!t || t.startsWith('#')) continue;
     const eq = t.indexOf('=');
     if (eq === -1) continue;
-    const k = t.slice(0, eq).trim().replace(/^﻿/, '');
+    const k = t.slice(0, eq).trim().replace(/^\uFEFF/, '');
     out[k] = t.slice(eq + 1).trim();
   }
   return out;

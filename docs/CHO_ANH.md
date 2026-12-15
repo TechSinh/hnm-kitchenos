@@ -1,0 +1,71 @@
+# Việc cần anh Sinh (chế độ đêm)
+
+## Tóm tắt sáng 2026-12-15 (đêm /dem, lần 5)
+- `npm run qa`: 6/6 XANH (122.1s, 67 file test), chạy lại trong phiên này.
+- 9B `20261215010000` đã áp production và ghi version (T-0111). Em đưa file migration và file hoàn tác vào `ci-qa-gate-verify` (T-0112), cùng commit/push theo LEDGER.
+- Việc 7, 8, 9, 10 trong `docs/VIEC_DEM.md` giữ `[ ]`, em không làm:
+  - 7: hoãn theo `docs/LEDGER.md:171`, chỉ làm khi anh mở lại T-0022.
+  - 8: 8B `20261215020000` chưa áp; `hnm_inventory_batches` có 0 dòng nên chưa đối chiếu được tên kho (T-0109).
+  - 9: duyệt hoặc bỏ PR #6 và PR #8 là quyết định của anh.
+  - 10: CHƯA XÁC MINH 9 tài khoản thử `@hnm.vn` đã đổi mật khẩu chưa; em không đổi mật khẩu.
+- 7B `20261215000000` đã áp production, ghi version, file đã vào nhánh (T-0113, `611d3dca`). Anh báo POS tầng 1 thanh toán không lỗi; CHƯA XÁC MINH POS tầng 2 và offline outbox.
+- Chưa xác minh: trigger 9B có ghi nhật ký thật khi sửa `hnm_handover_slips`. Thấy sẵn: `20261213130000` có local, remote trống.
+
+## Tóm tắt sáng 2026-12-15 (cập nhật lần 3)
+- Theo lời anh giao phiên điều phối ("full quyền, chạy giúp anh"), em đã làm thêm, vẫn KHÔNG áp gì lên production, KHÔNG push nhánh `opt/*`, KHÔNG đụng `main`:
+  - Lint: `npm run lint` hết lỗi (0 lỗi, 227 cảnh báo cũ) bằng khai báo `globals.node` cho `qa/**`, `scripts/**` và escape BOM ở `scripts/audit-readonly-check.mjs:13` (commit `2b5471df`, đã trên `ci-qa-gate-verify`). `npm run qa` 6/6 XANH.
+  - 9B sẵn duyệt: nhánh `opt/viec9-b-pr8-safe-subset` (`b9a14e34`) có migration thật `20261215010000_dedupe_work_shifts_audit_handover.sql` + file hoàn tác + test PGlite `audit-handover-pglite.mjs` (đạt), `check:migrations` đạt, `npm run qa` 6/6 XANH. Em thêm 1 điều kiện an toàn so với bản nháp: chỉ bỏ policy trùng ở `work_shifts` khi còn policy INSERT khác.
+  - 7B: đã sẵn (`opt/viec7-b-device-only-grants`, `834d5b71`).
+  - 8B đã sẵn duyệt với 4 kho anh báo (Kho mát, Kho đông lạnh, Kho khô, Kho gia vị): nhánh `opt/viec8-kho-whitelist` (`14891ebe`), migration `20261215020000_pos_deduct_warehouse_whitelist.sql` + hoàn tác + test (đã thử phá có chủ ý). CHƯA XÁC MINH tên kho khớp từng chữ với cột `warehouse` trên production (dữ liệu thử trong repo ghi `Kho mát / Đông`): trước khi áp, anh chạy truy vấn chỉ đọc `select warehouse, count(*) from hnm_inventory_batches group by 1;`. Nếu tên lệch, mọi đơn sẽ ghi `SHORTAGE` (vẫn bán được, không trừ kho).
+- Chưa chạy `/kiem-migration` cho 7B và 9B (quy trình bắt buộc trước khi áp). Áp thật vẫn cần anh gõ `áp prod`, mỗi lần một file.
+- Sẵn sàng triển khai: **CÓ** cho nhánh `ci-qa-gate-verify` (chỉ tài liệu, biểu mẫu, test; không có code chạy hay migration mới so với `main`). `npm run qa` 6/6 XANH hai lần (sau cùng 111 giây, 67 test file).
+- PHÁT HIỆN QUAN TRỌNG (việc 7): `20261213130000` cuối file `grant execute ... to authenticated` cho `fn_create_pos_transaction`, trong khi `20261109032000` đã thu hồi quyền đó (POS chỉ được gọi qua `fn_create_pos_transaction_device`). Áp nguyên văn có thể mở lại đường gọi thẳng, bỏ qua kiểm thiết bị. CHƯA XÁC MINH quyền hiện tại trên production (không truy vấn). Nhánh 7B sửa việc này.
+- Đã chuẩn bị 6 nhánh phương án (local, chưa push): bảng ở mục "Bảng chọn việc 7-9" bên dưới. Anh chỉ cần chọn.
+- Đã thêm test kiosk (hàm bọc PIN: phiên, module trạm, quyền anon); nhập/xuất kho đã có test sẵn (xem mục test).
+- Đã sửa `TRIEN_KHAI_SANG.md`: bản CLI Supabase ở máy dùng `--remote`, không có `--linked`/`--project-ref`; `gh run view --log` cần mã run.
+- Việc 10 giữ nguyên: không truy vấn production.
+- CHƯA XÁC MINH: Vercel có tự deploy khi `main` đổi không; mật khẩu 9 tài khoản thử; quyền production của hàm POS; syntax các lệnh có ghi (chỉ kiểm bằng `--help`).
+
+## Bảng chọn việc 7-9
+Nhánh đều tách từ `ci-qa-gate-verify` (`ab037831`), nằm local, KHÔNG gộp vào đâu, không đụng `main`. Muốn xem trên điện thoại: `git push -u origin <tên nhánh>` (em chưa push vì push nhánh mới nằm ngoài ủy quyền thường trực).
+
+### Việc 7 - áp migration POS trừ kho `20261213130000`
+| Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
+|---|---|---|---|---|
+| 7-0 Hoãn (hiện trạng) | không cần | POS không trừ kho | Không có | Nếu chưa có BOM thật |
+| 7A Áp nguyên văn + có file hoàn tác | `opt/viec7-a-undo` (`1cd3cc30`): thêm `docs/rollback/20261213130000_...undo.sql`, đã thử vòng áp-hoàn tác trên PGlite | POS trừ kho theo BOM (production hiện 0 BOM nên chỉ ghi `NO_BOM`) | Mở lại quyền gọi thẳng `fn_create_pos_transaction` cho `authenticated` (xem phát hiện) | Không |
+| 7B Áp + migration giữ quyền chỉ qua thiết bị (ĐÃ SẴN DUYỆT) | `opt/viec7-b-device-only-grants` (`834d5b71`, gồm 7A): thêm `20261215000000_pos_base_rpc_device_only_grants.sql`, test PGlite và `check:migrations` đạt | Như 7A, nhưng giữ khóa thiết bị | Áp hai file lần lượt, mỗi file một lần; giữa hai lần có khoảng hở ngắn nếu áp tách | **Khuyên dùng nếu áp** |
+
+### Việc 8 - POS được trừ những kho nào
+| Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
+|---|---|---|---|---|
+| 8A Mọi kho còn hạn (bản hiện tại) | không cần | Trừ lô ở bất kỳ kho | Trừ nhầm kho không phục vụ POS | Nếu chỉ có 1 kho bán |
+| 8B Chỉ kho trong danh sách (ĐÃ SẴN DUYỆT, 4 kho anh báo) | `opt/viec8-kho-whitelist` (`14891ebe`): migration `20261215020000_...`, hoàn tác, test PGlite | Lô ngoài danh sách bị bỏ qua; món chỉ có hàng ở kho ngoài sẽ ghi `SHORTAGE` (đơn vẫn bán) | Tên kho phải khớp chính xác; em chưa biết hết tên kho (LEDGER chỉ ghi `Kho mát / Đông`); bản nháp CHƯA chạy test | **Khuyên dùng**, sau khi anh cho danh sách kho |
+
+### Việc 9 - PR #6 và #8 (bản nháp của dự án iPhone)
+| Phương án | Nhánh | Ảnh hưởng | Rủi ro | Khuyên dùng |
+|---|---|---|---|---|
+| 9A Lấy nguyên PR #8 (siết 5 nhóm policy) | `opt/viec9-a-pr8-as-is` (`f921f75d`): 2 file nháp | Hạn chế ai ghi chi trả NCC, sửa khảo sát, sửa mẫu suất ăn; nhật ký chỉ ghi `user_id` chính mình | Danh sách vai trò là đề xuất chưa duyệt; mục 5 có thể vỡ nếu server ghi `audit_logs` thay người khác (T-0084 CHƯA XÁC MINH) | Không |
+| 9B Chỉ phần không đổi quyền của #8 (mục 4 và 6) (ĐÃ SẴN DUYỆT, chuyển thành migration `20261215010000`) | `opt/viec9-b-pr8-safe-subset` (`b9a14e34`): migration + hoàn tác + test PGlite | Bỏ 1 policy trùng; thêm trigger chỉ ghi nhật ký sửa phiếu bàn giao | Thấp: trigger lỗi không chặn nghiệp vụ. Chưa chạy `/kiem-migration`, chưa thử PGlite | **Khuyên dùng** |
+| 9C Lấy PR #6 (item master v3 + 15 mã đạm) | `opt/viec9-c-pr6-item-master` (`3bf2d4f3`): 4 file nháp | Thêm bảng/mã SKU chuẩn | Em CHƯA đọc nội dung #6; thuộc quyết định danh mục của anh | Chỉ khi anh muốn chuẩn hóa SKU |
+| 9-0 Bỏ cả hai | không cần | Không đổi | Các policy mở vẫn mở | Không |
+
+Cả ba nhánh việc 9 chỉ đặt bản nháp vào `docs/drafts-migration-hermes/` (không phải migration). Muốn dùng thật: chuyển vào `supabase/migrations/` với timestamp mới, `/kiem-migration`, rồi `áp prod`.
+
+## Test đã thêm đêm nay
+- `supabase/tests/kiosk-security-pglite.mjs` mục 11: hàm bọc `fn_kiosk_approve_leftover_meal` và `fn_kiosk_verify_meal_sample_stage` (token rỗng/sai, token trạm khác, sai module bị từ chối, đúng module lọt qua cổng, anon chỉ gọi được hàm bọc). Trước đó không file test nào nhắc tới hai hàm này (`grep -c` toàn `supabase/tests/*.mjs`).
+- Nhập kho/xuất kho: đã có sẵn `ingredient-receipt-v2-pglite.mjs`, `inventory-guards-pglite.mjs`, `inventory-primary-ledger-pglite.mjs`, mục "nhập kho — gửi lại không nhân đôi tồn" trong test kiosk, và `src/features/inventory/{receiptRecovery,exportRecovery}.test.mjs`. Em không thêm trùng.
+- Giới hạn: chạy trên PGlite, không thay Supabase thật; chưa chạy thử "phá có chủ ý" cho test mới.
+
+## Dừng đêm 2026-12-15 (chi tiết)
+1. **Bước 3 của yêu cầu: "RPC kiosk/PIN đã bị thu hồi quyền"** — không sửa code. Vì sao: `LeftoverMealsTracker.jsx:269-274` và `MealSampleMobileStandalone.jsx:576-581` đã gọi hàm bọc khi có phiên kiosk; hàm gốc chỉ còn cho `authenticated` (`20261212140000`). Người chưa đăng nhập và không có phiên kiosk sẽ gặp `permission denied` rồi toast lỗi (đúng ý thiết kế). CHƯA XÁC MINH quyền `anon` hiện tại của `fn_dept_confirm_receipt` (cần truy vấn production, đêm nay không làm). Khuyên dùng: không đổi gì.
+2. **Bước 4: "chuẩn bị migration salary-protection/HR_MANAGER"** — không viết migration mới vì đã apply (T-0031). Khuyên dùng: giữ nguyên; việc còn lại là thử tay trigger lương bằng tài khoản MANAGER thật.
+3. **Bước 4: `review-document`** — không chuẩn bị deploy vì schema `document_metadata` thiếu cột nó ghi (T-0021). Cần anh quyết: duyệt tay hay AI duyệt, rồi mới viết migration. Khuyên dùng: bỏ qua đợt này.
+4. **Bước 4: ALLOWED_ORIGIN** — cần tên miền production chính xác, em không đoán. Anh đã bỏ ở T-0052. Khuyên dùng: giữ `*`.
+5. **Việc 7-9 (POS trừ kho, danh sách kho, PR #6/#8)** — dừng vì quyết định nghiệp vụ của anh và T-0022 đang hoãn (LEDGER T-0100). Khuyên dùng: để sau khi nhập xong dữ liệu nhân sự và BOM.
+6. **Việc 10 (mật khẩu 9 tài khoản thử)** — CHƯA XÁC MINH đã đổi chưa; kiểm cần truy vấn production/đăng nhập thử nên đêm nay không làm, và không đoán. Khuyên dùng: anh đổi tay trên Supabase Auth rồi báo em ghi LEDGER.
+7. **Việc 11 (`.gitignore`)** — theo CLAUDE.md phải chờ anh duyệt. Đề xuất: thêm `scripts/__pycache__/` và một mẫu cho bản lương đã điền (cần anh chốt tên thư mục/tên file lương thật, em không đoán). Khuyên dùng: duyệt thêm `scripts/__pycache__/` ngay.
+8. **Đã sửa đêm nay (việc 12)** — ô Đơn vị trong biểu mẫu thành cảnh báo + 16 đơn vị; form 03 hiện "THIẾU BOM". CHƯA XÁC MINH bằng Excel thật (máy không có LibreOffice, chỉ so chuỗi công thức và chạy 11 test).
+9. **Còn lỗ hổng cũ từ review T-0101** (chưa sửa, nhẹ): công thức `Tỷ lệ khớp = 1-ABS(lệch%)` coi xuất dư và xuất thiếu như nhau (cần kế toán xác nhận); khóa ô không có mật khẩu; số hàng cố định; `openpyxl` chưa khai báo ở requirements.
+10. **Lint** — đã xử lý ở lần 3 (xem tóm tắt đầu file). Còn 227 cảnh báo (chủ yếu `no-unused-vars`), không sửa.
+11. **Tin từ phiên điều phối (2026-12-15)**: chọn 7B, 8B, 9B. Đó là khuyến nghị của phiên đó, trùng khuyến nghị của em, không phải lời anh chọn; lời anh gửi phiên đó chỉ là "chủ động giúp, số liệu mai anh nhập". Sau đó anh nói với phiên đó "full quyền, chạy giúp anh", phiên đó quyết 7B, 8B, 9B và em đã chuẩn bị file (7B, 9B) trong nhánh; 8B chờ danh sách kho. Cần anh duyệt + `/kiem-migration` + "áp prod" mới áp.

@@ -34,6 +34,17 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - Trả lời ngắn: nói đã sửa gì, ở file nào, còn gì cần kiểm tra.
 - Mọi yêu cầu đều áp dụng skill ponytail:ponytail, kể cả khi tôi không gõ /ponytail.
 - Việc mới: /dac-ta → code → mở phiên mới chạy /review-ca-vang. Migration: /kiem-migration trước khi áp prod. Làm tốt: /postmortem.
+- Máy nhà (Windows) đã cài Docker, không cần hỏi lại; cần thì tự chạy docker --version để kiểm.
+- Tuyệt đối không đoán. Mật khẩu, đường dẫn, tên, phiên bản, số liệu, cấu hình: chưa kiểm được bằng lệnh chỉ đọc thì dừng và hỏi anh Sinh. Mỗi câu trả lời ghi rõ phần nào đã kiểm, phần nào chưa.
+- Chỉ sửa những dòng liên quan trực tiếp tới yêu cầu; không sửa comment, định dạng hay style xung quanh; thấy code chết không liên quan thì báo, không xoá.
+
+## Cách trả lời khi anh Sinh dùng điện thoại
+1. Lệnh cần chạy: em TỰ CHẠY bằng tool của em, hỏi anh 1 câu "Chạy nhé?" nếu lệnh ghi/xoá/đẩy dữ liệu. Không bắt anh copy lệnh rồi dán lại.
+2. Chỉ khi bắt buộc anh tự chạy trên máy (cần mật khẩu, cửa sổ đăng nhập...): viết lệnh PowerShell (không phải bash), KHÔNG có dấu "!" ở đầu, gộp thành 1 khối duy nhất, dán thẳng vào PowerShell là chạy được. Ghi rõ "Dán vào PowerShell".
+3. Cuối mỗi câu trả lời có 1 dòng riêng:
+   👉 Khuyên dùng: <phương án tốt nhất, 1 câu> — anh chỉ cần trả lời "ok" là em làm.
+   Nếu có phương án khác thì liệt kê ngắn bên dưới, phương án tốt nhất luôn đứng đầu.
+4. Câu trả lời ngắn, đọc vừa màn hình điện thoại; dòng lệnh dài thì xuống dòng, không để tràn ngang.
 
 ## Nhánh git
 - Nhánh làm việc hiện tại: `ci-qa-gate-verify`, cho đến khi người dùng gộp vào `main`.
@@ -91,3 +102,12 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 - Kết quả là gợi ý chưa kiểm: chỉ đọc lại các dòng được dẫn trước khi kết luận hay sửa code.
 - Không dùng cho code cần sửa, migration hay SQL: những thứ đó tự đọc.
 - Script báo không gọi được Ollama thì đọc file theo cách thường.
+## Chế độ đêm
+- Không dừng giữa chừng để hỏi. Việc cần anh Sinh quyết, cần `supabase`/`vercel`/`npm install`, hoặc chưa kiểm được thì không đoán: ghi vào `docs/CHO_ANH.md` (việc gì, vì sao dừng, đề xuất khuyên dùng) rồi làm việc kế tiếp.
+- Chỉ làm trên nhánh `ci-qa-gate-verify`. Không đụng `main`, không deploy, không chạy migration lên production, kể cả qua MCP Supabase (`execute_sql`, `apply_migration`).
+- Xong mỗi việc: cập nhật `docs/LEDGER.md`, commit, push như mục "Tiến độ". Code chưa qua QA sạch thì không commit: ghi vào `docs/CHO_ANH.md` thay vì hỏi.
+- Hết việc: ghi tóm tắt sáng (tối đa 15 dòng) lên đầu `docs/CHO_ANH.md` rồi dừng.
+- Danh sách việc: `docs/VIEC_DEM.md`. Chạy bằng `/dem`.
+- Giữ ngữ cảnh gọn: việc phải đọc nhiều file, log hay kết quả test dài thì giao cho subagent, chỉ nhận về tóm tắt. File trên 300 dòng thì dùng `ask-ollama` như quy tắc cũ.
+- Xong mỗi việc: tick `[x]` trong `docs/VIEC_DEM.md` và ghi 1 dòng tiến độ vào LEDGER, để khi ngữ cảnh bị nén hay `/clear` vẫn làm tiếp đúng chỗ.
+- Khi Ctx Used vượt 55%: ghi trạng thái hiện tại vào đầu `docs/CHO_ANH.md`, rồi chỉ làm tiếp qua subagent.
