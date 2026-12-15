@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
 import { 
   PackagePlus, History, Search, RefreshCw, 
-  ArrowDownToLine, ArrowUpFromLine, FileText, ShieldAlert, Truck
+  ArrowDownToLine, ArrowUpFromLine, FileText, Truck
 } from 'lucide-react';
 import { useSupermarketWarehouse } from './useSupermarketWarehouse';
 
@@ -53,9 +53,6 @@ export default function SupermarketWarehouse() {
             <PackagePlus className="w-7 h-7 text-blue-600" /> Quản trị Kho Siêu thị
           </h1>
           <p className="text-slate-500 mt-1 text-sm">Quản lý hàng hóa mua bán (FMCG) - Nhập từ NCC, Xuất bán/Chuyển kho</p>
-        </div>
-        <div className="bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg text-sm font-bold border border-emerald-200 flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4" /> Chế độ Admin (Toàn quyền Kho)
         </div>
       </div>
 
