@@ -4,7 +4,7 @@ Tích `[x]` khi xong. Nguồn: `docs/LEDGER.md` (T-0111 đến T-0118), `docs/CH
 
 ## A. Bắt buộc, làm sớm
 
-- [ ] **A1. Cho phép áp migration `20261215040000` (kế toán siêu thị nhập/xuất kho)** (T-0117)
+- [x] **A1. Đã áp migration `20261215040000` (kế toán siêu thị nhập/xuất kho)** (T-0117, T-0119)
   1. Gõ trong phiên Claude: `/kiem-migration 20261215040000_supermarket_gate_add_finance.sql`. Chờ kết quả.
   2. Nếu kết quả ổn, gõ đúng cụm: `áp prod 20261215040000`.
   3. Em áp một file, chạy truy vấn kiểm, ghi LEDGER.
