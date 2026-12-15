@@ -10,7 +10,7 @@ Tích `[x]` khi xong. Nguồn: `docs/LEDGER.md` (T-0111 đến T-0118), `docs/CH
   3. Em áp một file, chạy truy vấn kiểm, ghi LEDGER.
   4. Trước khi áp nên có backup mới (bản mới nhất ở `C:\HNM_Backups` là 2026-12-14).
 
-- [ ] **A2. Quyết việc siết quyền thu ngân ghi thẳng bảng siêu thị** (T-0118)
+- [x] **A2. Đã siết (T-0120, T-0121): quyết việc siết quyền thu ngân ghi thẳng bảng siêu thị** (T-0118)
   - Vấn đề: 2 policy `rbac_supermarket_tx_write`, `rbac_supermarket_items_write` cho CASHIER/THUNGAN ghi thẳng 2 bảng kho siêu thị, nên cổng role ở hàm nhập/xuất bị vòng qua.
   - Anh trả lời 1 trong 2: "siết 2 policy" (em viết migration mới, anh duyệt rồi `áp prod`) hoặc "để nguyên".
   - Kèm: `thungan@hnm.vn` có phải tài khoản riêng của trưởng thu ngân không? (có / không)
