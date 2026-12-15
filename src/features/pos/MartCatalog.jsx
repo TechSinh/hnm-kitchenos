@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   ShoppingCart,
@@ -30,6 +30,7 @@ import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { usePosOutbox } from '../../hooks/usePosOutbox';
+import { enqueueMartCheckout } from '../../services/posOutbox';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import PosOutboxStatus from '../../components/PosOutboxStatus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
@@ -42,6 +43,7 @@ const formatMoney = (val) => Math.round(val || 0).toLocaleString('vi-VN') + ' đ
 export default function MartCatalog() {
   const { pendingCount, needsReviewCount, syncError, syncing, flush, requeueReview } = usePosOutbox();
   const online = useOnlineStatus();
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [cart, setCart] = useState([]);
@@ -161,6 +163,22 @@ export default function MartCatalog() {
     setIsCheckoutOpen(true);
   };
 
+  // Lưu đơn tiền mặt vào hàng đợi IndexedDB, trừ tồn trên bản lưu của máy để không bán lố, rồi dọn giỏ.
+  const queueOffline = async (request, key, userId, message) => {
+    await enqueueMartCheckout(request, key, userId);
+    const sold = new Map(request.p_items.map((i) => [i.product_id, i.quantity]));
+    const next = (queryClient.getQueryData(['pos-mart-hnm-products']) || products).map((p) =>
+      sold.has(p.id) ? { ...p, stock_quantity: Math.max(0, p.stock_quantity - sold.get(p.id)) } : p
+    );
+    queryClient.setQueryData(['pos-mart-hnm-products'], next);
+    writeMenuCache(next, undefined, undefined, MART_CACHE_KEY);
+    toast.warning(message);
+    checkoutRequest.current = null;
+    setCart([]);
+    setIsCheckoutOpen(false);
+    setAmountReceived('');
+  };
+
   // 3. Thanh toán nguyên tử qua RPC fn_checkout_mart_pos (chống trùng + khóa dòng kho)
   const handleCheckout = async () => {
     if (cart.length === 0) return toast.warning('Giỏ hàng trống!');
@@ -173,6 +191,9 @@ export default function MartCatalog() {
     setIsCheckingOut(true);
     setCheckoutError(null);
 
+    let request = null;
+    let idempotencyKey = '';
+    let originUserId = '';
     try {
       const itemsPayload = cart.map((item) => ({
         product_id: item.product.id,
@@ -183,11 +204,28 @@ export default function MartCatalog() {
         checkoutRequest.current = { signature, key: newIdempotencyKey() };
       }
 
+      idempotencyKey = checkoutRequest.current.key;
+      request = { p_method: paymentMethod, p_amount_collected: collected, p_items: itemsPayload };
+
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.user?.id) throw new Error('Phiên đăng nhập không hợp lệ.');
+      originUserId = session.user.id;
+
+      if (!navigator.onLine) {
+        if (paymentMethod !== 'CASH') {
+          throw new Error('Chuyển khoản cần kết nối. Chỉ tiền mặt được lưu ngoại tuyến.');
+        }
+        await queueOffline(request, idempotencyKey, originUserId, 'Đã lưu giao dịch tiền mặt chờ đồng bộ.');
+        return;
+      }
+
       const { data, error } = await supabase.rpc('fn_checkout_mart_pos', {
-        p_idempotency_key: checkoutRequest.current.key,
-        p_method: paymentMethod,
-        p_amount_collected: collected,
-        p_items: itemsPayload,
+        p_idempotency_key: idempotencyKey,
+        ...request,
       });
 
       if (error) throw new Error(error.message);
@@ -204,6 +242,18 @@ export default function MartCatalog() {
       refetch();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      const transportFailure =
+        !navigator.onLine || err instanceof TypeError || /failed to fetch|network error/i.test(msg);
+      if (request?.p_method === 'CASH' && idempotencyKey && originUserId && transportFailure) {
+        try {
+          await queueOffline(request, idempotencyKey, originUserId, 'Mất kết nối. Đã lưu giao dịch chờ đồng bộ.');
+        } catch (queueError) {
+          const queueMsg = queueError instanceof Error ? queueError.message : String(queueError);
+          setCheckoutError(queueMsg);
+          toast.error('Lỗi lưu ngoại tuyến: ' + queueMsg);
+        }
+        return;
+      }
       setCheckoutError(msg);
       toast.error('Lỗi thanh toán: ' + msg);
     } finally {

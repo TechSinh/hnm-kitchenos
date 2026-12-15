@@ -12,12 +12,24 @@ export interface PosTransactionRequest {
   p_device_secret: string;
 }
 
+/** Đơn siêu thị tầng 1: gọi fn_checkout_mart_pos bằng tài khoản đăng nhập, không có thiết bị. */
+export interface MartCheckoutRequest {
+  p_method: 'CASH' | 'QR_TRANSFER';
+  p_amount_collected: number;
+  p_items: Array<{ product_id: string; quantity: number }>;
+}
+
+export const MART_MAX_LINES = 100;
+export const MART_MAX_QUANTITY = 9999;
+
 export type QueuedPosStatus = 'PENDING' | 'NEEDS_REVIEW';
 
 interface QueuedPosTransaction {
   idempotencyKey: string;
   originUserId: string;
-  request: PosTransactionRequest;
+  /** Bản ghi cũ không có kind = đơn tầng 2 qua thiết bị. */
+  kind?: 'MART';
+  request: PosTransactionRequest | MartCheckoutRequest;
   createdAt: number;
   /** Số lần máy chủ trả lời từ chối (không tính lỗi mạng/xác thực). Bản ghi cũ không có field này. */
   attempts?: number;
@@ -113,6 +125,38 @@ export async function enqueuePosTransaction(
   if (request.p_method !== 'CASH') {
     throw new Error('Chỉ có thể xếp hàng ngoại tuyến cho giao dịch tiền mặt.');
   }
+  return enqueueRecord(request, idempotencyKey, originUserId, undefined);
+}
+
+export async function enqueueMartCheckout(
+  request: MartCheckoutRequest,
+  idempotencyKey: string,
+  originUserId: string,
+): Promise<void> {
+  if (request.p_method !== 'CASH') {
+    throw new Error('Chỉ có thể xếp hàng ngoại tuyến cho giao dịch tiền mặt.');
+  }
+  const items = request.p_items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MART_MAX_LINES) {
+    throw new Error(`Giỏ hàng phải có từ 1 đến ${MART_MAX_LINES} dòng.`);
+  }
+  for (const item of items) {
+    if (!item?.product_id || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > MART_MAX_QUANTITY) {
+      throw new Error(`Số lượng phải là số nguyên từ 1 đến ${MART_MAX_QUANTITY}.`);
+    }
+  }
+  if (!Number.isFinite(request.p_amount_collected) || request.p_amount_collected < 0) {
+    throw new Error('Số tiền khách đưa không hợp lệ.');
+  }
+  return enqueueRecord(request, idempotencyKey, originUserId, 'MART');
+}
+
+async function enqueueRecord(
+  request: PosTransactionRequest | MartCheckoutRequest,
+  idempotencyKey: string,
+  originUserId: string,
+  kind: 'MART' | undefined,
+): Promise<void> {
   const database = await openDatabase();
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
@@ -132,7 +176,9 @@ export async function enqueuePosTransaction(
           resolve();
           return;
         }
-        const write = store.add({ idempotencyKey, originUserId, request, createdAt: Date.now() } satisfies QueuedPosTransaction);
+        const write = store.add({
+          idempotencyKey, originUserId, request, createdAt: Date.now(), ...(kind ? { kind } : {}),
+        } satisfies QueuedPosTransaction);
         write.onsuccess = () => resolve();
         write.onerror = () => reject(write.error || new Error('Không thể lưu giao dịch POS ngoại tuyến.'));
       };
@@ -217,7 +263,7 @@ export async function listPosOutboxEntries(): Promise<PosOutboxEntry[]> {
     amount: Number(record.request.p_amount_collected) || 0,
     method: record.request.p_method,
     itemCount: record.request.p_items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0),
-    location: record.request.p_location ?? '',
+    location: record.kind === 'MART' ? 'Siêu thị T1' : (record.request as PosTransactionRequest).p_location ?? '',
   }));
 }
 
@@ -247,9 +293,20 @@ function withFlushLock(run: () => Promise<PosOutboxFlushResult>): Promise<PosOut
   });
 }
 
+async function currentUserId(): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function flushOnce(): Promise<PosOutboxFlushResult> {
   let processed = 0;
   let lastRejection: string | null = null;
+  let skippedOtherUser = false;
+  let sessionUserId: string | null | undefined;
   const stop = async (error: string): Promise<PosOutboxFlushResult> => {
     const summary = await getPosOutboxSummary();
     return { processed, remaining: summary.total, needsReview: summary.needsReview, error };
@@ -259,23 +316,39 @@ async function flushOnce(): Promise<PosOutboxFlushResult> {
   for (const record of records) {
     if (record.status === 'NEEDS_REVIEW') continue;
     if (!navigator.onLine) break;
-    if (!record.request.p_device_id || !record.request.p_device_secret) {
-      return stop('Giao dịch ngoại tuyến cũ chưa gắn thiết bị. Giữ nguyên hàng đợi và liên hệ quản trị viên để đối soát.');
+    const isMart = record.kind === 'MART';
+    if (!isMart) {
+      const deviceRequest = record.request as PosTransactionRequest;
+      if (!deviceRequest.p_device_id || !deviceRequest.p_device_secret) {
+        return stop('Giao dịch ngoại tuyến cũ chưa gắn thiết bị. Giữ nguyên hàng đợi và liên hệ quản trị viên để đối soát.');
+      }
+    } else {
+      // fn_checkout_mart_pos ghi người bán = tài khoản đang đăng nhập, nên chỉ gửi đơn của đúng tài khoản đó.
+      if (sessionUserId === undefined) sessionUserId = await currentUserId();
+      if (!sessionUserId) return stop('Cần đăng nhập để đồng bộ đơn siêu thị.');
+      if (sessionUserId !== record.originUserId) {
+        skippedOtherUser = true;
+        continue;
+      }
     }
 
     let response: { error: { message?: string; code?: string } | null; status?: number };
     try {
-      response = await supabase.rpc('fn_create_pos_transaction_device', {
-        ...record.request,
-        p_origin_user_id: record.originUserId,
-        p_idempotency_key: record.idempotencyKey,
-      });
+      response = isMart
+        ? await supabase.rpc('fn_checkout_mart_pos', { ...record.request, p_idempotency_key: record.idempotencyKey })
+        : await supabase.rpc('fn_create_pos_transaction_device', {
+          ...record.request,
+          p_origin_user_id: record.originUserId,
+          p_idempotency_key: record.idempotencyKey,
+        });
     } catch (thrown) {
       return stop(thrown instanceof Error ? thrown.message : 'Mất kết nối khi đồng bộ hàng đợi POS.');
     }
 
     if (response.error) {
-      if (classifyRpcFailure(response.status, response.error) === 'TRANSIENT') {
+      // Đơn siêu thị: 42501 = tài khoản không đủ quyền bán, không phải lỗi tạm (tránh kẹt hàng đợi mãi).
+      const permissionDenied = isMart && response.error.code === '42501';
+      if (!permissionDenied && classifyRpcFailure(response.status, response.error) === 'TRANSIENT') {
         return stop(response.error.message || 'Không thể đồng bộ hàng đợi POS.');
       }
       const attempts = (record.attempts ?? 0) + 1;
@@ -299,7 +372,9 @@ async function flushOnce(): Promise<PosOutboxFlushResult> {
     processed,
     remaining: summary.total,
     needsReview: summary.needsReview,
-    error: lastRejection ? `Máy chủ từ chối một số giao dịch: ${lastRejection}` : null,
+    error: lastRejection
+      ? `Máy chủ từ chối một số giao dịch: ${lastRejection}`
+      : skippedOtherUser ? 'Có đơn của tài khoản khác. Đăng nhập lại bằng tài khoản đã bán để đồng bộ.' : null,
   };
 }
 
