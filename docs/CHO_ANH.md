@@ -1,5 +1,16 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## Tóm tắt sáng 2026-12-15 (đêm /dem, lần 5)
+- `npm run qa`: 6/6 XANH (122.1s, 67 file test), chạy lại trong phiên này.
+- 9B `20261215010000` đã áp production và ghi version (T-0111). Em đưa file migration và file hoàn tác vào `ci-qa-gate-verify` (T-0112), cùng commit/push theo LEDGER.
+- Việc 7, 8, 9, 10 trong `docs/VIEC_DEM.md` giữ `[ ]`, em không làm:
+  - 7: hoãn theo `docs/LEDGER.md:171`, chỉ làm khi anh mở lại T-0022.
+  - 8: 8B `20261215020000` chưa áp; `hnm_inventory_batches` có 0 dòng nên chưa đối chiếu được tên kho (T-0109).
+  - 9: duyệt hoặc bỏ PR #6 và PR #8 là quyết định của anh.
+  - 10: CHƯA XÁC MINH 9 tài khoản thử `@hnm.vn` đã đổi mật khẩu chưa; em không đổi mật khẩu.
+- 7B `20261215000000` chưa áp; cần anh gõ `áp prod 20261215000000` nếu muốn.
+- Chưa xác minh: trigger 9B có ghi nhật ký thật khi sửa `hnm_handover_slips`. Thấy sẵn: `20261213130000` có local, remote trống.
+
 ## Tóm tắt sáng 2026-12-15 (cập nhật lần 3)
 - Theo lời anh giao phiên điều phối ("full quyền, chạy giúp anh"), em đã làm thêm, vẫn KHÔNG áp gì lên production, KHÔNG push nhánh `opt/*`, KHÔNG đụng `main`:
   - Lint: `npm run lint` hết lỗi (0 lỗi, 227 cảnh báo cũ) bằng khai báo `globals.node` cho `qa/**`, `scripts/**` và escape BOM ở `scripts/audit-readonly-check.mjs:13` (commit `2b5471df`, đã trên `ci-qa-gate-verify`). `npm run qa` 6/6 XANH.
