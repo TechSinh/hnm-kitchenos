@@ -15,7 +15,7 @@ Tích `[x]` khi xong. Nguồn: `docs/LEDGER.md` (T-0111 đến T-0118), `docs/CH
   - Anh trả lời 1 trong 2: "siết 2 policy" (em viết migration mới, anh duyệt rồi `áp prod`) hoặc "để nguyên".
   - Kèm: `thungan@hnm.vn` có phải tài khoản riêng của trưởng thu ngân không? (có / không)
 
-- [ ] **A3. Đổi mật khẩu 9 tài khoản thử `@hnm.vn`** (việc 10, LEDGER dòng 135)
+- [x] **A3. Đổi mật khẩu 9 tài khoản thử `@hnm.vn`** (việc 10, LEDGER dòng 135)
   1. Mở https://supabase.com/dashboard, vào dự án `kbdiptqwriexfdmepofr`.
   2. Menu **Authentication** > **Users**.
   3. Với từng tài khoản `@hnm.vn`: bấm `...` > **Send password recovery** hoặc **Reset password**, đặt mật khẩu mới dài, khác nhau.
@@ -37,7 +37,7 @@ Tích `[x]` khi xong. Nguồn: `docs/LEDGER.md` (T-0111 đến T-0118), `docs/CH
 
 - [ ] **C1. POS tầng 2 và offline outbox**: bán thử 1 đơn, tắt mạng, bán tiếp, bật mạng lại, xem đơn không trùng.
 - [ ] **C2. Trang `/revenue-report`**: đăng nhập tài khoản ADMIN hoặc FINANCE, nhập thử file Excel doanh thu nhỏ, xem báo cáo. Đã áp DB (T-0115), nhưng giao diện chưa xem trên trình duyệt thật.
-- [ ] **C3. Cột "Đối tác (NCC)" tab lịch sử kho siêu thị** (T-0116): xem có hiện tên NCC thay vì `---`.
+- [x] **C3. Cột "Đối tác (NCC)" tab lịch sử kho siêu thị** (T-0116): xem có hiện tên NCC thay vì `---`.
 - [ ] **C4. Trigger lương**: thử tay bằng tài khoản MANAGER thật (T-0031).
 
 ## D. Chỉ anh được làm (ngoài quyền Claude Code)

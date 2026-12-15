@@ -11,7 +11,7 @@ Anh điền việc bên dưới, mỗi việc một dòng. Chạy `/dem` để l
 - [ ] 7. Viết `docs/rollback/20261213130000_pos_hnm_fefo_deduction.undo.sql` trước khi áp (docs/LEDGER.md:70). Hoãn theo docs/LEDGER.md:171, chỉ làm khi anh mở lại T-0022
 - [ ] 8. Chốt danh sách kho bị POS trừ (docs/LEDGER.md:70) - quyết định nghiệp vụ của anh
 - [ ] 9. Duyệt hoặc bỏ PR #6 và PR #8 (docs/LEDGER.md:155) - quyết định nghiệp vụ của anh
-- [ ] 10. Đổi lại mật khẩu 9 tài khoản thử `@hnm.vn` (docs/LEDGER.md:135) - CHƯA XÁC MINH đã đổi chưa
+- [x] 10. Đổi lại mật khẩu 9 tài khoản thử `@hnm.vn` (docs/LEDGER.md:135) - CHƯA XÁC MINH đã đổi chưa
 - [x] 11. Thêm `docs/biểu-mẫu/` (file lương đã điền) và `scripts/__pycache__/` vào `.gitignore` (docs/LEDGER.md:172, mục 6 và 7) - chờ anh duyệt
 - [x] 12. Sửa biểu mẫu xlsx theo review: ô "Đơn vị" thành cảnh báo + 16 đơn vị, form 03 báo THIẾU BOM khi BOM = 0 (`scripts/build-bieumau.py`); 11 test Python đạt
 
