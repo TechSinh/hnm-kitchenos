@@ -1,5 +1,13 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## Tóm tắt sáng 2026-12-15 (đêm /dem, lần 6, mảng siêu thị tiện ích)
+- `docs/VIEC_DEM.md` không có việc nào về siêu thị; việc 7-10 vẫn cần anh quyết, em không đụng. Em tự rà module kho siêu thị (`useSupermarketWarehouse.js`, `SupermarketWarehouse.jsx`, migration v2), chỉ sửa lỗi chắc chắn (T-0116): cột NCC ở lịch sử luôn trống, nhãn "50 phiếu" sai.
+- Chưa sửa, cần anh quyết (khuyên dùng: hỏi lại anh phạm vi "chuẩn chỉ" là gì):
+  - `SupermarketWarehouse.jsx:58` banner "Chế độ Admin (Toàn quyền Kho)" gắn cứng, không theo vai trò thật. Phân quyền là quyết định của anh.
+  - `SupermarketWarehouse.jsx:110` số lượng `min="1"` chặn hàng lẻ (0,5 kg); đổi cần biết siêu thị có bán theo cân không.
+  - `20261212050000` giữ quyền mọi `authenticated` cho nhập/xuất; T-0060 đã thêm cổng role, CHƯA XÁC MINH đã áp production.
+  - Chưa rà `MartCatalog.jsx` (662 dòng, POS bán lẻ) vì chưa có đặc tả; cần anh nói muốn chuẩn chỉ điểm nào.
+
 ## Tóm tắt sáng 2026-12-15 (đêm /dem, lần 5)
 - `npm run qa`: 6/6 XANH (122.1s, 67 file test), chạy lại trong phiên này.
 - 9B `20261215010000` đã áp production và ghi version (T-0111). Em đưa file migration và file hoàn tác vào `ci-qa-gate-verify` (T-0112), cùng commit/push theo LEDGER.

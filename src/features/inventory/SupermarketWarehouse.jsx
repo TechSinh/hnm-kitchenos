@@ -128,7 +128,7 @@ export default function SupermarketWarehouse() {
       {activeTab === 'history' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
-            <h3 className="font-bold text-slate-800">Lịch sử Giao dịch Kho (50 phiếu gần nhất)</h3>
+            <h3 className="font-bold text-slate-800">Lịch sử Giao dịch Kho (100 phiếu gần nhất)</h3>
             <div className="relative w-full md:w-72">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input type="text" placeholder="Tìm SP, NCC, Lý do..." className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg outline-none text-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />

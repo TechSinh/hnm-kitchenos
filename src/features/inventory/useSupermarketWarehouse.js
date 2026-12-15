@@ -62,7 +62,11 @@ export function useSupermarketWarehouse() {
           unit: p.unit
         })),
         suppliers: formattedSuppliers,
-        transactions: mappedTransactions
+        // Ghép tên NCC để cột "Đối tác (NCC)" ở lịch sử có dữ liệu
+        transactions: mappedTransactions.map(t => ({
+          ...t,
+          suppliers: formattedSuppliers.find(s => s.supplier_id === t.supplier_id)
+        }))
       };
     }
   });
