@@ -24,7 +24,7 @@ Tích `[x]` khi xong. Nguồn: `docs/LEDGER.md` (T-0111 đến T-0118), `docs/CH
 
 ## B. Cần anh quyết (em không tự quyết)
 
-- [ ] **B1. PR #6 và PR #8** (việc 9): phần an toàn của #8 đã áp (9B). Còn lại: lấy #8 phần siết 5 nhóm policy (nhánh `opt/viec9-a-pr8-as-is`), lấy #6 item master (nhánh `opt/viec9-c-pr6-item-master`), hay bỏ. Khuyên dùng: bỏ #6 cho đến khi anh muốn chuẩn hóa SKU; #8 phần còn lại cần danh sách vai trò anh duyệt.
+- [x] **B1. PR #6 và PR #8** (việc 9): phần an toàn của #8 đã áp (9B). Còn lại: lấy #8 phần siết 5 nhóm policy (nhánh `opt/viec9-a-pr8-as-is`), lấy #6 item master (nhánh `opt/viec9-c-pr6-item-master`), hay bỏ. Khuyên dùng: bỏ #6 cho đến khi anh muốn chuẩn hóa SKU; #8 phần còn lại cần danh sách vai trò anh duyệt.
 - [x] **B2. Kho siêu thị, 3 điểm nghiệp vụ** (`docs/CHO_ANH.md` đầu file):
   - Banner "Chế độ Admin (Toàn quyền Kho)" gắn cứng ở `SupermarketWarehouse.jsx:58`: giữ hay đổi theo vai trò?
   - Số lượng `min="1"` ở `SupermarketWarehouse.jsx:110`: siêu thị có bán theo cân (0,5 kg) không?
