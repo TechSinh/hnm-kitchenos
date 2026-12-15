@@ -8,7 +8,7 @@ Anh điền việc bên dưới, mỗi việc một dòng. Chạy `/dem` để l
 - [x] 4. Chuẩn bị (không áp): salary-protection/HR_MANAGER đã apply từ T-0031; ALLOWED_ORIGIN anh đã quyết bỏ (T-0052); edge function chủ ý không deploy (T-0021). Lệnh áp/quay lui nằm ở docs/TRIEN_KHAI_SANG.md bước 3, 4
 - [x] 5. Viết docs/TRIEN_KHAI_SANG.md
 - [x] 6. Ghi tóm tắt sáng lên đầu docs/CHO_ANH.md
-- [ ] 7. Viết `docs/rollback/20261213130000_pos_hnm_fefo_deduction.undo.sql` trước khi áp (docs/LEDGER.md:70). Hoãn theo docs/LEDGER.md:171, chỉ làm khi anh mở lại T-0022
+- [x] 7. (xong T-0128/T-0129, đã áp production 2026-12-15) Viết `docs/rollback/20261213130000_pos_hnm_fefo_deduction.undo.sql` trước khi áp (docs/LEDGER.md:70). Hoãn theo docs/LEDGER.md:171, chỉ làm khi anh mở lại T-0022
 - [ ] 8. Chốt danh sách kho bị POS trừ (docs/LEDGER.md:70) - quyết định nghiệp vụ của anh
 - [ ] 9. Duyệt hoặc bỏ PR #6 và PR #8 (docs/LEDGER.md:155) - quyết định nghiệp vụ của anh
 - [x] 10. Đổi lại mật khẩu 9 tài khoản thử `@hnm.vn` (docs/LEDGER.md:135) - CHƯA XÁC MINH đã đổi chưa

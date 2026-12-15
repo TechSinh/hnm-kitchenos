@@ -1,5 +1,12 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## Tóm tắt sáng 2026-12-15 (/dem lần 7, sau khi áp POS trừ kho)
+- Việc 7 xong: `20261213130000` và `20261215070000` đã áp production, quyền gọi thẳng đã thu hồi (T-0129, `06ffe45d`, đã push).
+- Việc 8 còn `[ ]`: POS hiện trừ MỌI kho còn hạn. Nhánh `opt/viec8-kho-whitelist` (migration `20261215020000`, 4 kho: Kho mát, Kho đông lạnh, Kho khô, Kho gia vị) chưa áp; production 0 lô nên chưa đối chiếu được tên kho. Danh sách kho là quyết định của anh (bộ nhớ ghi hiện có 5 kho, khác 4 kho này). Khuyên dùng: chốt danh sách kho, rồi `/kiem-migration` và `áp prod 20261215020000`.
+- Việc 9 còn `[ ]`: PR #6 hoãn (anh chốt T-0125); PR #8 còn `supplier_payments` INSERT mở, chấm công/tăng ca/quiz, `hnm_handover_slips`. Duyệt hay bỏ là quyết định của anh.
+- Bỏ qua nén zip backup 2026-12-15 theo lời anh; thư mục `C:\HNM_Backups\2026-12-15` còn dạng chưa mã hóa.
+- Không chạy gì mới trên production trong lượt này.
+
 ## Tóm tắt sáng 2026-12-15 (đêm /dem, lần 6, mảng siêu thị tiện ích)
 - `docs/VIEC_DEM.md` không có việc nào về siêu thị; việc 7-10 vẫn cần anh quyết, em không đụng. Em tự rà module kho siêu thị (`useSupermarketWarehouse.js`, `SupermarketWarehouse.jsx`, migration v2), chỉ sửa lỗi chắc chắn (T-0116): cột NCC ở lịch sử luôn trống, nhãn "50 phiếu" sai.
 - Chưa sửa, cần anh quyết (khuyên dùng: hỏi lại anh phạm vi "chuẩn chỉ" là gì):
