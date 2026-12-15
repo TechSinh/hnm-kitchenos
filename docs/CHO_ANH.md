@@ -8,7 +8,7 @@
   - 8: 8B `20261215020000` chưa áp; `hnm_inventory_batches` có 0 dòng nên chưa đối chiếu được tên kho (T-0109).
   - 9: duyệt hoặc bỏ PR #6 và PR #8 là quyết định của anh.
   - 10: CHƯA XÁC MINH 9 tài khoản thử `@hnm.vn` đã đổi mật khẩu chưa; em không đổi mật khẩu.
-- 7B `20261215000000` chưa áp; cần anh gõ `áp prod 20261215000000` nếu muốn.
+- 7B `20261215000000` đã áp production, ghi version, file đã vào nhánh (T-0113, `611d3dca`). Anh báo POS tầng 1 thanh toán không lỗi; CHƯA XÁC MINH POS tầng 2 và offline outbox.
 - Chưa xác minh: trigger 9B có ghi nhật ký thật khi sửa `hnm_handover_slips`. Thấy sẵn: `20261213130000` có local, remote trống.
 
 ## Tóm tắt sáng 2026-12-15 (cập nhật lần 3)
