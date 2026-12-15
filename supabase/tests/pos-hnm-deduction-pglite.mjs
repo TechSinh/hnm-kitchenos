@@ -69,6 +69,9 @@ try {
   const draft = await readFile('supabase/migrations/20261213130000_pos_hnm_fefo_deduction.sql', 'utf8');
   await db.exec(draft);
   await db.exec(draft); // chạy lặp không lỗi
+  const revoke = await readFile('supabase/migrations/20261215070000_pos_base_rpc_revoke_after_fefo.sql', 'utf8');
+  await db.exec(revoke);
+  await db.exec(revoke); // idempotent
 
   // 1. Bán 10 suất món OK: cần 5 BGV001 (NEAR 3 trước, rồi FAR 2) + 10 BGV002
   const r1 = (await sale(DISH_OK, 10, k(1))).rows[0].id;
@@ -119,7 +122,7 @@ try {
     has_function_privilege('anon','public.fn_create_pos_transaction(text,jsonb,text,numeric,text,smallint,text,uuid,uuid)','execute') c_anon,
     has_function_privilege('authenticated','public.fn_create_pos_transaction(text,jsonb,text,numeric,text,smallint,text,uuid,uuid)','execute') c_auth,
     has_table_privilege('anon','public.pos_stock_deductions','select') t_anon`)).rows[0];
-  assert.deepEqual(p, { a: false, u: false, c_anon: false, c_auth: true, t_anon: false });
+  assert.deepEqual(p, { a: false, u: false, c_anon: false, c_auth: false, t_anon: false });
   assert.equal((await db.query(`select relrowsecurity r from pg_class where oid='public.pos_stock_deductions'::regclass`)).rows[0].r, true);
   await db.exec(`set app.role = 'VIEWER'`);
   await assert.rejects(() => sale(DISH_OK, 1, k(6)), /Only ADMIN or CASHIER/);
