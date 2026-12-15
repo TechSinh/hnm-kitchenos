@@ -1,5 +1,13 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## Tóm tắt sáng 2026-12-15 (/dem lần 8)
+- Không có việc nào em làm được: `docs/VIEC_DEM.md` chỉ còn việc 8 và 9, đều là quyết định của anh.
+- Việc 8 (kho POS trừ): anh đã nói POS tạm bỏ qua, nên em không làm. Nhánh `opt/viec8-kho-whitelist` vẫn chưa áp.
+- Việc 9 (PR #6 hoãn; PR #8 còn `supplier_payments` INSERT mở, chấm công/tăng ca/quiz, `hnm_handover_slips`): chờ anh duyệt hoặc bỏ.
+- Đã áp production hôm nay: `20261213130000`, `20261215070000`, `20261215080000` (T-0129, T-0131). Nhánh khớp `origin`.
+- Anh cần làm: deploy Vercel cho T-0124 và T-0127, thử bán offline thật ở siêu thị; nén zip backup 2026-12-15 khi tiện (đang bỏ qua).
+- Không chạy gì lên production trong lượt này.
+
 ## Tóm tắt sáng 2026-12-15 (/dem lần 7, sau khi áp POS trừ kho)
 - Việc 7 xong: `20261213130000` và `20261215070000` đã áp production, quyền gọi thẳng đã thu hồi (T-0129, `06ffe45d`, đã push).
 - Việc 8 còn `[ ]`: POS hiện trừ MỌI kho còn hạn. Nhánh `opt/viec8-kho-whitelist` (migration `20261215020000`, 4 kho: Kho mát, Kho đông lạnh, Kho khô, Kho gia vị) chưa áp; production 0 lô nên chưa đối chiếu được tên kho. Danh sách kho là quyết định của anh (bộ nhớ ghi hiện có 5 kho, khác 4 kho này). Khuyên dùng: chốt danh sách kho, rồi `/kiem-migration` và `áp prod 20261215020000`.
