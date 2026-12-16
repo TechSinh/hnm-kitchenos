@@ -1,5 +1,16 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## TÓM TẮT: ĐỀ XUẤT CẢI TỔ MENU/ERP (16/12, chi tiết `docs/DE_XUAT_CAI_TO.md`, hướng dẫn `docs/HUONG_DAN_SU_DUNG.md`)
+- 5 chuyên gia đọc code thật, không chạm production. Chưa ai mở giao diện thật trên điện thoại.
+- Nặng nhất (tiền): chưa có khóa kỳ kế toán (không file `src/` nào dùng `accounting_periods`, em đã kiểm); một người đặt, duyệt, nhận PO được; đóng ca thu ngân tự chấm; công nợ chưa đối chiếu ba bên.
+- Nặng nhất (ATTP): không có thu hồi; sự cố không gắn lô/mẻ; truy xuất dừng ở mẻ, không tới giường.
+- Quyền: "ẩn menu" không chặn gõ tay URL; menu, route, RLS chưa khớp.
+- Menu: 87 mục, 3 cấp, nhiều thuật ngữ Anh; đề xuất 10 nhóm theo quy trình (mua → kho → bếp → bán → tiền), còn khoảng 55 mục, không xóa đường dẫn cũ.
+- LÀM NGAY (chỉ giao diện, hoàn tác được): menu mới, đổi tên thuật ngữ, trang chủ theo vai, test khớp menu-route.
+- THÁNG NÀY (cần migration, anh duyệt từng cái): khóa kỳ, tách nhiệm vụ, đóng ca qua RPC, nhập kho bắt buộc lô/PO, sự cố gắn lô + thu hồi.
+- CẦN ANH QUYẾT (khuyên dùng): (1) duyệt dựng thử menu mới trên nhánh riêng, chỉ ở 5174, không lên bản chính; (2) cho chạy truy vấn đọc `pg_policies`/trigger trên production để xác minh các điểm CHƯA XÁC MINH; (3) ai được duyệt PO/lương, ngưỡng lệch tiền ca.
+- Chưa làm: dựng menu mới (chờ anh duyệt nhánh), xóa mã chết (`debt/DebtReconciliation.jsx`, chỉ báo).
+
 ## BÁO CÁO TỰ CHẠY 16/12
 **Đã làm (nhánh `ci-qa-gate-verify`, không áp production, không đụng `main`):**
 - `CLAUDE.md`: thêm mục "Chế độ tự chạy" (commit `572b286f`).
