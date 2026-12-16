@@ -1,5 +1,10 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## T-0175 (16/12): phương án 1 đã soạn, CHƯA áp production
+Migration `20261216130000_therapeutic_export_on_hnm_stock.sql` (+ `docs/rollback/20261216130000_therapeutic_export_on_hnm_stock.undo.sql`): bắt đầu mẻ bệnh lý đọc BOM duyệt ở `hnm_bom_versions/hnm_dish_bom`, trừ tồn `hnm_inventory_batches` qua lõi FEFO của `fn_issue_ingredient_batch`.
+- ĐÃ XÁC NHẬN (anh Sinh 2026-12-16): kho chứa nguyên liệu bệnh lý là `B1`; giữ hằng `v_warehouse = 'B1'` trong hàm. (`warehouse_catalog` trên production trống nên em chưa đối chiếu được với dữ liệu thật.)
+- Còn cần anh: `/kiem-migration 20261216130000` rồi gõ `áp prod 20261216130000`.
+
 ## CHỖ HỞ LỚN TRƯỚC PILOT: BOM nhập từ Excel KHÔNG tới được xuất kho FEFO (16/12, T-0174, cần anh chọn phương án)
 Đọc bằng `node scripts/dbread.mjs` (chỉ đọc) + đọc mã client:
 - Hai hệ dữ liệu song song, đều là bảng thật trên production: (a) `hnm_*`: `hnm_dishes`, `hnm_bom_versions`, `hnm_dish_bom`, `hnm_ingredients` (404 mã), `hnm_inventory_batches`; (b) `dishes`, `dish_bom_versions`, `dish_bom_items`, `ingredients` (398 mã), `inventory_batches`.
