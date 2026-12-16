@@ -9,7 +9,9 @@ const DB = 'supabase_db_hnm-kitchenos';
 const DUMP_UNTIL = '20261201000004';
 const PORT = '5174';
 const PASSWORD = 'Local#Preview1'; // mật khẩu chỉ cho bản local, không liên quan tài khoản thật
-const USERS = [['admin@local.test', 'ADMIN'], ['chef@local.test', 'CHEF'], ['admin@hnm.vn', 'ADMIN']];
+const USERS = [['admin@local.test', 'ADMIN'], ['chef@local.test', 'CHEF'], ['admin@hnm.vn', 'ADMIN'],
+  ['kho@local.test', 'WAREHOUSE'], ['thungan@local.test', 'CASHIER'], ['ketoan@local.test', 'FINANCE'],
+  ['quanly@local.test', 'MANAGER'], ['qa@local.test', 'QA'], ['giaohang@local.test', 'COURIER']];
 const args = process.argv.slice(2);
 const keep = args.includes('--keep');
 const excelArg = args.includes('--excel') ? args[args.indexOf('--excel') + 1] : null;

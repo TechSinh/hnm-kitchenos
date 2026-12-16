@@ -2,6 +2,12 @@
 
 **Lưu ý đọc trước:** hướng dẫn này theo TÊN MENU HIỆN CÓ của phần mềm (kèm tên gọi dễ hiểu trong ngoặc, là tên đề xuất ở `docs/DE_XUAT_CAI_TO.md`). Em mới đọc code, CHƯA ai bấm thử từng bước trên bản thật, nên mỗi vai nên chạy thử một lần trên bản xem thử (`http://localhost:5174`) trước khi dạy nhân viên. Việc nào **chưa có màn hình** thì ghi rõ "vẫn dùng sổ giấy", không giả vờ đã thay được.
 
+**Bản xem thử menu mới (nhánh `menu-reform-preview`, chỉ chạy ở máy nhà, chưa lên bản chính):**
+- Menu có 10 nhóm theo quy trình: 1 Hôm nay, 2 Mua hàng, 3 Nhận hàng & Kho, 4 Bếp & Món ăn, 5 Suất ăn bệnh nhân, 6 Bán hàng, 7 An toàn thực phẩm, 8 Tiền & Báo cáo, 9 Nhân sự & Lương, 10 Hệ thống. Một số tên đã đổi sang lời thường (ví dụ "Cảnh báo Hết hạn (FEFO)" thành "Hàng sắp hết hạn, xuất trước"); mục nào bạn không tìm thấy theo tên cũ thì tìm theo nhóm.
+- **Trang chủ theo vai:** mở phần mềm là thấy 5 nút to cho việc hằng ngày của vai mình (bếp, kho, thu ngân, kế toán, quản lý, QA, giao hàng). Bảng tổng quan cũ nằm ở "Xem bảng tổng quan" (quản lý/kế toán thấy ngay dưới các nút).
+- Tài khoản thử trên bản local (mật khẩu chung `Local#Preview1`, chỉ cho bản local): `admin@hnm.vn`, `admin@local.test`, `chef@local.test`, `kho@local.test`, `thungan@local.test`, `ketoan@local.test`, `quanly@local.test`, `qa@local.test`, `giaohang@local.test`.
+- Các tên menu trong các mục bên dưới là tên CŨ; xem bảng đổi tên ở `docs/DE_XUAT_CAI_TO.md` mục 5.
+
 Dùng điện thoại: bấm biểu tượng ba gạch để mở menu. Nhóm menu đang đóng sẵn, bấm tên nhóm để mở.
 
 ---
