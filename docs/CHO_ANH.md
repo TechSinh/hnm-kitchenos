@@ -2,7 +2,7 @@
 
 ## T-0175 (16/12): phương án 1 đã soạn, CHƯA áp production
 Migration `20261216130000_therapeutic_export_on_hnm_stock.sql` (+ `docs/rollback/20261216130000_therapeutic_export_on_hnm_stock.undo.sql`): bắt đầu mẻ bệnh lý đọc BOM duyệt ở `hnm_bom_versions/hnm_dish_bom`, trừ tồn `hnm_inventory_batches` qua lõi FEFO của `fn_issue_ingredient_batch`.
-- ĐÃ XÁC NHẬN (anh Sinh 2026-12-16): kho chứa nguyên liệu bệnh lý là `B1`; giữ hằng `v_warehouse = 'B1'` trong hàm. (`warehouse_catalog` trên production trống nên em chưa đối chiếu được với dữ liệu thật.)
+- THAY THẾ (anh Sinh chọn phương án 1 sau review cá vàng, 2026-12-16): xác nhận kho `B1` ở trên KHÔNG còn dùng. Lý do: màn Nhập kho ghi lô vào kho theo `storage_type` của nguyên liệu (hoặc `KHO_CHINH`), không lô nào vào `B1`. Migration `20261216140000_therapeutic_export_any_warehouse.sql` (+ undo trong `docs/rollback/`) cho mẻ bệnh lý trừ tồn ở đúng kho nơi lô được nhập. CHƯA áp production: cần `/kiem-migration 20261216140000` rồi anh gõ `áp prod 20261216140000`. Các lỗi vừa/nhẹ khác của review (gia vị <0,4 g bị làm tròn về 0, đơn vị gõ sai `Qủa`/`cai`, kiosk bàn giao không kiểm trạng thái y lệnh) CHƯA sửa.
 - Còn cần anh: `/kiem-migration 20261216130000` rồi gõ `áp prod 20261216130000`.
 
 ## CHỖ HỞ LỚN TRƯỚC PILOT: BOM nhập từ Excel KHÔNG tới được xuất kho FEFO (16/12, T-0174, cần anh chọn phương án)

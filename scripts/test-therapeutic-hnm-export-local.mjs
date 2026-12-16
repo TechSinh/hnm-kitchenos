@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const ADMIN = 'dfb0d91c-e606-4fa8-bf2e-246e11efda8a'; // chef@local.test (vai CHEF, không có trong cổng fn_issue_ingredient_batch)
-const D = '30000000-0000-4000-8000-0000000000aa', HD = '30000000-0000-4000-8000-0000000000ab', BV = '70000000-0000-4000-8000-0000000000ad', ING = 'ZZBB006';
+const D = '30000000-0000-4000-8000-0000000000aa', HD = '30000000-0000-4000-8000-0000000000ab', BV = '70000000-0000-4000-8000-0000000000ad', ING = 'ZZBB006', ING2 = 'ZZBB007';
 let PB = []; // mẻ lâm sàng do trigger tự tạo khi chèn y lệnh; lấy sau khi nạp
 const OR = ['50000000-0000-4000-8000-0000000000a1', '50000000-0000-4000-8000-0000000000a2'];
 const K = ['20000000-0000-4000-8000-0000000000a1', '20000000-0000-4000-8000-0000000000a2'];
@@ -21,6 +21,8 @@ const n = (q) => Number(sql(q));
 const ok = (m) => console.log('ĐẠT  ' + m);
 const fn = (i) => `${JWT} select public.fn_prepare_therapeutic_orders_bom_fefo('${PB[i]}','{${OR[i]}}'::uuid[],'${K[i]}');`;
 const stock = () => n(`select stock_quantity from public.hnm_ingredients where ingredient_id='${ING}'`);
+const stock2 = () => n(`select stock_quantity from public.hnm_ingredients where ingredient_id='${ING2}'`);
+const hdrWh = () => sql(`select warehouse from public.hnm_stock_issues where idempotency_key in ('${K[0]}','${K[1]}')`);
 const lot = () => n(`select coalesce(sum(qty),0) from public.hnm_inventory_batches where ingredient_id='${ING}'`);
 const exportsCount = () => n(`select count(*) from public.therapeutic_bom_exports where batch_id in ('${PB[0]}','${PB[1]}')`);
 const issuesCount = () => n(`select count(*) from public.hnm_stock_issues where idempotency_key in ('${K[0]}','${K[1]}')`);
@@ -35,8 +37,8 @@ const clean = () => sql(`
   delete from public.production_batches where batch_id in (select id from zz_pb);
   delete from public.hnm_dish_bom where bom_version_id='${BV}';
   delete from public.hnm_bom_versions where id='${BV}';
-  delete from public.hnm_inventory_batches where ingredient_id='${ING}';
-  delete from public.hnm_ingredients where ingredient_id='${ING}';
+  delete from public.hnm_inventory_batches where ingredient_id in ('${ING}','${ING2}');
+  delete from public.hnm_ingredients where ingredient_id in ('${ING}','${ING2}');
   delete from public.dishes where id='${D}';
   delete from public.hnm_dishes where id='${HD}';`);
 const seed = () => {
@@ -44,8 +46,8 @@ const seed = () => {
   set hnm.therapeutic_delivery_rpc = 'on';
   insert into public.hnm_dishes(id,dish_name,category,status) values('${HD}','ZZ Chao','Bệnh lý','ACTIVE');
   insert into public.dishes(id,dish_id,name,dish_name,status) values('${D}','${HD}','ZZ Chao','ZZ Chao','ACTIVE');
-  insert into public.hnm_ingredients(ingredient_id,item_name,unit,stock_quantity,standard_price) values('${ING}','ZZ Gao','Kg',10,1000);
-  insert into public.hnm_inventory_batches(ingredient_id,batch_code,warehouse,qty,unit_cost,expiry_date) values('${ING}','ZZ-L1','B1',10,1000,current_date+30);
+  insert into public.hnm_ingredients(ingredient_id,item_name,unit,stock_quantity,standard_price) values('${ING}','ZZ Gao','Kg',10,1000),('${ING2}','ZZ Thit','kg',5,2000);
+  insert into public.hnm_inventory_batches(ingredient_id,batch_code,warehouse,qty,unit_cost,expiry_date) values('${ING}','ZZ-L1','Kho khô',10,1000,current_date+30),('${ING2}','ZZ-L2','Kho mát',5,2000,current_date+10);
   insert into public.hnm_therapeutic_orders(id,order_date,meal_session,diet_code,status) values
     ('${OR[0]}',current_date,'Trua','ZZChao','Pending'),('${OR[1]}',current_date,'Chieu','ZZChao','Pending');
   update public.production_batches set therapeutic_recipe_id='${D}' where batch_id in (select production_batch_id from public.hnm_therapeutic_orders where id in ('${OR[0]}','${OR[1]}'));`);
@@ -53,7 +55,7 @@ const seed = () => {
   assert.equal(new Set(PB).size, 2, 'cần 2 mẻ khác nhau: ' + PB);
   sql(`
   insert into public.hnm_bom_versions(id,dish_id,version,status,created_by,approved_by,approved_at) values('${BV}','${HD}',1,'APPROVED',null,null,now());
-  insert into public.hnm_dish_bom(bom_version_id,ingredient_id,quantity_per_serving,unit) values('${BV}','${ING}',8000,'g');`);
+  insert into public.hnm_dish_bom(bom_version_id,ingredient_id,quantity_per_serving,unit) values('${BV}','${ING}',8000,'g'),('${BV}','${ING2}',4000,'g');`);
 };
 try {
   clean(); seed();
@@ -62,9 +64,10 @@ try {
   const fails = r.filter((x) => /ERROR/.test(x));
   assert.equal(exportsCount(), 1, JSON.stringify(r)); assert.equal(issuesCount(), 1);
   assert.equal(fails.length, 1, JSON.stringify(r));
-  assert.equal(stock(), 2); assert.equal(lot(), 2);
+  assert.equal(stock(), 2); assert.equal(lot(), 2); assert.equal(stock2(), 1);
+  assert.match(hdrWh(), /Kho khô, Kho mát/);
   assert.equal(n(`select count(*) from public.hnm_therapeutic_orders where id in ('${OR[0]}','${OR[1]}') and status='Processing'`), 1);
-  ok('2 mẻ đồng thời, tồn chỉ đủ 1: đúng 1 phiếu xuất, 1 mẻ bị từ chối (' + fails[0].split('\n').find((l) => /ERROR/.test(l)).slice(0, 80) + '), tồn 10 -> 2 Kg (BOM 8000 g)');
+  ok('2 mẻ đồng thời, tồn chỉ đủ 1: đúng 1 phiếu xuất, 1 mẻ bị từ chối (' + fails[0].split('\n').find((l) => /ERROR/.test(l)).slice(0, 80) + '), tồn 10 -> 2 Kg và 5 -> 1 Kg, mỗi nguyên liệu ở kho riêng (Kho khô, Kho mát), mẻ bị từ chối không trừ gì');
   const winner = r[0].includes('ERROR') ? 1 : 0;
   const again = await Promise.all([sqlAsync(fn(winner)), sqlAsync(fn(winner))]);
   assert.equal(exportsCount(), 1, JSON.stringify(again)); assert.equal(stock(), 2); assert.equal(lot(), 2);
