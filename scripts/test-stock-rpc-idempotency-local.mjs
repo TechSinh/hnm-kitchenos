@@ -19,7 +19,10 @@ const issue = (key) => `${JWT} select public.fn_issue_ingredient_batch('${key}',
 const stock = () => Number(sql(`select qty from public.hnm_inventory_batches where warehouse='${WH}'`));
 const issues = () => Number(sql(`select count(*) from public.hnm_stock_issues where idempotency_key='${KEY}'`));
 const clean = () => sql(`delete from public.hnm_stock_issue_items where issue_id in (select id from public.hnm_stock_issues where warehouse='${WH}');
-  delete from public.hnm_stock_issues where warehouse='${WH}'; delete from public.hnm_inventory_batches where warehouse='${WH}'; delete from public.hnm_ingredients where ingredient_id='ZZ_IDEM';`);
+  delete from public.hnm_stock_issues where warehouse='${WH}'; delete from public.hnm_inventory_batches where warehouse='${WH}'; delete from public.hnm_inventory_batches where ingredient_id='ZZ_IDEM';
+  delete from public.hnm_stock_receipt_items where ingredient_id='ZZ_IDEM';
+  delete from public.hnm_stock_receipts where idempotency_key in ('bbbbbbbb-0000-4000-8000-000000000001','bbbbbbbb-0000-4000-8000-000000000002');
+  delete from public.hnm_ingredients where ingredient_id='ZZ_IDEM';`);
 const seed = () => sql(`insert into public.hnm_ingredients(ingredient_id,item_name,unit,stock_quantity,standard_price) values('ZZ_IDEM','ZZ thử','kg',100,1000);
   insert into public.hnm_inventory_batches(ingredient_id,batch_code,warehouse,qty,unit_cost,expiry_date) values('ZZ_IDEM','ZZ-L1','${WH}',100,1000,'2027-12-31');`);
 const ingStock = () => Number(sql(`select stock_quantity from public.hnm_ingredients where ingredient_id='ZZ_IDEM'`));
@@ -44,5 +47,19 @@ try {
   await Promise.all([sqlAsync(c(id)), sqlAsync(c(id)), sqlAsync(c(id))]); sql(c(id));
   assert.equal(stock(), 90); assert.equal(ingStock(), 90);
   ok('hủy phiếu 4 lần (3 đồng thời + 1 tuần tự): hoàn kho đúng một lần (80 → 90)');
+  // 4) nhập kho gọi trùng và đồng thời
+  const rcv = (k, q = 5) => `${JWT} select public.fn_receive_ingredient_batch_v2('${k}','ZZ_IDEM','ZZ-L2',${q},'2027-12-31',1000,now());`;
+  const R1 = 'bbbbbbbb-0000-4000-8000-000000000001', R2 = R1.replace(/1$/, '2');
+  const before = ingStock();
+  sql(rcv(R1)); sql(rcv(R1));
+  assert.equal(ingStock(), before + 5);
+  ok('nhập kho gọi trùng cùng khoá: cộng tồn 1 lần (+5)');
+  const rr = await Promise.all([sqlAsync(rcv(R2)), sqlAsync(rcv(R2)), sqlAsync(rcv(R2))]);
+  assert.equal(ingStock(), before + 10, JSON.stringify(rr));
+  assert.equal(Number(sql(`select count(*) from public.hnm_stock_receipts where idempotency_key='${R2}'`)), 1);
+  ok('nhập kho 3 request đồng thời cùng khoá: 1 phiếu nhập, tồn +5 một lần');
+  assert.match(await sqlAsync(rcv(R2, 7)), /ERROR/);
+  assert.equal(ingStock(), before + 10);
+  ok('cùng khoá nhưng nội dung khác bị từ chối');
   console.log('TẤT CẢ ĐẠT');
 } finally { clean(); }
