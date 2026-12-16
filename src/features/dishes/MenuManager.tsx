@@ -23,6 +23,7 @@ import { supabase } from '../../lib/supabase';
 import { assertOk } from '../../lib/assertOk';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
+import WeeklyOrderPanel from './WeeklyOrderPanel';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const THERAPEUTIC_CATEGORIES = ['Bệnh lý'];
@@ -49,6 +50,16 @@ const MEAL_TYPE_TO_SESSIONS: Record<string, string[]> = {
 
 const getDishKey = (dish: any) => dish?.id || dish?.dish_id || '';
 
+// Lưới thực đơn tuần theo tài liệu "Thực đơn tuần và gọi đồ": hàng = Ca ăn × Nhóm món, cột = Thứ.
+const DAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
+const MEAL_LABELS: Record<string, string> = { Trưa: 'Ca Trưa', Chiều: 'Ca Tối' };
+const COURSE_GROUPS: Record<string, string[]> = {
+  Trưa: ['Món chính 1', 'Món chính 2', 'Món chính 3', 'Món chính 4', 'Món phụ 1', 'Món phụ 2', 'Món phụ 3', 'Món rau 1', 'Món canh', 'Cơm'],
+  Chiều: ['Món chính 1', 'Món chính 2', 'Món chính 3', 'Món phụ 1', 'Món phụ 2', 'Món rau', 'Món canh', 'Cơm'],
+};
+const UNGROUPED = 'Chưa phân nhóm';
+const isKnownGroup = (m: any) => (COURSE_GROUPS[m.meal_type] || []).includes(m.course_group);
+
 export default function MenuManager() {
   const poRequest = useRef<{ key: string; fingerprint: string } | null>(null);
   const [activeModule, setActiveModule] = useState<'THERAPEUTIC' | 'CANTEEN'>('THERAPEUTIC');
@@ -67,7 +78,9 @@ export default function MenuManager() {
     return new Date(d.setDate(diff));
   });
   const [dailyMenus, setDailyMenus] = useState<any[]>([]);
-  const [showAddMenuModal, setShowAddMenuModal] = useState<{ date: string; meal: string } | null>(
+  const [addServings, setAddServings] = useState('');
+  const [calMeal, setCalMeal] = useState('Trưa');
+  const [showAddMenuModal, setShowAddMenuModal] = useState<{ date: string; meal: string; group?: string } | null>(
     null
   );
   const [selectedDishToAdd, setSelectedDishToAdd] = useState('');
@@ -99,7 +112,7 @@ export default function MenuManager() {
         supabase.from('hnm_dishes').select('*').order('dish_name', { ascending: true }),
         supabase.from('hnm_bom_versions').select('*'),
         supabase.from('hnm_dish_bom').select('*'),
-        supabase.from('hnm_ingredients').select('ingredient_id, item_name, standard_price'),
+        supabase.from('hnm_ingredients').select('ingredient_id, item_name, standard_price, unit'),
       ]);
 
       if (resDishes.error) throw resDishes.error;
@@ -366,12 +379,15 @@ export default function MenuManager() {
           menu_date: showAddMenuModal.date,
           dish_id: selectedDishToAdd,
           meal_type: showAddMenuModal.meal,
+          ...(showAddMenuModal.group ? { course_group: showAddMenuModal.group } : {}),
+          ...(addServings ? { servings: Number(addServings) } : {}),
         },
       ]);
       if (error) throw error;
       toast.success('Đã thêm món vào thực đơn!');
       setShowAddMenuModal(null);
       setSelectedDishToAdd('');
+      setAddServings('');
       fetchWeeklyMenus();
     } catch (err: any) {
       toast.error('Lỗi thêm thực đơn: ' + (err?.message || 'Lỗi không xác định'));
@@ -529,6 +545,23 @@ export default function MenuManager() {
     d.setDate(d.getDate() + i);
     return d;
   });
+
+  const weekMenus = dailyMenus
+    .map((m) => {
+      const dish = dishes.find((d) => getDishKey(d) === m.dish_id);
+      return dish && currentCategories.includes(dish.category) ? { ...m, dish_name: dish.dish_name } : null;
+    })
+    .filter((m): m is NonNullable<typeof m> => m !== null);
+  const calendarMeals = [
+    ...Object.keys(COURSE_GROUPS),
+    ...Array.from(new Set(weekMenus.map((m) => m.meal_type))).filter((t) => !COURSE_GROUPS[t]),
+  ];
+  const activeMeal = calendarMeals.includes(calMeal) ? calMeal : calendarMeals[0];
+  const calendarRows = (() => {
+    const groups = [...(COURSE_GROUPS[activeMeal] || [])];
+    if (!COURSE_GROUPS[activeMeal] || weekMenus.some((m) => m.meal_type === activeMeal && !isKnownGroup(m))) groups.push(UNGROUPED);
+    return groups.map((group) => ({ meal: activeMeal, group }));
+  })();
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 font-sans">
@@ -742,6 +775,92 @@ export default function MenuManager() {
               </button>
             </div>
           </div>
+          {activeModule === 'THERAPEUTIC' ? (
+            <>
+          <div className="flex gap-2 p-2 border-b">
+            {calendarMeals.map((meal) => (
+              <button
+                key={meal}
+                onClick={() => setCalMeal(meal)}
+                className={`max-md:min-h-11 px-4 py-1.5 rounded-lg text-sm font-bold ${
+                  meal === activeMeal ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {MEAL_LABELS[meal] || meal}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 overflow-auto">
+            <table className="w-full min-w-[1100px] border-collapse text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-100">
+                <tr>
+                  <th rowSpan={2} className="border p-2 w-28">NHÓM MÓN</th>
+                  {weekDays.map((dateObj, idx) => (
+                    <th key={idx} colSpan={2} className="border p-2 text-center">
+                      <div className="font-bold uppercase">{DAY_LABELS[idx]}</div>
+                      <div className="font-normal text-slate-500">{dateObj.toLocaleDateString('vi-VN')}</div>
+                    </th>
+                  ))}
+                </tr>
+                <tr>
+                  {weekDays.map((_, idx) => (
+                    <React.Fragment key={idx}>
+                      <th className="border p-1 text-center font-semibold">Tên món ăn</th>
+                      <th className="border p-1 text-center font-semibold w-12">Suất</th>
+                    </React.Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {calendarRows.map((row) => (
+                  <tr key={`${row.meal}-${row.group}`}>
+                    <td className="border p-2 font-semibold text-slate-600">{row.group}</td>
+                    {weekDays.map((dateObj, idx) => {
+                      const dateStr = dateObj.toISOString().split('T')[0];
+                      const cell = weekMenus.filter(
+                        (m) =>
+                          m.menu_date === dateStr &&
+                          m.meal_type === row.meal &&
+                          (row.group === UNGROUPED ? !isKnownGroup(m) : m.course_group === row.group)
+                      );
+                      return (
+                        <React.Fragment key={idx}>
+                          <td className="border p-1 align-top">
+                            {cell.map((menu) => (
+                              <div key={menu.id} className="group relative pr-5">
+                                {menu.dish_name}
+                                <button
+                                  aria-label="Xóa món khỏi thực đơn"
+                                  onClick={() => handleRemoveFromCalendar(menu.id)}
+                                  className="max-md:min-h-11 max-md:min-w-11 absolute top-0 right-0 text-red-500 opacity-0 group-hover:opacity-100 max-md:opacity-100"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              aria-label="Thêm món"
+                              onClick={() => setShowAddMenuModal({ date: dateStr, meal: row.meal, group: row.group === UNGROUPED ? undefined : row.group })}
+                              className="max-md:min-h-11 max-md:min-w-11 w-full text-left text-slate-300 hover:text-indigo-600"
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </td>
+                          <td className="border p-1 text-center align-top text-slate-600">
+                            {cell.map((menu) => (
+                              <div key={menu.id}>{menu.servings ?? ''}</div>
+                            ))}
+                          </td>
+                        </React.Fragment>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+            </>
+          ) : (
           <div className="flex-1 grid grid-cols-7 max-md:grid-cols-[repeat(7,minmax(120px,1fr))] divide-x divide-slate-200 overflow-auto">
             {weekDays.map((dateObj, idx) => {
               const dateStr = dateObj.toISOString().split('T')[0];
@@ -802,11 +921,23 @@ export default function MenuManager() {
               );
             })}
           </div>
+          )}
         </div>
       )}
 
       {/* ================= TAB 3: BẢNG DỰ TRÙ NVL ================= */}
-      {activeTab === 'BOM_MATRIX' && (
+      {activeTab === 'BOM_MATRIX' && activeModule === 'THERAPEUTIC' && (
+        <WeeklyOrderPanel
+          days={weekDays.map((d) => d.toISOString().split('T')[0])}
+          weekMenus={weekMenus}
+          dishes={dishes}
+          versions={allVersions}
+          boms={allBoms}
+          ingredients={allIngredients}
+          onImported={fetchDishes}
+        />
+      )}
+      {activeTab === 'BOM_MATRIX' && String(activeModule) !== 'THERAPEUTIC' && (
         <div className="bg-white rounded-xl border shadow-sm flex flex-col h-[80vh]">
           <div
             className={`p-4 border-b flex justify-between items-center ${
@@ -1107,6 +1238,31 @@ export default function MenuManager() {
                   <option value="Cả ngày">Cả ngày (6 khung)</option>
                 </select>
               </div>
+              {activeModule === 'THERAPEUTIC' && COURSE_GROUPS[showAddMenuModal.meal] && (
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Nhóm món</label>
+                    <select aria-label="Nhóm món"
+                      value={showAddMenuModal.group || ''}
+                      onChange={(e) => setShowAddMenuModal({ ...showAddMenuModal, group: e.target.value || undefined })}
+                      className="w-full border p-2 rounded-lg"
+                    >
+                      <option value="">-- Chưa phân nhóm --</option>
+                      {COURSE_GROUPS[showAddMenuModal.meal].map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Suất</label>
+                    <input aria-label="Suất" type="number" min={0} max={100000} inputMode="numeric"
+                      value={addServings}
+                      onChange={(e) => setAddServings(e.target.value)}
+                      className="w-full border p-2 rounded-lg"
+                    />
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">
                   Chọn Món (Thuộc phân hệ hiện tại)
