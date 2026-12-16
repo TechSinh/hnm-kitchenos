@@ -4,8 +4,8 @@ import { canAccessMenuItem } from '../lib/access';
 import { ROLES } from '../lib/roles';
 
 describe('menuConfig v2 — cấu trúc tinh gọn', () => {
-  it('có đúng 8 nhóm', () => {
-    expect(MENU_GROUPS).toHaveLength(8);
+  it('có đúng 10 nhóm theo quy trình', () => {
+    expect(MENU_GROUPS).toHaveLength(10);
   });
 
   it('không có path trùng lặp', () => {
@@ -44,12 +44,12 @@ describe('menuConfig v2 — cấu trúc tinh gọn', () => {
     expect(MENU_BY_PATH['/hr/khp-bonus']).toBeUndefined();
   });
 
-  it('Trung tâm điều hành nằm trong nhóm Điều hành (mục cha Điều hành, P2)', () => {
+  it('Trung tâm điều hành nằm trong nhóm Hôm nay (mục cha Việc hôm nay)', () => {
     expect(MENU_BY_PATH['/command-center']).toBeDefined();
     const g = MENU_GROUPS[0];
-    expect(g.group).toContain('ĐIỀU HÀNH');
-    const chaDieuHanh = g.items.find((e) => !('path' in e) && e.name === 'Điều hành');
-    expect(chaDieuHanh, 'thiếu mục cha Điều hành').toBeDefined();
+    expect(g.group).toContain('HÔM NAY');
+    const chaDieuHanh = g.items.find((e) => !('path' in e) && e.name === 'Việc hôm nay');
+    expect(chaDieuHanh, 'thiếu mục cha Việc hôm nay').toBeDefined();
     expect(
       chaDieuHanh && 'children' in chaDieuHanh
         ? chaDieuHanh.children.some((c) => c.path === '/command-center')
