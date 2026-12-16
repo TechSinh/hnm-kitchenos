@@ -25,6 +25,7 @@ import AdminRoute from './components/AdminRoute';
 // ===== I. BÁN HÀNG & ĐIỂM BÁN =====
 const LoginPage = lazy(() => import('./features/auth/LoginPage'));
 const ExecutiveDashboard = lazy(() => import('./features/dashboard/ExecutiveDashboard'));
+const RoleHome = lazy(() => import('./features/dashboard/RoleHome'));
 const CommandCenter = lazy(() => import('./features/command-center/CommandCenter'));
 const ChairmanDashboard = lazy(() => import('./features/dashboard/ChairmanDashboard'));
 const MartCatalog = lazy(() => import('./features/pos/MartCatalog'));
@@ -169,7 +170,8 @@ export default function App() {
                     </Route>
 
                     <Route element={<MainLayout />}>
-                      <Route index element={<ExecutiveDashboard />} />
+                      <Route index element={<RoleHome />} />
+                      <Route path="/overview" element={<ExecutiveDashboard />} />
                       {/* Trung tâm điều hành — lưới thẻ, lọc theo quyền */}
                       <Route path="/command-center" element={<CommandCenter />} />
 
