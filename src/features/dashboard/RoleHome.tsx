@@ -22,7 +22,13 @@ export default function RoleHome() {
       <ExecutiveDashboard />
     </Suspense>
   );
-  if (shortcuts.length === 0) return overview;
+  if (shortcuts.length === 0) {
+    return ROLES_WITH_OVERVIEW.includes(r) ? (
+      overview
+    ) : (
+      <div className="p-6 text-slate-600">Tài khoản này chưa được gán việc. Vui lòng liên hệ quản trị viên.</div>
+    );
+  }
 
   return (
     <div>
@@ -39,11 +45,6 @@ export default function RoleHome() {
             </Link>
           ))}
         </div>
-        {!ROLES_WITH_OVERVIEW.includes(r) && (
-          <Link to="/overview" className="mt-4 inline-block text-sm text-slate-500 underline">
-            Xem bảng tổng quan
-          </Link>
-        )}
       </div>
       {ROLES_WITH_OVERVIEW.includes(r) && overview}
     </div>

@@ -171,7 +171,9 @@ export default function App() {
 
                     <Route element={<MainLayout />}>
                       <Route index element={<RoleHome />} />
-                      <Route path="/overview" element={<ExecutiveDashboard />} />
+                      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'FINANCE']} />}>
+                        <Route path="/overview" element={<ExecutiveDashboard />} />
+                      </Route>
                       {/* Trung tâm điều hành — lưới thẻ, lọc theo quyền */}
                       <Route path="/command-center" element={<CommandCenter />} />
 
