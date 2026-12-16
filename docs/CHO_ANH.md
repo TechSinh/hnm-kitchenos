@@ -2,7 +2,8 @@
 
 ## MẶC ĐỊNH, CHỜ ANH XÁC NHẬN (16/12, đang giữ nguyên, em chưa đổi)
 3. Migration `20261216070000` (lương, nhân sự, công nợ/giá mua NCC): kho (WAREHOUSE/KHO) vẫn đọc được hợp đồng nhà cung cấp, KHÔNG đọc công nợ/thanh toán/thang lương. Khuyên dùng: giữ vậy (kho cần đơn giá khi nhập hàng).
-4. Kế hoạch sửa PIN bếp/giao hàng: `docs/KE_HOACH_PIN.md` mục 7 (đặt lại mật khẩu chỉ ADMIN/MANAGER; khoá 5 lần sai/15 phút; chọn phương án đầy đủ hay nhẹ). Khuyên dùng: phương án đầy đủ. Chưa sửa gì, chờ anh "ok".
+4. Kế hoạch sửa PIN bếp/giao hàng: `docs/KE_HOACH_PIN.md` mục 7 (đặt lại mật khẩu chỉ ADMIN/MANAGER; khoá 5 lần sai/15 phút; chọn phương án đầy đủ hay nhẹ). Khuyên dùng: phương án đầy đủ. Chưa sửa gì, chờ anh "ok". [2026-12-16: anh đã duyệt phương án đầy đủ; đã soạn + thử local, xem LEDGER T-0157.]
+5. Xoá dữ liệu thử: `docs/XOA_DU_LIEU_THU.md` (nhóm A gần như trống; `audit_logs` 6.924 dòng và schema `zz_mock_backup_20261214` anh quyết xoá hay giữ; `hnm_purchase_orders` 2 dòng bị bảng lưu trữ cũ chặn). Khuyên dùng: chỉ xoá nhóm A, giữ audit (lưu ≥ 12 tháng), gỡ schema `zz_mock_backup_20261214` sau khi đã có backup mới.
 1. Kho vẫn thấy "Đơn mua hàng" và "Máy gợi ý cần mua" (`src/config/menuConfig.ts:128-129`, quyền R_WAREHOUSE). Khuyên dùng: giữ, vì kho đối chiếu hàng cần mua.
 2. Tab "Đồng bộ bán hàng ↔ Bếp" (`/pos-sync-hub`): sau migration `20261216050000` kho thấy 0 doanh thu, thu ngân chỉ thấy giao dịch của mình. Khuyên dùng: giữ chặn doanh thu với kho.
 
