@@ -1,5 +1,12 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## LỖI THẬT CẦN QUYẾT (16/12, T-0172): ĐÃ SOẠN SỬA, CHỜ ANH DUYỆT `áp prod 20261216120000`
+- Lỗi: `fn_update_therapeutic_order_status` và `fn_process_export_fefo_internal` so `ingredients`/`inventory_batches.ingredient_id` (text) với uuid => `operator does not exist: text = uuid`. Production có cùng kiểu cột và cùng câu so sánh (`node scripts/dbread.mjs`).
+- Trả lời "production đã bắt đầu được mẻ bệnh lý chưa" (`dbread`, 16/12): CHƯA. `therapeutic_bom_exports` 0, `therapeutic_status_requests` 0, `dish_bom_versions` APPROVED 0, `dish_bom_items` 0, mẻ lâm sàng 0, `hnm_therapeutic_orders` 0, `inventory_batches` 0. Lỗi chưa lộ vì chưa có dữ liệu; sửa trước khi vào pilot là đúng lúc.
+- Sửa: `supabase/migrations/20261216120000_fix_therapeutic_bom_ingredient_type.sql` (+ hoàn tác `docs/rollback/...undo.sql`): vá trực tiếp bản hàm đang chạy, thêm `::text` ở 4 phép so sánh, chạy lặp được. Test `node scripts/test-therapeutic-fefo-concurrent-local.mjs` ĐỎ khi hoàn tác, XANH khi áp (2 mẻ đồng thời tồn đủ 1: đúng 1 phiếu, tồn 10->2; gọi lại cùng khoá không trừ thêm). `npm run check:migrations` đạt.
+- Phát hiện kèm, CHƯA sửa: literal kho `array['B1', 'Hầm B1']` trong 3 hàm production (`fn_process_export_fefo_internal`, `fn_receive_ingredient_batch`, `fn_update_therapeutic_order_status`) đang bị lỗi mã hoá (chữ "ầ" thành 3 ký tự lạ); local lại lỗi kiểu khác (11 ký tự so với 8 ở prod). Nhập và xuất dùng cùng chuỗi nên vẫn khớp nhau trên production, nhưng tên kho trong dữ liệu sẽ hiện sai và lệch với `Hầm B1` ở file migration. Khuyên dùng: không đụng khi chưa có dữ liệu thật; quyết cùng lúc dọn dữ liệu thử.
+- CHƯA XÁC MINH: chưa chạy `/kiem-migration` cho 120000; chưa thử hàm trên production; cổng vai/idempotency của hàm giữ nguyên (chỉ thay 4 phép so sánh).
+
 ## MẶC ĐỊNH, CHỜ ANH XÁC NHẬN (16/12, đang giữ nguyên, em chưa đổi)
 - [mặc định, chờ anh xác nhận, 16/12] Kênh báo lỗi pilot = nhóm Zalo công ty; điểm pilot = bếp bệnh lý; mỗi vai một người phụ trách đào tạo do anh chọn (tờ 1 trang nháp ở `docs/TO_HUONG_DAN_1_TRANG.md`, chưa ai bấm thử).
 - [mặc định, chờ anh xác nhận, 16/12] Xoá dữ liệu thử: dùng phạm vi nhóm A (31 bảng giao dịch, `supabase/admin/manual-purge/20261216090000_purge_test_data_group_a.sql`), KHÔNG xoá `audit_logs`, `zz_mock_backup_20261214`, `zz_archived_*`, `hnm_purchase_orders`, tài khoản, danh mục. Chỉ soạn và thử local; áp prod cần anh duyệt `docs/XOA_DU_LIEU_THU.md` và gõ lệnh. Lưu ý `supplier_payables` (công nợ NCC, tiền) nằm trong nhóm A.
