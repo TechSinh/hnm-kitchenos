@@ -1,31 +1,23 @@
-# TIẾP TỤC (cập nhật 2026-12-16, nhánh `menu-reform-preview`)
+# TIẾP TỤC (cập nhật 2026-12-16, nhánh `ci-qa-gate-verify`)
 
-## ĐÃ XONG (đã commit; chưa áp production, chưa deploy)
-- T-0152..T-0160: xem LEDGER (quyền đọc, PIN, test menu-route, lịch backup, script xoá dữ liệu thử).
-- `3b9a7b86`: thêm mục "CHẾ ĐỘ TỰ CHẠY ROADMAP" vào `CLAUDE.md` (làm lần lượt việc non-prod, không hỏi ok từng giai đoạn).
-- T-0161 (`6bb796f0`) + T-0162 (`4cc9e5b6`) + T-0163 (`b6c8f135`): rà idempotency 13 RPC ghi kho; `scripts/test-stock-rpc-idempotency-local.mjs` ĐẠT 6/6 trên Supabase local (xuất kho, hủy phiếu, nhập kho: gọi trùng và đồng thời). Đính chính: `fn_consume_batch` không có execute cho anon/authenticated trên production (`dbread.mjs`), không cần migration.
-- T-0164 (`0a7d3082`): thanh tiêu đề điện thoại hiện tên trang (`src/layouts/MainLayout.tsx`) + `src/config/menuTitles.test.ts`. `npm run typecheck` sạch, `npm run qa:fast` 5/5 XANH, Playwright 390x844 với admin local.
-- T-0165 (`6384c7eb`): `docs/TO_HUONG_DAN_1_TRANG.md` (nháp tờ 1 trang theo vai).
-- Phạm vi xoá dữ liệu thử: mặc định nhóm A, ghi vào `docs/CHO_ANH.md`; chưa áp prod.
+## ĐÃ XONG
+- Đã ÁP PRODUCTION (anh duyệt, T-0166): 050000, 060000, 070000, 080000 (PIN); 040000 có sẵn. Backup `C:\HNM_Backups\2026-12-16` (không zip), `restore-check-local` 264/264. Xoá dữ liệu thử nhóm A: bỏ qua vì 31 bảng đều 0 dòng.
+- Gộp `menu-reform-preview` vào `ci-qa-gate-verify`, push; anh đã Promote `dpl_CfAKotCHmw6q6tUp9BpuExXBKkoa` (commit `c5f2ca48`) lên bản chính (T-0167, T-0168).
+- T-0169 (`3cd2d979`): `fn_transfer_stock` không chống trùng → migration `20261216100000_fn_transfer_stock_idempotency.sql` + undo + client `WarehouseTransfer.jsx` truyền khoá + test local 8/8 (`node scripts/test-stock-rpc-idempotency-local.mjs`). `qa:fast` 5/5 XANH.
 
 ## ĐANG DỞ
-- Không có file code dở (`git status --short` sạch trước khi ghi file này).
+- Không có file dở. `100000` CHƯA áp production.
 
 ## BƯỚC TIẾP
-- Còn việc non-prod của P1a: test gọi trùng cho `fn_transfer_stock`, 3 hàm kiosk, kiểm kê, `fn_create_issues_from_allocation`, `fn_prepare_therapeutic_orders_bom_fefo` (mở rộng `scripts/test-stock-rpc-idempotency-local.mjs`). Rồi soạn bản nháp xoá `password_hash` cũ ở `docs/drafts-migration-hermes/` (chỉ sau khi mọi người đăng nhập lại). P2/P1b cần `/dac-ta` và quyết định nghiệp vụ đợt 2: chưa bắt đầu.
+- Test gọi trùng còn lại (mở rộng `scripts/test-stock-rpc-idempotency-local.mjs`): 3 hàm kiosk (`fn_kiosk_warehouse_receive_batch`, `fn_kiosk_warehouse_confirm_issue`, `fn_kiosk_confirm_ward_handover`), kiểm kê, `fn_create_issues_from_allocation`, `fn_prepare_therapeutic_orders_bom_fefo`. Rồi bản nháp xoá `password_hash` cũ ở `docs/drafts-migration-hermes/` (chỉ khi mọi người đã vào ca lại bằng PIN).
 
 ## CHƯA XÁC MINH
-- `install-backup-schedule.ps1` chưa kiểm cú pháp (lệnh PowerShell bị hệ thống chặn).
-- Test idempotency chạy trên local, không phải production; 5 nhóm hàm còn lại chưa thử.
-- Tên trang trên iPhone thật; mới thử vai admin.
-- Mọi migration chưa áp production; số dòng production hôm nay; pgcrypto trên production.
+- Đăng nhập thật và vào ca PIN trên bản chính; RPC bằng tài khoản từng vai trên production.
+- `100000`: chưa `/kiem-migration`; thân hàm production chưa so với repo.
+- `install-backup-schedule.ps1` chưa kiểm cú pháp. Backup 16/12 chưa mã hoá.
 
-## ANH PHẢI LÀM (theo thứ tự)
-1. Chạy `powershell -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1` (chỉ in kế hoạch); đọc rồi thêm `-Install`.
-2. Backup production hôm nay (`scripts\backup-prod.ps1`), rồi `node scripts/restore-check-local.mjs`.
-3. Gõ `áp prod 20261216050000`, kiểm; `áp prod 20261216060000`; `áp prod 20261216070000` (mỗi lần một file).
-4. `20261216080000` (PIN): áp ngoài giờ giao hàng và deploy client mới ngay sau.
-5. Duyệt `docs/XOA_DU_LIEU_THU.md` (nhóm A mặc định; chú ý `supplier_payables` là công nợ NCC).
-6. Đưa commit T-0145 (`6ba0a74a`) sang nhánh deploy rồi deploy.
-7. Xem trên iPhone thật: bật `npm run dev:tailscale`, mở `http://100.89.34.36:5175/`.
-8. Chốt quyết định đợt 1: điểm pilot, 2 ngưỡng P4, kênh báo lỗi, thiết bị, danh sách người dùng.
+## ANH PHẢI LÀM
+1. Thử vào ca giao hàng/bếp bằng mật khẩu cũ trên bản chính, báo em kết quả.
+2. Muốn sửa lỗi chuyển kho trùng: gõ `áp prod 20261216100000` (áp TRƯỚC, rồi mới Promote bản có client mới; bản đang chạy chưa gửi khoá nên vẫn dùng được hàm cũ 5 tham số cho đến lúc áp... lưu ý: sau khi áp, lời gọi cũ 5 tham số vẫn chạy nhờ DEFAULT).
+3. Cài lịch backup: `powershell -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1` (đọc kế hoạch rồi thêm `-Install`).
+4. Quyết định đợt 1: điểm pilot, ngưỡng P4, kênh báo lỗi, thiết bị, danh sách người dùng.
