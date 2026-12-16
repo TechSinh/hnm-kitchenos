@@ -11,12 +11,15 @@ Nhánh đang làm: `menu-reform-preview` (chỉ local, CHƯA push, CHƯA merge).
 - T-0150: đọc 6 hàm `security definer` còn lại; chỉ `get_dashboard_stats(date,date)` lộ; migration `20261216060000_restrict_get_dashboard_stats.sql` (+ hoàn tác + test), thử local (`1aa5ee1c`). Hai câu nghiệp vụ mặc định ghi ở đầu `docs/CHO_ANH.md`.
 - T-0151: `scripts/dbread.mjs` đọc production chỉ đọc (cờ `--read-only` cứng, từ chối từ khoá ghi, chỉ một câu). `Bash(node:*)` đã có trong allow nên KHÔNG cần sửa `.claude/settings.json`.
 
+- T-0153: migration `20261216070000_restrict_payroll_staff_supplier_read.sql` (+ hoàn tác + test), thử local từng vai, qa:fast 5/5, `/kiem-migration` = CẦN BACKUP TRƯỚC. Chưa áp production.
+- T-0154: kế hoạch PIN `docs/KE_HOACH_PIN.md` (chỉ kế hoạch, chờ anh duyệt "ok").
+
 ## ĐANG DỞ
 - Không có file code dở. 2 migration doanh thu soạn xong, chưa áp production.
 - Tiến trình nền do em khởi động: `npm run dev:tailscale` (Vite 5175) vẫn chạy.
 
 ## BƯỚC TIẾP
-- Việc em có thể làm tiếp mà không cần anh: rà quyền đọc của bảng lương và nhà cung cấp trên production bằng `node scripts/dbread.mjs "<SQL>"`, rồi soạn migration nếu lộ.
+- Chờ anh duyệt `docs/KE_HOACH_PIN.md` (mục 7) rồi mới sửa PIN. Trước đó kiểm `select * from pg_extension` có `pgcrypto` không (`node scripts/dbread.mjs`).
 
 ## CHƯA XÁC MINH
 - Chưa mở trên iPhone thật (cột phải có hết bị cắt không, nút Đăng xuất).
@@ -27,7 +30,7 @@ Nhánh đang làm: `menu-reform-preview` (chỉ local, CHƯA push, CHƯA merge).
 ## ANH PHẢI LÀM (theo thứ tự)
 1. Backup production hôm nay (anh tự chạy, ví dụ `scripts/backup-prod.ps1`).
 2. Deploy bản vá giao diện T-0145 (commit `6ba0a74a`) lên bản chính. Em không deploy. Nhánh `menu-reform-preview` chưa gộp, nên cần đưa riêng commit này sang `ci-qa-gate-verify`; anh quyết cách.
-3. Gõ `áp prod 20261216050000`, kiểm kết quả, rồi gõ `áp prod 20261216060000` (mỗi lần một file).
+3. Gõ `áp prod 20261216050000`, kiểm kết quả; rồi `áp prod 20261216060000`; rồi `áp prod 20261216070000` (mỗi lần một file).
 4. Thử tài khoản kho thật: trang chủ không còn doanh thu.
-5. Xác nhận hai câu mặc định ở đầu `docs/CHO_ANH.md` (kho thấy Mua hàng; kho 0 doanh thu tab Đồng bộ).
+5. Xác nhận các câu mặc định ở đầu `docs/CHO_ANH.md` (kho thấy Mua hàng; kho 0 doanh thu tab Đồng bộ; kho đọc hợp đồng NCC; phương án PIN).
 6. Mở `http://100.89.34.36:5175/` trên iPhone (bật Tailscale) báo kết quả.

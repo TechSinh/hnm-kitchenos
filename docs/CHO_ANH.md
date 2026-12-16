@@ -1,6 +1,8 @@
 # Việc cần anh Sinh (chế độ đêm)
 
 ## MẶC ĐỊNH, CHỜ ANH XÁC NHẬN (16/12, đang giữ nguyên, em chưa đổi)
+3. Migration `20261216070000` (lương, nhân sự, công nợ/giá mua NCC): kho (WAREHOUSE/KHO) vẫn đọc được hợp đồng nhà cung cấp, KHÔNG đọc công nợ/thanh toán/thang lương. Khuyên dùng: giữ vậy (kho cần đơn giá khi nhập hàng).
+4. Kế hoạch sửa PIN bếp/giao hàng: `docs/KE_HOACH_PIN.md` mục 7 (đặt lại mật khẩu chỉ ADMIN/MANAGER; khoá 5 lần sai/15 phút; chọn phương án đầy đủ hay nhẹ). Khuyên dùng: phương án đầy đủ. Chưa sửa gì, chờ anh "ok".
 1. Kho vẫn thấy "Đơn mua hàng" và "Máy gợi ý cần mua" (`src/config/menuConfig.ts:128-129`, quyền R_WAREHOUSE). Khuyên dùng: giữ, vì kho đối chiếu hàng cần mua.
 2. Tab "Đồng bộ bán hàng ↔ Bếp" (`/pos-sync-hub`): sau migration `20261216050000` kho thấy 0 doanh thu, thu ngân chỉ thấy giao dịch của mình. Khuyên dùng: giữ chặn doanh thu với kho.
 
