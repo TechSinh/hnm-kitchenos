@@ -16,7 +16,7 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
 - `qa/`: cổng kiểm tra chất lượng (`npm run qa`).
 
 ## Lệnh
-- `npm run dev` (cổng 5173), `npm run typecheck`, `npm run lint-critical`, `npm run test`, `npm run qa:fast`.
+- `npm run dev` (cổng 5173; nếu không có `VITE_SUPABASE_URL` thì `src/lib/supabase.ts` rơi về PRODUCTION), `npm run dev:local` (cổng 5174, Docker + Supabase local, không chạm production; đăng nhập `admin@local.test` hoặc `chef@local.test`), `npm run typecheck`, `npm run lint-critical`, `npm run test`, `npm run qa:fast`.
 - Chỉ chạy build/test khi thay đổi có thể làm hỏng chúng, hoặc khi được yêu cầu.
 
 ## Quy tắc nghiệp vụ không được phá
