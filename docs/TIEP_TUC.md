@@ -1,32 +1,33 @@
-# TIẾP TỤC (ghi bởi /luu, 2026-12-16)
+# TIẾP TỤC (ghi bởi em, theo yêu cầu phiên điều phối, 2026-12-16)
 
-Nhánh đang làm: `menu-reform-preview` (chỉ local, CHƯA push, CHƯA merge; cây làm việc sạch lúc lưu). Nhánh gốc `ci-qa-gate-verify` đã push đến `80d525dd`.
+Nhánh đang làm: `menu-reform-preview` (chỉ local, CHƯA push, CHƯA merge). Nhánh gốc `ci-qa-gate-verify` đã push đến `80d525dd`.
 
-## ĐÃ XONG
-- Hội đồng 5 chuyên gia (subagent, chỉ đọc code) rà menu/ERP: `docs/DE_XUAT_CAI_TO.md`, `docs/HUONG_DAN_SU_DUNG.md`, tóm tắt đầu `docs/CHO_ANH.md` (T-0142, đã push lên `ci-qa-gate-verify`, commit `80d525dd`).
-- Menu v3 (10 nhóm theo quy trình, đổi tên lời thường, giữ nguyên path và quyền): `e8f0751a`. Kiểm: diff tập path cũ/mới rỗng, `npm run typecheck` sạch, vitest menu 31 đạt, `npm run qa:fast` 5/5 XANH, Playwright admin 87/87 trang.
-- Trang chủ theo vai (`src/features/dashboard/RoleHome.tsx`, `roleHomeConfig.ts` + test, route `/overview` trong `src/App.tsx`): `7b9d188b`. Kiểm: typecheck, test, `qa:fast` 5/5, Playwright 8 vai khổ 390x844.
-- 6 tài khoản mẫu local (kho/thungan/ketoan/quanly/qa/giaohang `@local.test`, cộng `admin@hnm.vn`) trong `scripts/dev-local.mjs`: `1aaac994`. Mật khẩu chung local `Local#Preview1`.
-- `npm run dev:tailscale` (`scripts/dev-tailscale.mjs`, cổng 5175, chỉ gắn địa chỉ Tailscale `100.89.34.36`): `06f0951f`. Kiểm: `tailscale status/ping`, `netstat`, Playwright đăng nhập qua địa chỉ Tailscale.
-- Sổ LEDGER: T-0141 (đã push), T-0142 (đã push), T-0143, T-0144 (local, trong `5f9a10ac`, `953dfe59`).
+## ĐÃ XONG (chi tiết ở docs/LEDGER.md)
+- T-0145: `/overview` chỉ ADMIN/MANAGER/FINANCE; VIEWER thấy thông báo (`6ba0a74a`). Kiểm: typecheck, qa:fast 5/5, Playwright kho/thungan bị chặn.
+- T-0146: kiểm chỉ đọc production: bản chính LỘ doanh thu cho mọi tài khoản đăng nhập (giao diện không chặn vai; `sales_transactions` cho đọc `true`; `get_dashboard_stats_v2` không kiểm vai).
+- T-0147: nút Đăng xuất + tên + vai trên thanh trên cùng điện thoại (`e4924cb8`).
+- T-0148: migration `20261216050000_restrict_sales_revenue_read.sql` (+ hoàn tác + test PGlite), đã thử local từng vai (`480a11d2`).
+- T-0149: `src/index.css` ô nhập 16px trên điện thoại (nghi nguyên nhân iOS tự phóng to; KHÔNG tái hiện được lỗi, CHƯA XÁC MINH trên iPhone thật) (`ff0fa007`).
+- T-0150: đọc 6 hàm `security definer` còn lại; chỉ `get_dashboard_stats(date,date)` lộ; migration `20261216060000_restrict_get_dashboard_stats.sql` (+ hoàn tác + test), thử local (`1aa5ee1c`). Hai câu nghiệp vụ mặc định ghi ở đầu `docs/CHO_ANH.md`.
+- T-0151: `scripts/dbread.mjs` đọc production chỉ đọc (cờ `--read-only` cứng, từ chối từ khoá ghi, chỉ một câu). `Bash(node:*)` đã có trong allow nên KHÔNG cần sửa `.claude/settings.json`.
 
 ## ĐANG DỞ
-- Không có file code dở. Tiến trình nền do em khởi động: `npm run dev:tailscale` (Vite 5175) vẫn chạy; Vite 5174 cũ không phải của em.
-- Điều tra "tài khoản kho như admin" xong phần chẩn đoán, CHƯA sửa code (chờ anh duyệt).
+- Không có file code dở. 2 migration doanh thu soạn xong, chưa áp production.
+- Tiến trình nền do em khởi động: `npm run dev:tailscale` (Vite 5175) vẫn chạy.
 
 ## BƯỚC TIẾP
-- Sửa lỗi lộ bảng tổng quan: `src/App.tsx` route `/overview` và index (`RoleHome`) đang cho mọi vai thấy `ExecutiveDashboard` (doanh thu, lợi nhuận). Đề xuất: bọc `/overview` bằng `ProtectedRoute allowedRoles={['ADMIN','MANAGER','FINANCE']}`; bỏ link "Xem bảng tổng quan" ở `src/features/dashboard/RoleHome.tsx` cho vai khác; VIEWER hiện thông báo thay vì bảng doanh thu. Chỉ làm sau khi anh trả lời "ok". Sau đó thử lại bằng Playwright kho, quanly, thungan trên 5175.
+- Việc em có thể làm tiếp mà không cần anh: rà quyền đọc của bảng lương và nhà cung cấp trên production bằng `node scripts/dbread.mjs "<SQL>"`, rồi soạn migration nếu lộ.
 
 ## CHƯA XÁC MINH
-- Chưa mở từ iPhone thật. Tường lửa Windows hồ sơ Public bật, luật `Tailscale-In` chỉ áp Domain,Private; lệnh đọc hồ sơ mạng bị chặn nên chưa biết cổng 5175 có vào được không.
-- Lỗ hổng bảng tổng quan có trên bản chính hay không (code nhánh `ci-qa-gate-verify` có trang chủ cũ không giới hạn vai); dữ liệu bản thật có hiện cho kho hay không phụ thuộc RLS thật, chưa truy vấn production.
-- Thử ghi bằng quyền kho vào bảng lương/nhà cung cấp bị chặn, nên chỉ có kết quả đọc `pg_policies` local (`user_roles` chỉ có policy đọc của chính mình).
-- Phần lớn nhận định của chuyên gia (đánh dấu ◇ trong `docs/DE_XUAT_CAI_TO.md`) chưa tự kiểm: tên bảng PO vs công nợ, khóa kỳ ở DB, trừ kho hai cơ chế...
-- Chưa chạy lại cả `npm run dev:local` từ đầu với danh sách tài khoản mới.
-- Docker mở cổng Supabase local 54321-54323 ở `0.0.0.0` (Wi-Fi nhà chạm được, dữ liệu thử).
+- Chưa mở trên iPhone thật (cột phải có hết bị cắt không, nút Đăng xuất).
+- Lộ doanh thu trên bản chính mới kiểm bằng policy/quyền execute, chưa gọi bằng tài khoản thật.
+- 2 migration chưa áp production; `/kiem-migration` cả hai: CẦN BACKUP TRƯỚC (bản mới nhất 2026-12-15).
+- Local dùng `get_hospital_receivables` kiểu jsonb khác production (json); migration 050000 đã xử lý bằng DROP + CREATE.
 
-## ANH PHẢI LÀM
-1. Trả lời "ok" nếu đồng ý cách sửa lỗ hổng bảng tổng quan ở BƯỚC TIẾP.
-2. Chốt ba quy định nghiệp vụ (`docs/CHO_ANH.md`): ai duyệt PO và lương, ngưỡng lệch tiền ca, ai mở lại kỳ đã khóa.
-3. Thử mở `http://100.89.34.36:5175/` trên iPhone (bật Tailscale) và báo em mở được hay không.
-4. Quyết có đưa `menu-reform-preview` vào `ci-qa-gate-verify` để deploy hay không (em không tự làm; chưa push nhánh này).
+## ANH PHẢI LÀM (theo thứ tự)
+1. Backup production hôm nay (anh tự chạy, ví dụ `scripts/backup-prod.ps1`).
+2. Deploy bản vá giao diện T-0145 (commit `6ba0a74a`) lên bản chính. Em không deploy. Nhánh `menu-reform-preview` chưa gộp, nên cần đưa riêng commit này sang `ci-qa-gate-verify`; anh quyết cách.
+3. Gõ `áp prod 20261216050000`, kiểm kết quả, rồi gõ `áp prod 20261216060000` (mỗi lần một file).
+4. Thử tài khoản kho thật: trang chủ không còn doanh thu.
+5. Xác nhận hai câu mặc định ở đầu `docs/CHO_ANH.md` (kho thấy Mua hàng; kho 0 doanh thu tab Đồng bộ).
+6. Mở `http://100.89.34.36:5175/` trên iPhone (bật Tailscale) báo kết quả.
