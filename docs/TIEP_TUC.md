@@ -1,31 +1,31 @@
 # TIẾP TỤC (cập nhật 2026-12-16, nhánh `menu-reform-preview`)
 
-## ĐÃ XONG (tất cả đã commit; chưa áp production, chưa deploy)
-- T-0152/0153: rà quyền đọc; migration `20261216070000_restrict_payroll_staff_supplier_read.sql` + hoàn tác + test PGlite.
-- T-0154: kế hoạch PIN `docs/KE_HOACH_PIN.md`. T-0155/0156: roadmap `docs/ROADMAP_VAN_HANH.md` (bản nháp 2).
-- T-0157 (`e034de56`): PIN đầy đủ: migration `20261216080000_staff_account_pin_rpc.sql` + hoàn tác + test `supabase/tests/staff-account-pin-pglite.mjs`; client `src/lib/staffAccountApi.ts`, 2 màn bếp/giao hàng; `verify_and_confirm_ward_handover` kiểm token ca. Thử local (API + Playwright `tests/e2e/_verify_staff_pin_local.mjs`).
-- T-0158 (`d9f6c22e`): test `src/config/routeRoleParity.test.ts` (menu khớp route).
-- T-0159 (`ae8f16a1`): `scripts/install-backup-schedule.ps1`, `scripts/restore-check-local.mjs` (263/263 bảng khớp).
-- T-0160 (`a6ebe108`): script xoá dữ liệu thử `supabase/admin/manual-purge/20261216090000_purge_test_data_group_a.sql` + `docs/XOA_DU_LIEU_THU.md`.
-- Lệnh đã chạy: `npm run qa:fast` 5/5 XANH (71 file test), `npm run check:migrations`, eslint, tsc.
+## ĐÃ XONG (đã commit; chưa áp production, chưa deploy)
+- T-0152..T-0160: xem LEDGER (quyền đọc, PIN, test menu-route, lịch backup, script xoá dữ liệu thử).
+- `3b9a7b86`: thêm mục "CHẾ ĐỘ TỰ CHẠY ROADMAP" vào `CLAUDE.md` (làm lần lượt việc non-prod, không hỏi ok từng giai đoạn).
+- T-0161 (`6bb796f0`) + T-0162 (`4cc9e5b6`) + T-0163 (`b6c8f135`): rà idempotency 13 RPC ghi kho; `scripts/test-stock-rpc-idempotency-local.mjs` ĐẠT 6/6 trên Supabase local (xuất kho, hủy phiếu, nhập kho: gọi trùng và đồng thời). Đính chính: `fn_consume_batch` không có execute cho anon/authenticated trên production (`dbread.mjs`), không cần migration.
+- T-0164 (`0a7d3082`): thanh tiêu đề điện thoại hiện tên trang (`src/layouts/MainLayout.tsx`) + `src/config/menuTitles.test.ts`. `npm run typecheck` sạch, `npm run qa:fast` 5/5 XANH, Playwright 390x844 với admin local.
+- T-0165 (`6384c7eb`): `docs/TO_HUONG_DAN_1_TRANG.md` (nháp tờ 1 trang theo vai).
+- Phạm vi xoá dữ liệu thử: mặc định nhóm A, ghi vào `docs/CHO_ANH.md`; chưa áp prod.
 
 ## ĐANG DỞ
-- Không có file code dở. `npm run dev:tailscale` (Vite 5175) em khởi động ở phiên trước, hiện không phản hồi.
+- Không có file code dở (`git status --short` sạch trước khi ghi file này).
 
 ## BƯỚC TIẾP
-- Chờ anh xác nhận "ok P1a" (roadmap `docs/ROADMAP_VAN_HANH.md`). Việc không cần áp prod: soạn migration xoá `password_hash` cũ (sau khi mọi người đăng nhập lại), kiểm cú pháp `scripts/install-backup-schedule.ps1`.
+- Còn việc non-prod của P1a: test gọi trùng cho `fn_transfer_stock`, 3 hàm kiosk, kiểm kê, `fn_create_issues_from_allocation`, `fn_prepare_therapeutic_orders_bom_fefo` (mở rộng `scripts/test-stock-rpc-idempotency-local.mjs`). Rồi soạn bản nháp xoá `password_hash` cũ ở `docs/drafts-migration-hermes/` (chỉ sau khi mọi người đăng nhập lại). P2/P1b cần `/dac-ta` và quyết định nghiệp vụ đợt 2: chưa bắt đầu.
 
 ## CHƯA XÁC MINH
-- `install-backup-schedule.ps1` chưa kiểm cú pháp/chạy (hệ thống chặn lệnh chạm Task Scheduler).
-- iPhone thật; mọi migration chưa áp production; số dòng production hôm nay; BitLocker; `supabase login`/Docker lúc 02:00.
-- Thử khôi phục chỉ chứng minh khớp số dòng vào Postgres local, không chứng minh khôi phục vào Supabase thật.
+- `install-backup-schedule.ps1` chưa kiểm cú pháp (lệnh PowerShell bị hệ thống chặn).
+- Test idempotency chạy trên local, không phải production; 5 nhóm hàm còn lại chưa thử.
+- Tên trang trên iPhone thật; mới thử vai admin.
+- Mọi migration chưa áp production; số dòng production hôm nay; pgcrypto trên production.
 
 ## ANH PHẢI LÀM (theo thứ tự)
-1. Chạy `powershell -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1` (chỉ in kế hoạch); đọc rồi thêm `-Install`; thử `Start-ScheduledTask -TaskName HNM-Backup-Prod`.
+1. Chạy `powershell -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1` (chỉ in kế hoạch); đọc rồi thêm `-Install`.
 2. Backup production hôm nay (`scripts\backup-prod.ps1`), rồi `node scripts/restore-check-local.mjs`.
-3. Gõ `áp prod 20261216050000`, kiểm; `áp prod 20261216060000`, kiểm; `áp prod 20261216070000` (mỗi lần một file).
-4. `20261216080000` (PIN): áp NGOÀI GIỜ GIAO HÀNG và deploy client mới NGAY SAU; mọi người đăng nhập lại ca một lần.
-5. Duyệt `docs/XOA_DU_LIEU_THU.md` (audit_logs, schema zz_mock_backup, supplier_payables).
+3. Gõ `áp prod 20261216050000`, kiểm; `áp prod 20261216060000`; `áp prod 20261216070000` (mỗi lần một file).
+4. `20261216080000` (PIN): áp ngoài giờ giao hàng và deploy client mới ngay sau.
+5. Duyệt `docs/XOA_DU_LIEU_THU.md` (nhóm A mặc định; chú ý `supplier_payables` là công nợ NCC).
 6. Đưa commit T-0145 (`6ba0a74a`) sang nhánh deploy rồi deploy.
-7. Mở `http://100.89.34.36:5175/` trên iPhone (cần bật lại `npm run dev:tailscale`), báo kết quả.
-8. Chốt quyết định đợt 1 roadmap: điểm pilot, 2 ngưỡng P4, kênh báo lỗi, thiết bị, danh sách người dùng.
+7. Xem trên iPhone thật: bật `npm run dev:tailscale`, mở `http://100.89.34.36:5175/`.
+8. Chốt quyết định đợt 1: điểm pilot, 2 ngưỡng P4, kênh báo lỗi, thiết bị, danh sách người dùng.
