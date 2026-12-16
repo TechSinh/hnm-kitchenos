@@ -1,117 +1,117 @@
-# Roadmap đưa KitchenOS vào hoạt động thật — BẢN NHÁP 1
+# Roadmap đưa KitchenOS vào hoạt động thật — BẢN NHÁP 2
 
-Soạn bởi phiên CLI theo yêu cầu anh Sinh (qua phiên điều phối). Nguồn: `docs/LEDGER.md` (T-0138 đến T-0154), `docs/CHO_ANH.md`, `docs/TIEP_TUC.md`, `docs/DE_XUAT_CAI_TO.md` (hội đồng 5 chuyên gia), `docs/KE_HOACH_PIN.md`, code thật.
-Quy ước: KHÔNG ghi ngày; chỉ ghi thứ tự và phụ thuộc. ✔ = đã kiểm bằng lệnh có ghi trong LEDGER. ◇ = ý kiến chuyên gia, chưa tự kiểm. CHƯA XÁC MINH = chưa ai kiểm.
-Bản nháp để phiên điều phối phản biện; mọi "mặc định" bên dưới là đề xuất, KHÔNG phải quyết định của anh Sinh.
+Soạn bởi phiên CLI, đã nhận phản biện từ phiên điều phối (ý kiến của phiên đó, KHÔNG phải quyết định của anh Sinh). Nguồn: `docs/LEDGER.md` (T-0138 đến T-0155), `docs/CHO_ANH.md`, `docs/TIEP_TUC.md`, `docs/DE_XUAT_CAI_TO.md` (hội đồng 5 chuyên gia), `docs/KE_HOACH_PIN.md`, code thật.
+Quy ước: KHÔNG ghi ngày, chỉ ghi thứ tự và phụ thuộc. ✔ = đã kiểm bằng lệnh (ghi trong LEDGER). ◇ = ý kiến chuyên gia, chưa tự kiểm. CHƯA XÁC MINH = chưa ai kiểm. Mọi "mặc định" là đề xuất, chờ anh chốt.
+
+## BẢN 1 TRANG
+**Mục tiêu:** bếp suất ăn bệnh lý (Bạch Mai Ninh Bình) chạy khép kín trên KitchenOS thay sổ giấy: thực đơn tuần → xuất/nhập kho (FEFO) → giao suất đến khoa. POS, lương, công nợ NCC tự động để sau pilot.
+
+**5 bước tới pilot (theo thứ tự):**
+1. **P0 bảo mật:** backup → áp 050000 → 060000 → 070000 (mỗi lần một file) → deploy bản vá `/overview` → sửa PIN (CỔNG CỨNG).
+2. **P5 tối thiểu + xoá dữ liệu thử:** lịch backup chạy được + một lần khôi phục thành công; xoá dữ liệu thử (theo quy trình mục 2-P1a).
+3. **P1a dữ liệu gốc thật:** nhập danh mục nguyên liệu, nhà cung cấp, định mức, giá (sau khi xoá dữ liệu thử).
+4. **P3:** gộp menu mới + trang chủ theo vai, anh xem trên iPhone, deploy.
+5. **P4 pilot giai đoạn 1:** đào tạo từng vai, tài khoản thật từng người, chạy song song sổ giấy.
+
+**Việc anh phải tự làm:** backup production; deploy Vercel (bản vá `/overview`, rồi menu mới); gõ `áp prod <số>` từng file; duyệt danh sách bảng xoá dữ liệu thử; cung cấp danh sách người dùng thật; xem trên iPhone thật; chọn kênh báo lỗi.
+
+**Quyết định đợt 1 (cần trước pilot):** điểm pilot · phương án PIN và ai đặt lại PIN · xoá dữ liệu thử (phạm vi) · nâng gói Supabase · ba số ngưỡng của P4 · kênh báo lỗi · thiết bị bếp/kho/khoa · danh sách người dùng. (Chi tiết mục 3.)
 
 ## 1. Mục tiêu "đưa vào hoạt động"
-**Định nghĩa đề xuất:** một điểm bếp chạy một quy trình khép kín trên KitchenOS, thay sổ giấy tương ứng, mỗi ngày trong một khoảng thời gian liên tục mà không phải quay lại sổ giấy.
+**Định nghĩa đề xuất:** một điểm bếp chạy một quy trình khép kín trên KitchenOS, thay sổ giấy tương ứng, liên tục nhiều ngày mà không phải quay lại sổ giấy (ngưỡng do anh chọn, mục 3).
 
-- **Điểm pilot (mặc định đề xuất): bếp suất ăn bệnh lý tại Bạch Mai Ninh Bình.** Lý do: luồng "Thực đơn tuần Bệnh lý + gọi đồ" đã lên production và deploy (ghi nhớ dự án; LEDGER T-0138), còn POS chưa chạy thật (CHO_ANH mục 7: "POS chưa chạy thật"). Quyết định cuối là của anh Sinh/chủ tịch.
-- **Vai tham gia pilot (đề xuất):** bếp trưởng (CHEF), thủ kho (WAREHOUSE), QA, giao hàng (COURIER), quản lý (MANAGER), kế toán (FINANCE) chỉ xem; ADMIN = anh Sinh.
-- **Quy trình thay sổ giấy trước (đề xuất, theo thứ tự):**
-  1. Thực đơn tuần và phiếu gọi nguyên liệu → xuất kho theo FEFO.
-  2. Nhập hàng có số lô (kho).
-  3. Giao suất đến khoa (giao hàng, đã có PIN).
-  4. Sổ kiểm thực 3 bước, lưu mẫu, nhiệt độ (QA).
-- **Chưa đưa vào pilot (đề xuất):** POS siêu thị/căng tin, lương, công nợ nhà cung cấp tự động. Lý do: POS chưa live; lương và công nợ cần P0/P1 xong.
-- CHƯA XÁC MINH: số suất/ngày, số người dùng thật, danh sách kho trừ (CHO_ANH việc 8: quyết định chờ anh).
+- **Điểm pilot (mặc định, chờ anh chốt): bếp suất ăn bệnh lý Bạch Mai Ninh Bình.** Lý do: luồng "Thực đơn tuần Bệnh lý + gọi đồ" đã lên production và deploy (LEDGER T-0138; ghi nhớ dự án); POS chưa chạy thật (CHO_ANH, mục 7 báo cáo tự chạy).
+- **Vai pilot:** bếp trưởng (CHEF), thủ kho (WAREHOUSE), QA, giao hàng (COURIER), quản lý (MANAGER), kế toán (FINANCE) chỉ xem; ADMIN = anh Sinh.
+- **Pilot giai đoạn 1 (đề xuất):** thực đơn tuần và phiếu gọi nguyên liệu → xuất kho FEFO → nhập hàng có số lô → giao suất đến khoa (PIN). Sổ kiểm thực/lưu mẫu giữ giấy cho đến P2.
+- **Vì sao pilot chạy được khi chưa có khoá kỳ, duyệt PO, đóng ca:** giai đoạn 1 không đụng tiền thu, không chốt sổ kế toán, không có thu ngân; các việc đó thuộc P1b (sau pilot).
+- **Chưa đưa vào pilot:** POS siêu thị/căng tin, lương, công nợ nhà cung cấp tự động.
+- CHƯA XÁC MINH: số suất/ngày, số người dùng thật, thiết bị và mạng ở bếp/kho/khoa (mục 3, đợt 1).
 
-## 2. Các giai đoạn (theo thứ tự, mỗi giai đoạn chỉ bắt đầu khi phụ thuộc xong)
+## 2. Các giai đoạn
+**Thứ tự mới:** P0 → (P5 tối thiểu ∥ P1a dữ liệu gốc) → P3 → P4 pilot giai đoạn 1 → P2 truy xuất lô → P1b luồng tiền → P6.
+**Lý do đưa P3 lên trước P2:** menu mới đã xong và đã test (T-0143, `qa:fast` 5/5, 87/87 trang mở được); P2 cần migration mới và nghiệm thu QA lâu; người dùng cần giao diện dễ dùng ngay từ pilot. Phụ thuộc cứng: PIN (P0) và backup + khôi phục (P5 tối thiểu) phải xong TRƯỚC pilot.
 
-### P0 — Bảo mật nền (chặn lộ dữ liệu) — làm trước mọi thứ
-| Việc | Tiêu chí xong (đo được) | Ai | Phụ thuộc |
-|---|---|---|---|
-| Backup production ngày áp | Có thư mục/tệp backup mới trong `C:\HNM_Backups` đúng ngày áp, mở được | Anh Sinh | — |
-| Áp `20261216050000` (doanh thu) | Truy vấn kiểm sau: kho/thu ngân không đọc `sales_transactions` toàn bộ; ghi LEDGER | Em (khi anh gõ `áp prod`) | Backup |
-| Áp `20261216060000` (`get_dashboard_stats`) | Gọi RPC bằng tài khoản kho bị chặn; ghi LEDGER | Em (khi anh gõ `áp prod`) | 050000 xong |
-| Áp `20261216070000` (lương, nhân sự, công nợ/giá mua NCC) | Tài khoản kho đọc `supplier_debts` = 0 dòng; `base_salary` trả 403 | Em (khi anh gõ `áp prod`) | 060000 xong |
-| Deploy bản vá giao diện chặn `/overview` (T-0145) | Tài khoản kho vào `/overview` thấy "Truy cập bị từ chối" trên bản chính | Anh Sinh (em không deploy) | Quyết cách đưa commit `6ba0a74a` sang `ci-qa-gate-verify` |
-| Sửa PIN bếp/giao hàng (`docs/KE_HOACH_PIN.md`) | Client không còn `select` `password_hash`; sai 5 lần bị khoá; thử Playwright 2 màn | Em soạn; anh duyệt phương án và `áp prod` | Anh duyệt kế hoạch; kiểm `pgcrypto` |
-| Quyền theo đường dẫn | Test khớp `allowedRoles` menu và bọc quyền route chạy trong `qa:fast` | Em | Menu mới đã gộp (P3) hoặc làm riêng trước |
-| Rà phần còn lại | `pg_policies` production không còn `USING (true)` trên bảng tiền/nhân sự/giá (danh sách bảng tự đếm bằng `node scripts/dbread.mjs`); `hnm_suppliers`, `hnm_contracts` quyết định | Em rà; anh quyết | 070000 áp |
-| CORS/kiosk | CHƯA XÁC MINH: anh đã quyết giữ `*` ở T-0052; kiosk chống dò PIN chưa kiểm | Em kiểm; anh quyết | — |
-**Cổng ra P0:** `npm run qa:fast` 5/5 XANH; 3 migration có dòng "đã apply + truy vấn kiểm" trong LEDGER; không còn bảng nhân sự/tiền đọc được bởi vai không liên quan (kiểm bằng `dbread`).
+### P0 — Bảo mật nền (trước mọi thứ)
+Mỗi lần áp production: một file, có `áp prod <số>` của anh, truy vấn kiểm sau, ghi LEDGER. Cột cuối là dấu hiệu để dừng và hoàn tác.
+| Việc | Tiêu chí xong | Ai | Phụ thuộc | Dấu hiệu phải hoàn tác → file hoàn tác |
+|---|---|---|---|---|
+| Backup production ngày áp | Có tệp mới trong `C:\HNM_Backups` đúng ngày, mở được | Anh Sinh | — | n/a |
+| Áp `20261216050000` (doanh thu) | Kho/thu ngân không đọc toàn bộ `sales_transactions`; ADMIN/kế toán/quản lý vẫn đọc | Em (khi anh gõ `áp prod`) | Backup | ADMIN/kế toán/quản lý mất số doanh thu ở trang chủ hoặc `/overview` lỗi; thu ngân không thấy ca của mình → `docs/rollback/20261216050000_restrict_sales_revenue_read.undo.sql` |
+| Áp `20261216060000` | RPC `get_dashboard_stats` bị chặn với kho; ADMIN gọi được | Em | 050000 xong | ADMIN/quản lý gọi RPC báo lỗi quyền → `docs/rollback/20261216060000_restrict_get_dashboard_stats.undo.sql` |
+| Áp `20261216070000` | Kho đọc `supplier_debts` = 0 dòng; `base_salary` 403; admin/kế toán/quản lý vẫn đọc | Em | 060000 xong | Kế toán/quản lý mất màn `/debt` hoặc `/payroll`; MealDistributionHub lỗi tải nhân viên → `docs/rollback/20261216070000_restrict_payroll_staff_supplier_read.undo.sql` |
+| Deploy bản vá `/overview` (T-0145) | Kho vào `/overview` thấy "Truy cập bị từ chối" trên bản chính | Anh Sinh (em không deploy) | Quyết cách đưa commit `6ba0a74a` sang `ci-qa-gate-verify` | ADMIN/quản lý không vào được trang tổng quan → deploy lại bản trước trên Vercel |
+| **PIN bếp/giao hàng — CỔNG CỨNG** (`docs/KE_HOACH_PIN.md`) | **Không pilot khi `hnm_kitchen_staff_accounts` còn đọc/ghi được bởi mọi tài khoản đăng nhập.** Client không còn `select` `password_hash`; sai 5 lần bị khoá; Playwright thử 2 màn | Em soạn; anh duyệt phương án rồi `áp prod` | Anh duyệt kế hoạch; kiểm `pgcrypto` (CHƯA XÁC MINH) | Bếp/giao hàng không vào ca được → undo của migration PIN (soạn cùng migration, giữ `password_hash` cũ) |
+| Quyền theo đường dẫn | Test khớp `allowedRoles` menu với bọc quyền route chạy trong `qa:fast` | Em | — | n/a (chỉ code) |
+| Rà phần còn lại | `pg_policies` production không còn `USING (true)` trên bảng tiền/nhân sự/giá (đếm bằng `node scripts/dbread.mjs`); `hnm_suppliers`, `hnm_contracts` quyết định | Em rà; anh quyết | 070000 áp | n/a |
+| CORS/kiosk | Anh đã quyết giữ `*` (T-0052); chống dò PIN kiosk CHƯA XÁC MINH | Em kiểm | — | n/a |
+**Cổng ra P0:** `npm run qa:fast` 5/5 XANH; ba migration có dòng "đã apply + truy vấn kiểm" trong LEDGER; PIN xong; kiểm bằng `dbread` không còn bảng nhân sự/tiền đọc được bởi vai không liên quan.
 
-### P1 — Dữ liệu gốc và luồng tiền
+### P5 — Backup và khôi phục (tối thiểu BẮT BUỘC trước pilot)
 | Việc | Tiêu chí xong | Ai | Phụ thuộc |
 |---|---|---|---|
-| Dữ liệu gốc thật | Danh mục nguyên liệu, nhà cung cấp, định mức, giá: file Excel đã nhập, số mã thiếu = 0 (hiện còn 12 mã chưa có theo CHO_ANH việc 3) | Anh Sinh + kho + bếp trưởng nhập; em hỗ trợ import | P0 |
-| Chốt "dữ liệu production là dữ liệu thử" | Quyết định xoá dữ liệu thử trước khi chạy thật; phạm vi xoá chưa chốt (ghi nhớ dự án 2026-12-15) | Anh Sinh quyết; em soạn script xoá + backup trước | Quyết định |
-| Khoá kỳ kế toán | Trigger chặn sửa/xoá chứng từ kỳ đã đóng; chỉ ADMIN mở lại kèm lý do; test PGlite | Em soạn (`/dac-ta` trước); anh duyệt | P0; anh chốt "ai mở lại kỳ" |
-| Duyệt đơn mua | Người duyệt ≠ người tạo ở DB; bỏ `.delete()` trực tiếp (◇ `PurchaseOrderManager.jsx:191,374`) | Em; anh chốt ai duyệt | P0; anh chốt ngưỡng/ai duyệt |
-| Đối chiếu PO – nhập kho – hoá đơn | `/import` gắn `po_id`; "đặt 100, nhận 90" hiện được (◇) | Em | Xác minh tên bảng PO (◇ `purchase_orders` hay `hnm_purchase_orders`) |
-| Đóng ca thu ngân | Đóng qua RPC; lệch quá ngưỡng chờ kế toán duyệt | Em; anh chốt ngưỡng | **Chỉ cần khi POS thật sự chạy** (sau pilot) |
-| Idempotency RPC còn lại | Mỗi RPC ghi kho/PO/nhập kho/QA có test gọi trùng, kể cả đồng thời | Em | CHƯA XÁC MINH từng hàm |
-**Cổng ra P1:** một kỳ thử khoá/mở lại có nhật ký; PO tạo-duyệt bởi hai người khác nhau chạy được; số mã nguyên liệu thiếu = 0.
+| Backup tự động | Một lịch backup chạy được thật (production gói Free, KHÔNG có backup tự động — theo `/kiem-migration`): nâng gói hoặc lịch chạy `scripts/backup-prod.ps1` | Anh quyết (chi phí); em dựng lịch | Quyết định nâng gói |
+| Thử khôi phục | Một lần khôi phục THÀNH CÔNG một bản backup vào Supabase local, số dòng các bảng chính khớp | Em | Có backup |
+| Giám sát (sau pilot) | Cảnh báo lỗi RPC/đăng nhập; CHƯA XÁC MINH công cụ | Em | — |
+**Cổng ra:** lịch backup + một lần khôi phục thành công. Không pilot nếu thiếu.
 
-### P2 — An toàn thực phẩm (truy xuất, thu hồi)
+### P1a — Dữ liệu gốc thật (trước pilot)
 | Việc | Tiêu chí xong | Ai | Phụ thuộc |
 |---|---|---|---|
-| Nhập kho bắt buộc số lô NCC, nhiệt độ nhận | Không lưu được phiếu nhập thiếu số lô (◇ `IngredientReceiptManager.jsx:170`) | Em | P1 dữ liệu gốc |
-| Sự cố ATTP gắn lô/mẻ | Sự cố chọn được lô; cột liên kết có test | Em; QA nghiệm thu | Migration mới, anh duyệt |
-| Truy xuất xuôi lô → suất → giường/khoa; thu hồi | Từ một lô, ra được danh sách khoa/giường đã nhận; đưa `/qa-traceability` lại menu | Em; QA nghiệm thu | Sự cố gắn lô |
-| Thay sổ giấy còn thiếu | Ưu tiên: sức khoẻ nhân viên, hiệu chuẩn nhiệt kế; danh sách đầy đủ ở `DE_XUAT_CAI_TO.md` B.6 | Em; QA | Anh chọn thứ tự |
-**Cổng ra P2:** diễn tập thu hồi một lô thử, ra danh sách trong thời gian anh đặt (ngưỡng CHƯA CHỐT).
+| **Xoá dữ liệu thử (bước riêng, XOÁ TRƯỚC khi nhập dữ liệu thật)** | Thứ tự bắt buộc: (1) backup → (2) chạy script xoá trên Supabase local từ bản backup đó → (3) anh duyệt danh sách bảng sẽ xoá → (4) áp production. Cảnh báo: xoá nhầm SAU khi đã nhập dữ liệu gốc thật là mất dữ liệu thật, nên làm bước này trước bước nhập | Anh quyết phạm vi + duyệt; em soạn script | P5 có khôi phục; anh chốt phạm vi (ghi nhớ dự án 2026-12-15: phạm vi xoá chưa chốt) |
+| Nhập dữ liệu gốc | Danh mục nguyên liệu, nhà cung cấp, định mức, giá đã nhập; số mã thiếu = 0 (hiện còn 12 mã chưa có theo CHO_ANH mục 3 báo cáo tự chạy) | Anh Sinh + kho + bếp trưởng nhập; em hỗ trợ import | Xoá dữ liệu thử xong |
+| Idempotency RPC pilot | Mỗi RPC ghi kho/nhập kho/xuất kho dùng ở pilot có test gọi trùng, kể cả đồng thời | Em | CHƯA XÁC MINH từng hàm |
 
 ### P3 — Menu mới + trang chủ theo vai lên bản chính
 | Việc | Tiêu chí xong | Ai | Phụ thuộc |
 |---|---|---|---|
-| Gộp nhánh `menu-reform-preview` | Đã có: menu 10 nhóm, trang chủ theo vai, `qa:fast` 5/5, 87/87 trang mở được (T-0143). Còn: anh xem trên iPhone thật | Em; anh duyệt gộp | Anh xem iPhone; cách đưa commit sang nhánh deploy |
+| Gộp `menu-reform-preview` | Đã có: menu 10 nhóm, trang chủ theo vai, `qa:fast` 5/5, 87/87 trang (T-0143). Còn: anh xem trên iPhone thật | Em; anh duyệt gộp | P0 xong (khỏi mở lộ); anh xem iPhone |
 | Thanh tiêu đề điện thoại có tên mọi trang | Test lấy tên từ `menuConfig` | Em | — |
-| Nút "nhớ quầy theo thiết bị", "báo lỗi máy" | CHƯA làm (T-0143) | Em | Pilot có POS thì mới cần |
-| Deploy Vercel | Anh deploy từ máy nhà; xem đúng trang theo từng vai | Anh Sinh | P0 xong để khỏi mở lộ |
-**Cổng ra P3:** 5 vai (bếp trưởng, thủ kho, thu ngân, kế toán, quản lý) mở trang chủ trên điện thoại, mọi nút tới đúng trang; anh Sinh xác nhận bằng mắt.
+| Deploy Vercel | Anh deploy từ máy nhà; xem đúng trang theo từng vai | Anh Sinh | Gộp xong |
+**Cổng ra:** 5 vai mở trang chủ trên điện thoại, mọi nút tới đúng trang; anh xác nhận bằng mắt.
 
-### P4 — Pilot, đào tạo, hướng dẫn
+### P4 — Pilot giai đoạn 1 và đào tạo
 | Việc | Tiêu chí xong | Ai | Phụ thuộc |
 |---|---|---|---|
-| Hướng dẫn 5 vai | `docs/HUONG_DAN_SU_DUNG.md` đã có bản nháp; chỉnh theo bản thật sau P3 | Em soạn; vai thật đọc thử | P3 |
-| Đào tạo tại bếp | Mỗi vai pilot tự làm trọn một quy trình mẫu không cần nhắc | Anh Sinh + bếp trưởng + thủ kho + QA | P0–P3 |
-| Chạy song song | Ghi KitchenOS và sổ giấy cùng lúc trong một khoảng; so lệch tồn kho hằng ngày | Bếp, kho | Đào tạo |
-| Kênh báo lỗi | Một nơi duy nhất ghi lỗi; em đọc và xử lý | Anh Sinh quyết kênh | — |
-**Cổng ra P4 (đề xuất, ngưỡng CHƯA CHỐT):** một khoảng liên tục không phải quay về sổ giấy; chênh lệch tồn kho giữa sổ và hệ thống dưới ngưỡng anh đặt; không sự cố mất dữ liệu.
+| Tài khoản thật | **Mỗi người một tài khoản riêng, không dùng chung.** Danh sách người dùng (tên, vai, thiết bị) do anh cung cấp | Anh cung cấp danh sách; em tạo/kiểm quyền | P0, P3 |
+| Đào tạo | **Mỗi vai một người phụ trách đào tạo + một tờ hướng dẫn 1 trang** (từ `docs/HUONG_DAN_SU_DUNG.md`, chỉnh theo bản thật). Mỗi vai tự làm trọn quy trình mẫu không cần nhắc | Anh chọn người phụ trách; em soạn tờ 1 trang | P3 |
+| Chạy song song | Ghi KitchenOS và sổ giấy cùng lúc; so lệch tồn kho hằng ngày | Bếp, kho | Đào tạo, dữ liệu gốc |
+| Kênh báo lỗi | Một nơi duy nhất. **Mặc định đề xuất: nhóm Zalo công ty** (anh chốt) | Anh chốt; em đọc và xử lý | — |
+**Cổng ra P4 (anh chọn số, em KHÔNG tự điền):** ba chỉ số đo được: (1) số ngày liên tục không quay lại sổ giấy = **___**; (2) chênh lệch tồn kho sổ/hệ thống mỗi ngày (%) = **___**; (3) số lỗi chặn việc chưa xử lý quá 24 giờ = 0.
 
-### P5 — Backup tự động, thử khôi phục, giám sát
-| Việc | Tiêu chí xong | Ai | Phụ thuộc |
-|---|---|---|---|
-| Backup tự động | Production đang gói Free, KHÔNG có backup tự động (theo `/kiem-migration`). Phương án: nâng gói hoặc lịch chạy `scripts/backup-prod.ps1` | Anh quyết (chi phí); em dựng lịch | Quyết định gói |
-| Thử khôi phục | Khôi phục một bản backup vào Supabase local, đối chiếu số dòng bảng chính | Em | Backup có sẵn |
-| Giám sát | Cảnh báo khi lỗi RPC/đăng nhập tăng; cách xem log (Vercel/Supabase) | Em soạn; CHƯA XÁC MINH công cụ | — |
-**Nên làm trước P4** (chạy thật mà chưa có backup tự động là rủi ro lớn nhất). Đề xuất tách P5 ra khỏi thứ tự: làm song song với P2.
+### P2 — An toàn thực phẩm (sau pilot giai đoạn 1)
+Nhập kho bắt buộc số lô NCC + nhiệt độ nhận (◇ `IngredientReceiptManager.jsx:170`); sự cố ATTP gắn lô/mẻ; truy xuất xuôi lô → suất → giường/khoa; thu hồi; đưa `/qa-traceability` lại menu; thay sổ giấy còn thiếu (`DE_XUAT_CAI_TO.md` B.6). Ai: em soạn, QA nghiệm thu; cần migration mới, anh duyệt. **Cổng ra:** diễn tập thu hồi một lô thử (ngưỡng thời gian anh đặt).
+
+### P1b — Luồng tiền (sau pilot; pilot giai đoạn 1 không cần)
+Khoá kỳ kế toán (trigger, chỉ ADMIN mở lại + lý do); duyệt đơn mua (người duyệt ≠ người tạo ở DB, bỏ `.delete()` trực tiếp, ◇ `PurchaseOrderManager.jsx:191,374`); đối chiếu PO–nhập kho–hoá đơn (xác minh tên bảng PO trước); đóng ca thu ngân qua RPC (chỉ khi POS chạy thật). Mỗi việc: `/dac-ta` → code → `/review-ca-vang` → `/kiem-migration` → `áp prod`.
 
 ### P6 — Mở rộng
-POS căng tin/siêu thị (cần chốt danh sách kho trừ, PR #6/#8 ở CHO_ANH việc 8–9), lương/KPI, công nợ nhà cung cấp tự động, phải thu bệnh viện (tuổi nợ), nhật ký kiểm toán bất biến, tách `ClinicalMealsManager` (4226 dòng) cho điện thoại, xoá mã chết sau khi anh duyệt. Mỗi mục là một vòng riêng: `/dac-ta` → code → `/review-ca-vang` → `/kiem-migration`.
+POS căng tin/siêu thị (cần danh sách kho trừ, PR #6/#8), lương/KPI, công nợ NCC tự động, phải thu bệnh viện, nhật ký kiểm toán bất biến, tách `ClinicalMealsManager`, xoá mã chết (sau khi anh duyệt).
 
-## 3. Quyết định nghiệp vụ cần anh Sinh / chủ tịch chốt (kèm mặc định đề xuất)
-| # | Quyết định | Mặc định đề xuất | Nằm ở |
-|---|---|---|---|
-| 1 | Điểm pilot và quy trình thay sổ giấy trước | Bếp bệnh lý; thực đơn tuần → xuất kho → nhập kho → giao suất → kiểm thực | Mục 1 |
-| 2 | Quy trình đặt lại mật khẩu PIN | Chỉ ADMIN/MANAGER đặt lại | `KE_HOACH_PIN.md` mục 7 |
-| 3 | Phương án PIN đầy đủ hay nhẹ | Đầy đủ | `KE_HOACH_PIN.md` |
-| 4 | Kho có đọc hợp đồng/giá mua NCC | Có (cần đơn giá khi nhập) | `CHO_ANH.md` mục 3 |
-| 5 | Kho thấy "Đơn mua hàng", "Máy gợi ý cần mua" | Giữ | `CHO_ANH.md` mục 1 |
-| 6 | Kho thấy 0 doanh thu ở tab "Đồng bộ bán hàng ↔ Bếp" | Giữ (thu ngân chỉ phần mình) | `CHO_ANH.md` mục 2 |
-| 7 | Ai duyệt đơn mua; ngưỡng cần chủ tịch | CHƯA CÓ mặc định an toàn: anh nêu | `DE_XUAT_CAI_TO.md` mục 7 |
-| 8 | Ai mở lại kỳ kế toán đã khoá | Chỉ ADMIN, bắt ghi lý do | `DE_XUAT_CAI_TO.md` mục 7 |
-| 9 | Ngưỡng lệch tiền ca được tự đóng | CHƯA CÓ mặc định: anh nêu số | `DE_XUAT_CAI_TO.md` mục 7 |
-| 10 | Ai được duyệt lương | CHƯA CÓ mặc định: anh nêu | `DE_XUAT_CAI_TO.md` mục 7 |
-| 11 | Xoá dữ liệu thử trước khi chạy thật; phạm vi xoá | Backup trước; xoá bảng giao dịch, giữ danh mục | Ghi nhớ dự án 2026-12-15 |
-| 12 | Danh sách kho bị POS trừ; PR #6 và #8 | Làm sau pilot | `CHO_ANH.md` việc 8–9 |
-| 13 | Nâng gói Supabase để có backup tự động | Có (chi phí do anh quyết) | P5 |
-| 14 | Giá "Móng giò heo kinh tế" và 12 mã nguyên liệu còn thiếu | Để trống đến khi nhập hàng thật | `CHO_ANH.md` mục 2–3 (báo cáo tự chạy) |
+## 3. Quyết định nghiệp vụ, gom hai đợt
+### Đợt 1 — cần trước pilot
+| # | Quyết định | Mặc định đề xuất / cách chọn |
+|---|---|---|
+| 1 | Điểm pilot và quy trình giai đoạn 1 | Bếp bệnh lý; thực đơn tuần → xuất kho → nhập kho → giao suất |
+| 2 | Phương án PIN (đầy đủ hay nhẹ) | Đầy đủ (`KE_HOACH_PIN.md`) |
+| 3 | Ai đặt lại PIN | Chỉ ADMIN/MANAGER |
+| 4 | Xoá dữ liệu thử: phạm vi | Backup trước; xoá bảng giao dịch, giữ danh mục — anh duyệt danh sách bảng cụ thể |
+| 5 | Nâng gói Supabase (backup tự động) | Có; chi phí do anh |
+| 6 | Ba ngưỡng P4 | Anh chọn số (xem cổng ra P4) |
+| 7 | Kênh báo lỗi | Nhóm Zalo công ty |
+| 8 | Thiết bị bếp/kho/khoa dùng máy gì, có mạng không | CHƯA XÁC MINH — anh xác nhận |
+| 9 | Danh sách người dùng thật (tên, vai, thiết bị) và người phụ trách đào tạo mỗi vai | Anh cung cấp |
+Giữ mặc định, không hỏi lại: kho thấy Đơn mua hàng/Máy gợi ý (CHO_ANH mục 1); kho 0 doanh thu ở tab Đồng bộ (mục 2); kho đọc hợp đồng NCC (mục 3).
+### Đợt 2 — sau pilot
+Ai duyệt đơn mua và ngưỡng cần chủ tịch · ai mở lại kỳ kế toán (mặc định: ADMIN + lý do) · ngưỡng lệch tiền ca · ai duyệt lương · danh sách kho bị POS trừ, PR #6/#8 (CHO_ANH việc 8–9) · giá "Móng giò heo kinh tế" và 12 mã nguyên liệu còn thiếu (mặc định: để trống đến khi nhập hàng thật).
 
 ## 4. Rủi ro lớn nhất và cách giảm
-1. **Chạy thật khi chưa có backup tự động** (production gói Free). Giảm: P5 làm song song P2; bắt buộc có backup ngày áp mỗi migration; thử khôi phục một lần.
-2. **Lộ tiền/lương/giá mua** cho mọi tài khoản đăng nhập (✔ T-0146, T-0152). Giảm: P0 trước mọi thứ; cổng ra P0 kiểm bằng `dbread`.
-3. **Áp migration trên production không có staging** (Supabase chỉ một dự án). Giảm: mỗi file thử local từng vai + test PGlite + `/kiem-migration`; áp từng file, truy vấn kiểm; có file hoàn tác.
-4. **Đăng nhập PIN bếp/giao hàng gãy khi khoá bảng.** Giảm: giữ `password_hash` cũ đến khi mọi tài khoản đã vào lại; áp ngoài giờ giao hàng; thử Playwright hai màn.
-5. **Người dùng quay lại sổ giấy** vì giao diện khó (87 mục, thuật ngữ Anh; ◇ chuyên gia). Giảm: P3 + đào tạo tại chỗ + một kênh báo lỗi.
-6. **Dữ liệu gốc sai/thiếu** (định mức, giá) làm xuất kho/giá vốn sai. Giảm: P1 nhập dữ liệu thật trước pilot; đối chiếu hằng ngày trong chạy song song.
-7. **Một người làm cả chuỗi mua–duyệt–nhận–trả** (◇). Giảm: P1 tách nhiệm vụ ở DB.
-8. **Quá tải một người (anh Sinh) làm cả quyết định, deploy, áp prod.** Giảm: gom quyết định vào bảng mục 3, mỗi lần chỉ hỏi một lô; em tự làm mọi việc làm lại được trên nhánh làm việc.
-9. **Chưa xem trên điện thoại thật** (T-0143, T-0149): lỗi cắt phải/phóng to chưa chứng minh. Giảm: anh mở `http://100.89.34.36:5175/` (Tailscale) trước khi gộp P3.
-
-## 5. Thứ tự gợi ý (không có ngày)
-P0 → (P1 dữ liệu gốc ∥ P5 backup) → P1 luồng tiền → P2 → P3 deploy → P4 pilot → P6.
-Phản biện mời phiên điều phối: (a) có nên đưa P3 lên trước P2 để người dùng quen giao diện sớm; (b) pilot có nên là bếp bệnh lý hay nên chờ POS; (c) ngưỡng "xong" của P4.
+1. **Pilot khi PIN còn hở hoặc chưa có backup/khôi phục.** Giảm: hai cổng cứng ở P0 và P5; không pilot nếu thiếu.
+2. **Lộ tiền/lương/giá mua cho mọi tài khoản đăng nhập** (✔ T-0146, T-0152). Giảm: P0 trước mọi thứ; kiểm bằng `dbread`.
+3. **Áp migration production không có staging.** Giảm: thử local từng vai + test PGlite + `/kiem-migration`; áp từng file; có file hoàn tác và dấu hiệu hoàn tác (mục P0).
+4. **Xoá dữ liệu thử nhầm sau khi đã nhập dữ liệu thật.** Giảm: xoá TRƯỚC khi nhập; thử script trên local từ backup; anh duyệt danh sách bảng.
+5. **Đăng nhập PIN gãy khi khoá bảng.** Giảm: giữ `password_hash` cũ đến khi mọi tài khoản vào lại; áp ngoài giờ giao hàng; Playwright hai màn.
+6. **Người dùng quay lại sổ giấy** (87 mục, thuật ngữ Anh; ◇). Giảm: P3 + người phụ trách đào tạo + tờ 1 trang + một kênh báo lỗi.
+7. **Dữ liệu gốc sai/thiếu** làm xuất kho/giá vốn sai. Giảm: P1a trước pilot; đối chiếu hằng ngày khi chạy song song.
+8. **Thiết bị/mạng ở khoa không phù hợp** (CHƯA XÁC MINH). Giảm: anh xác nhận ở đợt 1; thử thật một máy khoa trước pilot; POS đã offline-first, các màn bếp/giao hàng CHƯA XÁC MINH có chịu mất mạng.
+9. **Quá tải một người (anh Sinh).** Giảm: gom quyết định thành hai đợt; em tự làm mọi việc làm lại được trên nhánh làm việc.
+10. **Chưa xem trên điện thoại thật** (T-0143, T-0149). Giảm: anh mở `http://100.89.34.36:5175/` (Tailscale) trước khi gộp P3.
