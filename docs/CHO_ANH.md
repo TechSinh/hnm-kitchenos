@@ -1,6 +1,6 @@
 # Việc cần anh Sinh (chế độ đêm)
 
-## LỖI THẬT CẦN QUYẾT (16/12, T-0172): ĐÃ SOẠN SỬA, CHỜ ANH DUYỆT `áp prod 20261216120000`
+## LỖI THẬT CẦN QUYẾT (16/12, T-0172): ĐÃ ÁP production 16/12 (dbread đã kiểm)
 - Lỗi: `fn_update_therapeutic_order_status` và `fn_process_export_fefo_internal` so `ingredients`/`inventory_batches.ingredient_id` (text) với uuid => `operator does not exist: text = uuid`. Production có cùng kiểu cột và cùng câu so sánh (`node scripts/dbread.mjs`).
 - Trả lời "production đã bắt đầu được mẻ bệnh lý chưa" (`dbread`, 16/12): CHƯA. `therapeutic_bom_exports` 0, `therapeutic_status_requests` 0, `dish_bom_versions` APPROVED 0, `dish_bom_items` 0, mẻ lâm sàng 0, `hnm_therapeutic_orders` 0, `inventory_batches` 0. Lỗi chưa lộ vì chưa có dữ liệu; sửa trước khi vào pilot là đúng lúc.
 - Sửa: `supabase/migrations/20261216120000_fix_therapeutic_bom_ingredient_type.sql` (+ hoàn tác `docs/rollback/...undo.sql`): vá trực tiếp bản hàm đang chạy, thêm `::text` ở 4 phép so sánh, chạy lặp được. Test `node scripts/test-therapeutic-fefo-concurrent-local.mjs` ĐỎ khi hoàn tác, XANH khi áp (2 mẻ đồng thời tồn đủ 1: đúng 1 phiếu, tồn 10->2; gọi lại cùng khoá không trừ thêm). `npm run check:migrations` đạt.
