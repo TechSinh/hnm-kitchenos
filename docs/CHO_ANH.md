@@ -1,5 +1,26 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## BÁO CÁO TỰ CHẠY 16/12
+**Đã làm (nhánh `ci-qa-gate-verify`, không áp production, không đụng `main`):**
+- `CLAUDE.md`: thêm mục "Chế độ tự chạy" (commit `572b286f`).
+- T-0136: soạn migration thêm 6 nguyên liệu thiếu `20261216030000` (+ hoàn tác + test), `/kiem-migration` kết luận AN TOÀN. Chưa áp.
+- T-0137: soạn migration `20261216040000` sửa 3 điểm yếu `fn_checkout_mart_pos` (trùng cùng lúc, deadlock, số lượng thập phân) + hoàn tác + test. Chưa áp, chưa `/kiem-migration`.
+- Thử cho lệnh đọc `supabase` tự chạy: KHÔNG thành công, đã hoàn nguyên `.claude/settings.json` và hook. Lý do: hook trả "hỏi" nhưng harness không hiện bảng hỏi (chỉ CLI từ chối vì thiếu `--yes`), nên không bảo đảm lệnh ghi còn bị hỏi.
+- Chạy `npm run qa:fast` 5/5 XANH hai lần trong phiên. Không sửa giao diện nên không có link mới để xem.
+
+**Link xem:** `http://localhost:5173/menu-manager` (ADMIN/CHEF), `/dishes-bom`, `/inventory`. Em chưa xác minh cổng 5173 đang chạy đúng dự án này, và chưa xác minh bản local đọc dữ liệu nào (không đọc được `.env`).
+
+**Câu cần anh quyết (phương án khuyên dùng đứng đầu):**
+1. Áp 6 nguyên liệu lên production? Khuyên dùng: gõ `áp prod 20261216030000` (thêm 6 dòng, hoàn tác được). Xong thì nhập lại file Excel định lượng ở `/menu-manager`.
+2. Nhóm hàng, kho lưu, giá chuẩn cho 6 mã đó? Khuyên dùng: để trống đến khi nhập hàng thật. Xem lại giá "Móng giò heo kinh tế" 19.000 đồng/kg trong Excel (thấp bất thường).
+3. Thêm 12 mã còn lại trong bảng giá (BBA032, BR125, BT016, BT167, BT168, BT169, BT170, BT174, BT175, BT177, BT178, BT179)? Khuyên dùng: chưa, vì chưa món nào dùng.
+4. Áp `20261216040000` (sửa `fn_checkout_mart_pos`)? Khuyên dùng: cho em chạy `/kiem-migration` trước, rồi gõ `áp prod 20261216040000`. Chưa deploy T-0124 và T-0127 nên POS siêu thị chưa gọi hàm theo đường mới.
+5. `fn_create_dish_bom` trên production nhận khoá chống trùng nhưng bỏ qua, gọi lại tạo thêm bản nháp. Khuyên dùng: nếu nội dung giống hệt bản nháp mới nhất của món thì trả lại bản đó (giống cách `fn_import_weekly_bom` làm). Em chưa soạn vì đổi quy tắc tạo phiên bản.
+6. Lệnh đọc `supabase`: khuyên dùng giữ luật hỏi như cũ và chọn "Yes, and don't ask again" khi bảng hiện ra (em chưa kiểm cách này có thắng luật `ask` hiện có hay không). Cách chắc hơn là anh tự sửa luật trong `.claude/settings.json`.
+7. Còn từ trước, giữ nguyên: việc 8 (danh sách kho POS trừ) và việc 9 (PR #6, PR #8). Khuyên dùng: chưa làm, POS chưa chạy thật.
+
+**Code chết em thấy, chưa xoá (theo luật chỉ sửa đúng yêu cầu):** `src/features/inventory/ExportManager.jsx:48` (`userId` không dùng), `PurchaseOrderManager.jsx:66` (`poKey`), `SupermarketWarehouse.jsx:41` (`error`).
+
 ## Tóm tắt sáng 2026-12-15 (/dem lần 8)
 - Không có việc nào em làm được: `docs/VIEC_DEM.md` chỉ còn việc 8 và 9, đều là quyết định của anh.
 - Việc 8 (kho POS trừ): anh đã nói POS tạm bỏ qua, nên em không làm. Nhánh `opt/viec8-kho-whitelist` vẫn chưa áp.
