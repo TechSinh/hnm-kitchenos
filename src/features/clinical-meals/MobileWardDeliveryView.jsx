@@ -7,6 +7,14 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { createKioskDb } from '../../lib/kioskDb';
+import {
+  staffLogin,
+  staffChangePassword,
+  staffAdminResetPassword,
+  staffSessionCheck,
+  staffLogout,
+  staffErrorMessage,
+} from '../../lib/staffAccountApi';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 // Self-contained clinical meal sessions & diet code parser (replaces ./hospitalDietCatalog.mjs for single-file compilation)
@@ -85,7 +93,6 @@ const SLOT_SHORT = {
 };
 
 const SHIFT_COURIER_SESSION_KEY = 'hnm.ward_delivery.session_user_v2';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 const SLOT_SLA_WINDOWS = {
   SESSION_01: { targetLabel: '05:45 - 06:00', startMinutes: 5 * 60 + 45, deadlineMinutes: 6 * 60 },
@@ -97,8 +104,6 @@ const SLOT_SLA_WINDOWS = {
 };
 
 const getCurrentTimestampMs = () => Date.now();
-const isSessionTimestampActive = (updatedMs) =>
-  updatedMs > 0 && getCurrentTimestampMs() - updatedMs < SESSION_TTL_MS;
 
 const normalizeCourierCode = (raw) => String(raw || '').trim().toUpperCase();
 const normalizePhone = (raw) => String(raw || '').replace(/\D/g, '');
@@ -115,17 +120,6 @@ const computeSha256Hex = async (text) => {
   return '';
 };
 
-const hashDeliveryPassword = async (code, rawPass) => {
-  const text = `${normalizeCourierCode(code)}::HNM_DELIVERY_B1::${String(rawPass || '').trim()}`;
-  if (window.crypto?.subtle) {
-    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(buf))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  return btoa(unescape(encodeURIComponent(text)));
-};
-
 const getDeviceLabel = () => {
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
@@ -134,11 +128,6 @@ const getDeviceLabel = () => {
   if (/Mac/i.test(ua)) return 'MacBook';
   return 'Trình duyệt web';
 };
-
-const createSessionToken = () =>
-  window.crypto?.randomUUID
-    ? window.crypto.randomUUID()
-    : `${getCurrentTimestampMs()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const readCourierSession = () => {
   try {
@@ -377,18 +366,14 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
 
     const verifyCourierSession = async () => {
       try {
-        const { data, error } = await supabase
-          .from('hnm_kitchen_staff_accounts')
-          .select('active_session_token, active_device_label')
-          .eq('staff_code', currentCourier.code)
-          .maybeSingle();
-        if (error || !data || cancelled) return;
-        if (data.active_session_token && data.active_session_token !== currentCourier.sessionToken) {
+        const res = await staffSessionCheck(currentCourier.code, currentCourier.sessionToken);
+        if (cancelled) return;
+        if (res.valid === false) {
           setCurrentCourier(null);
           writeCourierSession(null);
           setActiveSelection(null);
           toast.warning(
-            `Ca giao nhận ${currentCourier.code} đã được chuyển sang thiết bị khác (${data.active_device_label || 'Thiết bị mới'}).`
+            `Ca giao nhận ${currentCourier.code} đã được chuyển sang thiết bị khác (${res.device || 'Thiết bị mới'}).`
           );
         }
       } catch {
@@ -427,11 +412,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     setAuthModalMode(null);
     if (code && token) {
       try {
-        await supabase
-          .from('hnm_kitchen_staff_accounts')
-          .update({ active_session_token: null, active_device_label: null })
-          .eq('staff_code', code)
-          .eq('active_session_token', token);
+        await staffLogout(code, token);
       } catch {
         // ignore
       }
@@ -901,67 +882,34 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     setAuthSubmitting(true);
     setCodeErrorModal('');
     try {
-      const passHash = await hashDeliveryPassword(cleaned, pass);
-      const { data: dbRow, error: fetchErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .select('*')
-        .eq('staff_code', cleaned)
-        .maybeSingle();
-
-      if (fetchErr) throw fetchErr;
-
-      if (dbRow) {
-        if (normalizePhone(dbRow.phone) !== phone) {
-          setCodeErrorModal('Số điện thoại không khớp với hồ sơ mã NV giao này.');
-          return;
-        }
-        if (dbRow.password_hash !== passHash) {
-          setCodeErrorModal('Mật khẩu không đúng.');
-          return;
-        }
-
-        const updatedMs = dbRow.session_updated_at ? new Date(dbRow.session_updated_at).getTime() : 0;
-        const isSessionAlive =
-          Boolean(dbRow.active_session_token) &&
-          dbRow.active_session_token !== currentCourier?.sessionToken &&
-          isSessionTimestampActive(updatedMs);
-
-        if (isSessionAlive && !forceTakeover) {
-          const timeStr = new Date(updatedMs).toLocaleTimeString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          setConflictSessionInfo({
-            code: cleaned,
-            device: dbRow.active_device_label || 'Thiết bị khác',
-            since: timeStr,
-          });
-          setCodeErrorModal(
-            `Mã ${cleaned} đang giữ ca giao trên ${dbRow.active_device_label || 'thiết bị khác'} từ ${timeStr}. Nếu bạn đổi máy, bấm "Thu hồi ca cũ & Vào ca".`
-          );
-          return;
-        }
-      }
-
-      const newToken = createSessionToken();
-      const nowIso = new Date().toISOString();
-
-      const { error: upsertErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .upsert(
-          {
-            staff_code: cleaned,
-            phone,
-            password_hash: passHash,
-            active_session_token: newToken,
-            active_device_label: getDeviceLabel(),
-            session_updated_at: nowIso,
-            updated_at: nowIso,
-          },
-          { onConflict: 'staff_code' }
+      const res = await staffLogin(
+        'DELIVERY',
+        cleaned,
+        phone,
+        pass,
+        getDeviceLabel(),
+        forceTakeover,
+        currentCourier?.sessionToken || null
+      );
+      if (res.code === 'SESSION_ACTIVE') {
+        const timeStr = res.since
+          ? new Date(res.since).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        setConflictSessionInfo({
+          code: cleaned,
+          device: res.device || 'Thiết bị khác',
+          since: timeStr,
+        });
+        setCodeErrorModal(
+          `Mã ${cleaned} đang giữ ca giao trên ${res.device || 'thiết bị khác'} từ ${timeStr}. Nếu bạn đổi máy, bấm "Thu hồi ca cũ & Vào ca".`
         );
-
-      if (upsertErr) throw upsertErr;
+        return;
+      }
+      if (!res.ok) {
+        setCodeErrorModal(staffErrorMessage(res));
+        return;
+      }
+      const newToken = res.session_token;
 
       const sessionObj = { code: cleaned, phone, name: verifiedCourierName, sessionToken: newToken };
       setCurrentCourier(sessionObj);
@@ -1008,40 +956,13 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     setAuthSubmitting(true);
     setCodeErrorModal('');
     try {
-      const { data: dbRow, error: fetchErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .select('*')
-        .eq('staff_code', cleaned)
-        .maybeSingle();
-      if (fetchErr) throw fetchErr;
-      if (!dbRow) {
-        setCodeErrorModal('Tài khoản này chưa kích hoạt. Vào tab "Vào ca" để kích hoạt lần đầu.');
+      const res = await staffChangePassword('DELIVERY', cleaned, oldP, newP, phone, getDeviceLabel());
+      if (!res.ok) {
+        setCodeErrorModal(staffErrorMessage(res));
         return;
       }
-
-      const oldHash = await hashDeliveryPassword(cleaned, oldP);
-      if (dbRow.password_hash !== oldHash) {
-        setCodeErrorModal('Mật khẩu hiện tại không đúng.');
-        return;
-      }
-
-      const newHash = await hashDeliveryPassword(cleaned, newP);
-      const newToken = createSessionToken();
-      const phoneClean = phone || dbRow.phone || '';
-      const nowIso = new Date().toISOString();
-
-      const { error: updErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .update({
-          phone: phoneClean,
-          password_hash: newHash,
-          active_session_token: newToken,
-          active_device_label: getDeviceLabel(),
-          session_updated_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq('staff_code', cleaned);
-      if (updErr) throw updErr;
+      const newToken = res.session_token;
+      const phoneClean = phone || currentCourier?.phone || '';
 
       const sessionObj = { code: cleaned, phone: phoneClean, name: verifiedCourierName, sessionToken: newToken };
       setCurrentCourier(sessionObj);
@@ -1058,16 +979,11 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
   const handleResetDeliveryPasswordByPhone = async (e) => {
     e.preventDefault();
     const cleaned = normalizeCourierCode(codeInputModal);
-    const phone = normalizePhone(phoneInputModal);
     const newP = String(newPassInputModal || '').trim();
     const confirmP = String(confirmPassInputModal || '').trim();
 
     if (!isAllowedCourierCode(cleaned)) {
       setCodeErrorModal('Nhập đúng mã NV giao (GNBL01–GNBL10).');
-      return;
-    }
-    if (phone.length < 9) {
-      setCodeErrorModal('Nhập đúng số điện thoại cá nhân đã đăng ký.');
       return;
     }
     if (newP.length < 4) {
@@ -1082,44 +998,17 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
     setAuthSubmitting(true);
     setCodeErrorModal('');
     try {
-      const { data: dbRow, error: fetchErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .select('*')
-        .eq('staff_code', cleaned)
-        .maybeSingle();
-      if (fetchErr) throw fetchErr;
-
-      if (!dbRow) {
-        setCodeErrorModal('Mã NV giao này chưa kích hoạt. Chọn tab "Vào ca" để tạo lần đầu.');
+      // Chỉ Quản lý/Admin được đặt lại (kiểm ở server); nhân viên không tự vào ca bằng đường này.
+      const res = await staffAdminResetPassword('DELIVERY', cleaned, newP);
+      if (!res.ok) {
+        setCodeErrorModal(staffErrorMessage(res));
         return;
       }
-      if (normalizePhone(dbRow.phone) !== phone) {
-        setCodeErrorModal('Mã NV giao và Số điện thoại không khớp trên hệ thống.');
-        return;
-      }
-
-      const newHash = await hashDeliveryPassword(cleaned, newP);
-      const newToken = createSessionToken();
-      const nowIso = new Date().toISOString();
-
-      const { error: updErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .update({
-          password_hash: newHash,
-          active_session_token: newToken,
-          active_device_label: getDeviceLabel(),
-          session_updated_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq('staff_code', cleaned);
-      if (updErr) throw updErr;
-
-      const sessionObj = { code: cleaned, phone, name: '', sessionToken: newToken };
-      setCurrentCourier(sessionObj);
-      writeCourierSession(sessionObj);
       setConflictSessionInfo(null);
-      setAuthModalMode(null);
-      toast.success(`Đã đặt lại mật khẩu mới cho ${cleaned} và vào ca thành công!`);
+      setNewPassInputModal('');
+      setConfirmPassInputModal('');
+      setAuthModalMode('LOGIN');
+      toast.success(`Đã đặt lại mật khẩu cho ${cleaned}. Nhân viên đăng nhập lại bằng mật khẩu mới.`);
     } catch (err) {
       setCodeErrorModal('Lỗi đặt lại mật khẩu: ' + (err?.message || 'Không xác định'));
     } finally {
@@ -1325,6 +1214,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
             p_actual_time: actualTime,
             p_delivery_temp: tempValue,
             p_received_by: finalReceiver,
+            p_session_token: deviceToken,
           }
         );
         if (oldRpcErr) throw oldRpcErr;
@@ -2245,10 +2135,9 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="font-bold text-slate-700">Số điện thoại đã đăng ký *</span>
+                  <span className="font-bold text-slate-700">Số điện thoại (không bắt buộc)</span>
                   <input
                     type="tel"
-                    required
                     value={phoneInputModal}
                     onChange={(e) => setPhoneInputModal(e.target.value)}
                     placeholder="09xxxxxxxx"
@@ -2286,7 +2175,7 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
                     disabled={authSubmitting}
                     className="max-md:min-h-11 min-h-[42px] rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 px-4 py-2 text-xs font-black text-white"
                   >
-                    {authSubmitting ? 'Đang đặt lại...' : 'Đặt lại MK & Vào ca'}
+                    {authSubmitting ? 'Đang đặt lại...' : 'Đặt lại MK (chỉ Quản lý)'}
                   </button>
                 </div>
               </form>

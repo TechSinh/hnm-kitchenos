@@ -21,6 +21,14 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { createKioskDb } from '../../lib/kioskDb';
 import {
+  staffLogin,
+  staffChangePassword,
+  staffAdminResetPassword,
+  staffSessionCheck,
+  staffLogout,
+  staffErrorMessage,
+} from '../../lib/staffAccountApi';
+import {
   CLINICAL_MEAL_SESSIONS,
   DIET_PATHOLOGY_GROUPS,
   parseHospitalDietCode,
@@ -29,7 +37,6 @@ import ThreePartySwapAlertBridge from './ThreePartySwapAlertBridge';
 
 const KITCHEN_SESSION_KEY = 'hnm.clinical_kitchen_mobile.session_user';
 const KITCHEN_ACTION_LOG_KEY = 'hnm.clinical_kitchen_mobile.action_logs';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 const ALLOWED_KITCHEN_CODES = [
   ...Array.from({ length: 10 }, (_, i) => `BBL${String(i + 1).padStart(2, '0')}`),
@@ -84,17 +91,6 @@ const normalizeCode = (raw) => String(raw || '').trim().toUpperCase();
 const normalizePhone = (raw) => String(raw || '').replace(/\D/g, '');
 const isAllowedKitchenCode = (code) => ALLOWED_KITCHEN_CODES.includes(normalizeCode(code));
 
-const hashKitchenPassword = async (code, rawPass) => {
-  const text = `${normalizeCode(code)}::HNM_B1::${String(rawPass || '').trim()}`;
-  if (window.crypto?.subtle) {
-    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(buf))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  return btoa(unescape(encodeURIComponent(text)));
-};
-
 const getDeviceLabel = () => {
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
@@ -104,10 +100,6 @@ const getDeviceLabel = () => {
   return 'Trình duyệt web';
 };
 
-const createSessionToken = () =>
-  window.crypto?.randomUUID
-    ? window.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const readSessionUser = () => {
   try {
@@ -292,17 +284,13 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
 
     const verifyActiveSession = async () => {
       try {
-        const { data, error } = await supabase
-          .from('hnm_kitchen_staff_accounts')
-          .select('active_session_token, active_device_label')
-          .eq('staff_code', currentStaff.code)
-          .maybeSingle();
-        if (error || !data || cancelled) return;
-        if (data.active_session_token && data.active_session_token !== currentStaff.sessionToken) {
+        const res = await staffSessionCheck(currentStaff.code, currentStaff.sessionToken);
+        if (cancelled) return;
+        if (res.valid === false) {
           setCurrentStaff(null);
           writeSessionUser(null);
           toast.warning(
-            `Ca làm việc ${currentStaff.code} đã được chuyển sang thiết bị khác (${data.active_device_label || 'Thiết bị mới'}).`
+            `Ca làm việc ${currentStaff.code} đã được chuyển sang thiết bị khác (${res.device || 'Thiết bị mới'}).`
           );
         }
       } catch {
@@ -339,11 +327,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
     setAuthModalMode(null);
     if (code && token) {
       try {
-        await supabase
-          .from('hnm_kitchen_staff_accounts')
-          .update({ active_session_token: null, active_device_label: null })
-          .eq('staff_code', code)
-          .eq('active_session_token', token);
+        await staffLogout(code, token);
       } catch {
         // ignore
       }
@@ -373,78 +357,43 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
     setAuthSubmitting(true);
     setAuthError('');
     try {
-      const passHash = await hashKitchenPassword(code, pass);
-      const { data: dbRow, error: fetchErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .select('*')
-        .eq('staff_code', code)
-        .maybeSingle();
-
-      if (fetchErr) throw fetchErr;
-
-      if (dbRow) {
-        if (normalizePhone(dbRow.phone) !== phone) {
-          setAuthError('Số điện thoại không khớp với hồ sơ mã NV này.');
-          return;
-        }
-        if (dbRow.password_hash !== passHash) {
-          setAuthError('Mật khẩu không đúng.');
-          return;
-        }
-
-        const updatedMs = dbRow.session_updated_at ? new Date(dbRow.session_updated_at).getTime() : 0;
-        const isSessionAlive =
-          Boolean(dbRow.active_session_token) &&
-          dbRow.active_session_token !== currentStaff?.sessionToken &&
-          Date.now() - updatedMs < SESSION_TTL_MS;
-
-        if (isSessionAlive && !forceTakeover) {
-          const timeStr = new Date(updatedMs).toLocaleTimeString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          setConflictSessionInfo({
-            code,
-            device: dbRow.active_device_label || 'Thiết bị khác',
-            since: timeStr,
-          });
-          setAuthError(
-            `Mã ${code} đang giữ ca trên ${dbRow.active_device_label || 'thiết bị khác'} từ ${timeStr}. Nếu bạn đổi máy, bấm nút "Thu hồi ca cũ & Vào ca" bên dưới.`
-          );
-          return;
-        }
+      const res = await staffLogin(
+        'KITCHEN',
+        code,
+        phone,
+        pass,
+        getDeviceLabel(),
+        forceTakeover,
+        currentStaff?.sessionToken || null
+      );
+      if (res.code === 'SESSION_ACTIVE') {
+        const timeStr = res.since
+          ? new Date(res.since).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        setConflictSessionInfo({
+          code,
+          device: res.device || 'Thiết bị khác',
+          since: timeStr,
+        });
+        setAuthError(
+          `Mã ${code} đang giữ ca trên ${res.device || 'thiết bị khác'} từ ${timeStr}. Nếu bạn đổi máy, bấm nút "Thu hồi ca cũ & Vào ca" bên dưới.`
+        );
+        return;
+      }
+      if (!res.ok) {
+        setAuthError(staffErrorMessage(res));
+        return;
       }
 
-      const newToken = createSessionToken();
-      const deviceLabel = getDeviceLabel();
-      const nowIso = new Date().toISOString();
-
-      const { error: upsertErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .upsert(
-          {
-            staff_code: code,
-            phone,
-            password_hash: passHash,
-            active_session_token: newToken,
-            active_device_label: deviceLabel,
-            session_updated_at: nowIso,
-            updated_at: nowIso,
-          },
-          { onConflict: 'staff_code' }
-        );
-
-      if (upsertErr) throw upsertErr;
-
-      const userObj = { code, phone, sessionToken: newToken };
+      const userObj = { code, phone, sessionToken: res.session_token };
       setCurrentStaff(userObj);
       writeSessionUser(userObj);
       setConflictSessionInfo(null);
       setAuthModalMode(null);
       toast.success(
-        dbRow
-          ? `Đã vào ca bếp B1: ${code} (Đã khóa phiên riêng cho thiết bị này)`
-          : `Đã kích hoạt & khóa tài khoản bếp ${code} trên hệ thống!`
+        res.activated
+          ? `Đã kích hoạt & khóa tài khoản bếp ${code} trên hệ thống!`
+          : `Đã vào ca bếp B1: ${code} (Đã khóa phiên riêng cho thiết bị này)`
       );
     } catch (err) {
       setAuthError('Lỗi kết nối xác thực: ' + (err?.message || 'Không xác định'));
@@ -476,42 +425,14 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
     setAuthSubmitting(true);
     setAuthError('');
     try {
-      const { data: dbRow, error: fetchErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .select('*')
-        .eq('staff_code', code)
-        .maybeSingle();
-      if (fetchErr) throw fetchErr;
-      if (!dbRow) {
-        setAuthError('Tài khoản này chưa kích hoạt. Vui lòng vào tab "Vào ca" để kích hoạt lần đầu.');
+      const res = await staffChangePassword('KITCHEN', code, oldP, newP, normalizePhone(phoneInput), getDeviceLabel());
+      if (!res.ok) {
+        setAuthError(staffErrorMessage(res));
         return;
       }
+      const phoneClean = normalizePhone(phoneInput) || currentStaff?.phone || '';
 
-      const oldHash = await hashKitchenPassword(code, oldP);
-      if (dbRow.password_hash !== oldHash) {
-        setAuthError('Mật khẩu hiện tại không đúng.');
-        return;
-      }
-
-      const newHash = await hashKitchenPassword(code, newP);
-      const newToken = createSessionToken();
-      const phoneClean = normalizePhone(phoneInput) || dbRow.phone || '';
-      const nowIso = new Date().toISOString();
-
-      const { error: updErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .update({
-          phone: phoneClean,
-          password_hash: newHash,
-          active_session_token: newToken,
-          active_device_label: getDeviceLabel(),
-          session_updated_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq('staff_code', code);
-      if (updErr) throw updErr;
-
-      const updatedUser = { code, phone: phoneClean, sessionToken: newToken };
+      const updatedUser = { code, phone: phoneClean, sessionToken: res.session_token };
       setCurrentStaff(updatedUser);
       writeSessionUser(updatedUser);
       setAuthModalMode(null);
@@ -526,16 +447,11 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
   const handleResetPasswordByPhone = async (e) => {
     e.preventDefault();
     const code = normalizeCode(codeInput);
-    const phone = normalizePhone(phoneInput);
     const newP = String(newPassInput || '').trim();
     const confirmP = String(confirmPassInput || '').trim();
 
     if (!isAllowedKitchenCode(code)) {
       setAuthError('Nhập đúng mã NV bếp (BBL01–BBL10 hoặc NVBBL01–NVBBL10).');
-      return;
-    }
-    if (phone.length < 9) {
-      setAuthError('Nhập đúng số điện thoại cá nhân đã đăng ký.');
       return;
     }
     if (newP.length < 4) {
@@ -550,44 +466,17 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
     setAuthSubmitting(true);
     setAuthError('');
     try {
-      const { data: dbRow, error: fetchErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .select('*')
-        .eq('staff_code', code)
-        .maybeSingle();
-      if (fetchErr) throw fetchErr;
-
-      if (!dbRow) {
-        setAuthError('Mã NV này chưa kích hoạt trên hệ thống. Vui lòng chọn tab "Vào ca" để tạo lần đầu.');
+      // Chỉ Quản lý/Admin được đặt lại (kiểm ở server); nhân viên không tự vào ca bằng đường này.
+      const res = await staffAdminResetPassword('KITCHEN', code, newP);
+      if (!res.ok) {
+        setAuthError(staffErrorMessage(res));
         return;
       }
-      if (normalizePhone(dbRow.phone) !== phone) {
-        setAuthError('Mã NV và Số điện thoại không khớp trên hồ sơ hệ thống.');
-        return;
-      }
-
-      const newHash = await hashKitchenPassword(code, newP);
-      const newToken = createSessionToken();
-      const nowIso = new Date().toISOString();
-
-      const { error: updErr } = await supabase
-        .from('hnm_kitchen_staff_accounts')
-        .update({
-          password_hash: newHash,
-          active_session_token: newToken,
-          active_device_label: getDeviceLabel(),
-          session_updated_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq('staff_code', code);
-      if (updErr) throw updErr;
-
-      const userObj = { code, phone, sessionToken: newToken };
-      setCurrentStaff(userObj);
-      writeSessionUser(userObj);
       setConflictSessionInfo(null);
-      setAuthModalMode(null);
-      toast.success(`Đã đặt lại mật khẩu mới cho ${code} và thu hồi phiên trên thiết bị cũ!`);
+      setNewPassInput('');
+      setConfirmPassInput('');
+      setAuthModalMode('LOGIN');
+      toast.success(`Đã đặt lại mật khẩu cho ${code} và thu hồi phiên cũ. Nhân viên đăng nhập lại bằng mật khẩu mới.`);
     } catch (err) {
       setAuthError('Lỗi đặt lại mật khẩu: ' + (err?.message || 'Không xác định'));
     } finally {
@@ -1343,7 +1232,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                   type="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="Số điện thoại cá nhân đã đăng ký..."
+                  placeholder="Số điện thoại (không bắt buộc)..."
                   className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900"
                 />
                 <input
@@ -1366,7 +1255,7 @@ export default function ClinicalKitchenMobileStandalone({ kioskSession = null })
                   disabled={authSubmitting}
                   className="max-md:min-h-11 min-h-[40px] w-full rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black"
                 >
-                  {authSubmitting ? 'Đang xác minh...' : 'Xác minh SĐT & Đặt mật khẩu mới'}
+                  {authSubmitting ? 'Đang đặt lại...' : 'Đặt lại mật khẩu (chỉ Quản lý)'}
                 </button>
               </form>
             )}

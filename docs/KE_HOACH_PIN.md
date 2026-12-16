@@ -1,6 +1,6 @@
 # Kế hoạch sửa `hnm_kitchen_staff_accounts` (PIN bếp + giao hàng) — 2026-12-16
 
-Trạng thái: CHỈ LÀ KẾ HOẠCH. Chưa sửa code, chưa có migration. Chờ anh Sinh duyệt "ok".
+Trạng thái (2026-12-16, T-0157): anh Sinh duyệt phương án ĐẦY ĐỦ với mặc định mục 7. Đã soạn migration `20261216080000_staff_account_pin_rpc.sql` + hoàn tác + test, đã sửa 2 màn, đã thử local. CHƯA áp production, chưa deploy. Mục 4 dòng cuối (`verify_and_confirm_ward_handover` không kiểm token) đã được sửa trong cùng migration.
 
 ## 1. Hiện trạng (đã kiểm)
 - Bảng 7 cột: `staff_code, phone, password_hash, active_session_token, active_device_label, session_updated_at, updated_at`. 5 dòng. Trigger: không có. (`node scripts/dbread.mjs`, `information_schema.columns`, `pg_trigger`)
