@@ -20,6 +20,7 @@ const stock = () => Number(sql(`select qty from public.hnm_inventory_batches whe
 const issues = () => Number(sql(`select count(*) from public.hnm_stock_issues where idempotency_key='${KEY}'`));
 const clean = () => sql(`delete from public.hnm_stock_issue_items where issue_id in (select id from public.hnm_stock_issues where warehouse='${WH}');
   delete from public.hnm_stock_issues where warehouse='${WH}'; delete from public.hnm_inventory_batches where warehouse='${WH}'; delete from public.hnm_inventory_batches where ingredient_id='ZZ_IDEM';
+  delete from public.hnm_stock_issue_items where ingredient_id='ZZ_IDEM';
   delete from public.hnm_stock_receipt_items where ingredient_id='ZZ_IDEM';
   delete from public.hnm_stock_receipts where idempotency_key in ('bbbbbbbb-0000-4000-8000-000000000001','bbbbbbbb-0000-4000-8000-000000000002');
   delete from public.hnm_ingredients where ingredient_id='ZZ_IDEM';`);
@@ -61,5 +62,17 @@ try {
   assert.match(await sqlAsync(rcv(R2, 7)), /ERROR/);
   assert.equal(ingStock(), before + 10);
   ok('cùng khoá nhưng nội dung khác bị từ chối');
+  // 5) chuyển kho gọi trùng và đồng thời (cần migration 20261216100000)
+  const T1 = 'cccccccc-0000-4000-8000-000000000001', T2 = T1.replace(/1$/, '2');
+  const tr = (k, q = 5) => `${JWT} select public.fn_transfer_stock('ZZ_IDEM','${WH}','ZZ_IDEM_WH2',${q},'t','${k}');`;
+  const src = () => Number(sql(`select coalesce(sum(qty),0) from public.hnm_inventory_batches where warehouse='${WH}' and ingredient_id='ZZ_IDEM'`));
+  const dst = () => Number(sql(`select coalesce(sum(qty),0) from public.hnm_inventory_batches where warehouse='ZZ_IDEM_WH2' and ingredient_id='ZZ_IDEM'`));
+  const s0 = src();
+  sql(tr(T1)); sql(tr(T1));
+  assert.equal(src(), s0 - 5); assert.equal(dst(), 5);
+  ok('chuyển kho gọi trùng cùng khoá: chuyển 1 lần (-5 / +5)');
+  const tt = await Promise.all([sqlAsync(tr(T2)), sqlAsync(tr(T2)), sqlAsync(tr(T2))]);
+  assert.equal(src(), s0 - 10, JSON.stringify(tt)); assert.equal(dst(), 10);
+  ok('chuyển kho 3 request đồng thời cùng khoá: chuyển đúng 1 lần');
   console.log('TẤT CẢ ĐẠT');
 } finally { clean(); }

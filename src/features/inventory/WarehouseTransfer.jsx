@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ArrowRightLeft, Loader2, Save } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 const DEFAULT_WAREHOUSES = ['Tủ mát', 'Kho khô', 'Tủ đông', 'Kho Bếp', 'Kho Siêu thị'];
 
 export default function WarehouseTransfer() {
+  const idemKeyRef = useRef(crypto.randomUUID()); // một khoá cho mỗi lần chuyển; đổi khi thành công
   const [ingredients, setIngredients] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -52,9 +53,11 @@ export default function WarehouseTransfer() {
         p_from_wh: form.from_wh,
         p_to_wh: form.to_wh,
         p_qty: Number(form.qty),
-        p_notes: form.notes
+        p_notes: form.notes,
+        p_idempotency_key: idemKeyRef.current
       });
       if (error) throw error;
+      idemKeyRef.current = crypto.randomUUID();
       toast.success("Chuyển kho thành công!");
       setForm({ ...form, qty: '', notes: '' }); // Reset số lượng
     } catch (err) {
