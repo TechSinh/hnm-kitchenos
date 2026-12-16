@@ -62,3 +62,8 @@
   position: absolute;
   inset: -12px;
 }
+
+/* iOS Safari tự phóng to trang khi chạm ô nhập có chữ < 16px và không tự thu lại -> trang bị cắt bên phải. */
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px !important; }
+}
