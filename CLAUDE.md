@@ -124,3 +124,10 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 - Mỗi việc xong phải kết thúc bằng mục "XEM Ở ĐÂU": link `http://localhost:<cổng>/<trang>` đúng trang, đăng nhập vai gì, nhìn chỗ nào thấy thay đổi. Việc nào không có gì để xem thì ghi rõ "không có gì để xem vì ...". Ưu tiên việc nhìn thấy được trên giao diện.
 - Việc dài giao subagent. Ctx Used vượt 60% thì ghi `docs/TIEP_TUC.md` như `/luu`.
 - Mục này không nới danh sách "Việc Claude Code không được làm" và không thay đổi luật `ask`/`deny` trong `.claude/settings.json`.
+
+## CHẾ ĐỘ TỰ CHẠY ROADMAP
+- Làm lần lượt mọi việc non-prod trong `docs/ROADMAP_VAN_HANH.md` (từ P1a trở đi), không hỏi "ok" từng giai đoạn. Commit từng việc; `/luu` sau mỗi việc lớn.
+- Chỉ dừng khi: cần áp prod, cần deploy, cần anh làm tay, hoặc gặp chặn thật.
+- Quyết định nghiệp vụ chưa có: dùng mặc định trong roadmap, ghi "mặc định, chờ anh xác nhận" vào `docs/CHO_ANH.md`, rồi làm việc kế, không dừng.
+- Quy tắc `áp prod` bằng lời anh giữ nguyên; mục này không nới "Việc Claude Code không được làm" và không đổi `.claude/settings.json`.
+- Hết việc non-prod hoặc gặp chặn thật mới viết MỘT báo cáo duy nhất.
