@@ -1,13 +1,13 @@
 import React, { useEffect, useState, Suspense } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import Sidebar, { ROLE_LABELS } from '../components/Sidebar';
 import Topbar from '../components/Topbar';
 import ErrorBoundary from '../components/ErrorBoundary';
 import ExpiryAlertBell from '../components/ExpiryAlertBell';
 import { useAuth } from '../contexts/AuthContext';
-import { canWriteRole } from '../lib/roles';
+import { canWriteRole, normalizeRole } from '../lib/roles';
 import { toast } from 'sonner';
-import { Menu, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Menu, AlertTriangle, RefreshCw, LogOut } from 'lucide-react';
 
 // Fallback nhỏ — không giết toàn app
 function SectionFallback({ label }: { label: string }) {
@@ -27,8 +27,9 @@ function SectionFallback({ label }: { label: string }) {
 }
 
 export default function MainLayout() {
-  const { role, roleError, refreshRole } = useAuth();
+  const { role, roleError, refreshRole, user, signOut } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
@@ -99,14 +100,33 @@ export default function MainLayout() {
           fallback={<SectionFallback label="Thanh tiêu đề" />}
         >
           <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-nav-bg px-4 py-3 text-white shadow-lg md:hidden">
-            <div className="flex items-center gap-2 font-bold">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-400 text-xs font-black">
+            <div className="flex min-w-0 items-center gap-2 font-bold">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-400 text-xs font-black">
                 H
               </div>
-              HNM KITCHENOS
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-sm">{user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Tài khoản'}</div>
+                <div className="truncate text-xs font-medium text-slate-400">{ROLE_LABELS[normalizeRole(role)] || 'Nhân viên'}</div>
+              </div>
             </div>
             <div className="flex items-center gap-3">
               <ExpiryAlertBell />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await signOut();
+                    navigate('/login');
+                    toast.success('Đã đăng xuất!');
+                  } catch {
+                    toast.error('Không thể đăng xuất. Vui lòng thử lại.');
+                  }
+                }}
+                aria-label="Đăng xuất"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-200"
+              >
+                <LogOut size={20} />
+              </button>
               <button
                 onClick={() => setIsSidebarOpen(true)}
                 aria-label="Mở menu điều hướng"

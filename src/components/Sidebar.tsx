@@ -61,7 +61,7 @@ import { MENU_GROUPS, type MenuLeafItem, type MenuEntry } from '../config/menuCo
 
 type LeafItem = MenuLeafItem;
 
-const ROLE_LABELS: Record<string, string> = {
+export const ROLE_LABELS: Record<string, string> = {
   [ROLES.ADMIN]: 'Quản trị viên',
   [ROLES.MANAGER]: 'Quản lý',
   [ROLES.FINANCE]: 'Kế toán / Tài chính',
@@ -304,7 +304,7 @@ export default function Sidebar({ isOpen = false, setIsOpen = () => {} }: Sideba
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[min(19rem,88vw)] shrink-0 flex-col border-r border-nav-border bg-nav-bg text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[min(19rem,88vw)] shrink-0 flex-col border-r border-nav-border bg-nav-bg text-slate-300 shadow-2xl transition-transform duration-200 md:static md:z-auto md:w-72 md:translate-x-0 ${
           isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible md:visible'
         }`}
       >
