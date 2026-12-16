@@ -6,6 +6,7 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import ExpiryAlertBell from '../components/ExpiryAlertBell';
 import { useAuth } from '../contexts/AuthContext';
 import { canWriteRole, normalizeRole } from '../lib/roles';
+import { MENU_BY_PATH } from '../config/menuConfig';
 import { toast } from 'sonner';
 import { Menu, AlertTriangle, RefreshCw, LogOut } from 'lucide-react';
 
@@ -137,6 +138,8 @@ export default function MainLayout() {
             </div>
           </div>
         </ErrorBoundary>
+
+        {MENU_BY_PATH[location.pathname] && (<div data-testid="mobile-page-title" className="shrink-0 truncate border-b border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 md:hidden">{MENU_BY_PATH[location.pathname].name}</div>)}
 
         {/* 🛡️ Topbar Desktop */}
         <ErrorBoundary fallback={<SectionFallback label="Thanh trên" />}>
