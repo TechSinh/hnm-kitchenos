@@ -1,5 +1,9 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## MẶC ĐỊNH, CHỜ ANH XÁC NHẬN (16/12, đang giữ nguyên, em chưa đổi)
+1. Kho vẫn thấy "Đơn mua hàng" và "Máy gợi ý cần mua" (`src/config/menuConfig.ts:128-129`, quyền R_WAREHOUSE). Khuyên dùng: giữ, vì kho đối chiếu hàng cần mua.
+2. Tab "Đồng bộ bán hàng ↔ Bếp" (`/pos-sync-hub`): sau migration `20261216050000` kho thấy 0 doanh thu, thu ngân chỉ thấy giao dịch của mình. Khuyên dùng: giữ chặn doanh thu với kho.
+
 ## TÓM TẮT: ĐỀ XUẤT CẢI TỔ MENU/ERP (16/12, chi tiết `docs/DE_XUAT_CAI_TO.md`, hướng dẫn `docs/HUONG_DAN_SU_DUNG.md`)
 - 5 chuyên gia đọc code thật, không chạm production. Chưa ai mở giao diện thật trên điện thoại.
 - Nặng nhất (tiền): chưa có khóa kỳ kế toán (không file `src/` nào dùng `accounting_periods`, em đã kiểm); một người đặt, duyệt, nhận PO được; đóng ca thu ngân tự chấm; công nợ chưa đối chiếu ba bên.
