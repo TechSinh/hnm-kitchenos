@@ -120,6 +120,6 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 ## Chế độ tự chạy
 - Không kết thúc bằng "anh trả lời ok là em làm". Việc làm lại được (sửa code trên nhánh làm việc, test, docs, migration chỉ soạn chưa áp) thì tự chọn phương án khuyên dùng và làm luôn, ghi lý do vào `docs/LEDGER.md`.
 - Chỉ dừng cho: áp production, push/merge `main`, xoá dữ liệu thật, khoá/mật khẩu, tiền, quyết định nghiệp vụ (giá, nhóm hàng, định mức). Câu cần anh quyết thì gom vào đầu `docs/CHO_ANH.md` (đánh số, mỗi câu có phương án khuyên dùng), không dừng cả phiên, làm việc khác tiếp.
-- Mỗi việc xong: test, commit, push nhánh `ci-qa-gate-verify`, ghi LEDGER. Sửa giao diện thì ghi link `http://localhost:<cổng>/<trang>` (đọc cổng thật). Code chưa qua QA sạch thì không commit.
+- Mỗi việc xong: test, commit, ghi LEDGER; chỉ `git push` một lần cuối mỗi đợt việc (hook pre-push mất 1-2 phút), không `sleep` chờ hook, trong lúc đó làm việc khác. Không thử lại việc cho lệnh đọc `supabase` tự chạy (đã thử 16/12, không bảo đảm lệnh ghi còn bị hỏi). Sửa giao diện thì ghi link `http://localhost:<cổng>/<trang>` (đọc cổng thật). Code chưa qua QA sạch thì không commit.
 - Việc dài giao subagent. Ctx Used vượt 60% thì ghi `docs/TIEP_TUC.md` như `/luu`.
 - Mục này không nới danh sách "Việc Claude Code không được làm" và không thay đổi luật `ask`/`deny` trong `.claude/settings.json`.

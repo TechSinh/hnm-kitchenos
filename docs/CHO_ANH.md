@@ -5,6 +5,7 @@
 - `CLAUDE.md`: thêm mục "Chế độ tự chạy" (commit `572b286f`).
 - T-0136: soạn migration thêm 6 nguyên liệu thiếu `20261216030000` (+ hoàn tác + test), `/kiem-migration` kết luận AN TOÀN. Chưa áp.
 - T-0137: soạn migration `20261216040000` sửa 3 điểm yếu `fn_checkout_mart_pos` (trùng cùng lúc, deadlock, số lượng thập phân) + hoàn tác + test. Chưa áp, chưa `/kiem-migration`.
+- Theo anh dặn: không thử lại việc cho lệnh đọc `supabase` tự chạy, và gom push một lần mỗi đợt.
 - Thử cho lệnh đọc `supabase` tự chạy: KHÔNG thành công, đã hoàn nguyên `.claude/settings.json` và hook. Lý do: hook trả "hỏi" nhưng harness không hiện bảng hỏi (chỉ CLI từ chối vì thiếu `--yes`), nên không bảo đảm lệnh ghi còn bị hỏi.
 - Chạy `npm run qa:fast` 5/5 XANH hai lần trong phiên. Không sửa giao diện nên không có link mới để xem.
 
