@@ -76,7 +76,7 @@ Mỗi lần áp production: một file, có `áp prod <số>` của anh, truy v�
 | Đào tạo | **Mỗi vai một người phụ trách đào tạo + một tờ hướng dẫn 1 trang** (từ `docs/HUONG_DAN_SU_DUNG.md`, chỉnh theo bản thật). Mỗi vai tự làm trọn quy trình mẫu không cần nhắc | Anh chọn người phụ trách; em soạn tờ 1 trang | P3 |
 | Chạy song song | Ghi KitchenOS và sổ giấy cùng lúc; so lệch tồn kho hằng ngày | Bếp, kho | Đào tạo, dữ liệu gốc |
 | Kênh báo lỗi | Một nơi duy nhất. **Mặc định đề xuất: nhóm Zalo công ty** (anh chốt) | Anh chốt; em đọc và xử lý | — |
-**Cổng ra P4 (anh chọn số, em KHÔNG tự điền):** ba chỉ số đo được: (1) số ngày liên tục không quay lại sổ giấy = **___**; (2) chênh lệch tồn kho sổ/hệ thống mỗi ngày (%) = **___**; (3) số lỗi chặn việc chưa xử lý quá 24 giờ = 0.
+**Cổng ra P4 (anh Sinh chốt 16/12 "ok 1 2 3"):** ba chỉ số đo được: (1) số ngày liên tục không quay lại sổ giấy = **7**; (2) chênh lệch tồn kho sổ/hệ thống mỗi ngày (%) = **≤ 2% (nguyên liệu chính)**; (3) số lỗi chặn việc chưa xử lý quá 24 giờ = 0.
 
 ### P2 — An toàn thực phẩm (sau pilot giai đoạn 1)
 Nhập kho bắt buộc số lô NCC + nhiệt độ nhận (◇ `IngredientReceiptManager.jsx:170`); sự cố ATTP gắn lô/mẻ; truy xuất xuôi lô → suất → giường/khoa; thu hồi; đưa `/qa-traceability` lại menu; thay sổ giấy còn thiếu (`DE_XUAT_CAI_TO.md` B.6). Ai: em soạn, QA nghiệm thu; cần migration mới, anh duyệt. **Cổng ra:** diễn tập thu hồi một lô thử (ngưỡng thời gian anh đặt).
@@ -91,12 +91,12 @@ POS căng tin/siêu thị (cần danh sách kho trừ, PR #6/#8), lương/KPI, c
 ### Đợt 1 — cần trước pilot
 | # | Quyết định | Mặc định đề xuất / cách chọn |
 |---|---|---|
-| 1 | Điểm pilot và quy trình giai đoạn 1 | Bếp bệnh lý; thực đơn tuần → xuất kho → nhập kho → giao suất |
+| 1 | Điểm pilot và quy trình giai đoạn 1 | Bếp bệnh lý; thực đơn tuần → xuất kho → nhập kho → giao suất (ĐÃ DUYỆT 16/12) |
 | 2 | Phương án PIN (đầy đủ hay nhẹ) | Đầy đủ (`KE_HOACH_PIN.md`) |
 | 3 | Ai đặt lại PIN | Chỉ ADMIN/MANAGER |
 | 4 | Xoá dữ liệu thử: phạm vi | Backup trước; xoá bảng giao dịch, giữ danh mục — anh duyệt danh sách bảng cụ thể |
 | 5 | Nâng gói Supabase (backup tự động) | Có; chi phí do anh |
-| 6 | Ba ngưỡng P4 | Anh chọn số (xem cổng ra P4) |
+| 6 | Ba ngưỡng P4 | ĐÃ DUYỆT 16/12: 7 ngày; ≤ 2%/ngày nguyên liệu chính; lỗi chặn quá 24 giờ = 0 |
 | 7 | Kênh báo lỗi | Nhóm Zalo công ty |
 | 8 | Thiết bị bếp/kho/khoa dùng máy gì, có mạng không | CHƯA XÁC MINH — anh xác nhận |
 | 9 | Danh sách người dùng thật (tên, vai, thiết bị) và người phụ trách đào tạo mỗi vai | Anh cung cấp |
