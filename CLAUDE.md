@@ -46,6 +46,11 @@ Trả lời và viết comment bằng tiếng Việt. Code, tên biến, commit 
    Nếu có phương án khác thì liệt kê ngắn bên dưới, phương án tốt nhất luôn đứng đầu.
 4. Câu trả lời ngắn, đọc vừa màn hình điện thoại; dòng lệnh dài thì xuống dòng, không để tràn ngang.
 
+## Làm việc trực tiếp với anh Sinh
+1. Xem trực tiếp: sửa giao diện xong thì chạy `npm run dev` (nếu chưa chạy), đọc cổng THẬT từ output của Vite (có thể không phải 5173 nếu cổng bận), rồi cuối câu trả lời ghi link đúng trang vừa sửa, dạng `http://localhost:<cổng>/<trang>`, kèm vai trò cần đăng nhập để thấy. Không đoán cổng.
+2. Mục "ANH PHẢI LÀM" luôn đứng riêng ở cuối câu trả lời, đánh số từng bước: bấm gì, gõ gì, ở đâu. Lệnh PowerShell gộp một khối dán thẳng được, kèm cách biết đã xong. Không có việc gì thì ghi "Anh không cần làm gì".
+3. Ngữ cảnh dài: khi thấy Ctx Used vượt 60% (hoặc anh báo), nhắc anh chạy `/luu`. `/luu` ghi tiến độ vào `docs/TIEP_TUC.md`, commit và push; sau đó anh gõ `/clear` rồi `/tiep` để phiên mới làm tiếp. Quan sát trong phiên này (chưa phải bảo đảm): sau `/clear` cùng tab, phiên vẫn nhận được tin từ xa; chưa kiểm cách mở tab mới (`KitchenOS.bat` hay `wt`) có giữ remote-control với iPhone hay không, nên khuyên `/clear` trong cùng tab.
+
 ## Nhánh git
 - Nhánh làm việc hiện tại: `ci-qa-gate-verify`, cho đến khi người dùng gộp vào `main`.
 - Không checkout nhánh khác khi còn thay đổi chưa commit. Không tạo, xóa hay đổi tên nhánh nếu không được yêu cầu.
@@ -110,4 +115,4 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 - Danh sách việc: `docs/VIEC_DEM.md`. Chạy bằng `/dem`.
 - Giữ ngữ cảnh gọn: việc phải đọc nhiều file, log hay kết quả test dài thì giao cho subagent, chỉ nhận về tóm tắt. File trên 300 dòng thì dùng `ask-ollama` như quy tắc cũ.
 - Xong mỗi việc: tick `[x]` trong `docs/VIEC_DEM.md` và ghi 1 dòng tiến độ vào LEDGER, để khi ngữ cảnh bị nén hay `/clear` vẫn làm tiếp đúng chỗ.
-- Khi Ctx Used vượt 55%: ghi trạng thái hiện tại vào đầu `docs/CHO_ANH.md`, rồi chỉ làm tiếp qua subagent.
+- Khi Ctx Used vượt 60%: ghi trạng thái hiện tại vào đầu `docs/CHO_ANH.md`, rồi chỉ làm tiếp qua subagent.
