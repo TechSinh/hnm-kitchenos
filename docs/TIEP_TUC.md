@@ -1,26 +1,27 @@
 # TIẾP TỤC (cập nhật 2026-12-16, nhánh `ci-qa-gate-verify`)
 
 ## ĐÃ XONG
-- T-0173/T-0174 (trước phiên này): mẫu BOM Excel; phát hiện BOM nhập Excel (hệ `hnm_*`) không tới được xuất kho FEFO mẻ bệnh lý (hệ `dishes`/`ingredients`).
-- T-0175 (commit `47acefca`, `a40361bd`, `84e94619`): anh chọn phương án 1. Migration `20261216130000_therapeutic_export_on_hnm_stock.sql` (+ undo trong `docs/rollback/`): mẻ bệnh lý đọc BOM duyệt ở `hnm_bom_versions/hnm_dish_bom`, trừ tồn `hnm_inventory_batches` qua lõi `fn_issue_ingredient_batch_core`, kho cố định `B1`. ĐÃ ÁP production theo `áp prod 20261216130000` sau `/kiem-migration` (AN TOÀN); `node scripts/dbread.mjs`: `schema_migrations` max = 20261216130000 (kiểm lại hôm nay), hàm lõi anon/authenticated không execute.
-- Review cá vàng (110000, 120000, 130000), chỉ đọc: LỖI NGHIÊM TRỌNG: màn Nhập kho ghi lô vào kho theo `storage_type` của nguyên liệu (`fn_internal_receive_hnm_batch`), không lô nào vào `B1` nên mẻ bệnh lý luôn báo thiếu tồn. Lỗi vừa/nhẹ: gia vị <0,4 g/suất làm tròn về 0 chặn cả mẻ; đơn vị gõ sai (`Qủa`, `cai`) không khớp BOM; kiosk bàn giao (110000) không kiểm trạng thái y lệnh; nhiệt độ sai bị nuốt im lặng.
-- T-0176 (commit `0500f4fc`): anh chọn phương án 1 của review. Migration `20261216140000_therapeutic_export_any_warehouse.sql` (+ undo): lõi FEFO thêm `p_any_warehouse`, mẻ bệnh lý lấy lô ở mọi kho theo hạn dùng. Local: `node scripts/test-therapeutic-hnm-export-local.mjs` ĐẠT (2 nguyên liệu 2 kho), ĐỎ khi áp undo; hồi quy 2 test idempotency đạt; `npm run check:migrations` đạt; `npm run qa:fast` 5/5 XANH.
-- T-0177 (commit `710bda9e`, phiên khác): `/kiem-migration 20261216140000` ghi vào LEDGER; nhánh đã push, khớp `origin`.
+- T-0178 (`25065a34`): áp `20261216140000` (mẻ bệnh lý lấy lô mọi kho) lên production sau backup `C:\HNM_Backups\2026-12-16-truoc-140000` (216/216 bảng); `dbread` kiểm đạt.
+- T-0179 (`c3e29fe9`): `docs/KE_HOACH_NHAP_DINH_MUC.md` (thiết kế nhập định mức Excel). 2 file V5 CÓ trên máy: `C:\Users\ANH SINH RAU\tmp\ANH DONG - SAP XEP\10_CLAUDE\`. Đếm: 119 tên NVL, khớp 87, không khớp 32, 10 tên khớp nhiều mã; `CAN_THU` 0 lần cân thật.
+- T-0180/T-0181 (`a44db5c5`, `ffc8a217`): migration `20261216150000_recipe_norms_import_schema.sql` (cột giá/cân lúc nào, bảng `hnm_yield_weighings`, view `hnm_yield_summary`, bảng `hnm_menu_weekday_pattern`). ĐÃ ÁP production theo "áp prod 20261216150000" sau backup `2026-12-16-truoc-150000`; `dbread`: version max 20261216150000, RLS/quyền đạt.
+- T-0182 (`3cb94c0b`): migration `20261216160000_fn_import_recipe_norms.sql` (+ undo) = hàm nhập `fn_import_recipe_norms(jsonb, dry_run default true)`. Local: `node scripts/test-recipe-norms-import-local.mjs` ĐẠT 15/15, ĐỎ khi gỡ hàm; `npm run check:migrations` đạt; `/kiem-migration`: AN TOÀN ĐỂ ÁP. CHƯA áp production (production ở 20261216150000).
+- Anh đã trả lời Q1-Q7 "theo đề xuất" (docs/KE_HOACH_NHAP_DINH_MUC.md mục 7).
 
 ## ĐANG DỞ
-- Không có file dở, cây làm việc sạch. Anh đã bảo dừng việc ở CLI để chuyển sang Claude chat.
+- Không có file dở; cây làm việc sạch trước khi ghi file này.
 
 ## BƯỚC TIẾP
-- Áp `20261216140000` lên production khi anh gõ `áp prod 20261216140000` (docs/LEDGER.md:249 nói cần backup MỚI trước: `C:\HNM_Backups\2026-12-16` lúc 17:29 đã cũ). Một file: `npx supabase db query --remote --yes -f ...` + `migration repair --remote --yes --status applied 20261216140000`, rồi `dbread` kiểm.
+- Anh gõ `áp prod 20261216160000` (hoặc bỏ qua), rồi làm bước 3: màn hình tải xlsx -> xem trước -> báo lỗi từng dòng -> gọi `fn_import_recipe_norms`. Đọc trước `src/features/dishes/DishBomManager.tsx` và `WeeklyOrderPanel.tsx` để biết gắn vào đâu (docs/KE_HOACH_NHAP_DINH_MUC.md:76).
 
 ## CHƯA XÁC MINH
-- Production vẫn ở 130000 (`schema_migrations` max = 20261216130000): mẻ bệnh lý sẽ báo thiếu tồn cho đến khi áp 140000.
-- Hàm bệnh lý chưa chạy thật trên production (chưa có BOM duyệt, y lệnh, tồn lô); màn bệnh lý chưa bấm thử.
-- Dòng "TẠM DỪNG" em ghi vào `docs/CHO_ANH.md` không còn trong file (không rõ phiên nào ghi đè); chưa chạy `/review-ca-vang` lại sau T-0176.
-- Từ trước: `Hầm B1` lỗi mã hoá trong 3 hàm production; `fn_create_dish_bom` local ghi bảng cũ; backup 16/12 chưa mã hoá.
+- Chưa chạy hàm nhập với file V5 thật, chưa dry-run trên production.
+- Hàm chưa tạo dòng `dishes` trỏ `hnm_dishes`, nên BOM nhập chưa dùng được cho xuất kho bệnh lý (kế hoạch Q4).
+- Quy tắc chặn mã `FB/RT/MD` chưa làm: mã `hnm_ingredients` trên production không có tiền tố RM/AC/FB.
+- Số 110/78 của anh lệch số em đếm 119/87, chưa rõ vì sao. Chưa so bản V5 cũ (`BEP BENH LY\`) với bản mới.
+- Test `test-stock-rpc-idempotency-local` lỗi Node một lần rồi đạt 3 lần chạy lại, chưa rõ nguyên nhân.
+- Backup chưa nén/mã hoá; chưa mẻ bệnh lý thật nào chạy trên production.
 
 ## ANH PHẢI LÀM
-1. Quyết định có sửa nhóm lỗi vừa/nhẹ ở trên không, và nhóm nào trước.
-2. Backup mới trước khi áp: `powershell -ExecutionPolicy Bypass -File scripts\backup-prod.ps1 -SkipZip` (xong khi thoát không lỗi).
-3. Khi sẵn sàng gõ `áp prod 20261216140000`.
-4. Nạp BOM (mẫu `docs/mau/MAU_DINH_LUONG_BENH_LY.xlsx`, kiểm `node scripts/check-bom-file.mjs <file>`) và tồn đầu kỳ qua màn Nhập kho.
+1. Nói cách phân biệt nguyên liệu bếp (`RM/AC`) với hàng bán lẻ (`FB/RT/MD`) trong `hnm_ingredients`.
+2. Khi sẵn sàng áp hàm nhập: gõ `áp prod 20261216160000` (backup trong ngày `C:\HNM_Backups\2026-12-16-truoc-150000`).
+3. Bếp trưởng: chốt Q3 (nhãn `TĐ1..4`, `DD03-TĐ1..7`, `Sheet1` là thứ nào) và Q5 (13 dòng `DOI_CHIEU`).
