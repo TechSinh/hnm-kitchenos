@@ -1746,3 +1746,30 @@ create table if not exists public.hnm_staff_profiles (
   skill_qualification_level integer,
   health_cert_expiry date
 );
+
+-- Thêm tay (T-0180): baseline sinh từ catalog cũ thiếu 3 bảng mà migration 20261216150000 sửa. Cột rút gọn theo production 2026-12-16 (đã đọc bằng dbread).
+create table if not exists public.hnm_dishes (
+  id uuid primary key default gen_random_uuid(),
+  dish_name character varying not null,
+  category character varying,
+  status character varying,
+  created_at timestamp with time zone not null default now()
+);
+create table if not exists public.hnm_dish_bom (
+  id uuid primary key default gen_random_uuid(),
+  bom_version_id uuid,
+  ingredient_id character varying not null,
+  quantity_per_serving numeric not null,
+  unit character varying not null
+);
+create table if not exists public.hnm_ingredient_prices (
+  id uuid primary key default gen_random_uuid(),
+  ingredient_id character varying not null references public.hnm_ingredients (ingredient_id) on delete cascade,
+  price numeric not null check (price >= 0),
+  effective_date date not null,
+  supplier_id text,
+  invoice_ref text,
+  note text,
+  created_by text not null,
+  created_at timestamp with time zone not null default now()
+);
