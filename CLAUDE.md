@@ -116,3 +116,10 @@ Khi gặp một trong các việc trên: dừng, nói rõ việc đó, đưa đ�
 - Giữ ngữ cảnh gọn: việc phải đọc nhiều file, log hay kết quả test dài thì giao cho subagent, chỉ nhận về tóm tắt. File trên 300 dòng thì dùng `ask-ollama` như quy tắc cũ.
 - Xong mỗi việc: tick `[x]` trong `docs/VIEC_DEM.md` và ghi 1 dòng tiến độ vào LEDGER, để khi ngữ cảnh bị nén hay `/clear` vẫn làm tiếp đúng chỗ.
 - Khi Ctx Used vượt 60%: ghi trạng thái hiện tại vào đầu `docs/CHO_ANH.md`, rồi chỉ làm tiếp qua subagent.
+
+## Chế độ tự chạy
+- Không kết thúc bằng "anh trả lời ok là em làm". Việc làm lại được (sửa code trên nhánh làm việc, test, docs, migration chỉ soạn chưa áp) thì tự chọn phương án khuyên dùng và làm luôn, ghi lý do vào `docs/LEDGER.md`.
+- Chỉ dừng cho: áp production, push/merge `main`, xoá dữ liệu thật, khoá/mật khẩu, tiền, quyết định nghiệp vụ (giá, nhóm hàng, định mức). Câu cần anh quyết thì gom vào đầu `docs/CHO_ANH.md` (đánh số, mỗi câu có phương án khuyên dùng), không dừng cả phiên, làm việc khác tiếp.
+- Mỗi việc xong: test, commit, push nhánh `ci-qa-gate-verify`, ghi LEDGER. Sửa giao diện thì ghi link `http://localhost:<cổng>/<trang>` (đọc cổng thật). Code chưa qua QA sạch thì không commit.
+- Việc dài giao subagent. Ctx Used vượt 60% thì ghi `docs/TIEP_TUC.md` như `/luu`.
+- Mục này không nới danh sách "Việc Claude Code không được làm" và không thay đổi luật `ask`/`deny` trong `.claude/settings.json`.
