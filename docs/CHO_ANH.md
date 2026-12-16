@@ -12,10 +12,10 @@
 **Link xem:** `http://localhost:5173/menu-manager` (ADMIN/CHEF), `/dishes-bom`, `/inventory`. Em chưa xác minh cổng 5173 đang chạy đúng dự án này, và chưa xác minh bản local đọc dữ liệu nào (không đọc được `.env`).
 
 **Câu cần anh quyết (phương án khuyên dùng đứng đầu):**
-1. Áp 6 nguyên liệu lên production? Khuyên dùng: gõ `áp prod 20261216030000` (thêm 6 dòng, hoàn tác được). Xong thì nhập lại file Excel định lượng ở `/menu-manager`.
+1. XONG: 6 nguyên liệu đã áp production (T-0138). Anh nhập lại file Excel định lượng ở `/menu-manager`.
 2. Nhóm hàng, kho lưu, giá chuẩn cho 6 mã đó? Khuyên dùng: để trống đến khi nhập hàng thật. Xem lại giá "Móng giò heo kinh tế" 19.000 đồng/kg trong Excel (thấp bất thường).
 3. Thêm 12 mã còn lại trong bảng giá (BBA032, BR125, BT016, BT167, BT168, BT169, BT170, BT174, BT175, BT177, BT178, BT179)? Khuyên dùng: chưa, vì chưa món nào dùng.
-4. Áp `20261216040000` (sửa `fn_checkout_mart_pos`)? Khuyên dùng: cho em chạy `/kiem-migration` trước, rồi gõ `áp prod 20261216040000`. Chưa deploy T-0124 và T-0127 nên POS siêu thị chưa gọi hàm theo đường mới.
+4. XONG: `20261216040000` đã áp production sau `/kiem-migration` (T-0139). Còn lại: anh deploy Vercel cho T-0124 và T-0127.
 5. `fn_create_dish_bom` trên production nhận khoá chống trùng nhưng bỏ qua, gọi lại tạo thêm bản nháp. Khuyên dùng: nếu nội dung giống hệt bản nháp mới nhất của món thì trả lại bản đó (giống cách `fn_import_weekly_bom` làm). Em chưa soạn vì đổi quy tắc tạo phiên bản.
 6. Lệnh đọc `supabase`: khuyên dùng giữ luật hỏi như cũ và chọn "Yes, and don't ask again" khi bảng hiện ra (em chưa kiểm cách này có thắng luật `ask` hiện có hay không). Cách chắc hơn là anh tự sửa luật trong `.claude/settings.json`.
 7. Còn từ trước, giữ nguyên: việc 8 (danh sách kho POS trừ) và việc 9 (PR #6, PR #8). Khuyên dùng: chưa làm, POS chưa chạy thật.
