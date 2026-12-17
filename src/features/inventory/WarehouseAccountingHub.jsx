@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { getIdempotencyKey, clearIdempotencyKey } from '../../lib/idempotencyKey';
+import { toStockQty } from '../../lib/unitConvert';
 
 const STATUS_META = {
   SUBMITTED: {
@@ -269,7 +270,10 @@ export default function WarehouseAccountingHub() {
         const items = Array.isArray(req.items) ? req.items : [];
         items.forEach((it, idx) => {
           const code = normalizeItemCode(it);
-          const reqQty = Math.max(0, Number(it.approved_qty ?? it.requested_qty ?? 0));
+          const reqQty = Math.max(
+            0,
+            toStockQty(it.approved_qty ?? it.requested_qty ?? 0, it.unit, nextIngMap[code]?.unit)
+          );
 
           if (fStatus === 'ALLOCATED' || fStatus === 'ISSUED' || fStatus === 'RECEIVED_BY_DEPT') {
             const saved = savedAllocByCode[code];
@@ -396,7 +400,10 @@ export default function WarehouseAccountingHub() {
       items.forEach((it, idx) => {
         const code = normalizeItemCode(it) || `UNMAPPED-${idx}`;
         const ing = ingredientsMap[code];
-        const reqQty = Math.max(0, Number(it.approved_qty ?? it.requested_qty ?? 0));
+        const reqQty = Math.max(
+          0,
+          toStockQty(it.approved_qty ?? it.requested_qty ?? 0, it.unit, ing?.unit)
+        );
         const alloc = reqDraft[idx] || { from_stock_qty: 0, order_more_qty: reqQty };
         const oldestBatch = oldestBatchInfoMap[code] || null;
 
@@ -513,13 +520,17 @@ export default function WarehouseAccountingHub() {
     const reqDraft = draftAllocations[req.id] || {};
     return items.map((it, idx) => {
       const code = normalizeItemCode(it);
-      const reqQty = Math.max(0, Number(it.approved_qty ?? it.requested_qty ?? 0));
+      const ing = ingredientsMap[code];
+      const reqQty = Math.max(
+        0,
+        toStockQty(it.approved_qty ?? it.requested_qty ?? 0, it.unit, ing?.unit)
+      );
       const alloc = reqDraft[idx] || { from_stock_qty: 0, order_more_qty: reqQty };
       return {
         ingredient_id: code,
         material_code: code,
         material_name: it.material_name || it.item_name || code,
-        unit: it.unit || 'kg',
+        unit: ing?.unit || it.unit || 'kg',
         requested_qty: reqQty,
         from_stock_qty: Number(alloc.from_stock_qty || 0),
         order_more_qty: Number(alloc.order_more_qty || 0),
@@ -1411,7 +1422,7 @@ export default function WarehouseAccountingHub() {
                             : 0;
                           const reqQty = Math.max(
                             0,
-                            Number(it.approved_qty ?? it.requested_qty ?? 0)
+                            toStockQty(it.approved_qty ?? it.requested_qty ?? 0, it.unit, ing?.unit)
                           );
                           const alloc = reqDraft[idx] || {
                             from_stock_qty: 0,
