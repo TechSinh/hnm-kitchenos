@@ -3,7 +3,7 @@
 ## T-0192..T-0196 (17/12): 4 lỗi T-0176 + găng tay, đã soạn, CHƯA áp production
 Local ĐẠT, mỗi cái có undo: `20261217120000_kiosk_handover_temp_validation`, `20261217130000_kiosk_handover_update_by_slip_id`, `20261217140000_normalize_ingredient_unit_typos`, `20261217150000_kiosk_handover_no_order_status_change` (kiosk chỉ lưu biên bản, theo anh quyết 17/12; giao diện `MobileWardDeliveryView.jsx` bỏ `order_ids` ở đường kiosk), `20261217160000_fix_glove_unit_bvd101` (`ươ` -> `đôi`, anh xác nhận).
 Còn lại cho anh: gõ `áp prod <số>` từng file theo thứ tự trên (sau `20261216160000`, `20261217090000`, `20261217100000`, `20261217110000`).
-Lưu ý: đường bàn giao KHÔNG phải kiosk (`fn_verify_and_confirm_ward_handover` / `verify_and_confirm_ward_handover`) vẫn gửi `order_ids` và bản `080000` nuốt lỗi trigger (`exception when others then null`) nên y lệnh không đổi trạng thái mà không báo; chưa sửa, chờ anh nếu muốn.
+Bàn giao khoa đăng nhập PIN (`verify_and_confirm_ward_handover` 12 tham số): đã soạn `20261217170000_ward_handover_no_order_status_change` (chỉ lưu biên bản, bỏ khối nuốt lỗi), áp sau `20261217160000`. Hàm này còn 2 lỗi cùng loại kiosk chưa vá vì ngoài yêu cầu: nhiệt độ sai bị nuốt thành null, `meal_session` rỗng làm lệnh chèn vỡ (NOT NULL).
 
 ## T-0175 (16/12): phương án 1 đã soạn, CHƯA áp production
 Migration `20261216130000_therapeutic_export_on_hnm_stock.sql` (+ `docs/rollback/20261216130000_therapeutic_export_on_hnm_stock.undo.sql`): bắt đầu mẻ bệnh lý đọc BOM duyệt ở `hnm_bom_versions/hnm_dish_bom`, trừ tồn `hnm_inventory_batches` qua lõi FEFO của `fn_issue_ingredient_batch`.

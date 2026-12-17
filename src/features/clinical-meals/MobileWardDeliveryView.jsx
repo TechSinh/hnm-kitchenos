@@ -1179,7 +1179,6 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
           p_device_token: deviceToken,
           p_overdue_reason: isOverdue15Min ? overdueReason.trim() : null,
           p_courier_code: rpcCourierParam,
-          p_order_ids: activeConfirmPayload.orderIds || [],
           p_handover_date: selectedDate,
           p_department_name: activeConfirmPayload.deptName,
           p_meal_session: activeConfirmPayload.slotCode,
@@ -1203,7 +1202,6 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
           'verify_and_confirm_ward_handover',
           {
             p_courier_code: rpcCourierParam,
-            p_order_ids: activeConfirmPayload.orderIds || [],
             p_handover_date: selectedDate,
             p_department_name: activeConfirmPayload.deptName,
             p_meal_session: activeConfirmPayload.slotCode,
