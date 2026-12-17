@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { errorMessage } from '../../utils/errorMessage';
 import { normName } from './weeklyOrder';
-import { readNormFile, buildPayload, type Category, type NormDish } from './recipeNormsExcel';
+import { readNormFile, buildPayload, allNames, type Category, type NormDish, type PriceRow, type WeighRow } from './recipeNormsExcel';
 
 type Ing = { ingredient_id: string; item_name: string };
 type Result = {
@@ -13,7 +13,7 @@ type Result = {
 };
 const LABEL: Record<string, string> = {
   dishes_new: 'Món mới', boms_new: 'BOM nháp mới', boms_unchanged: 'BOM giữ nguyên', weekday_patterns: 'Mẫu thứ',
-  mappings_new: 'Ghép tên mới', mappings_updated: 'Ghép tên cập nhật',
+  prices_new: 'Giá mới', prices_existing: 'Giá đã có', weighings_new: 'Phiếu cân mới', weighings_existing: 'Phiếu cân đã có', mappings_new: 'Ghép tên mới', mappings_updated: 'Ghép tên cập nhật',
 };
 
 export default function RecipeNormsImport({ ingredients, onSaved }: { ingredients: Ing[]; onSaved: () => void }) {
@@ -22,13 +22,15 @@ export default function RecipeNormsImport({ ingredients, onSaved }: { ingredient
   const fileRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<Category>('Bệnh lý');
   const [dishes, setDishes] = useState<NormDish[]>([]);
+  const [prices, setPrices] = useState<PriceRow[]>([]);
+  const [weighings, setWeighings] = useState<WeighRow[]>([]);
   const [fileMsgs, setFileMsgs] = useState<string[]>([]);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Result | null>(null);
   const [working, setWorking] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const names = useMemo(() => [...new Set(dishes.flatMap((d) => d.rows.map((r) => r.ingName)))].sort((a, b) => a.localeCompare(b, 'vi')), [dishes]);
+  const names = useMemo(() => allNames(dishes, prices, weighings).sort((a, b) => a.localeCompare(b, 'vi')), [dishes, prices, weighings]);
   const candidates = useMemo(() => {
     const m: Record<string, Ing[]> = {};
     for (const i of ingredients) (m[normName(i.item_name)] ??= []).push(i);
@@ -41,7 +43,7 @@ export default function RecipeNormsImport({ ingredients, onSaved }: { ingredient
     return out;
   }, [names, pick, candidates]);
   const unmapped = names.filter((n) => !idByName[n]);
-  const payload = useMemo(() => buildPayload(dishes, idByName), [dishes, idByName]);
+  const payload = useMemo(() => buildPayload(dishes, idByName, prices, weighings), [dishes, idByName, prices, weighings]);
 
   const call = async (dry: boolean) => {
     const { data, error } = await supabase.rpc('fn_import_recipe_norms', { p_payload: payload, p_dry_run: dry });
@@ -51,7 +53,7 @@ export default function RecipeNormsImport({ ingredients, onSaved }: { ingredient
 
   useEffect(() => {
     setResult(null); setSaved(false);
-    if (!dishes.length || unmapped.length) return;
+    if (!names.length || unmapped.length) return;
     let live = true;
     setWorking(true);
     call(true).then((r) => live && setResult(r)).catch((e) => live && toast.error(errorMessage(e))).finally(() => live && setWorking(false));
@@ -67,8 +69,8 @@ export default function RecipeNormsImport({ ingredients, onSaved }: { ingredient
     if (!f) return;
     try {
       const r = await readNormFile(await f.arrayBuffer(), category);
-      setDishes(r.dishes); setPick({}); setFileMsgs([...r.errors, ...r.warnings]);
-    } catch (err) { setDishes([]); setFileMsgs([`Không đọc được file Excel: ${errorMessage(err)}`]); }
+      setDishes(r.dishes); setPrices(r.prices); setWeighings(r.weighings); setPick({}); setFileMsgs([...r.errors, ...r.warnings]);
+    } catch (err) { setDishes([]); setPrices([]); setWeighings([]); setFileMsgs([`Không đọc được file Excel: ${errorMessage(err)}`]); }
   };
 
   const save = async () => {
@@ -91,8 +93,8 @@ export default function RecipeNormsImport({ ingredients, onSaved }: { ingredient
         </select>
         <input ref={fileRef} type="file" accept=".xlsx" onChange={onFile} className="text-sm" />
       </div>
-      {fileMsgs.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-amber-700">{fileMsgs.map((m) => <li key={m}>{m}</li>)}</ul>}
-      {dishes.length > 0 && <p className="mt-3 text-sm text-slate-600">{dishes.length} món/mã-bữa, {dishes.reduce((s, d) => s + d.rows.length, 0)} dòng, {names.length} tên nguyên liệu.</p>}
+      {fileMsgs.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-amber-700" data-testid="norms-file-msgs">{fileMsgs.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {names.length > 0 && <p className="mt-3 text-sm text-slate-600">{dishes.length} món/mã-bữa ({dishes.reduce((s, d) => s + d.rows.length, 0)} dòng), {prices.length} dòng giá, {weighings.length} dòng cân, {names.length} tên nguyên liệu.</p>}
       {unmapped.length > 0 && (
         <div className="mt-3">
           <p className="text-sm font-semibold text-red-700">{unmapped.length} tên nguyên liệu cần chọn mã (khớp nhiều mã hoặc không khớp):</p>

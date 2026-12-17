@@ -44,18 +44,80 @@ export function parseNormSheet(sheet: unknown[][], category: Category) {
   return { dishes: [...dishes.values()], warnings, errors: [] as string[] };
 }
 
-export async function readNormFile(buf: ArrayBuffer, category: Category) {
-  if (buf.byteLength > MAX_FILE_BYTES) return { dishes: [], warnings: [], errors: ['File quá 5 MB'] };
-  const XLSX = await import('xlsx');
-  const ws = XLSX.read(buf, { type: 'array' }).Sheets['NHAP_CONG_THUC'];
-  if (!ws) return { dishes: [], warnings: [], errors: ['Thiếu sheet NHAP_CONG_THUC'] };
-  return parseNormSheet(XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' }), category);
+export interface PriceRow { source_row: number; ingName: string; price: number; effective_date: string; supplier_id: string | null; note: string | null }
+export interface WeighRow { source_row: number; ingName: string; weigh_date: string; before_g: number; after_trim_g: number | null; after_cook_g: number | null }
+
+// Ô ngày: Date, số serial Excel, hoặc chữ dd/mm/yyyy. Không đọc được thì trả '' (hàm nhập báo lỗi dòng đó).
+export function parseDate(v: unknown): string {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  if (v instanceof Date) return iso(new Date(Date.UTC(v.getFullYear(), v.getMonth(), v.getDate())));
+  if (typeof v === 'number' && v > 20000 && v < 80000) return iso(new Date(Math.round((v - 25569) * 86400000)));
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(v ?? '').trim());
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+}
+const num = (v: unknown) => (String(v ?? '').trim() === '' ? null : Number(String(v).replace(',', '.')));
+const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const isExample = (t: string) => t.toLowerCase().includes('(ví dụ)');
+
+// Sheet GIA: chỉ nhận dòng có "Giá NCC mới" (cột D). Giá tạm (cột C) không có ngày/NCC nên không nhập.
+export function parsePriceSheet(sheet: unknown[][]) {
+  const prices: PriceRow[] = []; const warnings: string[] = [];
+  const h = sheet.findIndex((r) => normName(r?.[0]) === 'nguyên liệu');
+  if (h < 0) return { prices, warnings: ['Sheet GIA: thiếu dòng tiêu đề "Nguyên liệu", bỏ qua sheet'] };
+  let noDate = 0;
+  sheet.slice(h + 1).forEach((r, i) => {
+    const name = clean(r?.[0]);
+    if (!name || isExample(name) || String(r?.[3] ?? '').trim() === '') return;
+    const date = parseDate(r?.[6]);
+    if (!date) { noDate++; return; }
+    prices.push({ source_row: h + 2 + i, ingName: name, price: Number(num(r[3])), effective_date: date, supplier_id: clean(r[4]) || null, note: clean(r[7]) || null });
+  });
+  if (noDate) warnings.push(`Sheet GIA: ${noDate} dòng có giá NCC mới nhưng thiếu "Từ ngày", chưa nhập`);
+  return { prices, warnings };
 }
 
-export function buildPayload(dishes: NormDish[], idByName: Record<string, string>) {
-  const mappings = Object.entries(idByName).filter(([, id]) => id).map(([k, id]) => ({ temp_name: k, ingredient_id: id }));
-  const recipes = dishes.map((d) => ({
-    ...d, rows: d.rows.map((r) => ({ ...r, ingredient_id: idByName[r.ingName] ?? '' })),
-  }));
-  return { recipes, mappings };
+// Sheet CAN_THU: dòng chưa có ngày và số cân trước thì bỏ qua (ô để trống, không ghi 0).
+export function parseWeighSheet(sheet: unknown[][]) {
+  const weighings: WeighRow[] = []; const warnings: string[] = [];
+  const h = sheet.findIndex((r) => normName(r?.[0]) === 'ngày cân');
+  if (h < 0) return { weighings, warnings: ['Sheet CAN_THU: thiếu dòng tiêu đề "Ngày cân", bỏ qua sheet'] };
+  sheet.slice(h + 1).forEach((r, i) => {
+    const name = clean(r?.[1]);
+    if (!name || isExample(name) || (String(r?.[0] ?? '').trim() === '' && String(r?.[2] ?? '').trim() === '')) return;
+    weighings.push({ source_row: h + 2 + i, ingName: name, weigh_date: parseDate(r[0]), before_g: Number(num(r[2])),
+      after_trim_g: num(r[3]), after_cook_g: num(r[4]) });
+  });
+  return { weighings, warnings };
+}
+
+export async function readNormFile(buf: ArrayBuffer, category: Category) {
+  const empty = { dishes: [] as NormDish[], prices: [] as PriceRow[], weighings: [] as WeighRow[], warnings: [] as string[], errors: [] as string[] };
+  if (buf.byteLength > MAX_FILE_BYTES) return { ...empty, errors: ['File quá 5 MB'] };
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+  const rows = (n: string) => XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[n], { header: 1, defval: '' });
+  const out = { ...empty };
+  if (wb.Sheets['NHAP_CONG_THUC']) { const r = parseNormSheet(rows('NHAP_CONG_THUC'), category); out.dishes = r.dishes; out.warnings.push(...r.warnings); out.errors.push(...r.errors); }
+  else out.warnings.push('Không có sheet NHAP_CONG_THUC: bỏ qua phần công thức (có thể nhập sau khi các bếp điền xong).');
+  if (wb.Sheets['GIA']) { const r = parsePriceSheet(rows('GIA')); out.prices = r.prices; out.warnings.push(...r.warnings); }
+  else out.warnings.push('Không có sheet GIA: bỏ qua phần giá.');
+  if (wb.Sheets['CAN_THU']) { const r = parseWeighSheet(rows('CAN_THU')); out.weighings = r.weighings; out.warnings.push(...r.warnings); }
+  else out.warnings.push('Không có sheet CAN_THU: bỏ qua phần cân thử.');
+  if (!out.errors.length && !out.dishes.length && !out.prices.length && !out.weighings.length) out.errors.push(`File không có dòng dữ liệu nào để nhập (các sheet đọc được: ${wb.SheetNames.join(', ')}).`);
+  return out;
+}
+
+export function allNames(dishes: NormDish[], prices: PriceRow[], weighings: WeighRow[]) {
+  return [...new Set([...dishes.flatMap((d) => d.rows.map((r) => r.ingName)), ...prices.map((p) => p.ingName), ...weighings.map((w) => w.ingName)])];
+}
+
+export function buildPayload(dishes: NormDish[], idByName: Record<string, string>, prices: PriceRow[] = [], weighings: WeighRow[] = []) {
+  const id = (n: string) => idByName[n] ?? '';
+  const mappings = Object.entries(idByName).filter(([, v]) => v).map(([k, v]) => ({ temp_name: k, ingredient_id: v }));
+  const recipes = dishes.map((d) => ({ ...d, rows: d.rows.map((r) => ({ ...r, ingredient_id: id(r.ingName) })) }));
+  return {
+    recipes, mappings,
+    prices: prices.map((p) => ({ ...p, ingredient_id: id(p.ingName) })),
+    weighings: weighings.map((w) => ({ ...w, ingredient_id: id(w.ingName) })),
+  };
 }
