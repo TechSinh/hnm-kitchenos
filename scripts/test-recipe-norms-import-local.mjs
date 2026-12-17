@@ -1,4 +1,4 @@
-// CHỈ LOCAL (container supabase_db_hnm-kitchenos). Kiểm fn_import_recipe_norms (migration 20261216160000): xem trước không ghi, lỗi theo dòng
+// CHỈ LOCAL (container supabase_db_hnm-kitchenos). Kiểm fn_import_recipe_norms (migration 20261216160000 + 20261217090000): xem trước không ghi, lỗi theo dòng
 // không ghi gì, ghi BOM nháp/giá/phiếu cân/ghép tên, gọi lại không thêm, đổi định lượng thành bản nháp mới, 3 request đồng thời = 1 kết quả.
 // Tự nạp/dọn dữ liệu ZZ. Chạy: node scripts/test-recipe-norms-import-local.mjs
 import { spawnSync, spawn } from 'node:child_process';
@@ -17,6 +17,7 @@ const clean = () => run(`reset role; set session_replication_role = replica;
   delete from public.hnm_dish_bom where bom_version_id in (select v.id from public.hnm_bom_versions v join public.hnm_dishes d on d.id::text = v.dish_id where d.dish_name like 'ZZIMP%');
   delete from public.hnm_bom_versions where dish_id in (select id::text from public.hnm_dishes where dish_name like 'ZZIMP%');
   delete from public.hnm_menu_weekday_pattern where dish_id in (select id from public.hnm_dishes where dish_name like 'ZZIMP%');
+  delete from public.dishes where dish_name like 'ZZIMP%';
   delete from public.hnm_dishes where dish_name like 'ZZIMP%';
   delete from public.hnm_ingredient_prices where ingredient_id like 'ZZIMP%'; delete from public.hnm_yield_weighings where ingredient_id like 'ZZIMP%';
   delete from public.hnm_ingredient_mappings where temp_name like 'ZZIMP%'; delete from public.hnm_ingredients where ingredient_id like 'ZZIMP%';`);
@@ -38,7 +39,8 @@ try {
   let r = res(run(call(CHEF, good(), true)));
   assert.equal(r.ok, true); assert.equal(r.dry_run, true);
   assert.deepEqual([r.summary.dishes_new, r.summary.boms_new, r.summary.prices_new, r.summary.weighings_new, r.summary.mappings_new, r.summary.weekday_patterns], [1, 1, 1, 1, 1, 1]);
-  assert.equal(counts(), '0/0/0/0/0'); ok('xem trước (mặc định): báo đúng số lượng, không ghi gì');
+  assert.equal(r.summary.dishes_rows_new, 1);
+  assert.equal(counts(), '0/0/0/0/0'); assert.equal(val(`select count(*) from public.dishes where dish_name like 'ZZIMP%'`), '0'); ok('xem trước (mặc định): báo đúng số lượng, không ghi gì');
 
   const bad = good();
   bad.recipes[0].rows.push(row(10, 'KHONGCO', 5, 'g', 'RAW'), row(11, 'ZZIMP1', 0, 'g', 'RAW'), row(12, 'ZZIMP2', 3, 'g', 'RAW'), row(13, 'ZZIMP1', 5, 'g', 'SONG'));
@@ -51,6 +53,8 @@ try {
 
   r = res(run(call(CHEF, good(), false)));
   assert.equal(r.ok, true); assert.equal(counts(), '1/1/1/1/1'); ok('ghi thật: 1 món, 1 BOM, 1 giá, 1 phiếu cân, 1 ghép tên');
+  const dq = `select count(*) from public.dishes d join public.hnm_dishes h on h.id = d.dish_id where h.dish_name like 'ZZIMP%' and d.category = 'Bệnh lý'`;
+  assert.equal(val(dq), '1'); ok('Q4: món Bệnh lý có thêm dòng dishes trỏ đúng hnm_dishes.id');
   assert.equal(val(`select status||'|'||version from public.hnm_bom_versions where dish_id in (select id::text from public.hnm_dishes where dish_name like 'ZZIMP%')`), 'DRAFT|1'); ok('BOM lưu ở trạng thái NHÁP');
   assert.equal(val(`select string_agg(ingredient_id||':'||unit||':'||weigh_state||':'||source_row, ',' order by source_row) from public.hnm_dish_bom where bom_version_id in (select id from public.hnm_bom_versions where dish_id in (select id::text from public.hnm_dishes where dish_name like 'ZZIMP%'))`), 'ZZIMP1:g:RAW:8,ZZIMP2:quả:RAW:9'); ok('đơn vị Qủa chuẩn hoá thành quả; ghi cân lúc nào + số dòng nguồn');
   assert.equal(val(`select weekdays::text from public.hnm_menu_weekday_pattern where dish_id in (select id from public.hnm_dishes where dish_name like 'ZZIMP%')`), '{1,5}'); ok('Thứ 2+6 lưu {1,5}');
@@ -59,7 +63,7 @@ try {
 
   r = res(run(call(CHEF, good(), false)));
   assert.deepEqual([r.summary.boms_unchanged, r.summary.boms_new, r.summary.prices_existing, r.summary.prices_new, r.summary.weighings_existing, r.summary.mappings_updated], [1, 0, 1, 0, 1, 1]);
-  assert.equal(counts(), '1/1/1/1/1'); ok('gọi lại cùng nội dung: không thêm gì');
+  assert.equal(counts(), '1/1/1/1/1'); assert.equal(r.summary.dishes_rows_new, 0); assert.equal(val(dq), '1'); ok('gọi lại cùng nội dung: không thêm gì (kể cả dòng dishes)');
 
   const chg = good(); chg.recipes[0].rows[0].quantity = 25;
   r = res(run(call(CHEF, chg, false)));
