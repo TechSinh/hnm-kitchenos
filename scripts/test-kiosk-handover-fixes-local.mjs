@@ -1,4 +1,4 @@
-// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0192..T-0194 (lỗi review T-0176: nhiệt độ, meal_session rỗng, đơn vị gõ sai). Lỗi 'kiosk không kiểm trạng thái y lệnh' KHÔNG vá ở đây (xem CHO_ANH).
+// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0192..T-0196 (lỗi review T-0176: nhiệt độ, meal_session rỗng, đơn vị gõ sai, kiosk không đổi trạng thái y lệnh, BVD101).
 // Tự gỡ về bản 110000 bằng các file undo, thử từng lỗi (phải ĐỎ), áp từng migration rồi thử lại (phải XANH).
 // Tự nạp/dọn dữ liệu ZZ_H. Chạy: node scripts/test-kiosk-handover-fixes-local.mjs
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -13,7 +13,8 @@ const n = (q) => Number(sql(q));
 const ok = (m) => console.log('ĐẠT  ' + m);
 const file = (p) => readFileSync(p, 'utf8');
 const M = (s) => `supabase/migrations/${s}.sql`, U = (s) => `docs/rollback/${s}.undo.sql`;
-const A = '20261217120000_kiosk_handover_temp_validation', C = '20261217130000_kiosk_handover_update_by_slip_id', D = '20261217140000_normalize_ingredient_unit_typos';
+const A = '20261217120000_kiosk_handover_temp_validation', C = '20261217130000_kiosk_handover_update_by_slip_id', D = '20261217140000_normalize_ingredient_unit_typos',
+  E = '20261217150000_kiosk_handover_no_order_status_change', G = '20261217160000_fix_glove_unit_bvd101';
 const hasErr = (s) => /ERROR/.test(s);
 const hv = (p) => run(`select public.fn_kiosk_confirm_ward_handover('${WARD}','${TOKEN}','${JSON.stringify({ department_name: DEPT, meal_session: 'TRUA', handover_date: DATE, received_by: 'Y tá A', total_delivered: 3, ...p })}'::jsonb);`);
 const slips = () => n(`select count(*) from public.hnm_handover_slips where department_name='${DEPT}'`);
@@ -30,7 +31,7 @@ const seed = () => sql(`
 try {
   clean(); seed();
   // về bản 110000
-  for (const x of [C, A]) assert.ok(!hasErr(run(file(U(x)))), 'undo ' + x);
+  for (const x of [E, C, A]) assert.ok(!hasErr(run(file(U(x)))), 'undo ' + x);
 
   // ---- T-0192 nhiệt độ ----
   hv({ delivery_temp: 'abc' });
@@ -59,6 +60,27 @@ try {
   assert.equal(changed(), 1); ok('sau vá: meal_session rỗng chỉ cập nhật 1 biên bản');
   sql(`delete from public.hnm_handover_slips where department_name='${DEPT}'`);
   assert.ok(!hasErr(hv({ meal_session: 'TRUA' })) && !hasErr(hv({ meal_session: 'TRUA' })) && slips() === 1); ok('sau vá: khung TRUA gọi 2 lần = 1 biên bản (không hồi quy)');
+
+  // ---- T-0195 kiosk không đổi trạng thái y lệnh ----
+  sql(`delete from public.hnm_handover_slips where department_name='${DEPT}'`);
+  const oid = '5a5a5a5a-0000-4000-8000-000000000001';
+  sql(`insert into public.hnm_therapeutic_orders(id,status) values('${oid}','PENDING')`);
+  const ostatus = () => sql(`select status from public.hnm_therapeutic_orders where id='${oid}'`);
+  assert.ok(hasErr(hv({ order_ids: [oid] })) && slips() === 0); ok('(ĐỎ trước vá) kiosk gửi order_ids: bị trigger từ chối và mất cả biên bản');
+  assert.ok(!hasErr(run(file(M(E)))));
+  assert.ok(!hasErr(hv({ order_ids: [oid] })) && slips() === 1 && ostatus() === 'PENDING'); ok('sau vá: kiosk gửi order_ids vẫn lưu biên bản, y lệnh giữ nguyên trạng thái');
+  assert.ok(!hasErr(hv({ order_ids: [oid] })) && slips() === 1); ok('sau vá: gọi lại = 1 biên bản');
+  sql(`delete from public.hnm_handover_slips where department_name='${DEPT}'`);
+
+  // ---- T-0196 BVD101 ----
+  const hadGlove = n(`select count(*) from public.hnm_ingredients where ingredient_id='BVD101'`) > 0;
+  if (!hadGlove) sql(`insert into public.hnm_ingredients(ingredient_id,item_name,unit,stock_quantity,standard_price) values('BVD101','ZZ găng','ươ',0,1)`);
+  else sql(`update public.hnm_ingredients set unit='ươ' where ingredient_id='BVD101'`);
+  const gl = () => sql(`select unit from public.hnm_ingredients where ingredient_id='BVD101'`);
+  assert.equal(gl(), 'ươ');
+  assert.ok(!hasErr(run(file(M(G))))); assert.equal(gl(), 'đôi'); ok('BVD101 "ươ" -> "đôi"');
+  assert.ok(!hasErr(run(file(M(G))))); assert.equal(gl(), 'đôi'); ok('áp lần 2 không đổi gì thêm');
+  if (!hadGlove) sql(`delete from public.hnm_ingredients where ingredient_id='BVD101'`);
 
   // ---- T-0194 đơn vị gõ sai ----
   const ins = (id, u) => sql(`insert into public.hnm_ingredients(ingredient_id,item_name,unit,stock_quantity,standard_price) values('${id}','ZZ ${id}','${u}',0,1)`);

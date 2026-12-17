@@ -1,9 +1,9 @@
 # Việc cần anh Sinh (chế độ đêm)
 
-## T-0192..T-0194 (17/12): 3 trong 4 lỗi T-0176 đã soạn, CHƯA áp production; lỗi thứ 4 cần anh quyết
-Soạn xong (local ĐẠT, mỗi cái có undo): `20261217120000_kiosk_handover_temp_validation` (nhiệt độ sai bị từ chối thay vì thành null), `20261217130000_kiosk_handover_update_by_slip_id` (meal_session rỗng không ghi đè mọi biên bản, chưa có biên bản thì ghi 'ALL'), `20261217140000_normalize_ingredient_unit_typos` (sửa `Qủa`->`Quả`, `cai`->`cái` + trigger chặn lỗi gõ).
-**CẦN ANH QUYẾT (1): kiosk bàn giao với y lệnh.** Trigger `assign_therapeutic_order_batch` chỉ cho y lệnh sang `Delivered` qua `fn_deliver_therapeutic_orders` (cổng QA Bếp B1, cần đăng nhập CHEF/QA, mẻ phải PACKAGED). `fn_kiosk_confirm_ward_handover` đổi trạng thái trực tiếp nên khi kiosk gửi `order_ids` (giao diện luôn gửi, `MobileWardDeliveryView.jsx:1160`) hàm báo lỗi "Trạng thái y lệnh chỉ được chuyển qua quy trình Bếp B1" và cả biên bản bị huỷ. Em KHÔNG vá vì gỡ rào này là bỏ cổng QA (quyết định nghiệp vụ). Khuyên dùng: kiosk chỉ lưu biên bản bàn giao, không đổi trạng thái y lệnh (bỏ dòng cập nhật `Delivered`); việc đánh dấu giao do CHEF/QA qua cổng QA như hiện tại. Anh chọn thì em soạn migration.
-**CẦN ANH QUYẾT (2): đơn vị `ươ`** của `BVD101` (Găng tay y tế không bột) em không đoán; khuyên dùng `đôi` hay `hộp`, anh/bếp trưởng nói đúng đơn vị.
+## T-0192..T-0196 (17/12): 4 lỗi T-0176 + găng tay, đã soạn, CHƯA áp production
+Local ĐẠT, mỗi cái có undo: `20261217120000_kiosk_handover_temp_validation`, `20261217130000_kiosk_handover_update_by_slip_id`, `20261217140000_normalize_ingredient_unit_typos`, `20261217150000_kiosk_handover_no_order_status_change` (kiosk chỉ lưu biên bản, theo anh quyết 17/12; giao diện `MobileWardDeliveryView.jsx` bỏ `order_ids` ở đường kiosk), `20261217160000_fix_glove_unit_bvd101` (`ươ` -> `đôi`, anh xác nhận).
+Còn lại cho anh: gõ `áp prod <số>` từng file theo thứ tự trên (sau `20261216160000`, `20261217090000`, `20261217100000`, `20261217110000`).
+Lưu ý: đường bàn giao KHÔNG phải kiosk (`fn_verify_and_confirm_ward_handover` / `verify_and_confirm_ward_handover`) vẫn gửi `order_ids` và bản `080000` nuốt lỗi trigger (`exception when others then null`) nên y lệnh không đổi trạng thái mà không báo; chưa sửa, chờ anh nếu muốn.
 
 ## T-0175 (16/12): phương án 1 đã soạn, CHƯA áp production
 Migration `20261216130000_therapeutic_export_on_hnm_stock.sql` (+ `docs/rollback/20261216130000_therapeutic_export_on_hnm_stock.undo.sql`): bắt đầu mẻ bệnh lý đọc BOM duyệt ở `hnm_bom_versions/hnm_dish_bom`, trừ tồn `hnm_inventory_batches` qua lõi FEFO của `fn_issue_ingredient_batch`.

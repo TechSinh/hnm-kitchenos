@@ -1153,7 +1153,6 @@ export default function MobileWardDeliveryView({ kioskSession = null }) {
             department_name: activeConfirmPayload.deptName,
             meal_session: activeConfirmPayload.slotCode,
             floor_label: floorLabel.trim() || 'Theo buồng/giường',
-            order_ids: activeConfirmPayload.orderIds || [],
             total_reported: Number(activeConfirmPayload.totalMeals) || 0,
             total_delivered: Number(activeConfirmPayload.totalMeals) || 0,
             actual_time: actualTime,
