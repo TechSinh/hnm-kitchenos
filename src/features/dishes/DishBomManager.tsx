@@ -27,6 +27,7 @@ type Pending =
   | { kind: 'create'; key: string; dishId: string; items: BomInput[] }
   | { kind: 'approve'; key: string; bomId: string };
 
+const SPICE_GROUP = 'Gia vị & Phụ gia'; // khớp migration 20261217100000: nhóm này tồn kho tính g
 const emptyRow = (): Row => ({ ingredientId: '', quantity: '', waste: '0' });
 const decimal = (value: string) => {
   if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(value)) return false;
@@ -82,7 +83,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
 
   // 🟢 STATE CHO MODAL THÊM NGUYÊN LIỆU MỚI
   const [showAddIngModal, setShowAddIngModal] = useState(false);
-  const [newIngForm, setNewIngForm] = useState({ ingredient_id: '', item_name: '', unit: 'kg', standard_price: 0 });
+  const [newIngForm, setNewIngForm] = useState({ ingredient_id: '', item_name: '', unit: 'kg', standard_price: 0, spice: false });
   const [savingIng, setSavingIng] = useState(false);
 
   const load = useCallback(async () => {
@@ -121,13 +122,14 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
         item_name: newIngForm.item_name.trim(),
         unit: newIngForm.unit.trim(),
         standard_price: Number(newIngForm.standard_price) || 0,
-        stock_quantity: 0
+        stock_quantity: 0,
+        ...(newIngForm.spice ? { category_large: SPICE_GROUP } : {}),
       }]);
       if (error) throw error;
       
       toast.success("Đã thêm nguyên liệu mới!");
       setShowAddIngModal(false);
-      setNewIngForm({ ingredient_id: '', item_name: '', unit: 'kg', standard_price: 0 });
+      setNewIngForm({ ingredient_id: '', item_name: '', unit: 'kg', standard_price: 0, spice: false });
       await load(); // Load lại để cập nhật Dropdown
     } catch (err: any) {
       toast.error("Lỗi thêm nguyên liệu: " + err.message);
@@ -574,6 +576,10 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                 <label className="block text-xs font-bold text-slate-600 mb-1">Tên nguyên liệu</label>
                 <input aria-label="Tên nguyên liệu" type="text" required value={newIngForm.item_name} onChange={e => setNewIngForm({...newIngForm, item_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
               </div>
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                <input type="checkbox" checked={newIngForm.spice} onChange={e => setNewIngForm({...newIngForm, spice: e.target.checked, unit: e.target.checked ? 'g' : 'kg'})} />
+                Gia vị &amp; Phụ gia (tồn kho tính bằng g)
+              </label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Đơn vị tính</label>
