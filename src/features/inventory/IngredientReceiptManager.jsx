@@ -365,7 +365,7 @@ function IngredientReceiptPanel({ userId }) {
             <input
               type="number"
               min="0"
-              step="1"
+              step="any"
               value={form.unitCost}
               onChange={(event) => setForm({ ...form, unitCost: event.target.value })}
               className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3"
