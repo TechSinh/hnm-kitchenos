@@ -1,5 +1,8 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## T-0200 (17/12 đêm): 148 bảng cho mọi tài khoản đăng nhập đọc, gồm bảng tiền/nhân sự
+Chỉ đọc (`dbread`, `pg_policies`). Bảng nhạy cảm đang `SELECT true`: `hnm_bonus_payouts`, `hnm_hospital_invoices`, `hnm_hospital_payments`, `hnm_ingredient_prices`, `hnm_kpi_employee_scores`, `hnm_staff_profiles`, `hnm_staffs`, `staff`, `employees`, `hnm_contracts`, `hnm_suppliers`. Chưa kiểm quyền theo cột nên chưa biết lương đã chặn đến đâu. Khuyên dùng: anh cho biết vai nào được đọc từng nhóm (tiền / nhân sự / giá / hợp đồng), em soạn MỘT migration mỗi nhóm, có undo, test local từng vai. Mặc định nếu anh không nói: siết nhóm tiền và nhân sự về ADMIN/MANAGER/FINANCE/KETOAN như 050000..070000. Em chưa làm gì.
+
 ## T-0192..T-0196 (17/12): 4 lỗi T-0176 + găng tay, đã soạn, CHƯA áp production
 Local ĐẠT, mỗi cái có undo: `20261217120000_kiosk_handover_temp_validation`, `20261217130000_kiosk_handover_update_by_slip_id`, `20261217140000_normalize_ingredient_unit_typos`, `20261217150000_kiosk_handover_no_order_status_change` (kiosk chỉ lưu biên bản, theo anh quyết 17/12; giao diện `MobileWardDeliveryView.jsx` bỏ `order_ids` ở đường kiosk), `20261217160000_fix_glove_unit_bvd101` (`ươ` -> `đôi`, anh xác nhận).
 Còn lại cho anh: gõ `áp prod <số>` từng file theo thứ tự trên (sau `20261216160000`, `20261217090000`, `20261217100000`, `20261217110000`).
