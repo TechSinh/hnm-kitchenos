@@ -1,0 +1,23 @@
+-- Hoàn tác T-0204: trả lại policy đọc `true` (và policy ghi mở của hóa đơn bệnh viện). Chạy lại nhiều lần không lỗi.
+begin;
+drop policy if exists rbac_hospital_invoices_read on public.hnm_hospital_invoices;
+drop policy if exists rbac_hospital_payments_read on public.hnm_hospital_payments;
+drop policy if exists hnm_payouts_read on public.hnm_bonus_payouts;
+drop policy if exists hnm_scores_read on public.hnm_kpi_employee_scores;
+drop policy if exists rbac_daily_operating_costs_read on public.daily_operating_costs;
+drop policy if exists rbac_hnm_contracts_read on public.hnm_contracts;
+drop policy if exists rbac_hnm_contract_addenda_read on public.hnm_contract_addenda;
+drop policy if exists p_read_hospital_invoices on public.hnm_hospital_invoices;
+drop policy if exists p_write_hospital_invoices on public.hnm_hospital_invoices;
+drop policy if exists authenticated_read on public.daily_operating_costs;
+drop policy if exists "Allow authenticated read" on public.hnm_contracts;
+create policy p_read_hospital_invoices on public.hnm_hospital_invoices for select to authenticated using ((select auth.role()) = 'authenticated');
+create policy p_write_hospital_invoices on public.hnm_hospital_invoices for all to authenticated using ((select auth.role()) = 'authenticated');
+create policy rbac_hospital_invoices_read on public.hnm_hospital_invoices for select to authenticated using (true);
+create policy rbac_hospital_payments_read on public.hnm_hospital_payments for select to authenticated using (true);
+create policy hnm_payouts_read on public.hnm_bonus_payouts for select to authenticated using (true);
+create policy hnm_scores_read on public.hnm_kpi_employee_scores for select to authenticated using (true);
+create policy authenticated_read on public.daily_operating_costs for select to authenticated using (true);
+create policy "Allow authenticated read" on public.hnm_contracts for select to authenticated using (true);
+create policy rbac_hnm_contract_addenda_read on public.hnm_contract_addenda for select to authenticated using (true);
+commit;

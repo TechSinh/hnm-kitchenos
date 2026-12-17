@@ -1,5 +1,18 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## T-0204 (17/12): bản nháp siết quyền ĐỌC nhóm bảng tiền, chờ anh duyệt ma trận vai
+Bản nháp (CHƯA là migration): `docs/drafts-migration-hermes/20261217190000_restrict_money_read_authenticated.sql` + `.undo.sql`. Test local `node scripts/test-restrict-money-read-local.mjs` ĐẠT (70 phép thử vai x bảng, ĐỎ trước vá, áp 2 lần không lỗi, undo trả đúng). Cả 7 bảng đang 0 dòng trên production.
+Ma trận khuyên dùng (V = đọc được, - = không):
+| Bảng | ADMIN | MANAGER/CHUTICH | FINANCE/KETOAN/ACCOUNTANT | KHO | BEP/QA/COURIER/CASHIER/VIEWER |
+|---|---|---|---|---|---|
+| `hnm_hospital_invoices`, `hnm_hospital_payments` | V | V | V | - | - |
+| `hnm_bonus_payouts`, `daily_operating_costs` | V | V | V | - | - |
+| `hnm_kpi_employee_scores` | V | V | chỉ FINANCE (và HR_MANAGER) | - | - |
+| `hnm_contracts`, `hnm_contract_addenda` | V | V | V | V (giữ mặc định CHO_ANH mục 3) | - |
+Kèm sửa lỗ GHI: `hnm_hospital_invoices` đang có policy `p_write_hospital_invoices` cho MỌI tài khoản đăng nhập ghi; bản nháp bỏ nó (vai FINANCE... vẫn ghi qua `rbac_hospital_invoices_write`).
+KHÔNG đụng: `employees`, `hnm_staffs` (không có cột lương, là danh bạ dùng chung 4 màn chấm công/QA/lịch/đào tạo); `hnm_suppliers`, `hnm_supplier_*`, `hnm_ingredient_prices`, `hnm_food_cost_*` (cần anh quyết riêng: bếp/kho có cần thấy giá NCC không).
+Anh quyết: (1) ma trận trên đúng chưa, đặc biệt KPI score của từng người chỉ ADMIN/MANAGER/FINANCE thấy; (2) QA/BEP có cần xem KPI của chính mình không (nếu có thì cần policy "đọc dòng của mình", em soạn thêm). CHƯA XÁC MINH: view/hàm `security invoker` đọc các bảng này (vd `v_kpi_fund_summary`) có bị ảnh hưởng không. Khuyên dùng: duyệt ma trận, em chuyển bản nháp vào `supabase/migrations/` với timestamp mới nhất, `/kiem-migration`, rồi anh gõ `áp prod`.
+
 ## T-0200 (17/12 đêm): 148 bảng cho mọi tài khoản đăng nhập đọc, gồm bảng tiền/nhân sự
 Chỉ đọc (`dbread`, `pg_policies`). Bảng nhạy cảm đang `SELECT true`: `hnm_bonus_payouts`, `hnm_hospital_invoices`, `hnm_hospital_payments`, `hnm_ingredient_prices`, `hnm_kpi_employee_scores`, `hnm_staff_profiles`, `hnm_staffs`, `staff`, `employees`, `hnm_contracts`, `hnm_suppliers`. Chưa kiểm quyền theo cột nên chưa biết lương đã chặn đến đâu. Khuyên dùng: anh cho biết vai nào được đọc từng nhóm (tiền / nhân sự / giá / hợp đồng), em soạn MỘT migration mỗi nhóm, có undo, test local từng vai. Mặc định nếu anh không nói: siết nhóm tiền và nhân sự về ADMIN/MANAGER/FINANCE/KETOAN như 050000..070000. Em chưa làm gì.
 
