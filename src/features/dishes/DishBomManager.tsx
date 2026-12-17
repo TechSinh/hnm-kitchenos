@@ -9,6 +9,7 @@ import {
   Layers, FileText, ChevronRight, Loader2, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
+import RecipeNormsImport from './RecipeNormsImport';
 
 type Dish = { dish_id: string; dish_name: string | null; name: string | null };
 type Ingredient = { ingredient_id: string; item_name: string; unit: string };
@@ -223,6 +224,8 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
           <p className="text-slate-500 mt-2">Thiết lập định lượng nguyên liệu, tỷ lệ hao hụt cho từng món ăn</p>
         </div>
       </div>
+
+      <RecipeNormsImport ingredients={ingredients} onSaved={() => void load()} />
 
       {/* CẢNH BÁO LỖI / PENDING */}
       {loadError && (
