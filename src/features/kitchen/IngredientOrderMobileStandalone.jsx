@@ -1,4 +1,5 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { toStockQty } from '../../lib/unitConvert';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   ShoppingCart,
@@ -304,6 +305,7 @@ const extractCatalogMeta = (row) => {
 
   return {
     nameKey,
+    unit: row.unit,
     code: codeVal,
     supplier: supVal,
     stockQty,
@@ -321,14 +323,19 @@ const enrichItemsWithCatalog = (items, liveCatalogMap, fallbackSupplier = 'Chưa
       String(it.material_code || '').trim() ||
       `NVL-${String(idx + 1).padStart(3, '0')}`;
     const fallbackStock = Number(it.stock_qty);
-    const stockVal =
-      matched?.stockQty ?? (Number.isFinite(fallbackStock) ? fallbackStock : 0);
+    const stockVal = matched
+      ? toStockQty(matched.stockQty, matched.unit, it.unit)
+      : Number.isFinite(fallbackStock)
+        ? fallbackStock
+        : 0;
 
     return {
       ...it,
       material_code: resolvedCode,
       stock_qty: stockVal,
-      unit_price: matched?.unitPrice || it.unit_price || '',
+      unit_price: matched?.unitPrice
+        ? toStockQty(matched.unitPrice, it.unit, matched.unit)
+        : it.unit_price || '',
       supplier_name: matched?.supplier || it.supplier_name || fallbackSupplier,
     };
   });
@@ -749,9 +756,9 @@ export default function IngredientOrderMobileStandalone({
         ...item,
         material_code: dbMeta?.code || item.material_code || '',
         default_supplier: dbMeta?.supplier || item.default_supplier || '',
-        stock_qty: dbMeta?.stockQty || 0,
-        min_stock_qty: dbMeta?.minStockQty || 0,
-        unit_price: dbMeta?.unitPrice || 0,
+        stock_qty: dbMeta ? toStockQty(dbMeta.stockQty, dbMeta.unit, item.unit) : 0,
+        min_stock_qty: dbMeta ? toStockQty(dbMeta.minStockQty, dbMeta.unit, item.unit) : 0,
+        unit_price: dbMeta ? toStockQty(dbMeta.unitPrice, item.unit, dbMeta.unit) : 0,
       };
     });
   }, [deptCode, catalogMap]);
@@ -1072,15 +1079,16 @@ export default function IngredientOrderMobileStandalone({
       const qty = roundQty(Number(String(c.requested_qty || '').replace(',', '.')));
       if (name && qty > 0) {
         const dbMeta = resolveCatalogMeta(catalogMap, name);
-        const stockVal = dbMeta?.stockQty || 0;
+        const cUnit = c.unit || 'kg';
+        const stockVal = dbMeta ? toStockQty(dbMeta.stockQty, dbMeta.unit, cUnit) : 0;
         picked.push({
           material_code: dbMeta?.code || '',
           material_name: name,
-          unit: c.unit || 'kg',
+          unit: cUnit,
           requested_qty: qty,
           stock_qty: stockVal,
           approved_qty: qty,
-          unit_price: dbMeta?.unitPrice || '',
+          unit_price: dbMeta ? toStockQty(dbMeta.unitPrice, cUnit, dbMeta.unit) || '' : '',
           supplier_name: dbMeta?.supplier || String(c.supplier_name || '').trim(),
           note: String(c.note || '').trim(),
           is_custom: true,
