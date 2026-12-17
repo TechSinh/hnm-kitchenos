@@ -1,27 +1,31 @@
 # TIẾP TỤC (cập nhật 2026-12-17, nhánh `ci-qa-gate-verify`)
 
-## ĐÃ XONG
-- T-0187 (`c0abd092`, `4398f0a6`): migration `20261217100000_spice_stock_unit_gram.sql` (+ undo, test `scripts/test-spice-gram-unit-local.mjs`): gia vị tính Kg đổi sang `g` (28 dòng trên production, 0 tồn/lô). `/kiem-migration`: an toàn.
-- T-0188 (`37db6729`): rà giao diện, phát hiện phiếu yêu cầu bếp (đơn vị `kg`) lệch với kho tính `g`.
-- T-0189 (`ddc1e79c`, `ef4ad37a`): migration `20261217110000_requisition_alloc_kg_g_units.sql` (+ undo, test `scripts/test-requisition-unit-convert-local.mjs`): `fn_allocate_requisitions` quy đổi kg<->g; giao diện `src/lib/unitConvert.js` + 4 chỗ trong `WarehouseAccountingHub.jsx`. `/kiem-migration`: an toàn.
-- Lệnh đã chạy đạt: test hai migration trên (ĐỎ khi chưa vá và khi áp undo), `npx vitest run src/lib/unitConvert.test.js` 3/3, `npm run typecheck`, `npm run lint-critical`, `npm run check:migrations`, `npm run qa:fast` 5/5 XANH (sau T-0189).
-- Production vẫn ở version 20261216150000. Chưa áp migration nào trong phiên này.
+## ĐÃ XONG (phiên này, đã push, HEAD `600b026c`)
+- T-0190 (`a62f6089`): kiosk gọi nguyên liệu quy đổi tồn/giá theo đơn vị dòng (g<->kg), `IngredientOrderMobileStandalone.jsx`.
+- T-0191 (`1607c354`): ô giá nhập `IngredientReceiptManager.jsx` `step="any"` (giá lẻ theo g). PO/Auto-PO/hub rà xong, không sửa.
+- T-0192..T-0194 (`275ebfa2`): migration `20261217120000` (nhiệt độ kiosk sai bị từ chối), `130000` (meal_session rỗng, cập nhật theo id), `140000` (đơn vị `Qủa`/`cai` + trigger). Test `scripts/test-kiosk-handover-fixes-local.mjs`.
+- T-0195, T-0196 (`ae1e3d11`): `20261217150000` (kiosk chỉ lưu biên bản, bỏ `order_ids` ở `MobileWardDeliveryView.jsx`), `20261217160000` (BVD101 `ươ` -> `đôi`).
+- T-0197 (`3211f4ec`): `20261217170000` bàn giao PIN chỉ lưu biên bản; test `scripts/test-ward-handover-no-order-status-local.mjs`.
+- T-0198 (`600b026c`): `20261217180000` bàn giao PIN: nhiệt độ sai bị từ chối, session rỗng -> `ALL`; test `scripts/test-ward-handover-temp-session-local.mjs`.
+- Lệnh đã chạy đạt: các test local trên (có bước ĐỎ trước vá), `npm run check:migrations`, `typecheck`, `lint-critical`, `qa:fast` 5/5 XANH (lần cuối sau T-0198).
+- Production vẫn ở version `20261216150000` (đọc bằng `dbread` lúc 17/12); chưa áp file nào.
 
 ## ĐANG DỞ
-- Không có file dở; cây làm việc sạch trước khi ghi file này.
+- Đang áp `20261216160000` theo lệnh `áp prod 20261216160000` của anh: DỪNG ở bước backup vì bộ kiểm quyền chặn `scripts/backup-prod.ps1`. Chưa áp gì. Cây làm việc sạch.
 
 ## BƯỚC TIẾP
-- Nếu anh gõ `áp prod 20261216160000`: backup mới -> áp một file -> `migration repair` -> `node scripts/dbread.mjs` kiểm -> ghi LEDGER; lặp theo thứ tự `20261217090000`, `20261217100000`, `20261217110000` (mỗi lần một file).
-- Nếu chưa: đọc nốt màn nhập kho và kiosk gọi nguyên liệu (`src/features/kitchen/IngredientOrderMobileStandalone.jsx`) xem chỗ nào giả định gia vị tính Kg; hoặc việc non-prod kế trong `docs/ROADMAP_VAN_HANH.md:49` (P5).
+- Khi anh nhắn "đã backup 2026-12-17-truoc-1200": kiểm thư mục `C:\HNM_Backups\2026-12-17-truoc-1200` (file schema/data, MANIFEST), rồi áp MỘT file `supabase/migrations/20261216160000_fn_import_recipe_norms.sql` bằng `npx supabase db query --remote --yes -f`, `migration repair --remote --yes --status applied 20261216160000`, kiểm `node scripts/dbread.mjs` (version max, hàm `fn_import_recipe_norms` có 2 hàm, security definer có `search_path`, anon không execute), ghi LEDGER.
 
 ## CHƯA XÁC MINH
-- Chưa bấm thử màn kho (`WarehouseAccountingHub`) và màn nhập định mức trên trình duyệt.
-- Bản backup trong ngày `C:\HNM_Backups\2026-12-17-truoc-090000` có file nhưng chưa đối chiếu MANIFEST; chưa rõ production có ghi sau 09:00 không.
-- PO từ phần thiếu (`order_more_qty`) giờ tính theo g, chưa kiểm màn PO. `DishBomManager.tsx:85` vẫn mặc định `kg` cho nguyên liệu mới (form không có trường nhóm).
-- 4 lỗi review còn lại (T-0176: nhiệt độ sai bị nuốt, kiosk bàn giao không kiểm trạng thái y lệnh, meal_session rỗng, đơn vị gõ sai) chưa quyết, xem `docs/CHO_ANH.md`. P1a (script xoá dữ liệu thử) chờ anh chốt phạm vi; lịch backup `scripts/install-backup-schedule.ps1` chờ anh cho cài.
+- Backup `2026-12-17-truoc-1200` chưa tồn tại với em (anh tự chạy); backup `2026-12-17-truoc-090000` chưa đối chiếu MANIFEST.
+- Chưa bấm thử giao diện: kiosk gọi nguyên liệu, màn nhập kho, bàn giao kiosk/PIN, nhập định mức.
+- Ngưỡng nhiệt độ 120 và giá trị `ALL` (session rỗng) là em chọn, chưa hỏi bếp.
+- `docs/CHO_ANH.md` còn: Q3, Q5 bếp trưởng; phân biệt `RM/AC` với `FB/RT/MD`; lịch backup chờ anh cài.
 
 ## ANH PHẢI LÀM
-1. Muốn áp production: gõ lần lượt `áp prod 20261216160000`, `áp prod 20261217090000`, `áp prod 20261217100000`, `áp prod 20261217110000` (mỗi lần một file; cho phép em chạy `scripts/backup-prod.ps1 -SkipZip -Date <ngày>-truoc-<giờ>` trước).
-2. Nói cách phân biệt `RM/AC` với `FB/RT/MD` trong `hnm_ingredients`.
-3. Quyết cho lịch backup: cài bằng `powershell -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1 -Install` (dán vào PowerShell) hoặc nâng gói Supabase.
-4. Bếp trưởng: chốt Q3 (nhãn `TĐ1..4`, `DD03-TĐ1..7`, `Sheet1`) và Q5 (13 dòng `DOI_CHIEU`).
+1. Dán vào PowerShell:
+   `cd "C:\Users\ANH SINH RAU\Downloads\Documents\Desktop\hnm-kitchenos"`
+   `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\backup-prod.ps1 -SkipZip -Date 2026-12-17-truoc-1200`
+   Xong thì nhắn "đã backup 2026-12-17-truoc-1200".
+2. Áp prod từng file, mỗi lần một lệnh, theo thứ tự: `20261216160000`, `20261217090000`, `20261217100000`, `20261217110000`, `20261217120000`, `20261217130000`, `20261217140000`, `20261217150000`, `20261217160000`, `20261217170000`, `20261217180000`.
+3. Nói cách phân biệt `RM/AC` với `FB/RT/MD` trong `hnm_ingredients`; bếp trưởng chốt Q3, Q5.
