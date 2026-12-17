@@ -24,6 +24,7 @@ import { assertOk } from '../../lib/assertOk';
 import { toast } from 'sonner';
 import { vietnamDate } from '../../utils/vietnamDate.mjs';
 import WeeklyOrderPanel from './WeeklyOrderPanel';
+import { qtyDiv } from './weeklyOrder';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
 
 const THERAPEUTIC_CATEGORIES = ['Bệnh lý'];
@@ -247,6 +248,7 @@ export default function MenuManager() {
                     ingredient_name: ingInfo?.item_name || 'Không rõ',
                     dinh_luong: Number(b.quantity_per_serving) || 0,
                     price: Number(ingInfo?.standard_price) || 0,
+                    qty_div: qtyDiv(ingInfo?.unit),
                   };
                 })
               : [
@@ -255,6 +257,7 @@ export default function MenuManager() {
                     ingredient_name: 'Chưa có định mức',
                     dinh_luong: 0,
                     price: 0,
+                    qty_div: 1000,
                   },
                 ],
         };
@@ -328,7 +331,7 @@ export default function MenuManager() {
         const ingInfo = allIngredients.find((i) => i.ingredient_id === b.ingredient_id);
         const dinh_luong = Number(b.quantity_per_serving) || 0;
         const price = Number(ingInfo?.standard_price) || 0;
-        totalCost += (dinh_luong * price) / 1000;
+        totalCost += (dinh_luong * price) / qtyDiv(ingInfo?.unit);
       });
 
       const selling = Number(dish.standard_price) || 0;
@@ -351,7 +354,7 @@ export default function MenuManager() {
       }
       const calc = getCalculatedServings(dishGroup);
       dishGroup.ingredients.forEach((ing: any) => {
-        const orderQty = (ing.dinh_luong * calc.total) / 1000;
+        const orderQty = (ing.dinh_luong * calc.total) / ing.qty_div;
         total += orderQty * ing.price;
       });
     });
@@ -450,7 +453,7 @@ export default function MenuManager() {
       const calc = getCalculatedServings(dishGroup);
 
       dishGroup.ingredients.forEach((ing: any) => {
-        const orderQty = (ing.dinh_luong * calc.total) / 1000;
+        const orderQty = (ing.dinh_luong * calc.total) / ing.qty_div;
         if (orderQty > 0) {
           if (!itemsToPO[ing.ingredient_name]) {
             itemsToPO[ing.ingredient_name] = { quantity: 0, price: ing.price };
@@ -499,7 +502,7 @@ export default function MenuManager() {
       rawMatrixData.forEach((dishGroup) => {
         const calc = getCalculatedServings(dishGroup);
         dishGroup.ingredients.forEach((ing: any) => {
-          const orderQty = (ing.dinh_luong * calc.total) / 1000;
+          const orderQty = (ing.dinh_luong * calc.total) / ing.qty_div;
           const rowCost = Math.round(orderQty * ing.price);
           rows.push({
             'Ngày': matrixDate,
@@ -1076,7 +1079,7 @@ export default function MenuManager() {
                     };
 
                     return dishGroup.ingredients.map((ing: any, iIdx: number) => {
-                      const orderQty = (ing.dinh_luong * calc.total) / 1000;
+                      const orderQty = (ing.dinh_luong * calc.total) / ing.qty_div;
                       const rowCost = orderQty * ing.price;
 
                       return (
@@ -1161,10 +1164,10 @@ export default function MenuManager() {
                           {activeModule === 'THERAPEUTIC' && (
                             <>
                               <td className="border border-slate-300 p-2 text-center">
-                                {((ing.dinh_luong * calc.t2_guest) / 1000).toFixed(2)}
+                                {((ing.dinh_luong * calc.t2_guest) / ing.qty_div).toFixed(2)}
                               </td>
                               <td className="border border-slate-300 p-2 text-center">
-                                {((ing.dinh_luong * calc.t4_guest) / 1000).toFixed(2)}
+                                {((ing.dinh_luong * calc.t4_guest) / ing.qty_div).toFixed(2)}
                               </td>
                             </>
                           )}

@@ -1,6 +1,8 @@
 // Tính bảng gọi đồ cả tuần: suất của món trong ngày × định lượng, theo công thức sheet Goi_Do_Tu_Dong.
 export const normName = (s: unknown) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 export const isKg = (u: unknown) => String(u ?? '').trim().toLowerCase() === 'kg';
+// Định lượng BOM tính gam: kho tính kg chia 1000, kho tính g giữ nguyên (gia vị sau T-0187).
+export const qtyDiv = (u: unknown) => (isKg(u) ? 1000 : 1);
 
 export interface WeeklyMenu { menu_date: string; dish_id: string; servings?: number | null }
 export interface BomItem { ingredient_id: string; quantity_per_serving: number }
@@ -29,7 +31,7 @@ export function computeWeeklyOrder(
       const ing = ings[it.ingredient_id];
       if (!ing) { unknownIngredients.add(it.ingredient_id); continue; }
       const row = rows.get(it.ingredient_id) ?? { ingredient_id: it.ingredient_id, ...ing, perDay: days.map(() => 0), total: 0, cost: 0 };
-      row.perDay[d] += (servings * Number(it.quantity_per_serving)) / (isKg(ing.unit) ? 1000 : 1);
+      row.perDay[d] += (servings * Number(it.quantity_per_serving)) / qtyDiv(ing.unit);
       rows.set(it.ingredient_id, row);
     }
   }

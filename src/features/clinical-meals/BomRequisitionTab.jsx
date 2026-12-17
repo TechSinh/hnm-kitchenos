@@ -1,3 +1,4 @@
+import { toStockQty } from '../../lib/unitConvert';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, FileSpreadsheet, Layers, Utensils } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -278,7 +279,7 @@ export default function BomRequisitionTab({
             dishes: new Set(),
             raw_quantity: 0,
             conversion_factor: 1,
-            unit_price: supMeta?.contract_unit_price || Number(ingMeta?.standard_price) || 0,
+            unit_price: supMeta?.contract_unit_price || toStockQty(Number(ingMeta?.standard_price) || 0, unit, ingMeta?.unit),
           });
         }
 

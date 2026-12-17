@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeWeeklyOrder, normName } from './weeklyOrder';
+import { computeWeeklyOrder, normName, qtyDiv } from './weeklyOrder';
 import { parseDinhLuong, findMissingCodes, MAX_ROWS } from './weeklyMenuExcel';
 import fx from './weeklyOrder.fixture.json';
 
@@ -73,5 +73,16 @@ describe('parseDinhLuong', () => {
   it('10. mã không có trên hệ thống nằm trong danh sách thiếu', () => {
     const items = [{ dish_name: 'A', ingredient_id: 'BBA032', quantity_per_serving: 1, unit: 'g' }, { dish_name: 'A', ingredient_id: 'BB006', quantity_per_serving: 1, unit: 'g' }];
     expect(findMissingCodes(items, new Set(['BB006']))).toEqual(['BBA032']);
+  });
+});
+
+describe('qtyDiv (giá vốn món, gia vị tính g)', () => {
+  it('kho tính kg chia 1000, kho tính g giữ nguyên', () => {
+    expect(qtyDiv('Kg')).toBe(1000);
+    expect(qtyDiv('g')).toBe(1);
+    expect(qtyDiv(undefined)).toBe(1);
+  });
+  it('0,3 g muối giá 20 đ/g x 100 suất = 600 đ, không bị chia 1000', () => {
+    expect((0.3 * 20 * 100) / qtyDiv('g')).toBeCloseTo(600);
   });
 });
