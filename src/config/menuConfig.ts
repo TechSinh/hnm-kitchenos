@@ -215,6 +215,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
           { name: 'Hồ sơ Bệnh nhân', path: '/patients', icon: User, allowedRoles: R_KITCHEN },
           { name: 'Danh mục Chế độ ăn', path: '/diets', icon: Apple, allowedRoles: R_KITCHEN },
           { name: 'Điều chỉnh Suất ăn', path: '/meal-adjustment', icon: Calculator, allowedRoles: R_KITCHEN },
+          { name: 'Số suất theo khoa', path: '/ward-meal-counts', icon: ClipboardList, allowedRoles: R_KITCHEN },
         ],
       },
       {

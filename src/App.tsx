@@ -48,6 +48,7 @@ const ClinicalMealsManager = lazy(() => import('./features/clinical-meals/Clinic
 const MobileWardDeliveryView = lazy(() => import('./features/clinical-meals/MobileWardDeliveryView'));
 const StandaloneWardDeliveryPage = lazy(() => import('./features/clinical-meals/StandaloneWardDeliveryPage'));
 const MealPortionAdjustment = lazy(() => import('./features/qa/MealPortionAdjustment'));
+const WardMealCounts = lazy(() => import('./features/clinical-meals/WardMealCounts'));
 const ClinicalKitchenMobileStandalone = lazy(() => import('./features/kitchen/ClinicalKitchenMobileStandalone'));
 const DietsPage = lazy(() => import('./features/diets/pages/DietsPage'));
 const MenuManager = lazy(() => import('./features/dishes/MenuManager'));
@@ -215,6 +216,7 @@ export default function App() {
                         <Route path="/ward-delivery" element={<MobileWardDeliveryView />} />
                         <Route path="/patients" element={<PatientManager />} />
                         <Route path="/meal-adjustment" element={<MealPortionAdjustment />} />
+                        <Route path="/ward-meal-counts" element={<WardMealCounts />} />
                         <Route path="/diets" element={<DietsPage />} />
                         <Route path="/menu-manager" element={<MenuManager />} />
                         <Route path="/drinks" element={<DrinkRecipeManager />} />
