@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../utils/errorMessage';
 import { HOSPITAL_DEPARTMENTS, CLINICAL_MEAL_SESSIONS, HOSPITAL_DIET_ITEMS } from './hospitalDietCatalog.mjs';
-import { summarizeWardMealCounts } from './wardMealCounts.mjs';
+import { formatKitchenSummary, summarizeWardMealCounts } from './wardMealCounts.mjs';
 
 const SESSION_LABEL = Object.fromEntries(CLINICAL_MEAL_SESSIONS.map((s) => [s.sessionCode, s.label]));
 const DIET_CODES = [...new Set(Object.values(HOSPITAL_DIET_ITEMS).map((d) => d.baseCode))].sort();
@@ -25,12 +25,17 @@ export default function WardMealCounts() {
       supabase.from('v_ward_meal_totals').select('*').eq('order_date', date),
       supabase.from('hnm_ward_meal_count_log').select('*').eq('order_date', date).order('reported_at', { ascending: false }).limit(200),
     ]);
-    if (t.error || l.error) return toast.error(errorMessage(t.error || l.error));
+    const err = t.error || l.error;
+    if (err) return toast.error(/PGRST205|42P01|does not exist|schema cache/i.test(`${err.code} ${err.message}`) ? 'Sổ số suất chưa được cài trên hệ thống này (cần áp migration).' : errorMessage(err));
     setTotals(t.data ?? []); setLog(l.data ?? []);
   }, [date]);
   useEffect(() => { void load(); }, [load]);
 
   const summary = useMemo(() => summarizeWardMealCounts(totals), [totals]);
+  const copySummary = async () => {
+    try { await navigator.clipboard.writeText(formatKitchenSummary(date, totals, SESSION_LABEL)); toast.success('Đã sao chép, dán vào Zalo gửi bếp'); }
+    catch { toast.error('Không sao chép được, hãy chép tay.'); }
+  };
   const submit = async (sign) => {
     const n = Number(form.qty);
     if (!form.diet_code.trim() || !Number.isInteger(n) || n <= 0 || n > 1000) return toast.error('Nhập mã chế độ và số suất (1–1000).');
@@ -75,6 +80,7 @@ export default function WardMealCounts() {
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-sm text-slate-500">Tổng suất trong ngày</div>
           <div className="text-3xl font-bold text-slate-800">{summary.total}</div>
+          <button onClick={copySummary} className="mt-2 text-xs px-2 py-1 rounded border border-slate-300 text-slate-600">Sao chép gửi bếp</button>
           <div className="text-xs text-amber-600">trong đó thay đổi sau chốt: {summary.afterCutoff > 0 ? '+' : ''}{summary.afterCutoff}</div>
         </div>
         <Table title="Theo khung giờ" rows={summary.bySession.map((s) => [SESSION_LABEL[s.meal_session] ?? s.meal_session, s.qty, s.afterCutoff])} />

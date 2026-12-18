@@ -13,3 +13,14 @@ export function summarizeWardMealCounts(rows) {
   const sorted = (m, key) => [...m.values()].filter((x) => x.qty !== 0 || x.afterCutoff !== 0).sort((x, y) => String(x[key]).localeCompare(String(y[key])));
   return { total, afterCutoff, byDiet: sorted(byDiet, 'diet_code'), bySession: sorted(bySession, 'meal_session') };
 }
+
+// Văn bản gửi bếp/Zalo: tổng theo khung giờ rồi theo mã; dòng "sau chốt" chỉ hiện khi có thay đổi.
+export function formatKitchenSummary(date, rows, sessionLabel = {}) {
+  const s = summarizeWardMealCounts(rows);
+  const mark = (a) => (a ? ` (sau chốt ${a > 0 ? '+' : ''}${a})` : '');
+  return [
+    `SỐ SUẤT BỆNH LÝ ngày ${date}: ${s.total}${mark(s.afterCutoff)}`,
+    ...s.bySession.map((x) => `- ${sessionLabel[x.meal_session] ?? x.meal_session}: ${x.qty}${mark(x.afterCutoff)}`),
+    'Theo mã: ' + (s.byDiet.map((d) => `${d.diet_code} ${d.qty}${mark(d.afterCutoff)}`).join(', ') || 'chưa có'),
+  ].join('\n');
+}
