@@ -1,5 +1,10 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+## T-0212 (18/12): BOM nhập tay trên production chưa từng tạo được (lỗi thật), có bản nháp sửa
+Hàm `fn_create_dish_bom` so cột varchar với uuid nên luôn lỗi (xem LEDGER T-0212). Bản nháp sửa: `docs/drafts-migration-hermes/20261218100000_fix_create_dish_bom_type_idempotent.sql` (+ `.undo.sql`), test local ĐẠT. Chưa phải migration, chưa áp production.
+Khuyên dùng: duyệt để em chuyển thành migration, chạy `/kiem-migration`, rồi anh gõ `áp prod <timestamp>` (sau 10 file đang chờ, hoặc trước nếu anh cần nhập BOM tay sớm; hàm này độc lập, nhưng timestamp phải lớn hơn file mới nhất khi chuyển).
+Việc 2 của tin phiên khác (CORS `ALLOWED_ORIGIN`, sao lưu có mã hoá theo lịch): em không soạn lại vì anh đã quyết bỏ ALLOWED_ORIGIN ở T-0052 (lệnh đặt/quay lui sẵn ở `docs/TRIEN_KHAI_SANG.md:38-40`) và đã có `scripts/backup-prod.ps1` + `scripts/install-backup-schedule.ps1`. Nếu anh vẫn muốn đổi gì ở hai việc này, nói rõ đổi gì.
+
 ## T-0204 (17/12): bản nháp siết quyền ĐỌC nhóm bảng tiền, chờ anh duyệt ma trận vai
 Bản nháp (CHƯA là migration): `docs/drafts-migration-hermes/20261217190000_restrict_money_read_authenticated.sql` + `.undo.sql`. Test local `node scripts/test-restrict-money-read-local.mjs` ĐẠT (70 phép thử vai x bảng, ĐỎ trước vá, áp 2 lần không lỗi, undo trả đúng). Cả 7 bảng đang 0 dòng trên production.
 Ma trận khuyên dùng (V = đọc được, - = không):
