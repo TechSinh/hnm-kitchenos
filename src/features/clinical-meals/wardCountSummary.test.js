@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatKitchenSummary, summarizeWardMealCounts } from './wardMealCounts.mjs';
+import { formatKitchenSummary, summarizeWardMealCounts } from './wardCountSummary.mjs';
 
 describe('summarizeWardMealCounts', () => {
   const rows = [

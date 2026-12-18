@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../utils/errorMessage';
 import { HOSPITAL_DEPARTMENTS, CLINICAL_MEAL_SESSIONS, HOSPITAL_DIET_ITEMS } from './hospitalDietCatalog.mjs';
-import { formatKitchenSummary, summarizeWardMealCounts } from './wardMealCounts.mjs';
+import { formatKitchenSummary, summarizeWardMealCounts } from './wardCountSummary.mjs';
 
 const SESSION_LABEL = Object.fromEntries(CLINICAL_MEAL_SESSIONS.map((s) => [s.sessionCode, s.label]));
 const DIET_CODES = [...new Set(Object.values(HOSPITAL_DIET_ITEMS).map((d) => d.baseCode))].sort();

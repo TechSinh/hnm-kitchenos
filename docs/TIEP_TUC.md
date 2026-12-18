@@ -13,11 +13,11 @@
 - Không có. Cây làm việc sạch, không có commit chưa push.
 
 ## BƯỚC TIẾP
-- Mở thử `/ward-meal-counts` trên trình duyệt local và thử nút sao chép. `npm run dev:local` nạp lại schema nên có thể xóa bảng nháp; áp lại bằng `docs/CHO_ANH.md` mục T-0208.
-- Sau đó soạn BẢN NHÁP siết `hnm_handover_slips` theo phương án khuyên dùng (ghi rõ chờ anh sửa); chưa biết vai nào được ghi nên chỉ là bản nháp.
+- (T-0211 đã mở và thử màn số suất bằng Playwright, xem LEDGER.) Vite dev đang chạy cổng 5174 từ `node scripts/dev-local.mjs --keep` (cờ `--keep` giữ schema local, không xóa bảng nháp).
+- Soạn BẢN NHÁP siết `hnm_handover_slips` theo phương án khuyên dùng (ghi rõ chờ anh sửa); chưa biết vai nào được ghi nên chỉ là bản nháp.
 
 ## CHƯA XÁC MINH
-- Chưa mở màn số suất, màn tạo BOM, nút sao chép trên trình duyệt.
+- Chưa mở màn tạo BOM trên trình duyệt; màn số suất và nút sao chép đã thử (T-0211), nhưng chưa thử nhãn SAU CHỐT trên giao diện.
 - Giờ chốt 16:30 hôm trước và vai ghi (ADMIN/MANAGER/CHEF/BEP/QA) là mặc định em chọn; số suất chưa nối với y lệnh bệnh nhân.
 - BOM nhập tay chưa gửi `weigh_state` (Excel bắt buộc).
 - Chưa gọi thử `get_kpi_payroll_preview` bằng từng vai; KETOAN đọc quỹ nhưng không đọc điểm từng người theo ma trận T-0204.
