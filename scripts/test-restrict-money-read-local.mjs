@@ -16,12 +16,13 @@ const ID = '5a5a5a5a-0000-4000-8000-0000000009ff';
 const T = {
   hnm_hospital_invoices: `insert into public.hnm_hospital_invoices(id,billing_period,invoice_date,invoice_number,total_amount) values('${ID}','ZZ','2026-12-01','ZZ-1',1)`,
   hnm_hospital_payments: `insert into public.hnm_hospital_payments(id,amount,payment_date) values('${ID}',1,'2026-12-01')`,
-  hnm_bonus_payouts: `insert into public.hnm_bonus_payouts(amount,employee_id,employee_name,payout_code,period_id) values(1,'ZZ','ZZ','ZZ-1','${ID}')`,
+  hnm_bonus_payouts: `insert into public.hnm_bonus_payouts(amount,employee_id,employee_name,payout_code,period_id,status) values(1,'ZZ','ZZ','ZZ-1','${ID}','PAID')`,
   hnm_kpi_employee_scores: `insert into public.hnm_kpi_employee_scores(employee_id,employee_name,period_id) values('ZZ','ZZ','${ID}')`,
   daily_operating_costs: `insert into public.daily_operating_costs(id) values('${ID}')`,
   hnm_contracts: `insert into public.hnm_contracts(id,contract_code,partner_name) values('${ID}','ZZ-1','ZZ')`,
   hnm_contract_addenda: `insert into public.hnm_contract_addenda(id,addendum_code,contract_id,created_by,description,effective_from,idempotency_key,title) values('${ID}','ZZ-1','${ID}','${ID}','ZZ','2026-12-01','${ID}','ZZ')`,
 };
+const PERIOD = `insert into public.hnm_kpi_periods(period_id,period_code,period_name,start_date,end_date,fund_amount) values('${ID}','ZZ-1','ZZ','2026-12-01','2026-12-31',100)`;
 const KEY = { hnm_bonus_payouts: 'period_id', hnm_kpi_employee_scores: 'period_id' }; // hai bảng không có cột id
 const FIN = ['ADMIN', 'MANAGER', 'FINANCE', 'KETOAN'];
 const WANT = { // vai nào thấy bảng sau khi áp bản nháp
@@ -32,15 +33,20 @@ const seen = (role, i, t) => {
   const out = run(`begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(i)}',true), set_config('request.jwt.claim.role','authenticated',true); select count(*) from public.${t}; rollback;`);
   return Number(out.split('\n').filter((l) => /^\d+$/.test(l)).pop() || 0) > 0;
 };
+const asRole = (i, q) => run(`begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(i)}',true), set_config('request.jwt.claim.role','authenticated',true); ${q}; rollback;`);
+// view security_invoker: kỳ (periods) ai cũng thấy, nên view KHÔNG rỗng mà đếm/tổng về 0 khi vai không đọc được bảng gốc.
+const fund = (i) => asRole(i, `select 'F:'||evaluated_count||':'||paid_total from public.v_kpi_fund_summary where period_id='${ID}'`).match(/F:(\d+):([\d.]+)/)?.slice(1).map(Number);
+const unified = (i) => asRole(i, `select 'U:'||count(*) from public.v_kpi_unified_view where period_id='${ID}' and score_id is not null`).match(/U:(\d+)/)?.[1] * 1;
 const clean = () => {
   let q = 'set session_replication_role = replica;';
   for (const t of Object.keys(T)) q += `delete from public.${t} where ${KEY[t] ?? 'id'}='${ID}';`;
+  q += `delete from public.hnm_kpi_periods where period_id='${ID}';`;
   q += `delete from public.user_roles where id::text like '5a5a5a5a-0000-4000-8000-0000000001%';`;
   sql(q);
 };
 try {
   clean();
-  sql(`set session_replication_role = replica;` + ROLES.map((r, i) => `insert into public.user_roles(id, role) values('${uid(i)}','${r}');`).join('') + Object.values(T).join(';'));
+  sql(`set session_replication_role = replica;` + ROLES.map((r, i) => `insert into public.user_roles(id, role) values('${uid(i)}','${r}');`).join('') + PERIOD + ';' + Object.values(T).join(';'));
   const undo = run(readFileSync(`docs/drafts-migration-hermes/${N}.undo.sql`, 'utf8')); assert.ok(!/ERROR/.test(undo), undo);
   for (const t of Object.keys(T)) assert.ok(seen('BEP', 5, t), `${t} phải đọc được bởi BEP trước vá`);
   ok('(ĐỎ trước vá) vai BEP đọc được cả 7 bảng tiền');
@@ -50,6 +56,12 @@ try {
   for (const [t, who] of Object.entries(WANT)) for (const [i, r] of ROLES.entries())
     assert.equal(seen(r, i, t), who.includes(r), `${t}: vai ${r} ${who.includes(r) ? 'phải thấy' : 'không được thấy'}`);
   ok('sau vá: đúng ma trận vai x 7 bảng (' + ROLES.length * 7 + ' phép thử)');
+  for (const [i, r] of ROLES.entries()) {
+    const [ev, paid] = fund(i); assert.equal(ev > 0, WANT.hnm_kpi_employee_scores.includes(r), `v_kpi_fund_summary evaluated_count: vai ${r}`);
+    assert.equal(paid > 0, FIN.includes(r), `v_kpi_fund_summary paid_total: vai ${r}`);
+    assert.equal(unified(i) > 0, WANT.hnm_kpi_employee_scores.includes(r), `v_kpi_unified_view điểm từng người: vai ${r}`);
+  }
+  ok('sau vá: 2 view KPI (security_invoker) khớp ma trận, vai ngoài ma trận thấy kỳ nhưng đếm/tổng = 0 (' + ROLES.length * 3 + ' phép thử)');
   const w2 = run(`begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(5)}',true), set_config('request.jwt.claim.role','authenticated',true); insert into public.hnm_hospital_invoices(billing_period,invoice_date,invoice_number,total_amount) values('ZZ','2026-12-01','ZZ-W',1); rollback;`);
   assert.ok(/row-level security|ERROR/.test(w2), w2); ok('sau vá: vai BEP không còn ghi được hóa đơn bệnh viện');
   const w3 = run(`begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(2)}',true), set_config('request.jwt.claim.role','authenticated',true); insert into public.hnm_hospital_invoices(billing_period,invoice_date,invoice_number,total_amount) values('ZZ','2026-12-01','ZZ-W',1); rollback;`);

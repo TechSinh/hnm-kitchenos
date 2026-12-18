@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeWeeklyOrder, normName, qtyDiv } from './weeklyOrder';
+import { bomUnit, computeWeeklyOrder, normName, qtyDiv } from './weeklyOrder';
 import { parseDinhLuong, findMissingCodes, MAX_ROWS } from './weeklyMenuExcel';
 import fx from './weeklyOrder.fixture.json';
 
@@ -84,5 +84,17 @@ describe('qtyDiv (giá vốn món, gia vị tính g)', () => {
   });
   it('0,3 g muối giá 20 đ/g x 100 suất = 600 đ, không bị chia 1000', () => {
     expect((0.3 * 20 * 100) / qtyDiv('g')).toBeCloseTo(600);
+  });
+});
+
+describe('bomUnit (BOM nhập tay khớp BOM Excel: gam)', () => {
+  it('nguyên liệu kg lưu unit g; g và đơn vị đếm giữ nguyên', () => {
+    expect(bomUnit('kg')).toBe('g');
+    expect(bomUnit('Kg')).toBe('g');
+    expect(bomUnit('g')).toBe('g');
+    expect(bomUnit('quả')).toBe('quả');
+  });
+  it('150 g nhập tay cho nguyên liệu kg ra 0,15 kg ở màn thực đơn', () => {
+    expect(150 / qtyDiv('kg')).toBeCloseTo(0.15);
   });
 });

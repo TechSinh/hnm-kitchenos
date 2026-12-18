@@ -3,6 +3,8 @@ export const normName = (s: unknown) => String(s ?? '').normalize('NFC').replace
 export const isKg = (u: unknown) => String(u ?? '').trim().toLowerCase() === 'kg';
 // Định lượng BOM tính gam: kho tính kg chia 1000, kho tính g giữ nguyên (gia vị sau T-0187).
 export const qtyDiv = (u: unknown) => (isKg(u) ? 1000 : 1);
+// BOM lưu khối lượng theo gam như BOM nhập Excel: nguyên liệu kho tính kg -> nhập gam, lưu unit 'g'; đơn vị khác giữ nguyên.
+export const bomUnit = (stockUnit: string) => (isKg(stockUnit) ? 'g' : stockUnit);
 
 export interface WeeklyMenu { menu_date: string; dish_id: string; servings?: number | null }
 export interface BomItem { ingredient_id: string; quantity_per_serving: number }

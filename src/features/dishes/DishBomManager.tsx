@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { confirmAction } from '../../components/ui/ConfirmDialog';
 import RecipeNormsImport from './RecipeNormsImport';
+import { bomUnit, isKg } from './weeklyOrder';
 
 type Dish = { dish_id: string; dish_name: string | null; name: string | null };
 type Ingredient = { ingredient_id: string; item_name: string; unit: string };
@@ -192,7 +193,7 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
         return toast.error('Định lượng phải lớn hơn 0; hao hụt không âm, tối đa 6 chữ số thập phân.');
       }
       seen.add(row.ingredientId);
-      input.push({ ingredient_id: ingredient.ingredient_id, unit: ingredient.unit, quantity_per_serving: Number(row.quantity), waste_percent: Number(row.waste) });
+      input.push({ ingredient_id: ingredient.ingredient_id, unit: bomUnit(ingredient.unit), quantity_per_serving: Number(row.quantity), waste_percent: Number(row.waste) });
     }
     void execute({ kind: 'create', key: crypto.randomUUID(), dishId, items: input });
   };
@@ -487,11 +488,11 @@ function DishBomPanel({ storageKey, canWrite }: { storageKey: string; canWrite: 
                                       value={row.quantity} 
                                       onChange={event => updateRow(index, { quantity: event.target.value })} 
                                       disabled={disabled}
-                                      placeholder="VD: 0.15"
+                                      placeholder={isKg(selectedIng?.unit) ? 'VD: 150 (gam)' : 'VD: 0.15'}
                                       className="w-full pl-3 pr-10 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-semibold text-indigo-600 disabled:opacity-50" 
                                     />
                                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">
-                                      {selectedIng?.unit || '...'}
+                                      {selectedIng ? bomUnit(selectedIng.unit) : '...'}
                                     </span>
                                   </div>
                                 </td>
