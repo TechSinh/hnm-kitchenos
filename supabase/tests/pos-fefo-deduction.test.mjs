@@ -89,8 +89,8 @@ test('POS DISH trừ kho FEFO theo BOM; replay không trừ đôi; MENU không t
       insert into public.ingredients values ('${ING_A}',10), ('${ING_B}',5);
       insert into public.inventory_batches
         (id, ingredient_id, qty, unit_cost, expiry_date, warehouse) values
-        ('${BATCH_A1}','${ING_A}',0.3,10000,'2026-12-20','Hầm B1'),
-        ('${BATCH_A2}','${ING_A}',5,11000,'2027-01-01','Kho SOP'),
+        ('${BATCH_A1}','${ING_A}',0.3,10000,current_date + 5,'Hầm B1'),
+        ('${BATCH_A2}','${ING_A}',5,11000,current_date + 12,'Kho SOP'),
         ('${BATCH_B1}','${ING_B}',2,5000,null,'Hầm B1');
       insert into public.hnm_menu_items values
         ('${MENU_ITEM}','Ca phe sua','Nuoc','Quay 1',12000,'ly',true);
