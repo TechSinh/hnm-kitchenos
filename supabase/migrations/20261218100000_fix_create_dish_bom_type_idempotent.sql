@@ -1,4 +1,4 @@
--- BẢN NHÁP (chưa phải migration, chưa áp production). T-0212.
+-- T-0212 (anh Sinh duyệt 2026-12-25). Chưa áp production. Hoàn tác: docs/rollback/20261218100000_fix_create_dish_bom_type_idempotent.undo.sql
 -- Lỗi: fn_create_dish_bom(uuid, jsonb, text) so `hnm_bom_versions.dish_id` (varchar) với `p_dish_id` (uuid)
 -- -> "operator does not exist: character varying = uuid", nên BOM nhập tay chưa từng tạo được
 -- (production: hnm_bom_versions và hnm_dish_bom đều 0 dòng). Giao diện gửi p_dish_id = hnm_dishes.id.

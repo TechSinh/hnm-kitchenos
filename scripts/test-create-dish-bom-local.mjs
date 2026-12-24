@@ -1,4 +1,4 @@
-// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0212: bản nháp docs/drafts-migration-hermes/20261218100000_fix_create_dish_bom_type_idempotent.sql.
+// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0212: migration supabase/migrations/20261218100000_fix_create_dish_bom_type_idempotent.sql (undo ở docs/rollback).
 // Kiểm: bản gốc lỗi varchar = uuid (ĐỎ); bản sửa tạo được BOM, gọi lại cùng khóa = 1 BOM (kể cả đồng thời), khác nội dung bị từ chối,
 // hai người đồng thời cùng món không trùng số phiên bản, phân quyền, anon không gọi được. Kết thúc để bản nháp ĐÃ ÁP trong DB local.
 // Chạy: node scripts/test-create-dish-bom-local.mjs
@@ -13,7 +13,7 @@ const runAsync = (q) => new Promise((res) => { let o = ''; const p = spawn('dock
 const ok = (m) => console.log('ĐẠT  ' + m);
 const uid = (i) => `5a5a5a5a-0000-4000-8000-0000000003${String(i).padStart(2, '0')}`;
 const as = (i, q) => `begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(i)}',true), set_config('request.jwt.claim.role','authenticated',true); ${q}; commit;`;
-const apply = (f) => { const o = run(readFileSync(`docs/drafts-migration-hermes/${N}${f}.sql`, 'utf8')); assert.ok(!/ERROR/.test(o), o); };
+const apply = (f) => { const o = run(readFileSync(f ? `docs/rollback/${N}${f}.sql` : `supabase/migrations/${N}.sql`, 'utf8')); assert.ok(!/ERROR/.test(o), o); };
 const clean = (dish) => run(`set session_replication_role = replica; delete from public.hnm_dish_bom where bom_version_id in (select id from public.hnm_bom_versions where dish_id='${dish}'); delete from public.hnm_bom_versions where dish_id='${dish}'; delete from public.hnm_rpc_idempotency where rpc='fn_create_dish_bom' and scope like '5a5a5a5a-0000-4000-8000-0000000003%'; delete from public.user_roles where id::text like '5a5a5a5a-0000-4000-8000-0000000003%';`);
 const dish = run(`select id from public.hnm_dishes limit 1`).trim();
 const ing = run(`select ingredient_id from public.hnm_ingredients limit 1`).trim();
