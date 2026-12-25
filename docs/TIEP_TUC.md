@@ -10,7 +10,7 @@
 - Không có.
 
 ## BƯỚC TIẾP
-- T-0230: anh báo ký biên bản "Ok rồi". T-0231: màn Nhập hàng (Bếp) bắt buộc số lô (`acf19308`), chờ anh Promote trên Vercel.
+- T-0230: anh báo ký biên bản "Ok rồi". T-0231: màn Nhập hàng (Bếp) bắt buộc số lô (`acf19308`), production đã là `524fe7e4` (T-0232).
 - Việc non-prod còn lại là P2/P1b (roadmap xếp sau pilot, cần migration và ngưỡng/quyền do anh chốt). `/qa-traceability` không đưa lại menu vì T-0055 anh đã duyệt ẩn.
 
 ## CHƯA XÁC MINH
@@ -20,5 +20,5 @@
 - Quyền xoá biên bản chỉ ADMIN/MANAGER là mặc định em chọn, chờ anh xác nhận.
 
 ## ANH PHẢI LÀM
-1. Vercel: Promote bản Preview mới nhất của `ci-qa-gate-verify` lên Production.
+1. Tải lại `/import` trên web production, điền đủ (kể cả hạn dùng), chỉ để trống số lô: phải bị chặn. Khi có hàng về, nhập một lô thật.
 2. Khi tiện: xem giá vốn một món có gia vị, số bất thường thì báo.
