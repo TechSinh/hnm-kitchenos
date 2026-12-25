@@ -141,8 +141,8 @@ function IngredientReceiptPanel({ userId }) {
     const quantity = Number(form.quantity);
     const unitCost = Number(form.unitCost || 0);
     if (!form.ingredientId || !Number.isFinite(quantity) || quantity <= 0
-      || !Number.isFinite(unitCost) || unitCost < 0 || !form.expiryDate) {
-      toast.error('Chọn nguyên liệu, nhập số lượng và hạn sử dụng');
+      || !Number.isFinite(unitCost) || unitCost < 0 || !form.expiryDate || !form.batchCode.trim()) {
+      toast.error('Chọn nguyên liệu, nhập số lô, số lượng và hạn sử dụng');
       return;
     }
     if (!useSafeReceipt && (pending || storageError)) {
@@ -156,7 +156,7 @@ function IngredientReceiptPanel({ userId }) {
       }
       await submitSafeReceipt({
         key: crypto.randomUUID(), ingredientId: form.ingredientId,
-        batchCode: form.batchCode.trim() || null, quantity,
+        batchCode: form.batchCode.trim(), quantity,
         expiryDate: form.expiryDate, unitCost, receivedAt: new Date().toISOString(),
       }, false);
       return;
@@ -167,7 +167,7 @@ function IngredientReceiptPanel({ userId }) {
     const { error } = await supabase.rpc('fn_receive_ingredient_batch_v2', {
       p_idempotency_key: crypto.randomUUID(),
       p_ingredient_id: form.ingredientId,
-      p_batch_code: form.batchCode.trim() || null,
+      p_batch_code: form.batchCode.trim(),
       p_quantity: quantity,
       p_expiry_date: form.expiryDate,
       p_unit_cost: unitCost,
@@ -330,11 +330,12 @@ function IngredientReceiptPanel({ userId }) {
           </label>
 
           <label className="text-sm font-bold text-slate-700">
-            Mã lô
+            Số lô nhà cung cấp
             <input
+              required
               value={form.batchCode}
               onChange={(event) => setForm({ ...form, batchCode: event.target.value })}
-              placeholder="Tự động nếu để trống"
+              placeholder="Không có số lô thì ghi ngày nhận, vd NHAN-2512"
               className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3"
             />
           </label>

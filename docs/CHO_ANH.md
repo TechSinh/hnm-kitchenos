@@ -2,6 +2,10 @@
 
 > 25/12: anh duyệt T-0204 (ma trận khuyên dùng) và T-0208 (mặc định). Đã thành migration `20261225100000`, `20261225110000` (LEDGER T-0222), đã áp production 25/12 (T-0229). T-0205 anh đã chọn vai (25/12): migration `20261225120000` (LEDGER T-0227), CHƯA áp production.
 
+## T-0231 (25/12): màn Nhập hàng (Bếp) nay bắt buộc số lô
+Mặc định, chờ anh xác nhận: ô "Số lô nhà cung cấp" bắt buộc; hàng không có số lô (rau, thịt chợ) thì ghi ngày nhận, vd `NHAN-2512`. Khuyên dùng: giữ, vì truy xuất lô cần dòng này. Muốn cho để trống như cũ thì nhắn em.
+Còn lại của mục này trong P2 (nhiệt độ nhận hàng): chưa làm, cần ngưỡng nhiệt từ QA và migration mới.
+
 ## T-0212 (18/12): BOM nhập tay trên production chưa từng tạo được (lỗi thật), có bản nháp sửa
 Hàm `fn_create_dish_bom` so cột varchar với uuid nên luôn lỗi (xem LEDGER T-0212). Bản nháp sửa: `docs/drafts-migration-hermes/20261218100000_fix_create_dish_bom_type_idempotent.sql` (+ `.undo.sql`), test local ĐẠT. Chưa phải migration, chưa áp production.
 Khuyên dùng: duyệt để em chuyển thành migration, chạy `/kiem-migration`, rồi anh gõ `áp prod <timestamp>` (sau 10 file đang chờ, hoặc trước nếu anh cần nhập BOM tay sớm; hàm này độc lập, nhưng timestamp phải lớn hơn file mới nhất khi chuyển).

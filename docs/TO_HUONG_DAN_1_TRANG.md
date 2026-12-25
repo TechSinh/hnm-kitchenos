@@ -4,13 +4,13 @@ Tên mục lấy từ menu mới (`src/config/menuConfig.ts`, nhánh `menu-refor
 
 ## Bếp trưởng
 1. Sáng: **Món hôm nay & Dự trù NVL** xem món, số suất, bảng gọi nguyên liệu.
-2. Suất bệnh lý: **Y lệnh Suất ăn**; chế độ ăn ở **Danh mục Chế độ ăn**.
+2. Suất bệnh lý: ghi số suất khoa báo ở **Số suất theo khoa** (chốt 16:30 hôm trước); **Y lệnh Suất ăn**; chế độ ăn ở **Danh mục Chế độ ăn**.
 3. Nấu: **Nấu ăn hôm nay**; sơ chế ở **Nhật ký Sơ chế**; hao hụt ở **Giám sát Hao hụt**.
 4. Giao khoa: **Giao nhận 6 khung giờ**. Vào ca bằng mã nhân viên và mật khẩu của chính mình; quên mật khẩu thì nhờ Quản lý đặt lại.
 Thay sổ giấy: thực đơn tuần, gọi đồ, sơ chế, hao hụt. Vẫn giấy: lưu mẫu, nhiệt độ (đến P2).
 
 ## Thủ kho
-1. Hàng về: **Nhập hàng (Bếp)**. BẮT BUỘC ghi số lô nhà cung cấp và hạn dùng.
+1. Hàng về: **Nhập hàng (Bếp)**. BẮT BUỘC ghi số lô nhà cung cấp và hạn dùng (hàng không có số lô thì ghi ngày nhận, vd NHAN-2512).
 2. Xuất cho bếp: **Xuất kho** (hệ thống gợi ý lô sắp hết hạn trước). Bấm một lần, chờ báo xong, không bấm lại.
 3. Chuyển kho: **Chuyển kho nội bộ**. Tồn: **Tổng quan kho**. Sắp hết hạn: **Hàng sắp hết hạn, xuất trước**.
 4. Kiểm kê cuối tuần: **Kiểm kho**.
@@ -18,7 +18,7 @@ Thay sổ giấy: sổ nhập, sổ xuất, thẻ kho. Cuối ngày so tồn má
 
 ## Giao hàng (suất ăn đến khoa)
 1. **Giao nhận 6 khung giờ**, vào ca bằng mã GNBL01 đến GNBL10 và mật khẩu của mình.
-2. Giao xong từng khoa thì xác nhận ngay trên máy. Một máy một ca; đổi máy phải vào ca lại.
+2. Giao xong từng khoa thì xác nhận và ký biên bản ngay trên máy. Một máy một ca; đổi máy phải vào ca lại.
 3. Sai mật khẩu 5 lần bị khoá 15 phút, báo Quản lý.
 
 ## QA
