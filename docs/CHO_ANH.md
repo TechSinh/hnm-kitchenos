@@ -2,6 +2,8 @@
 
 > 25/12: anh duyệt T-0204 (ma trận khuyên dùng) và T-0208 (mặc định). Đã thành migration `20261225100000`, `20261225110000` (LEDGER T-0222), đã áp production 25/12 (T-0229). T-0205 anh đã chọn vai (25/12): migration `20261225120000` (LEDGER T-0227), CHƯA áp production.
 
+> T-0233 ĐÃ áp production 25/12 (T-0235); phần "CHƯA áp" và "FINANCE không tạo được đơn" bên dưới đã hết hiệu lực. Ba bảng dòng tiền vẫn còn hở.
+
 ## T-0233 (25/12): đơn mua hàng đang cho MỌI tài khoản đăng nhập tạo/sửa/xoá, đã soạn vá, CHƯA áp production
 `20261225130000_purchase_order_write_roles.sql` bỏ policy `p_manage_po`. Sau vá: tạo/sửa = ADMIN, MANAGER, KHO, WAREHOUSE, FINANCE; xoá = chỉ ADMIN. FINANCE còn được thêm quyền ghi dòng hàng (hiện thiếu quyền này nên FINANCE tạo đơn sẽ chỉ lưu được phần đầu đơn, theo đọc policy, chưa bấm thử).
 CẬP NHẬT cùng ngày: đọc lại production thấy `p_manage_po` và `deny_delete_po` đã bị gỡ (không phải phiên này làm, em chỉ SELECT), nhưng chưa có policy cho FINANCE và version mới nhất vẫn `20261225120000`. Như vậy hiện FINANCE KHÔNG tạo/duyệt được đơn mua. Anh hoặc phiên khác có chạy lệnh trên production không?

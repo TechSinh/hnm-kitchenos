@@ -13,6 +13,8 @@
 - T-0230: anh báo ký biên bản "Ok rồi". T-0231: màn Nhập hàng (Bếp) bắt buộc số lô (`acf19308`), production đã là `524fe7e4` (T-0232).
 - Việc non-prod còn lại là P2/P1b (roadmap xếp sau pilot, cần migration và ngưỡng/quyền do anh chốt). `/qa-traceability` không đưa lại menu vì T-0055 anh đã duyệt ẩn.
 
+- T-0235: đã áp `20261225130000` (quyền đơn mua). Tiếp: soạn vá 3 bảng `sales_transaction_items`, `hnm_hospital_invoice_items`, `hnm_purchase_order_items`; chưa thử màn `/po` bằng tài khoản thật.
+
 ## CHƯA XÁC MINH
 - Màn `/import` sau T-0231 chưa mở trên trình duyệt. Chưa thử từng vai trên production (mới kiểm catalog).
 - Máy giao hàng đăng nhập bằng tài khoản nào (production có 1 tài khoản COURIER).
