@@ -1,23 +1,24 @@
 # TIẾP TỤC (cập nhật 2026-12-25, nhánh `ci-qa-gate-verify`)
 
 ## ĐÃ XONG
-- Mọi migration trong `supabase/migrations/` đã áp production (T-0215..T-0219). `supabase migration list --remote`: 170 version, 0 lệch. Max `20261218100000`.
-- `npm run qa:fast` 5/5 XANH. Backup chưa nén: `C:\HNM_Backups\2026-12-25` (T-0220).
+- Áp production `20261225100000`, `20261225110000` (T-0223, ghi bù, `77de7ec`); kiểm chỉ đọc qua MCP `execute_sql` (T-0224, `52f15f5`).
+- Anh Sinh Promote web production bản `52f15f5` (T-0225, `0cdaabd`); màn số suất chạy được, anh xác nhận (T-0226, `8ab9ff4`).
+- T-0205 siết quyền ghi biên bản bàn giao: migration `20261225120000` + undo + test (T-0227, `a042036`); `node supabase/tests/handover-slip-write-roles-pglite.mjs`, `npm run check:migrations`, `npm run qa:fast` 5/5 XANH.
+- `/kiem-migration` (T-0228, `690dd39`); áp production theo lệnh `áp prod 20261225120000` (T-0229, `fa93811`).
 
 ## ĐANG DỞ
-- Không có trong git. Việc ngoài quyền em: nén zip mật khẩu, deploy Vercel, quyết định nghiệp vụ.
+- Không có.
 
 ## BƯỚC TIẾP
-- Anh deploy Vercel. Sau deploy: mở production thử màn quy đổi g/kg, số suất, kiosk bàn giao.
+- Chờ anh báo lần ký biên bản đầu tiên trên điện thoại giao hàng. Lỗi thì xem `src/features/clinical-meals/MobileWardDeliveryView.jsx:1173` (gọi `fn_verify_and_confirm_ward_handover`, lỗi quyền là `FORBIDDEN_HANDOVER_ROLE`).
+- Hoàn tác nếu cần: `docs/rollback/20261225120000_handover_slip_write_roles.undo.sql` rồi xoá dòng version.
 
 ## CHƯA XÁC MINH
-- Chưa gọi thật các hàm kiosk/ward handover/`fn_create_dish_bom`/`fn_allocate_requisitions` trên production; chưa bấm thử giao diện production.
-- Backup 25/12 để dạng thư mục trần (anh bỏ zip), chưa thử khôi phục. Undo của các migration chưa chạy.
-- Undo `20261217100000` không khôi phục chính xác (không có ảnh chụp 28 dòng gia vị trước khi đổi).
-- Chưa rà các test khác có ngày cứng. Đối chiếu mã vạch chưa làm.
+- Chưa ký thử biên bản trên giao diện thật; chưa thử từng vai trên production (mới kiểm catalog).
+- Máy giao hàng đăng nhập bằng tài khoản nào (production có 1 tài khoản COURIER).
+- Giá vốn món có gia vị sau khi đổi sang gam: chưa xem trên web.
+- Quyền xoá biên bản chỉ ADMIN/MANAGER là mặc định em chọn, chờ anh xác nhận.
 
 ## ANH PHẢI LÀM
-1. (Bỏ) Nén zip: anh quyết không đặt mật khẩu zip (2026-12-25); thư mục `C:\HNM_Backups\2026-12-25` giữ dạng trần, KHÔNG sao chép ra ngoài máy này.
-2. Deploy Vercel trên dashboard.
-3. Trả lời T-0204, T-0208, T-0205 ở đầu `docs/CHO_ANH.md`; cho biết món nào dùng nguyên liệu tính chai/gói/hộp.
-4. Mã vạch: chép bản kế toán điền vào `C:\Users\ANH SINH RAU\tmp\MA VACH DUET\` rồi nhắn "có file".
+1. Điện thoại giao hàng: đăng nhập tài khoản giao hàng, lần giao tới ký biên bản như thường; lỗi thì chụp màn hình gửi em.
+2. Khi tiện: xem giá vốn một món có gia vị, số bất thường thì báo.
