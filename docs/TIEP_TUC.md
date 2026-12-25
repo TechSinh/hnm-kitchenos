@@ -10,15 +10,15 @@
 - Không có.
 
 ## BƯỚC TIẾP
-- Chờ anh báo lần ký biên bản đầu tiên trên điện thoại giao hàng. Lỗi thì xem `src/features/clinical-meals/MobileWardDeliveryView.jsx:1173` (gọi `fn_verify_and_confirm_ward_handover`, lỗi quyền là `FORBIDDEN_HANDOVER_ROLE`).
-- Hoàn tác nếu cần: `docs/rollback/20261225120000_handover_slip_write_roles.undo.sql` rồi xoá dòng version.
+- T-0230: anh báo ký biên bản "Ok rồi". T-0231: màn Nhập hàng (Bếp) bắt buộc số lô (`acf19308`), chờ anh Promote trên Vercel.
+- Việc non-prod còn lại là P2/P1b (roadmap xếp sau pilot, cần migration và ngưỡng/quyền do anh chốt). `/qa-traceability` không đưa lại menu vì T-0055 anh đã duyệt ẩn.
 
 ## CHƯA XÁC MINH
-- Chưa ký thử biên bản trên giao diện thật; chưa thử từng vai trên production (mới kiểm catalog).
+- Màn `/import` sau T-0231 chưa mở trên trình duyệt. Chưa thử từng vai trên production (mới kiểm catalog).
 - Máy giao hàng đăng nhập bằng tài khoản nào (production có 1 tài khoản COURIER).
 - Giá vốn món có gia vị sau khi đổi sang gam: chưa xem trên web.
 - Quyền xoá biên bản chỉ ADMIN/MANAGER là mặc định em chọn, chờ anh xác nhận.
 
 ## ANH PHẢI LÀM
-1. Điện thoại giao hàng: đăng nhập tài khoản giao hàng, lần giao tới ký biên bản như thường; lỗi thì chụp màn hình gửi em.
+1. Vercel: Promote bản Preview mới nhất của `ci-qa-gate-verify` lên Production.
 2. Khi tiện: xem giá vốn một món có gia vị, số bất thường thì báo.
