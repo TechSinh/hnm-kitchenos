@@ -2,6 +2,10 @@
 
 > 25/12: anh duyệt T-0204 (ma trận khuyên dùng) và T-0208 (mặc định). Đã thành migration `20261225100000`, `20261225110000` (LEDGER T-0222), đã áp production 25/12 (T-0229). T-0205 anh đã chọn vai (25/12): migration `20261225120000` (LEDGER T-0227), CHƯA áp production.
 
+## T-0233 (25/12): đơn mua hàng đang cho MỌI tài khoản đăng nhập tạo/sửa/xoá, đã soạn vá, CHƯA áp production
+`20261225130000_purchase_order_write_roles.sql` bỏ policy `p_manage_po`. Sau vá: tạo/sửa = ADMIN, MANAGER, KHO, WAREHOUSE, FINANCE; xoá = chỉ ADMIN. FINANCE còn được thêm quyền ghi dòng hàng (hiện thiếu quyền này nên FINANCE tạo đơn sẽ chỉ lưu được phần đầu đơn, theo đọc policy, chưa bấm thử).
+Khuyên dùng: gõ `áp prod 20261225130000`. Để sau pilot quyết: KHO có được tự duyệt đơn không (hiện được).
+
 ## T-0231 (25/12): màn Nhập hàng (Bếp) nay bắt buộc số lô
 Mặc định, chờ anh xác nhận: ô "Số lô nhà cung cấp" bắt buộc; hàng không có số lô (rau, thịt chợ) thì ghi ngày nhận, vd `NHAN-2512`. Khuyên dùng: giữ, vì truy xuất lô cần dòng này. Muốn cho để trống như cũ thì nhắn em.
 Còn lại của mục này trong P2 (nhiệt độ nhận hàng): chưa làm, cần ngưỡng nhiệt từ QA và migration mới.

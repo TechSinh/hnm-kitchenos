@@ -896,6 +896,16 @@ alter table public.hnm_products add column if not exists origin character varyin
 alter table public.hnm_products add column if not exists unit_conversion character varying(100);
 alter table public.hnm_products add column if not exists initial_stock numeric;
 
+create table if not exists public.hnm_po_items (
+  id uuid not null,
+  po_id uuid,
+  ingredient_id character varying,
+  quantity numeric not null,
+  unit_price numeric,
+  total_price numeric,
+  PRIMARY KEY (id)
+);
+
 create table if not exists public.hnm_purchase_orders (
   id uuid not null,
   po_code character varying(50) not null,

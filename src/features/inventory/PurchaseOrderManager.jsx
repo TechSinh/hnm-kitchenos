@@ -371,8 +371,9 @@ export default function PurchaseOrderManager() {
   const handleDeletePO = async (po_id, po_code) => {
     if (!(await confirmAction(`Bạn có chắc muốn xóa đơn hàng ${po_code}? Thao tác này không thể hoàn tác.`))) return;
     try {
-      const { error } = await supabase.from('hnm_purchase_orders').delete().eq('id', po_id);
+      const { data, error } = await supabase.from('hnm_purchase_orders').delete().eq('id', po_id).select('id');
       if (error) throw error;
+      if (!data?.length) throw new Error('Đơn không bị xóa (chỉ ADMIN được xóa đơn).');
       toast.success('Đã xóa đơn hàng thành công!');
       fetchData();
     } catch (err) {
@@ -459,9 +460,11 @@ export default function PurchaseOrderManager() {
                           <button onClick={() => handleOpenReceiveModal(o)} className="max-md:min-h-11 px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded text-xs font-bold flex items-center gap-1">
                             <Truck className="w-3.5 h-3.5"/> Nhận hàng
                           </button>
+                          {String(role || '').toUpperCase() === 'ADMIN' && (
                           <button onClick={() => handleDeletePO(o.id, o.po_code)} className="max-md:min-h-11 max-md:min-w-11 p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded" title="Xóa đơn">
                             <Trash2 className="w-4 h-4"/>
                           </button>
+                          )}
                         </>
                       )}
                       
