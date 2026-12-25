@@ -1,5 +1,7 @@
 # Việc cần anh Sinh (chế độ đêm)
 
+> 25/12: anh duyệt T-0204 (ma trận khuyên dùng) và T-0208 (mặc định). Đã thành migration `20261225100000`, `20261225110000` (LEDGER T-0222), CHƯA áp production. T-0205 vẫn chờ anh chọn vai ghi biên bản bàn giao.
+
 ## T-0212 (18/12): BOM nhập tay trên production chưa từng tạo được (lỗi thật), có bản nháp sửa
 Hàm `fn_create_dish_bom` so cột varchar với uuid nên luôn lỗi (xem LEDGER T-0212). Bản nháp sửa: `docs/drafts-migration-hermes/20261218100000_fix_create_dish_bom_type_idempotent.sql` (+ `.undo.sql`), test local ĐẠT. Chưa phải migration, chưa áp production.
 Khuyên dùng: duyệt để em chuyển thành migration, chạy `/kiem-migration`, rồi anh gõ `áp prod <timestamp>` (sau 10 file đang chờ, hoặc trước nếu anh cần nhập BOM tay sớm; hàm này độc lập, nhưng timestamp phải lớn hơn file mới nhất khi chuyển).

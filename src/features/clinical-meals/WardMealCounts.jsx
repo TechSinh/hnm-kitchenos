@@ -1,5 +1,5 @@
 // PHÁC THẢO T-0208: sổ số suất bệnh lý theo khoa x bữa x mã chế độ, ghi mỗi lần báo thêm/hủy (kể cả sau giờ chốt).
-// Cần bản nháp migration docs/drafts-migration-hermes/20261218090000_ward_meal_count_log.sql đã áp (hiện chỉ có trên DB local).
+// Cần migration supabase/migrations/20261225100000_ward_meal_count_log.sql đã áp (production: chưa áp tới khi anh gõ `áp prod`).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';

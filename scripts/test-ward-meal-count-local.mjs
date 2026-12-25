@@ -1,4 +1,4 @@
-// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0208: bản nháp docs/drafts-migration-hermes/20261218090000_ward_meal_count_log.sql.
+// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0208: migration supabase/migrations/20261225100000_ward_meal_count_log.sql.
 // Kiểm: giờ chốt, chống trùng theo khóa (kể cả đồng thời), không hủy quá số suất (kể cả đồng thời), phân quyền vai, không ghi trực tiếp.
 // Kết thúc để bản nháp ĐÃ ÁP trong DB local (để xem giao diện), đã dọn dữ liệu thử.
 // Chạy: node scripts/test-ward-meal-count-local.mjs
@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const N = '20261218090000_ward_meal_count_log';
+const N = '20261225100000_ward_meal_count_log';
 const PSQL = ['exec', '-i', 'supabase_db_hnm-kitchenos', 'psql', '-U', 'postgres', '-At', '-q', '-v', 'ON_ERROR_STOP=0'];
 const run = (q) => { const r = spawnSync('docker', PSQL, { input: q, encoding: 'utf8' }); return (r.stdout || '') + (r.stderr || ''); };
 const runAsync = (q) => new Promise((res) => { let o = ''; const p = spawn('docker', PSQL); p.stdout.on('data', (d) => (o += d)); p.stderr.on('data', (d) => (o += d)); p.on('close', () => res(o)); p.stdin.end(q); });
@@ -21,7 +21,7 @@ const id = (out) => out.match(/ID:([0-9a-f-]{36})/)?.[1];
 const FUT = '2099-01-02', PAST = '2020-01-02', D = 'ZZ Khoa thử', S = 'SESSION_01';
 const rows = (where) => Number(run(`select count(*) from public.hnm_ward_meal_count_log where ${where}`).trim());
 const clean = () => run(`set session_replication_role = replica; delete from public.hnm_ward_meal_count_log where department='${D}'; delete from public.user_roles where id::text like '5a5a5a5a-0000-4000-8000-0000000002%';`);
-const apply = (f) => { const o = run(readFileSync(`docs/drafts-migration-hermes/${N}${f}.sql`, 'utf8')); assert.ok(!/ERROR/.test(o), o); };
+const apply = (f) => { const o = run(readFileSync(f ? `docs/rollback/${N}${f}.sql` : `supabase/migrations/${N}.sql`, 'utf8')); assert.ok(!/ERROR/.test(o), o); };
 
 try {
   apply('.undo'); apply(''); clean();

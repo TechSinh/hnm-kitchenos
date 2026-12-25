@@ -1773,3 +1773,30 @@ create table if not exists public.hnm_ingredient_prices (
   created_by text not null,
   created_at timestamp with time zone not null default now()
 );
+
+-- THÊM TAY (T-0204, 2026-12-25): 4 bảng tiền/hợp đồng mà migration 20261225110000 siết quyền đọc. Cột lấy từ information_schema production (chỉ đọc),
+-- cùng quy ước với các bảng trên (không DEFAULT/CHECK/khóa ngoại/RLS). Sinh lại bằng build-production-baseline-fixture.mjs sẽ ghi đè khối này.
+create table if not exists public.hnm_bonus_payouts (
+  payout_id uuid not null, payout_code character varying not null, period_id uuid not null, employee_id character varying not null,
+  employee_name character varying not null, amount numeric not null, paid_at timestamp with time zone not null, paid_by uuid,
+  status character varying not null, note text, created_at timestamp with time zone not null, PRIMARY KEY (payout_id)
+);
+create table if not exists public.hnm_contract_addenda (
+  id uuid not null, contract_id uuid not null, idempotency_key uuid not null, addendum_code text not null, title text not null,
+  effective_from date not null, effective_to date, value_delta numeric not null, description text not null, status text not null,
+  created_by uuid not null, created_at timestamp with time zone not null, PRIMARY KEY (id)
+);
+create table if not exists public.hnm_contracts (
+  id uuid not null, contract_code character varying not null, partner_name character varying not null, start_date date, end_date date,
+  total_value numeric, paid_amount numeric, status character varying, created_at timestamp with time zone not null, contract_type text,
+  notes text, created_by uuid, description text, expiry_date date, sign_date date, contract_name text, partner_id text, file_url text,
+  signed_by text, updated_at timestamp with time zone, PRIMARY KEY (id)
+);
+create table if not exists public.hnm_kpi_employee_scores (
+  score_id uuid not null, period_id uuid not null, employee_id character varying not null, employee_name character varying not null,
+  employee_role character varying, total_score numeric not null, max_score numeric not null, grade character varying not null,
+  bonus_eligible boolean not null, bonus_amount numeric not null, incidents_count integer not null, evaluated_by uuid,
+  evaluated_at timestamp with time zone, note text, created_at timestamp with time zone not null, updated_at timestamp with time zone not null,
+  kpi_score numeric not null, sla_score numeric not null, has_fatal_food_safety boolean not null, has_fatal_work_safety boolean not null,
+  has_data_fraud boolean not null, weight_kpi numeric not null, weight_sla numeric not null, legacy_eval_id bigint, PRIMARY KEY (score_id)
+);

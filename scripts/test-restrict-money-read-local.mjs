@@ -1,11 +1,11 @@
-// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0204: bản nháp docs/drafts-migration-hermes/20261217190000_restrict_money_read_authenticated.sql.
+// CHỈ LOCAL (container supabase_db_hnm-kitchenos). T-0204: migration supabase/migrations/20261225110000_restrict_money_read_authenticated.sql.
 // Gỡ về policy `true` bằng undo (ĐỎ), áp bản nháp (XANH), áp lần 2, kiểm từng vai thấy/không thấy từng bảng. Tự nạp/dọn dữ liệu ZZ.
 // Chạy: node scripts/test-restrict-money-read-local.mjs
 import { spawnSync, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const N = '20261217190000_restrict_money_read_authenticated';
+const N = '20261225110000_restrict_money_read_authenticated';
 const PSQL = ['exec', '-i', 'supabase_db_hnm-kitchenos', 'psql', '-U', 'postgres', '-At', '-q', '-v', 'ON_ERROR_STOP=0'];
 const run = (q) => { const r = spawnSync('docker', PSQL, { input: q, encoding: 'utf8' }); return (r.stdout || '') + (r.stderr || ''); };
 const sql = (q) => execFileSync('docker', PSQL, { input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
@@ -47,12 +47,12 @@ const clean = () => {
 try {
   clean();
   sql(`set session_replication_role = replica;` + ROLES.map((r, i) => `insert into public.user_roles(id, role) values('${uid(i)}','${r}');`).join('') + PERIOD + ';' + Object.values(T).join(';'));
-  const undo = run(readFileSync(`docs/drafts-migration-hermes/${N}.undo.sql`, 'utf8')); assert.ok(!/ERROR/.test(undo), undo);
+  const undo = run(readFileSync(`docs/rollback/${N}.undo.sql`, 'utf8')); assert.ok(!/ERROR/.test(undo), undo);
   for (const t of Object.keys(T)) assert.ok(seen('BEP', 5, t), `${t} phải đọc được bởi BEP trước vá`);
   ok('(ĐỎ trước vá) vai BEP đọc được cả 7 bảng tiền');
   const w = run(`begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(5)}',true), set_config('request.jwt.claim.role','authenticated',true); insert into public.hnm_hospital_invoices(billing_period,invoice_date,invoice_number,total_amount) values('ZZ','2026-12-01','ZZ-W',1); rollback;`);
   assert.ok(!/ERROR/.test(w), w); ok('(ĐỎ trước vá) vai BEP ghi được hóa đơn bệnh viện');
-  const ap = run(readFileSync(`docs/drafts-migration-hermes/${N}.sql`, 'utf8')); assert.ok(!/ERROR/.test(ap), ap);
+  const ap = run(readFileSync(`supabase/migrations/${N}.sql`, 'utf8')); assert.ok(!/ERROR/.test(ap), ap);
   for (const [t, who] of Object.entries(WANT)) for (const [i, r] of ROLES.entries())
     assert.equal(seen(r, i, t), who.includes(r), `${t}: vai ${r} ${who.includes(r) ? 'phải thấy' : 'không được thấy'}`);
   ok('sau vá: đúng ma trận vai x 7 bảng (' + ROLES.length * 7 + ' phép thử)');
@@ -66,9 +66,9 @@ try {
   assert.ok(/row-level security|ERROR/.test(w2), w2); ok('sau vá: vai BEP không còn ghi được hóa đơn bệnh viện');
   const w3 = run(`begin; set local role authenticated; select set_config('request.jwt.claim.sub','${uid(2)}',true), set_config('request.jwt.claim.role','authenticated',true); insert into public.hnm_hospital_invoices(billing_period,invoice_date,invoice_number,total_amount) values('ZZ','2026-12-01','ZZ-W',1); rollback;`);
   assert.ok(!/ERROR/.test(w3), w3); ok('sau vá: vai FINANCE vẫn ghi được hóa đơn (không hồi quy)');
-  const ap2 = run(readFileSync(`docs/drafts-migration-hermes/${N}.sql`, 'utf8')); assert.ok(!/ERROR/.test(ap2), ap2); ok('áp bản nháp lần 2 không lỗi');
-  const un2 = run(readFileSync(`docs/drafts-migration-hermes/${N}.undo.sql`, 'utf8')); assert.ok(!/ERROR/.test(un2), un2);
+  const ap2 = run(readFileSync(`supabase/migrations/${N}.sql`, 'utf8')); assert.ok(!/ERROR/.test(ap2), ap2); ok('áp bản nháp lần 2 không lỗi');
+  const un2 = run(readFileSync(`docs/rollback/${N}.undo.sql`, 'utf8')); assert.ok(!/ERROR/.test(un2), un2);
   assert.ok(seen('BEP', 5, 'hnm_contracts')); ok('undo trả lại như cũ');
   console.log('\nTẤT CẢ ĐẠT');
 } catch (e) { console.error('LỖI', e.message); process.exitCode = 1; }
-finally { try { run(readFileSync(`docs/drafts-migration-hermes/${N}.undo.sql`, 'utf8')); } catch {} clean(); }
+finally { try { run(readFileSync(`docs/rollback/${N}.undo.sql`, 'utf8')); } catch {} clean(); }

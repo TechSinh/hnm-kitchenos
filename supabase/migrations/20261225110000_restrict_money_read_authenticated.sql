@@ -1,4 +1,4 @@
--- BẢN NHÁP T-0204 (chưa phải migration, chờ anh Sinh duyệt ma trận vai rồi mới chuyển vào supabase/migrations/).
+-- T-0204: siết quyền ĐỌC nhóm bảng tiền theo ma trận vai (anh Sinh duyệt ma trận khuyên dùng 2026-12-25). Hoàn tác: docs/rollback/20261225110000_restrict_money_read_authenticated.undo.sql
 -- Siết quyền ĐỌC nhóm bảng tiền cho vai tài chính; trước đây mọi tài khoản đăng nhập đọc được (policy `true`).
 -- Policy cộng dồn kiểu OR nên phải bỏ policy `true`. Bảng đều đang 0 dòng trên production (dbread 17/12).
 -- Không đụng `employees`, `hnm_staffs`: không có cột lương, là danh bạ dùng chung nhiều màn.

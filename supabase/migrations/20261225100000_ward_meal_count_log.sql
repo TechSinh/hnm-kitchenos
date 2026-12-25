@@ -1,4 +1,4 @@
--- BẢN NHÁP T-0208 (chưa phải migration, chờ anh Sinh duyệt rồi mới chuyển vào supabase/migrations/).
+-- T-0208: sổ số suất bệnh lý theo khoa (anh Sinh duyệt mặc định 2026-12-25). Hoàn tác: docs/rollback/20261225100000_ward_meal_count_log.undo.sql
 -- Sổ số suất bệnh lý theo khoa x bữa x mã chế độ; mỗi lần báo thêm/hủy là MỘT dòng delta (chỉ thêm, không sửa).
 -- Giờ chốt mặc định 16:30 ngày hôm trước (giờ VN): báo SAU giờ này đánh dấu after_cutoff. Mặc định, chờ anh xác nhận.
 -- Ghi chỉ qua fn_report_ward_meal_count (idempotent theo khóa, an toàn khi gọi đồng thời). Không bảng nào có quyền ghi trực tiếp.
