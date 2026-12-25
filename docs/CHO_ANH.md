@@ -4,7 +4,9 @@
 
 ## T-0233 (25/12): đơn mua hàng đang cho MỌI tài khoản đăng nhập tạo/sửa/xoá, đã soạn vá, CHƯA áp production
 `20261225130000_purchase_order_write_roles.sql` bỏ policy `p_manage_po`. Sau vá: tạo/sửa = ADMIN, MANAGER, KHO, WAREHOUSE, FINANCE; xoá = chỉ ADMIN. FINANCE còn được thêm quyền ghi dòng hàng (hiện thiếu quyền này nên FINANCE tạo đơn sẽ chỉ lưu được phần đầu đơn, theo đọc policy, chưa bấm thử).
-Khuyên dùng: gõ `áp prod 20261225130000`. Để sau pilot quyết: KHO có được tự duyệt đơn không (hiện được).
+CẬP NHẬT cùng ngày: đọc lại production thấy `p_manage_po` và `deny_delete_po` đã bị gỡ (không phải phiên này làm, em chỉ SELECT), nhưng chưa có policy cho FINANCE và version mới nhất vẫn `20261225120000`. Như vậy hiện FINANCE KHÔNG tạo/duyệt được đơn mua. Anh hoặc phiên khác có chạy lệnh trên production không?
+Khuyên dùng: gõ `áp prod 20261225130000` (file chạy được dù hai policy đã gỡ).
+Còn hở cùng loại, chưa soạn vá: `sales_transaction_items`, `hnm_hospital_invoice_items`, `hnm_purchase_order_items` cho mọi tài khoản đăng nhập ghi/xoá. Để sau pilot quyết: KHO có được tự duyệt đơn không (hiện được).
 
 ## T-0231 (25/12): màn Nhập hàng (Bếp) nay bắt buộc số lô
 Mặc định, chờ anh xác nhận: ô "Số lô nhà cung cấp" bắt buộc; hàng không có số lô (rau, thịt chợ) thì ghi ngày nhận, vd `NHAN-2512`. Khuyên dùng: giữ, vì truy xuất lô cần dòng này. Muốn cho để trống như cũ thì nhắn em.
